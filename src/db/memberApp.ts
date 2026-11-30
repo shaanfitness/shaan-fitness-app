@@ -63,11 +63,11 @@ export interface Coach {
 export const myCoaches = () => rpc<Coach[]>('my_coaches', {})
 
 // The gym's notifications -----------------------------------------------------------------------------------------------
-export type AlertKind = 'signup' | 'trial' | 'callback' | 'plan' | 'referral' | 'feedback' | 'appointment' | 'order' | 'post' | 'freeze' | 'extension'
+export type AlertKind = 'signup' | 'trial' | 'callback' | 'plan' | 'referral' | 'feedback' | 'appointment' | 'order' | 'post' | 'freeze' | 'extension' | 'booking'
 export interface StaffAlert { id: string; studio_id: string; kind: AlertKind; member_id: string | null; title: string; body: string | null; link: string | null; created_at: string; done_at: string | null; done_by: string | null }
 export const ALERT_LABEL: Record<AlertKind, string> = {
   signup: 'New sign-up', trial: 'Trial request', callback: 'Call back', plan: 'Wants to join', referral: 'Referral', feedback: 'Feedback',
-  appointment: 'Appointment request', order: 'App order', post: 'Post to check', freeze: 'Freeze request', extension: 'Extension request',
+  appointment: 'Appointment request', order: 'App order', post: 'Post to check', freeze: 'Freeze request', extension: 'Extension request', booking: 'Online booking',
 }
 export async function staffAlerts(studioId: string, open: boolean) {
   let q = supabase.from('staff_alerts').select('*').eq('studio_id', studioId)

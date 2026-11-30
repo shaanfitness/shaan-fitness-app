@@ -118,6 +118,9 @@ const HL = {
 }
 const alertsP = () => import('./screens/staff/Alerts')
 const MoveFromYdl = lazy(() => import('./screens/staff/MoveFromYdl'))
+const BookingReceipt = lazy(() => import('./site/book/Receipt'))
+const onlineBooking = () => import('./screens/staff/OnlineBooking')
+const OB = { settings: lazy(onlineBooking), list: page(onlineBooking, 'OnlineBookingsList') }
 const importsP = () => import('./screens/staff/Imports')
 const MA = {
   book: lazy(memberBook), memberships: page(memberAccount, 'MemberMemberships'), attendance: page(memberAccount, 'MemberAttendance'),
@@ -339,6 +342,8 @@ const BUILT: Record<string, { el: ReactNode; roles: Role[] }> = {
   '/store/orders': { el: <Lazy c={MO.orders} />, roles: DESK },
   // Shaan Fitness additions
   '/settings/website': { el: <WebsiteSettings />, roles: ['owner'] },
+  '/settings/online-booking': { el: <Lazy c={OB.settings} />, roles: ['owner'] },
+  '/online-bookings': { el: <Lazy c={OB.list} />, roles: DESK },
 }
 
 function Splash() {
@@ -393,6 +398,7 @@ export default function App() {
     <Routes>
       <Route path="/" element={<Website />} />
       {SITE_ROUTES.filter((r) => r.id !== 'home').map((r) => <Route key={r.id} path={r.path} element={<SitePage id={r.id} />} />)}
+      <Route path="/booking/receipt/:token" element={<Suspense fallback={null}><BookingReceipt /></Suspense>} />
       <Route path="/privacy" element={<Privacy />} />
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route element={<Gate />}>

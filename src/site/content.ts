@@ -5,7 +5,7 @@ import { EVENTS, type EventId } from './events'
 import { GUIDES, type GuideId } from './guides'
 
 export type Lang = 'en' | 'te'
-export type PageId = 'home' | 'personal' | 'group' | 'weightLoss' | 'plans' | 'timings' | 'coaches' | 'results' | 'about' | 'contact' | 'certified' | 'events' | EventId | GuideId
+export type PageId = 'home' | 'personal' | 'group' | 'weightLoss' | 'plans' | 'timings' | 'coaches' | 'results' | 'about' | 'contact' | 'certified' | 'book' | 'events' | EventId | GuideId
 
 export const PATHS: Record<PageId, string> = {
   home: '/',
@@ -20,6 +20,7 @@ export const PATHS: Record<PageId, string> = {
   about: '/about',
   contact: '/contact',
   certified: '/irefs-certified-gym-kakinada',
+  book: '/book',
   events: '/events',
   bluecrest: '/events/bluecrest-charity-fete-2026',
   dandiya: '/events/dandiya-nights-2026',
@@ -81,6 +82,10 @@ export const SEO: Record<PageId, { title: string; description: string }> = {
     title: 'IREFs Certified Gym in Kakinada | Shaan Fitness',
     description: 'Shaan Fitness, Kakinada: Andhra Pradesh’s first IREFs certified gym, under the Swastha Bharat Abhiyan. Unique ID IREFS1042, valid till July 2027.',
   },
+  book: {
+    title: 'Book Your Plan Online | Shaan Fitness, Kakinada',
+    description: 'Answer six questions and get the training plan that fits you, with live start times and seats. Pay securely online and start at Shaan Fitness, Kakinada.',
+  },
   contact: {
     title: 'Contact Shaan Fitness | Gym at Godari Gunta, Kakinada',
     description: 'Visit Shaan Fitness on RTO Office Road, Godari Gunta, near D-Mart, Kakinada. Call, WhatsApp or book an assessment.',
@@ -92,7 +97,7 @@ const en = {
     training: 'Training', personal: 'Personal training', group: 'Group training', weightLoss: 'Weight loss', plans: 'Subscriptions',
     timings: 'Timings', coaches: 'Coaches', results: 'Transformations', about: 'About', contact: 'Contact', home: 'Home', events: 'Events', certified: 'IREFs certified',
     menu: 'Menu', close: 'Close menu', login: 'Log in', join: 'Join online', openApp: 'My Shaan app', openDashboard: 'Staff dashboard',
-    trial: 'Book assessment', call: 'Call', whatsapp: 'WhatsApp', skip: 'Skip to content',
+    book: 'Book online', trial: 'Book your plan', call: 'Call', whatsapp: 'WhatsApp', skip: 'Skip to content',
   },
   live: {
     openUntil: 'Open now, until {{time}}', opensAt: 'Opens today at {{time}}', opensOn: 'Opens {{day}} at {{time}}', closedNow: 'Closed now',
@@ -357,8 +362,11 @@ const en = {
     findTitle: 'Find us', talkTitle: 'Talk to us',
   },
   faqs: {
-    fees: { q: 'How much does it cost to train at Shaan Fitness, Kakinada?', a: 'Subscriptions start from {{from}}: {{list}}. Every subscription includes coaching and the Shaan app.' },
-    feesNoPrice: { q: 'How much does it cost to train at Shaan Fitness, Kakinada?', a: 'We have small-group, side-by-side and one-on-one coaching. Call or WhatsApp us for the current fees.' },
+    fees: { q: 'How much does it cost to train at Shaan Fitness, Kakinada?', a: 'It depends on how you train and, for general membership, the time you start. Answer six quick questions in Book your plan: you see the plan that fits you, with live times and prices, before you pay anything.' },
+    feesNoPrice: { q: 'How much does it cost to train at Shaan Fitness, Kakinada?', a: 'We have small-group, side-by-side and one-on-one coaching, and general membership by start time. Book your plan shows you the price for your choice, or call or WhatsApp us.' },
+    bookPay: { q: 'Is it safe to pay online?', a: 'Yes. Payments go through Razorpay by UPI, card, net banking or wallet, and we never see your card or UPI details. Your receipt comes on screen and on WhatsApp, and by email if you give one.' },
+    bookRefund: { q: 'Can I get a refund or change my start time?', a: 'Memberships are non-refundable. You can ask to change your start time: the front desk approves it when there is a seat, and the new time’s price applies.' },
+    bookStart: { q: 'What happens after I book?', a: 'We call you to confirm your first session. Come 10 minutes early on your start date: we set up your biometric entry, and your first session starts with an assessment.' },
     timings: { q: 'What are the gym timings?', a: 'We are open {{days}}, {{hours}}. Batches start throughout the morning and evening.' },
     assess: { q: 'What happens at the assessment?', a: 'A coach checks your posture, mobility and strength, asks about your health history and your goal, and tells you which subscription fits. Book it with the form on this page or on WhatsApp.' },
     women: { q: 'Is there a woman trainer?', a: 'Yes. Our team includes a woman trainer, and there are changing rooms and showers on site. For complete privacy, choose one-to-one personal training.' },
@@ -367,7 +375,7 @@ const en = {
     where: { q: 'Where is Shaan Fitness in Kakinada?', a: '{{address}}.' },
     facilities: { q: 'Do you have steam and sauna?', a: 'Yes. Members can use {{list}}.' },
     sessions: { q: 'How many sessions are in a plan?', a: 'Each {{term}} plan has {{count}} coached sessions.' },
-    cost: { q: 'How much does a personal trainer cost in Kakinada?', a: 'At Shaan Fitness: {{list}}, with your coach beside you for every session.' },
+    cost: { q: 'How much does a personal trainer cost in Kakinada?', a: 'It depends on whether you train one-on-one or side by side with a partner, and for how long. Book your plan shows the price for your choice, with live times, before you pay.' },
     pace: { q: 'How much weight can I lose in a month?', a: 'A safe pace for most people is about half to one kilogram a week. Your coach sets your target after the assessment.' },
     supplements: { q: 'Do I need supplements?', a: 'No. Your diet plan uses regular food. Supplements are optional and your coach will tell you honestly if they help.' },
     certified: { q: 'Is Shaan Fitness a certified gym?', a: 'Yes. Shaan Fitness is Andhra Pradesh’s first IREFs certified gym (Indian Register for Exercise Facilities), under the Swastha Bharat Abhiyan, from 8 July 2025 to 7 July 2027. See our listing at irefs.in, Unique ID IREFS1042.' },
@@ -383,7 +391,7 @@ const te: Copy = {
     training: 'ట్రైనింగ్', personal: 'పర్సనల్ ట్రైనింగ్', group: 'గ్రూప్ ట్రైనింగ్', weightLoss: 'వెయిట్ లాస్', plans: 'సబ్‌స్క్రిప్షన్లు',
     timings: 'టైమింగ్స్', coaches: 'కోచ్‌లు', results: 'ట్రాన్స్‌ఫర్మేషన్స్', about: 'మా గురించి', contact: 'సంప్రదించండి', home: 'హోమ్', events: 'ఈవెంట్లు', certified: 'IREFs సర్టిఫైడ్',
     menu: 'మెనూ', close: 'మెనూ మూసివేయండి', login: 'లాగిన్', join: 'ఆన్‌లైన్‌లో చేరండి', openApp: 'నా షాన్ యాప్', openDashboard: 'స్టాఫ్ డాష్‌బోర్డ్',
-    trial: 'అసెస్‌మెంట్ బుక్ చేయండి', call: 'కాల్', whatsapp: 'WhatsApp', skip: 'కంటెంట్‌కు వెళ్ళండి',
+    book: 'ఆన్‌లైన్ బుకింగ్', trial: 'మీ ప్లాన్ బుక్ చేయండి', call: 'కాల్', whatsapp: 'WhatsApp', skip: 'కంటెంట్‌కు వెళ్ళండి',
   },
   live: {
     openUntil: 'ఇప్పుడు తెరిచి ఉంది, {{time}} వరకు', opensAt: 'ఈరోజు {{time}} కి తెరుస్తాం', opensOn: '{{day}} {{time}} కి తెరుస్తాం', closedNow: 'ఇప్పుడు మూసి ఉంది',
@@ -648,8 +656,11 @@ const te: Copy = {
     findTitle: 'మమ్మల్ని కనుగొనండి', talkTitle: 'మాతో మాట్లాడండి',
   },
   faqs: {
-    fees: { q: 'కాకినాడ షాన్ ఫిట్‌నెస్‌లో ట్రైనింగ్‌కు ఎంత ఖర్చు?', a: 'సబ్‌స్క్రిప్షన్లు {{from}} నుండి మొదలవుతాయి: {{list}}. ప్రతి సబ్‌స్క్రిప్షన్‌లో కోచింగ్, షాన్ యాప్ ఉంటాయి.' },
-    feesNoPrice: { q: 'కాకినాడ షాన్ ఫిట్‌నెస్‌లో ట్రైనింగ్‌కు ఎంత ఖర్చు?', a: 'చిన్న గ్రూప్, పక్కపక్కనే, వన్-ఆన్-వన్ కోచింగ్ ఉన్నాయి. ప్రస్తుత ఫీజుల కోసం కాల్ లేదా WhatsApp చేయండి.' },
+    fees: { q: 'కాకినాడ షాన్ ఫిట్‌నెస్‌లో ట్రైనింగ్‌కు ఎంత ఖర్చు?', a: 'మీరు ఎలా ట్రైన్ అవుతారు, జనరల్ మెంబర్‌షిప్‌కు మీరు మొదలుపెట్టే సమయం మీద ఆధారపడి ఉంటుంది. "మీ ప్లాన్ బుక్ చేయండి"లో ఆరు చిన్న ప్రశ్నలకు సమాధానం ఇవ్వండి: చెల్లించే ముందే మీకు సరిపోయే ప్లాన్, లైవ్ టైమ్స్, ధరలు చూస్తారు.' },
+    feesNoPrice: { q: 'కాకినాడ షాన్ ఫిట్‌నెస్‌లో ట్రైనింగ్‌కు ఎంత ఖర్చు?', a: 'చిన్న గ్రూప్, పక్కపక్కనే, వన్-ఆన్-వన్ కోచింగ్, సమయాన్ని బట్టి జనరల్ మెంబర్‌షిప్ ఉన్నాయి. "మీ ప్లాన్ బుక్ చేయండి" మీ ఎంపికకు ధర చూపిస్తుంది, లేదా కాల్ / WhatsApp చేయండి.' },
+    bookPay: { q: 'ఆన్‌లైన్‌లో చెల్లించడం సురక్షితమా?', a: 'అవును. చెల్లింపులు Razorpay ద్వారా UPI, కార్డు, నెట్ బ్యాంకింగ్ లేదా వాలెట్‌తో జరుగుతాయి, మీ కార్డు లేదా UPI వివరాలు మాకు కనిపించవు. రసీదు స్క్రీన్‌పై, WhatsAppలో, ఈమెయిల్ ఇస్తే ఈమెయిల్‌లో వస్తుంది.' },
+    bookRefund: { q: 'రిఫండ్ వస్తుందా, లేదా సమయం మార్చుకోవచ్చా?', a: 'మెంబర్‌షిప్‌లు రిఫండ్ కావు. మొదలయ్యే సమయం మార్చమని అడగవచ్చు: సీటు ఉంటే ఫ్రంట్ డెస్క్ అనుమతిస్తుంది, కొత్త సమయం ధర వర్తిస్తుంది.' },
+    bookStart: { q: 'బుక్ చేసిన తర్వాత ఏమిటి?', a: 'మీ మొదటి సెషన్ నిర్ధారించడానికి కాల్ చేస్తాం. మొదటి రోజు 10 నిమిషాలు ముందుగా రండి: బయోమెట్రిక్ ఎంట్రీ సెట్ చేస్తాం, మొదటి సెషన్ అసెస్‌మెంట్‌తో మొదలవుతుంది.' },
     timings: { q: 'జిమ్ టైమింగ్స్ ఏమిటి?', a: 'మేము {{days}}, {{hours}} తెరిచి ఉంటాం. ఉదయం, సాయంత్రం అంతా బ్యాచ్‌లు మొదలవుతాయి.' },
     assess: { q: 'అసెస్‌మెంట్‌లో ఏం జరుగుతుంది?', a: 'కోచ్ మీ పోస్చర్, మొబిలిటీ, బలం చూస్తారు, మీ ఆరోగ్య చరిత్ర, లక్ష్యం అడుగుతారు, ఏ సబ్‌స్క్రిప్షన్ సరిపోతుందో చెబుతారు. ఈ పేజీలోని ఫారంతో లేదా WhatsAppలో బుక్ చేయండి.' },
     women: { q: 'మహిళా ట్రైనర్ ఉన్నారా?', a: 'అవును. మా బృందంలో మహిళా ట్రైనర్ ఉన్నారు, చేంజింగ్ రూమ్‌లు, షవర్లు కూడా ఉన్నాయి. పూర్తి ప్రైవసీ కోసం వన్-టు-వన్ పర్సనల్ ట్రైనింగ్ ఎంచుకోండి.' },
@@ -658,7 +669,7 @@ const te: Copy = {
     where: { q: 'కాకినాడలో షాన్ ఫిట్‌నెస్ ఎక్కడ ఉంది?', a: '{{address}}.' },
     facilities: { q: 'స్టీమ్, సౌనా ఉన్నాయా?', a: 'అవును. సభ్యులు {{list}} వాడుకోవచ్చు.' },
     sessions: { q: 'ఒక ప్లాన్‌లో ఎన్ని సెషన్లు?', a: 'ప్రతి {{term}} ప్లాన్‌లో {{count}} కోచ్ సెషన్లు ఉంటాయి.' },
-    cost: { q: 'కాకినాడలో పర్సనల్ ట్రైనర్‌కు ఎంత ఖర్చు?', a: 'షాన్ ఫిట్‌నెస్‌లో: {{list}}, ప్రతి సెషన్‌లో కోచ్ మీ పక్కనే.' },
+    cost: { q: 'కాకినాడలో పర్సనల్ ట్రైనర్‌కు ఎంత ఖర్చు?', a: 'వన్-ఆన్-వన్ లేదా పార్ట్‌నర్‌తో పక్కపక్కనే, ఎన్ని వారాలు అన్నదాన్ని బట్టి ఉంటుంది. "మీ ప్లాన్ బుక్ చేయండి" చెల్లించే ముందే మీ ఎంపికకు ధర, లైవ్ టైమ్స్ చూపిస్తుంది.' },
     pace: { q: 'ఒక నెలలో ఎంత బరువు తగ్గవచ్చు?', a: 'చాలా మందికి వారానికి అర కేజీ నుండి ఒక కేజీ సురక్షితమైన వేగం. అసెస్‌మెంట్ తర్వాత కోచ్ మీ లక్ష్యం నిర్ణయిస్తారు.' },
     supplements: { q: 'సప్లిమెంట్లు అవసరమా?', a: 'లేదు. మీ డైట్ ప్లాన్ సాధారణ ఆహారాన్నే వాడుతుంది. సప్లిమెంట్లు ఐచ్ఛికం, అవి ఉపయోగపడితే కోచ్ నిజాయితీగా చెబుతారు.' },
     certified: { q: 'షాన్ ఫిట్‌నెస్ సర్టిఫైడ్ జిమ్‌నా?', a: 'అవును. షాన్ ఫిట్‌నెస్ ఆంధ్రప్రదేశ్‌లో మొదటి IREFs (ఇండియన్ రిజిస్టర్ ఫర్ ఎక్సర్‌సైజ్ ఫెసిలిటీస్) సర్టిఫైడ్ జిమ్, స్వస్థ భారత్ అభియాన్ కింద 8 జూలై 2025 నుంచి 7 జూలై 2027 వరకు. యూనిక్ ID IREFS1042తో irefs.inలో మా లిస్టింగ్ చూడండి.' },

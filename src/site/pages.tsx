@@ -14,6 +14,7 @@ import { EventCards, EventPage, EventsList } from './eventPages'
 import { isEventId, type EventId } from './events'
 import { GuidePage } from './guidePages'
 import { CertBadge, CertifiedPage } from './certified'
+import { BookPage } from './book/BookPage'
 import { guideById, isGuideId, type GuideId } from './guides'
 
 // One component per page. Each page answers one search ("personal trainer in Kakinada", "gym timings", …), ends with
@@ -31,7 +32,7 @@ function Story({ title, text, aside }: { title: string; text: string; aside?: Re
   )
 }
 
-const hero = (c: Copy, id: Exclude<PageId, 'home' | 'events' | EventId | GuideId>) => {
+const hero = (c: Copy, id: Exclude<PageId, 'home' | 'events' | 'book' | EventId | GuideId>) => {
   const k = id === 'coaches' ? c.coachesPage : id === 'results' ? c.resultsPage : c[id]
   return { title: k.h1, intro: k.intro }
 }
@@ -60,6 +61,7 @@ function Body({ id, site }: { id: PageId; site: SiteInfo | null }) {
   if (isGuideId(id)) return <GuidePage id={id} site={site} />
   if (isEventId(id)) return <EventPage id={id} />
   if (id === 'certified') return <CertifiedPage />
+  if (id === 'book') return <BookPage site={site} />
   const h = hero(c, id)
   const top = <PageHero id={id} title={h.title} intro={h.intro} site={site} />
   switch (id) {
@@ -187,7 +189,7 @@ export function SitePage({ id }: { id: PageId }) {
     <SiteLayout>
       <Body id={id} site={site} />
       <Faq items={faqFor(id, site, c, lang)} />
-      <Cta site={site} page={id} />
+      {id !== 'book' && <Cta site={site} page={id} />}
     </SiteLayout>
   )
 }

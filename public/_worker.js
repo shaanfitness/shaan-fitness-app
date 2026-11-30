@@ -45,10 +45,27 @@ async function iclock(request, env, url) {
   }
 }
 
+// Razorpay's webhook (Razorpay › Webhooks: https://www.shaanfitness.com/razorpay/webhook). The body goes to the database
+// exactly as it came, with Razorpay's signature, so the database can check it with the webhook secret the owner set in
+// the dashboard. Anything not signed with that secret changes nothing. A failure answers 500, so Razorpay sends it again.
+async function razorpayWebhook(request, env) {
+  if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 })
+  try {
+    const body = await request.text()
+    if (body.length > 200000) return new Response('Too large', { status: 413 })
+    const out = await rpc(env, 'razorpay_webhook', { p_body: body, p_signature: request.headers.get('x-razorpay-signature') || '' })
+    return new Response(String(out ?? 'ok'), { status: out === 'bad signature' ? 401 : 200, headers: { 'Cache-Control': 'no-store' } })
+  } catch (e) {
+    console.error('razorpay webhook', String(e))
+    return new Response('ERROR', { status: 500 })
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url)
     if (/^\/iclock(\/|$)/i.test(url.pathname)) return iclock(request, env, url)
+    if (url.pathname === '/razorpay/webhook') return razorpayWebhook(request, env)
     // One address for everyone: shaanfitness.com goes to www.shaanfitness.com.
     if (url.hostname === 'shaanfitness.com') {
       url.hostname = 'www.shaanfitness.com'

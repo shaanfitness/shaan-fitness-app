@@ -16,7 +16,7 @@ import type { Studio } from '../../db/types'
 const TEXT_KEYS = ['hero_title', 'hero_text', 'about', 'hero_image_url', 'opening_hours', 'whatsapp', 'phone', 'instagram', 'facebook', 'youtube', 'map_url'] as const
 const STUDIO_KEYS = ['tag_line', 'mobile', 'landline', 'email', 'street1', 'street2', 'city', 'state', 'pincode'] as const
 const SHOW_KEYS = [
-  ['show_prices', 'Prices', 'The price of each subscription. Off: visitors are asked to message you for the fee.'],
+  ['show_prices', 'Prices', 'Plan prices on the app’s join screen. The website itself shows prices only in Book your plan, after the questions (Settings › Online booking).'],
   ['show_sizes', 'Group sizes', 'People per coach, drawn as figures. Off: no numbers and no figures.'],
   ['show_timings', 'Timings', 'Opening hours and batch start times, worked out from your active batches.'],
   ['show_trainers', 'Coaches', 'Trainers with “Show in member app” on.'],
@@ -114,7 +114,7 @@ function WebsiteForm({ studio }: { studio: Studio }) {
 
   return (
     <>
-      <PageHeader title="Website" sub="What visitors see on your website: its subscriptions, prices, group sizes, words and contact numbers. Changes show as soon as you save."
+      <PageHeader title="Website" sub="What visitors see on your website: its subscriptions, group sizes, words and contact numbers. Changes show as soon as you save."
         actions={<a href="/" target="_blank" rel="noreferrer" className="btn btn-sm">Open the website</a>} />
       <form onSubmit={(e) => { e.preventDefault(); save() }} className="flex max-w-[900px] flex-col pb-10">
         <Section title="Front page" id="ws-front">
@@ -147,7 +147,7 @@ function WebsiteForm({ studio }: { studio: Studio }) {
           <div className="card grid gap-4 p-5">
             <p className="m-0 text-[13px] text-muted">
               The ways to train the website sells, in this order. “People per coach” is the group size: the website draws one figure for each person,
-              so 8 draws eight and 6 draws six. Prices and group sizes show only while their switches under “Show on the website” are on.
+              so 8 draws eight and 6 draws six. Group sizes show only while their switch is on. Prices are never shown on these cards: each card leads to Book your plan, where the price comes after the questions.
             </p>
             {!ready && <Notice tone="warn">The website is showing your three standard subscriptions. To change them from here, the database needs its latest update first (the update file from Claude, pasted into Supabase). Everything else on this page saves as usual.</Notice>}
             {f.offers.map((o, i) => (
@@ -156,7 +156,7 @@ function WebsiteForm({ studio }: { studio: Studio }) {
                 <Field label="Name" id={`ws-o-name-${i}`} className="sm:col-span-3"><TextInput id={`ws-o-name-${i}`} value={o.name} onChange={setOffer(i, 'name')} maxLength={60} placeholder="Advanced Training" /></Field>
                 <Field label="One line about it" id={`ws-o-note-${i}`} className="sm:col-span-3"><TextInput id={`ws-o-note-${i}`} value={o.note} onChange={setOffer(i, 'note')} maxLength={120} placeholder="Group of 8 approx" /></Field>
                 <Field label="People per coach" id={`ws-o-size-${i}`} className="sm:col-span-2"><TextInput id={`ws-o-size-${i}`} inputMode="numeric" value={o.size} onChange={setOffer(i, 'size')} maxLength={2} /></Field>
-                <Field label="Price (₹)" id={`ws-o-price-${i}`} className="sm:col-span-2" hint="Empty: “Ask us for the fee”."><TextInput id={`ws-o-price-${i}`} inputMode="numeric" value={o.price} onChange={setOffer(i, 'price')} maxLength={9} /></Field>
+                <Field label="Price (₹)" id={`ws-o-price-${i}`} className="sm:col-span-2" hint="For your records; the website doesn’t show it."><TextInput id={`ws-o-price-${i}`} inputMode="numeric" value={o.price} onChange={setOffer(i, 'price')} maxLength={9} /></Field>
                 <Field label="Weeks" id={`ws-o-weeks-${i}`} className="sm:col-span-2"><TextInput id={`ws-o-weeks-${i}`} inputMode="numeric" value={o.weeks} onChange={setOffer(i, 'weeks')} maxLength={2} /></Field>
                 <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-6">
                   <People size={whole(o.size)} />

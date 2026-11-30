@@ -1,0 +1,132 @@
+import { publicRpc, getSupabase } from '../lib/rest'
+
+// Booking and paying online (supabase/migrations/…_online_booking.sql). The website reads what is sold and the live
+// seats without an account; "Pay" holds a seat and makes a Razorpay order; the checkout's signature (or Razorpay's
+// webhook, or the 5-minute check) makes the member. The dashboard edits what is sold and lists the bookings.
+
+export type ProgramCode = 'advanced' | 'elite' | 'vip' | 'club5am' | 'dayclub' | 'evening' | (string & {})
+
+export interface BookingTerm {
+  code: string; label: string; days: number; sessions: number | null; extension_days: number
+  price: number | null; general_price: number | null; steam: string | null
+}
+export interface BookingProgram {
+  code: ProgramCode; name: string; family: 'coaching' | 'general'; kind: 'gym' | 'pt'; active?: boolean
+  format: string | null; summary: string | null; includes: string[]; sale_from: string | null; start_from: string | null
+  terms: BookingTerm[]
+  window?: { min: string; max: string; open: boolean; opens: string | null }
+}
+export interface BookingSlot {
+  id: string; program: ProgramCode; label: string; start: string; end: string; note: string | null; capacity: number
+  prices: Record<string, number> | null
+}
+export interface Founding { active: boolean; program?: string; limit?: number; left?: number; from?: string; to?: string }
+export interface BookingCatalog {
+  enabled: boolean; pay: boolean; mode: 'test' | 'live' | null; today: string; hold_minutes: number
+  founding: Founding; programs: BookingProgram[]; slots: BookingSlot[]
+}
+export interface SlotAvailability {
+  id: string; label: string; start: string; end: string; note: string | null; capacity: number; left: number
+  price: number; general_price: number | null
+}
+export interface Availability { start: string; end: string; window: NonNullable<BookingProgram['window']>; founding: Founding; slots: SlotAvailability[] }
+
+export interface PayPayload {
+  mode: 'pay'; token: string; key: string; order_id: string; amount: number; currency: 'INR'; name: string; description: string
+  prefill: { name: string; email: string; contact: string }; hold_until: string
+}
+export type StartResult = PayPayload | { mode: 'request'; token: string | null }
+
+export interface BookingReceipt {
+  status: 'requested' | 'held' | 'paid' | 'expired' | 'replaced' | 'failed'; token: string; name: string; phone: string; email: string | null
+  program: string; program_name: string; term: string; term_label: string; slot_text: string
+  plan: { family?: string; format?: string; days?: number; sessions?: number | null; extension_days?: number; steam?: string | null; note?: string | null; label?: string; start?: string; end?: string }
+  start_date: string; end_date: string; amount: number; general_price: number | null; founding: boolean
+  hold_until: string | null; paid_at: string | null; receipt_no: string | null; invoice_no: string | null; member_code: string | null
+  payment_ref: string | null; method: string | null; created_at: string
+  studio: { name: string; branch: string | null; address: string; phone: string | null; email: string | null; gstin: string | null }
+}
+
+export const bookingCatalog = () => publicRpc<BookingCatalog | null>('booking_catalog', { p_slug: null })
+export const bookingAvailability = (p: { program: string; term: string; start?: string | null }) =>
+  publicRpc<Availability>('booking_availability', { p: { ...p, start: p.start ?? null } })
+export const bookingStart = (p: Record<string, unknown>) => publicRpc<StartResult>('booking_start', { p })
+export const bookingConfirm = (p: { token: string; order_id: string; payment_id: string; signature: string }) =>
+  publicRpc<{ status: 'paid'; token: string }>('booking_confirm', { p })
+export const bookingReceipt = (token: string) => publicRpc<BookingReceipt | null>('booking_receipt', { p_token: token })
+export const bookingCheck = (token: string) => publicRpc<BookingReceipt | null>('booking_check', { p_token: token })
+
+/** The price of a slot for a plan length: the start time's own price, or the program's. */
+export const slotPrice = (slot: Pick<BookingSlot, 'prices'>, term: BookingTerm) => slot.prices?.[term.code] ?? term.price ?? null
+
+// Razorpay's checkout script, loaded the first time someone is about to pay.
+interface RazorpayResponse { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string }
+interface RazorpayFailure { error?: { description?: string; reason?: string } }
+interface RazorpayInstance { open: () => void; on: (ev: 'payment.failed', cb: (r: RazorpayFailure) => void) => void }
+type RazorpayCtor = new (o: Record<string, unknown>) => RazorpayInstance
+declare global { interface Window { Razorpay?: RazorpayCtor } }
+
+let loading: Promise<RazorpayCtor> | null = null
+export function loadRazorpay(): Promise<RazorpayCtor> {
+  if (window.Razorpay) return Promise.resolve(window.Razorpay)
+  loading ??= new Promise<RazorpayCtor>((resolve, reject) => {
+    const s = document.createElement('script')
+    s.src = 'https://checkout.razorpay.com/v1/checkout.js'
+    s.async = true
+    s.onload = () => (window.Razorpay ? resolve(window.Razorpay) : reject(new Error('Razorpay did not load')))
+    s.onerror = () => { loading = null; reject(new Error('Razorpay did not load')) }
+    document.head.appendChild(s)
+  })
+  return loading
+}
+
+/** Opens Razorpay's checkout for an order. Resolves with the payment once Razorpay says it went through; resolves
+ *  null when the person closes the window; `onFail` hears about failed attempts (they can retry in the window). */
+export async function payWithRazorpay(p: PayPayload, opts: { color: string; onFail: (msg: string) => void }) {
+  const Razorpay = await loadRazorpay()
+  return new Promise<RazorpayResponse | null>((resolve) => {
+    const rzp = new Razorpay({
+      key: p.key, amount: p.amount, currency: p.currency, name: p.name, description: p.description, order_id: p.order_id,
+      prefill: p.prefill, notes: { booking: p.token }, theme: { color: opts.color }, retry: { enabled: true },
+      handler: (r: RazorpayResponse) => resolve(r),
+      modal: { ondismiss: () => resolve(null), confirm_close: true, escape: false },
+    })
+    rzp.on('payment.failed', (r) => opts.onFail(r.error?.description || 'The payment did not go through.'))
+    rzp.open()
+  })
+}
+
+// Dashboard -------------------------------------------------------------------------------------------------------------
+export interface AdminSlot extends BookingSlot { batch_id: string | null; batch_name: string | null; active: boolean; taken: number }
+export interface BookingSettings {
+  enabled: boolean; key_id: string | null; hold_minutes: number; days_ahead: number; site_url: string
+  founding: { program: string; from: string; to: string; limit: number } | null; programs: BookingProgram[]
+}
+export interface BookingAdmin {
+  settings: BookingSettings; saved: boolean; http: boolean; pay: boolean
+  secrets: Partial<Record<'razorpay_key_secret' | 'razorpay_webhook_secret', string>>
+  founding: Founding; slots: AdminSlot[]; batches: { id: string; name: string; start: string; end: string }[]
+}
+export interface OnlineBooking {
+  id: string; created_at: string; status: BookingReceipt['status']; name: string; phone: string; email: string | null
+  program: string; program_name: string; term_label: string; slot_text: string; start_date: string; end_date: string
+  amount: number; general_price: number | null; founding: boolean; summary: string | null; recommended: string | null
+  hold_until: string | null; paid_at: string | null; paid_via: string | null; captured_at: string | null
+  rzp_order_id: string | null; rzp_payment_id: string | null; rzp_method: string | null
+  member_id: string | null; subscription_id: string | null; invoice_no: string | null; receipt_no: string | null
+  over_capacity: boolean; lead_at: string | null; last_error: string | null; token: string
+  member_code: string | null; enquiry_code: string | null
+}
+
+async function rpc<T>(fn: string, args: Record<string, unknown>) {
+  const res = await (await getSupabase()).rpc(fn, args)
+  if (res.error) throw new Error(res.error.message)
+  return res.data as T
+}
+export const bookingAdmin = (studioId: string) => rpc<BookingAdmin>('booking_admin', { p_studio: studioId })
+export const saveBookingSettings = (studioId: string, p: Partial<BookingSettings>) => rpc<null>('save_booking_settings', { p_studio: studioId, p })
+export const saveOnlineSlots = (studioId: string, slots: unknown[]) => rpc<null>('save_online_slots', { p_studio: studioId, p: slots })
+export const setStudioSecret = (studioId: string, key: 'razorpay_key_secret' | 'razorpay_webhook_secret', value: string) =>
+  rpc<null>('set_studio_secret', { p_studio: studioId, p_key: key, p_value: value })
+export const onlineBookings = (studioId: string, status?: string | null) => rpc<OnlineBooking[]>('online_booking_list', { p_studio: studioId, p_status: status ?? null, p_limit: 300 })
+export const recheckBooking = (id: string) => rpc<string>('booking_recheck', { p_id: id })

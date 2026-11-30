@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { googlePlace, mapsLink, type SiteInfo } from '../db/site'
 import { COPY, PATHS, SEO, type Lang, type PageId } from './content'
-import { faqFor, offerTier, offers, openSpans, rupees } from './data'
+import { faqFor, offerTier, offers, openSpans } from './data'
 import { eventById, isEventId, type EventId } from './events'
 import { guideById, isGuideId, type GuideId } from './guides'
 
@@ -25,7 +25,6 @@ export function jsonLd(id: PageId, site: SiteInfo | null, origin: string, lang: 
     const spans = openSpans(site)
     const hours: Record<string, string[]> = {}
     for (let d = 1; d <= 7; d++) for (const [a, b] of spans[d]) (hours[`${hhmm(a)}-${hhmm(b)}`] ??= []).push(DAYS[d - 1])
-    const priced = offers(site).filter((o) => o.price != null).sort((a, b) => a.price! - b.price!)
     out.push({
       '@context': 'https://schema.org', '@type': 'HealthClub', '@id': gymId, name: s.name, alternateName: 'SHAAN',
       slogan: s.tag_line ?? undefined, description: SEO.home.description, url: `${origin}/`, logo: `${origin}/icon-512.png`, image: `${origin}/og.png`,
@@ -36,19 +35,17 @@ export function jsonLd(id: PageId, site: SiteInfo | null, origin: string, lang: 
       hasMap: googlePlace(s)?.listing ?? mapsLink(s, w),
       ...(googlePlace(s) ? { geo: { '@type': 'GeoCoordinates', latitude: googlePlace(s)!.lat, longitude: googlePlace(s)!.lng } } : {}),
       openingHoursSpecification: Object.entries(hours).map(([k, days]) => ({ '@type': 'OpeningHoursSpecification', dayOfWeek: days, opens: k.slice(0, 5), closes: k.slice(6) })),
-      priceRange: priced.length ? `${rupees(priced[0].price!)} - ${rupees(priced[priced.length - 1].price!)}` : '₹₹',
+      priceRange: '₹₹',
       amenityFeature: s.facilities.slice(0, 12).map((f) => ({ '@type': 'LocationFeatureSpecification', name: f, value: true })),
       // The studio's IREFs membership (certificate: Unique ID IREFS1042, 8 July 2025 to 7 July 2027).
       hasCredential: { '@type': 'EducationalOccupationalCredential', name: 'IREFs Member, Swastha Bharat Abhiyan', credentialCategory: 'certification',
         identifier: 'IREFS1042', url: 'https://irefs.in/center-detail?id=IREFsSBASH0720251042',
         recognizedBy: { '@type': 'Organization', name: 'Indian Register for Exercise Facilities (IREFs)', url: 'https://www.irefs.in/' } },
       sameAs: [googlePlace(s)?.listing, w.instagram, w.facebook, w.youtube, w.twitter, w.linkedin].filter((u): u is string => !!u && /^https:\/\//.test(u)),
-      ...(priced.length ? {
-        hasOfferCatalog: { '@type': 'OfferCatalog', name: 'Subscriptions', itemListElement: priced.map((o) => ({
-          '@type': 'Offer', name: o.name, price: o.price, priceCurrency: 'INR', url: `${origin}${PATHS.plans}`,
-          description: [o.note, `${o.weeks} ${o.weeks === 1 ? 'week' : 'weeks'}`].filter(Boolean).join(', '),
-          category: offerTier(o) === 'group' ? 'Group training' : 'Personal training' })) },
-      } : {}),
+      // The ways to train, without prices: the booking flow shows the price for what fits.
+      hasOfferCatalog: { '@type': 'OfferCatalog', name: 'Ways to train', itemListElement: offers(site).map((o) => ({
+        '@type': 'Offer', name: o.name, url: `${origin}${PATHS.book}`, description: o.note ?? undefined,
+        category: offerTier(o) === 'group' ? 'Group training' : 'Personal training' })) },
     })
   }
   if (id === 'home') out.push({ '@context': 'https://schema.org', '@type': 'WebSite', name: 'Shaan Fitness', url: `${origin}/`, inLanguage: ['en-IN', 'te-IN'] })
@@ -86,24 +83,17 @@ export function jsonLd(id: PageId, site: SiteInfo | null, origin: string, lang: 
 
 const NAV_NAME: Record<Exclude<PageId, EventId | GuideId>, string> = {
   home: 'Home', personal: 'Personal training', group: 'Group training', weightLoss: 'Weight loss', plans: 'Membership plans',
-  timings: 'Gym timings', coaches: 'Coaches', results: 'Transformations', about: 'About', contact: 'Contact', events: 'Events', certified: 'IREFs certified',
+  timings: 'Gym timings', coaches: 'Coaches', results: 'Transformations', about: 'About', contact: 'Contact', events: 'Events', certified: 'IREFs certified', book: 'Book online',
 }
 const navName = (id: PageId) => (isEventId(id) ? eventById(id).copy.en.name : isGuideId(id) ? guideById(id).copy.en.nav : NAV_NAME[id])
 
 export interface Head { title: string; description: string; canonical: string; image: string; jsonld: Record<string, unknown>[] }
-/** The subscriptions page description carries live prices when the studio shows them. */
-function describe(id: PageId, site: SiteInfo | null) {
-  const base = SEO[id].description
-  if (id !== 'plans' || !site) return base
-  const priced = offers(site).filter((o) => o.price != null)
-  if (!priced.length) return base
-  const text = `Fees at Shaan Fitness, Kakinada: ${priced.map((o) => `${o.name} ${rupees(o.price!)}`).join(', ')}. Every session is coached. It starts with an assessment.`
-  return text.length <= 160 ? text : base
-}
+/** Descriptions never carry prices: they come with the booking flow. */
+const describe = (id: PageId) => SEO[id].description
 
 export function headFor(id: PageId, site: SiteInfo | null, origin: string): Head {
   const image = isEventId(id) && eventById(id).image ? `${origin}${eventById(id).image}` : `${origin}/og.png`
-  return { title: SEO[id].title, description: describe(id, site), canonical: origin + (PATHS[id] === '/' ? '/' : PATHS[id]), image, jsonld: jsonLd(id, site, origin) }
+  return { title: SEO[id].title, description: describe(id), canonical: origin + (PATHS[id] === '/' ? '/' : PATHS[id]), image, jsonld: jsonLd(id, site, origin) }
 }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')

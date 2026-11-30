@@ -116,13 +116,8 @@ export const services = (site: SiteInfo) => {
 export function faqFor(id: PageId, site: SiteInfo | null, c: Copy, lang: Lang): { q: string; a: string }[] {
   const f = c.faqs
   const out: { q: string; a: string }[] = []
-  const list = offers(site)
-  const priced = list.filter((o) => o.price != null)
-  const from = fromPrice(list)
-  const weeks = (o: SiteOffer) => fill(c.subs.forTerm, { term: weeksText(o.weeks, c) })
-  const fees = () => out.push(from != null
-    ? { q: f.fees.q, a: fill(f.fees.a, { from: rupees(from), list: priced.map((o) => `${o.name} ${rupees(o.price!)} ${weeks(o)}`).join(', ') }) }
-    : f.feesNoPrice)
+  // Fees are never quoted here: the booking flow shows the price for what fits, after a few questions.
+  const fees = () => out.push(f.fees)
   const timings = () => { if (site) { const h = hoursSentence(site, c, lang); if (h.days) out.push({ q: f.timings.q, a: fill(f.timings.a, h) }) } }
   const where = () => { if (site) out.push({ q: f.where.q, a: fill(f.where.a, { address: addressText(site) }) }) }
   const sessions = () => { const cy = site ? cycle(site) : null; if (cy?.sessions) out.push({ q: f.sessions.q, a: fill(f.sessions.a, { count: cy.sessions, term: term({ tenure_value: cy.days, tenure_unit: 'days' }, c) }) }) }
@@ -130,10 +125,7 @@ export function faqFor(id: PageId, site: SiteInfo | null, c: Copy, lang: Lang): 
     const fac = (site?.studio.facilities ?? []).filter((x) => /steam|sauna|locker|shower|changing/i.test(x))
     if (fac.some((x) => /steam|sauna/i.test(x))) out.push({ q: f.facilities.q, a: fill(f.facilities.a, { list: fac.map((x) => x.toLowerCase()).join(', ') }) })
   }
-  const cost = () => {
-    const personal = priced.filter((o) => offerTier(o) !== 'group')
-    if (personal.length) out.push({ q: f.cost.q, a: fill(f.cost.a, { list: personal.map((o) => `${o.name} ${rupees(o.price!)} ${weeks(o)}`).join(', ') }) })
-  }
+  const cost = () => out.push(f.cost)
   switch (id) {
     case 'home': fees(); timings(); out.push(f.assess, f.women, f.weight, f.beginner); where(); steam(); out.push(f.certified); break
     case 'personal': cost(); out.push(f.women); sessions(); out.push(f.assess, f.beginner); break
@@ -144,6 +136,7 @@ export function faqFor(id: PageId, site: SiteInfo | null, c: Copy, lang: Lang): 
     case 'contact': where(); timings(); out.push(f.assess); break
     case 'about': out.push(f.beginner, f.women); steam(); out.push(f.certified); break
     case 'certified': out.push(f.certified); where(); break
+    case 'book': out.push(f.bookStart, f.bookPay, f.bookRefund, f.beginner); break
     default:
       if (isGuideId(id)) out.push(...guideById(id).copy[lang].faq)
       break

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { Link } from 'react-router-dom'
 import { telLink, whatsappLink, type SiteInfo } from '../../db/site'
+import { PATHS } from '../content'
 import { Crest, Ic, Squad } from '../art'
 import { offers } from '../data'
 import { useCopy } from '../layout'
@@ -289,7 +291,7 @@ export function HomeHero({ site }: { site: SiteInfo | null }) {
             <h1 id="sf-h1" className="sf-cine-title">{custom ? custom : <><span>{k.h1a}</span> <em>{k.h1b}</em></>}</h1>
             <p>{site?.website.hero_text || k.lede}</p>
             <div className="sf-ctas">
-              <a href="#assessment" tabIndex={ch === 0 ? undefined : -1} className="sf-btn sf-btn-red sf-magnet">{c.nav.trial}</a>
+              <Link to={PATHS.book} viewTransition tabIndex={ch === 0 ? undefined : -1} className="sf-btn sf-btn-red sf-magnet">{c.nav.trial}</Link>
               {wa && <a href={wa} tabIndex={ch === 0 ? undefined : -1} target="_blank" rel="noreferrer" className="sf-btn sf-btn-glass sf-magnet">{Ic.whatsapp(18)}{c.nav.whatsapp}</a>}
             </div>
           </div>
@@ -316,7 +318,7 @@ export function HomeHero({ site }: { site: SiteInfo | null }) {
             <p>{k.c4}</p>
             {/* Only reachable by keyboard once the chapter is on screen; until then Tab skips these invisible buttons. */}
             <div className="sf-ctas">
-              <a href="#assessment" tabIndex={ch === 4 ? undefined : -1} className="sf-btn sf-btn-red sf-magnet">{c.nav.trial}</a>
+              <Link to={PATHS.book} viewTransition tabIndex={ch === 4 ? undefined : -1} className="sf-btn sf-btn-red sf-magnet">{c.nav.trial}</Link>
               {wa && <a href={wa} tabIndex={ch === 4 ? undefined : -1} target="_blank" rel="noreferrer" className="sf-btn sf-btn-glass sf-magnet">{Ic.whatsapp(18)}{c.nav.whatsapp}</a>}
               {tel && <a href={tel} tabIndex={ch === 4 ? undefined : -1} className="sf-btn sf-btn-glass sf-magnet">{Ic.phone(18)}{c.nav.call}</a>}
             </div>

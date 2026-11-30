@@ -58,7 +58,7 @@ with sync_playwright() as p:
     expect(page.locator(".sf-cine-ways li").nth(0).locator(".sf-squad-row .sf-fig")).to_have_count(8)
     expect(page.locator(".sf-cine-ch").nth(4)).to_contain_text("an assessment")
     # The first chapter has the two buttons; after the film, the 24 Oct crest, SHAAN edge to edge and the numbers.
-    expect(page.locator(".sf-cine-ch").nth(0).get_by_role("link", name="Book assessment")).to_have_attribute("href", "#assessment")
+    expect(page.locator(".sf-cine-ch").nth(0).get_by_role("link", name="Book your plan")).to_have_attribute("href", "/book")
     band = page.locator(".sf-crestband")
     expect(band.locator("svg.sf-crest")).to_be_attached()
     expect(band.locator(".sf-word span")).to_have_count(5)
@@ -73,19 +73,20 @@ with sync_playwright() as p:
     # The positioning is carried by what the studio does, never by the words "premium" or "premier".
     assert not re.search(r"premium|premier", page.locator("body").inner_text(), re.I), "premium/premier on the home page"
     expect(page.get_by_text("free trial", exact=False)).to_have_count(0)
-    # The three subscriptions: name, the owner's line, one figure per person, the price.
+    # The three subscriptions: name, the owner's line, one figure per person, no price (that comes in Book your plan).
     subs = page.locator("#subscriptions .sf-sub")
     expect(subs).to_have_count(3)
     expect(subs.nth(0)).to_contain_text("Advanced Training")
     expect(subs.nth(0)).to_contain_text("Group of 8 approx")
     expect(subs.nth(0).locator(".sf-squad-row .sf-fig")).to_have_count(8)
-    expect(subs.nth(0)).to_contain_text("₹4,999")
+    expect(subs.nth(0).get_by_role("link")).to_have_attribute("href", "/book?plan=advanced")
     expect(subs.nth(1)).to_contain_text("Elite Coaching")
     expect(subs.nth(1).locator(".sf-squad-row .sf-fig")).to_have_count(2)
-    expect(subs.nth(1)).to_contain_text("₹7,999")
+    expect(subs.nth(1).get_by_role("link")).to_have_attribute("href", "/book?plan=elite")
     expect(subs.nth(2)).to_contain_text("VIP Coaching")
     expect(subs.nth(2).locator(".sf-squad-row .sf-fig")).to_have_count(1)
-    expect(subs.nth(2)).to_contain_text("₹13,999")
+    expect(subs.nth(2).get_by_role("link")).to_have_attribute("href", "/book?plan=vip")
+    expect(page.locator("#subscriptions")).not_to_contain_text("₹")
     # Calls and WhatsApp go to the studio's public numbers.
     expect(page.locator('a[href="tel:+919642467896"]').first).to_be_attached()
     expect(page.locator('a[href^="https://wa.me/919963547869"]').first).to_be_attached()
@@ -297,7 +298,7 @@ with sync_playwright() as p:
     first = page.locator("#subscriptions .sf-sub").first
     expect(first.locator(".sf-squad-row .sf-fig")).to_have_count(6)
     expect(first).to_contain_text("Group of 6 approx")
-    expect(first).to_contain_text("₹5,499")
+    expect(first).not_to_contain_text("₹")
     expect(page.locator(".sf-cine-ways li").nth(0).locator(".sf-squad-row .sf-fig")).to_have_count(6)
     # Prices off, then group sizes off: neither reaches the page.
     page.goto(BASE + "/settings/website")
@@ -305,7 +306,6 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Save", exact=True).click()
     expect(page.get_by_text("Website saved")).to_be_visible()
     page.goto(BASE + "/")
-    expect(page.locator("#subscriptions .sf-sub").first).to_contain_text("Ask us for the fee")
     expect(page.locator("#subscriptions")).not_to_contain_text("₹")
     expect(page.locator("#subscriptions .sf-sub").first.locator(".sf-squad-row .sf-fig")).to_have_count(6)
     page.goto(BASE + "/settings/website")
@@ -318,7 +318,7 @@ with sync_playwright() as p:
     expect(page.locator("#subscriptions .sf-sub")).to_have_count(2)
     expect(page.locator("#subscriptions .sf-squad")).to_have_count(0)
     expect(page.locator(".sf-cine-ways")).to_have_count(0)
-    expect(page.locator("#subscriptions .sf-sub").first).to_contain_text("₹5,499")
+    expect(page.locator("#subscriptions .sf-sub").first).not_to_contain_text("₹")
     # Back to the studio's three for the rest of the run.
     page.goto(BASE + "/settings/website")
     page.get_by_label("Group sizes", exact=True).check()

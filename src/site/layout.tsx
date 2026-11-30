@@ -34,7 +34,7 @@ export const TRAINING: { id: PageId; icon: keyof typeof Ic; desc: Record<Lang, s
   guideItem('athletes', 'bolt', true),
 ]
 const navLabel = (c: Copy, id: PageId) => (isEventId(id) ? c.nav.events : isGuideId(id) ? guideById(id).copy[c === COPY.te ? 'te' : 'en'].nav : { home: c.nav.home, personal: c.nav.personal, group: c.nav.group, weightLoss: c.nav.weightLoss, plans: c.nav.plans,
-  timings: c.nav.timings, coaches: c.nav.coaches, results: c.nav.results, about: c.nav.about, contact: c.nav.contact, events: c.nav.events, certified: c.nav.certified }[id])
+  timings: c.nav.timings, coaches: c.nav.coaches, results: c.nav.results, about: c.nav.about, contact: c.nav.contact, events: c.nav.events, certified: c.nav.certified, book: c.nav.book }[id])
 
 export function LangSwitch() {
   const { lang } = useCopy()
@@ -134,7 +134,7 @@ function Header() {
         <div className="sf-head-side">
           <span className="sf-hide-sm"><LangSwitch /></span>
           <span className="sf-hide-sm"><Account /></span>
-          <a href="#assessment" className="sf-btn sf-btn-red sf-btn-sm sf-hide-sm sf-magnet">{c.nav.trial}</a>
+          <Link to={PATHS.book} viewTransition className="sf-btn sf-btn-red sf-btn-sm sf-hide-sm sf-magnet">{c.nav.trial}</Link>
           <button type="button" className="sf-burger" aria-expanded={menu} aria-controls="sf-menu" aria-label={c.nav.menu} onClick={() => setMenu(true)}>{Ic.menu(22)}</button>
         </div>
       </div>
@@ -167,7 +167,7 @@ function PhoneMenu({ onClose }: { onClose: () => void }) {
         ))}
       </nav>
       <div className="sf-menu-foot">
-        <a href="#assessment" className="sf-btn sf-btn-red" onClick={onClose}>{c.nav.trial}</a>
+        <Link to={PATHS.book} viewTransition className="sf-btn sf-btn-red" onClick={onClose}>{c.nav.trial}</Link>
         <div style={{ display: 'flex', gap: 10 }}>
           {phone && <a href={telLink(phone) ?? undefined} className="sf-btn" style={{ flex: 1 }}>{Ic.phone(18)}{c.nav.call}</a>}
           {wa && <a href={wa} target="_blank" rel="noreferrer" className="sf-btn" style={{ flex: 1 }}>{Ic.whatsapp(18)}{c.nav.whatsapp}</a>}
@@ -260,7 +260,7 @@ function Dock() {
     <nav className={`sf-dock ${y > 420 ? 'is-up' : ''}`} aria-label={c.nav.trial}>
       {phone ? <a href={telLink(phone) ?? undefined}>{Ic.phone(18)}{c.nav.call}</a> : <span />}
       {wa ? <a href={wa} target="_blank" rel="noreferrer">{Ic.whatsapp(18)}{c.nav.whatsapp}</a> : <span />}
-      <a href="#assessment" className="is-main">{c.nav.trial}</a>
+      <Link to={PATHS.book} viewTransition className="is-main">{c.nav.trial}</Link>
     </nav>
   )
 }

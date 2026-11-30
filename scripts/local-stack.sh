@@ -33,6 +33,10 @@ start() {
   "${PSQL[@]}" -f "$ROOT/supabase/fixtures/test-plans.sql" >/dev/null
   "${PSQL[@]}" -f "$ROOT/supabase/seed-ydl-center.sql" >/dev/null
   "${PSQL[@]}" -f "$ROOT/scripts/local-api/demo-data.sql"
+  # Online booking pays through a stand-in for Razorpay (test keys that only work here).
+  "${PSQL[@]}" -f "$ROOT/supabase/fixtures/razorpay-mock.sql"
+  "${PSQL[@]}" -c "update public.studios set settings = settings || jsonb_build_object('booking', app.booking_settings(id) || '{\"key_id\": \"rzp_test_LOCALMOCK123\"}') where slug = 'shaan-fitness';
+    insert into public.studio_secrets (studio_id, key, value) select id, 'razorpay_key_secret', 'local_mock_secret_0123456789' from public.studios where slug = 'shaan-fitness' on conflict do nothing;"
   node -e "
     const c=require('crypto');const s='local-dev-secret-not-for-production';
     const b=x=>Buffer.from(JSON.stringify(x)).toString('base64url');

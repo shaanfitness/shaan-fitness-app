@@ -4,7 +4,7 @@ import { addressLines, googlePlace, siteHours, telLink, whatsappLink, prettyPhon
 import { publicRpc } from '../lib/rest'
 import { GLYPHS, Ic, PAGE_ART, Squad, cosd, sind } from './art'
 import { PATHS, fill, type PageId } from './content'
-import { addressText, batchTier, clock, cycle, liveStatus, offerTier, offers, openSpans, rupees, services, weeksText, type Tier } from './data'
+import { addressText, batchTier, clock, cycle, liveStatus, offerTier, offers, openSpans, services, type Tier } from './data'
 import { canUseDom, prefersReducedMotion, useCountUp, useInView, useNow } from './motion'
 import { useCopy } from './layout'
 import { guideById, isGuideId } from './guides'
@@ -170,21 +170,16 @@ export const offerNote = (o: SiteOffer, c: ReturnType<typeof useCopy>['c']) => (
 /** "One coach, about 8 people": only when the owner shows group sizes. */
 export const sizeLine = (o: SiteOffer, c: ReturnType<typeof useCopy>['c']) =>
   o.size == null ? null : o.size <= 1 ? c.subs.size.one : o.size === 2 ? c.subs.size.two : fill(c.subs.size.many, { n: o.size })
-/** "₹4,999 for 4 weeks", or nothing when the owner hides prices. */
-export function OfferPrice({ o }: { o: SiteOffer }) {
-  const { c } = useCopy()
-  if (o.price == null) return null
-  return <p className="sf-sub-price"><b>{rupees(o.price)}</b><span>{fill(c.subs.forTerm, { term: weeksText(o.weeks, c) })}</span></p>
-}
+/** The program the booking flow sells for a kind of coaching. */
+const TIER_PROGRAM: Record<Tier, string> = { group: 'advanced', semi: 'elite', elite: 'vip' }
 
-function SubCard({ o, site }: { o: SiteOffer; site: SiteInfo }) {
+function SubCard({ o }: { o: SiteOffer }) {
   const { c } = useCopy()
   const ref = useRef<HTMLElement>(null)
   const seen = useInView(ref)
   const tier = offerTier(o)
   const note = offerNote(o, c)
   const size = sizeLine(o, c)
-  const wa = whatsappLink(site.website.whatsapp || site.studio.mobile, c.lead.waText)
   return (
     <article ref={ref} className={`sf-sub ${seen ? 'is-in' : ''}`}>
       <header>
@@ -194,14 +189,14 @@ function SubCard({ o, site }: { o: SiteOffer; site: SiteInfo }) {
       {o.size != null && <div className="sf-sub-people"><Squad size={o.size} label={size!} coach={c.subs.coach} /><span>{size}</span></div>}
       <p className="sf-sub-text">{c.subs.text[tier]}</p>
       <footer>
-        {o.price != null ? <OfferPrice o={o} /> : wa && <a className="sf-link sf-tap" href={wa} target="_blank" rel="noreferrer">{c.subs.askFee}</a>}
-        <a href="#assessment" className="sf-btn sf-btn-red sf-magnet" data-plan={o.name} data-tier={tier}>{fill(c.subs.choose, { name: o.name })}</a>
+        <Link to={`${PATHS.book}?plan=${TIER_PROGRAM[tier]}`} viewTransition className="sf-btn sf-btn-red sf-magnet" data-plan={o.name} data-tier={tier}>{fill(c.subs.choose, { name: o.name })}</Link>
       </footer>
     </article>
   )
 }
 
-/** The studio's subscriptions, from the dashboard: names, people per coach (drawn as figures) and prices. */
+/** The studio's subscriptions, from the dashboard: names and people per coach (drawn as figures). Prices are shown
+ *  only in the booking flow, once the program that fits has been worked out. */
 export function Subscriptions({ site, only, title, sub, more = true }: { site: SiteInfo; only?: Tier[]; title?: string; sub?: string; more?: boolean }) {
   const { c } = useCopy()
   const list = offers(site).filter((o) => !only || only.includes(offerTier(o)))
@@ -213,7 +208,7 @@ export function Subscriptions({ site, only, title, sub, more = true }: { site: S
           <h2 id="sf-subs" className="sf-h2">{title ?? c.subs.title}</h2>
           <p className="sf-lede">{sub ?? c.subs.sub}</p>
         </div>
-        <div className={`sf-subs is-${Math.min(list.length, 3)}`}>{list.map((o) => <SubCard key={o.name} o={o} site={site} />)}</div>
+        <div className={`sf-subs is-${Math.min(list.length, 3)}`}>{list.map((o) => <SubCard key={o.name} o={o} />)}</div>
         <p className="sf-subs-foot">{c.subs.foot}{more && <> <Link to={PATHS.plans} viewTransition className="sf-link">{c.common.allPlans}</Link></>}</p>
       </div>
     </section>
@@ -568,7 +563,7 @@ export function BmiCheck() {
             <strong>{c.check.band[band]}</strong>
             <p className="sf-small">{fill(c.check.healthy, { low, high })}</p>
             <p style={{ marginTop: 8 }}>{c.check.advice[band]}</p>
-            <div style={{ marginTop: 18 }}><a href="#assessment" className="sf-btn sf-btn-red sf-magnet">{c.check.cta}</a></div>
+            <div style={{ marginTop: 18 }}><Link to={PATHS.book} viewTransition className="sf-btn sf-btn-red sf-magnet">{c.check.cta}</Link></div>
           </div>
         </div>
       </div>
@@ -731,7 +726,7 @@ export function PageHero({ id, title, intro, site }: { id: PageId; title: string
           <h1 id="sf-h1" className="sf-h1">{title}</h1>
           <p className="sf-lede">{intro}</p>
           <div className="sf-ctas" style={{ marginTop: 28 }}>
-            <a href="#assessment" className="sf-btn sf-btn-red sf-magnet">{c.nav.trial}</a>
+            <Link to={PATHS.book} viewTransition className="sf-btn sf-btn-red sf-magnet">{c.nav.trial}</Link>
             {id !== 'plans' && <Link to={PATHS.plans} viewTransition className="sf-btn sf-magnet">{c.common.seePlans}</Link>}
           </div>
         </div>
