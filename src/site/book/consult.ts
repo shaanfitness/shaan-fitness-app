@@ -35,8 +35,9 @@ export type QuestionKey = (typeof QUESTIONS)[number]['key']
 export const answered = (a: Answers, key: QuestionKey) =>
   key === 'name' ? true : key === 'body' || key === 'blockers' ? a[key].length > 0 : a[key] != null
 
-/** The general (open gym) program that runs in a time window; mornings and late evenings are coaching only. */
-export const generalFor = (w: When | null): Code | null => (w === 'dawn' ? 'club5am' : w === 'day' ? 'dayclub' : w === 'evening' ? 'evening' : null)
+/** The general (open gym) program that runs in a time window (Day Club runs 10 AM to 7:30 PM); 6–10 AM and after
+ *  7:30 PM are coaching only. */
+export const generalFor = (w: When | null): Code | null => (w === 'dawn' ? 'club5am' : w === 'day' || w === 'evening' ? 'dayclub' : null)
 
 const RANK: Record<Code, number> = { club5am: 0, dayclub: 0, evening: 0, advanced: 1, elite: 2, vip: 3 }
 export const isGeneral = (c: string) => c === 'club5am' || c === 'dayclub' || c === 'evening'

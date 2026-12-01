@@ -1,3 +1,5 @@
+import { BookingModal, BookLink } from './book/modal'
+import { captureSource } from './book/track'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -134,7 +136,7 @@ function Header() {
         <div className="sf-head-side">
           <span className="sf-hide-sm"><LangSwitch /></span>
           <span className="sf-hide-sm"><Account /></span>
-          <Link to={PATHS.book} viewTransition className="sf-btn sf-btn-red sf-btn-sm sf-hide-sm sf-magnet">{c.nav.trial}</Link>
+          <BookLink className="sf-btn sf-btn-red sf-btn-sm sf-hide-sm sf-magnet">{c.nav.trial}</BookLink>
           <button type="button" className="sf-burger" aria-expanded={menu} aria-controls="sf-menu" aria-label={c.nav.menu} onClick={() => setMenu(true)}>{Ic.menu(22)}</button>
         </div>
       </div>
@@ -167,7 +169,7 @@ function PhoneMenu({ onClose }: { onClose: () => void }) {
         ))}
       </nav>
       <div className="sf-menu-foot">
-        <Link to={PATHS.book} viewTransition className="sf-btn sf-btn-red" onClick={onClose}>{c.nav.trial}</Link>
+        <BookLink className="sf-btn sf-btn-red" onClick={onClose}>{c.nav.trial}</BookLink>
         <div style={{ display: 'flex', gap: 10 }}>
           {phone && <a href={telLink(phone) ?? undefined} className="sf-btn" style={{ flex: 1 }}>{Ic.phone(18)}{c.nav.call}</a>}
           {wa && <a href={wa} target="_blank" rel="noreferrer" className="sf-btn" style={{ flex: 1 }}>{Ic.whatsapp(18)}{c.nav.whatsapp}</a>}
@@ -260,7 +262,7 @@ function Dock() {
     <nav className={`sf-dock ${y > 420 ? 'is-up' : ''}`} aria-label={c.nav.trial}>
       {phone ? <a href={telLink(phone) ?? undefined}>{Ic.phone(18)}{c.nav.call}</a> : <span />}
       {wa ? <a href={wa} target="_blank" rel="noreferrer">{Ic.whatsapp(18)}{c.nav.whatsapp}</a> : <span />}
-      <Link to={PATHS.book} viewTransition className="is-main">{c.nav.trial}</Link>
+      <BookLink className="is-main">{c.nav.trial}</BookLink>
     </nav>
   )
 }
@@ -268,6 +270,7 @@ function Dock() {
 export function SiteLayout({ children }: { children: ReactNode }) {
   const { c, lang } = useCopy()
   usePointerEffects()
+  useEffect(() => { captureSource() }, [])
   useEffect(() => {
     const html = document.documentElement
     html.lang = lang === 'te' ? 'te' : 'en'
@@ -283,6 +286,7 @@ export function SiteLayout({ children }: { children: ReactNode }) {
       <main id="main">{children}</main>
       <Footer />
       <Dock />
+      <BookingModal />
     </div>
   )
 }

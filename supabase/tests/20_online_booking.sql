@@ -24,21 +24,21 @@ insert into t_b select 'slot_day_1130', id::text from public.online_slots where 
 set role anon;
 select test.eq((public.booking_catalog()->>'enabled')::boolean, true, 'online booking is on');
 select test.eq((public.booking_catalog()->>'pay')::boolean, false, 'but payments are not ready without Razorpay keys');
-select test.eq(jsonb_array_length(public.booking_catalog()->'programs'), 6, 'six programs: three coaching, three general');
-select test.eq(jsonb_array_length(public.booking_catalog()->'slots'), 28, 'the Final Plan 2027 timetable: 28 start times');
+select test.eq(jsonb_array_length(public.booking_catalog()->'programs'), 5, 'five programs: three coaching, the 5AM Club and Day Club');
+select test.eq(jsonb_array_length(public.booking_catalog()->'slots'), 30, 'the timetable: 30 start times');
 select test.eq((select string_agg(s->>'start', ',' order by s->>'start') from jsonb_array_elements(public.booking_catalog()->'slots') s where s->>'program' = 'advanced'),
   '06:15,07:30,08:45,19:30', 'group coaching at 6:15, 7:30 and 8:45 AM and 7:30 PM');
 select test.eq((select (s->'prices'->>'1m')::int from jsonb_array_elements(public.booking_catalog()->'slots') s where s->>'program' = 'dayclub' and s->>'start' = '11:30'),
   999, '11:30 AM Day Club is ₹999 a month');
 select test.eq((select (s->>'capacity')::int from jsonb_array_elements(public.booking_catalog()->'slots') s where s->>'program' = 'club5am'), 14, '14 seats in the 5AM Club');
 select test.eq((select (t->>'days')::int from jsonb_array_elements(public.booking_catalog()->'programs') p, jsonb_array_elements(p->'terms') t
-  where p->>'code' = 'evening' and t->>'code' = '3m'), 84, 'a month is 28 days: 3 months is 84');
+  where p->>'code' = 'dayclub' and t->>'code' = '3m'), 84, 'a month is 28 days: 3 months is 84');
 select test.eq((select (t->>'price')::int || '/' || (t->>'sessions') || '/' || (t->>'extension_days') from jsonb_array_elements(public.booking_catalog()->'programs') p, jsonb_array_elements(p->'terms') t
   where p->>'code' = 'vip' and t->>'code' = '4w'), '14999/12/14', 'VIP: ₹14,999 for 12 sessions in 4 weeks, up to 2 weeks extension');
-select test.eq((select (p->'window'->>'min')::date >= date '2027-01-01' from jsonb_array_elements(public.booking_catalog()->'programs') p where p->>'code' = 'evening'),
+select test.eq((select (p->'window'->>'min')::date >= date '2027-01-01' from jsonb_array_elements(public.booking_catalog()->'programs') p where p->>'code' = 'dayclub'),
   true, 'the time-based general prices start on 1 January 2027');
 reset role;
-select test.eq((select count(*) from public.online_slots where studio_id = :studio)::int, 28, 'the studio has the timetable');
+select test.eq((select count(*) from public.online_slots where studio_id = :studio)::int, 30, 'the studio has the timetable');
 select test.eq(app.seed_online_slots(:studio), 0, 'seeding again adds nothing');
 
 -- Live seats ----------------------------------------------------------------------------------------------------------------
@@ -50,7 +50,7 @@ set role anon;
 select test.eq((select string_agg((s->>'left') || '/' || (s->>'price'), ',') from jsonb_array_elements(public.booking_availability(
   jsonb_build_object('program', 'advanced', 'term', '12w', 'start', :'d0'))->'slots') s), '8/13999,8/13999,8/13999,8/13999', 'four group times, 8 seats each, ₹13,999 for 12 weeks');
 select test.eq((select string_agg((s->>'price') || '~' || (s->>'general_price'), ',' order by s->>'start') from jsonb_array_elements(public.booking_availability(
-  '{"program": "evening", "term": "1m"}')->'slots') s), '1999~2999,2499~2999,2999~2999', 'evening prices by start time, with the general price to strike through');
+  '{"program": "dayclub", "term": "1m"}')->'slots') s where s->>'start' >= '17:00'), '1999~2999,2499~2999,2999~2999', 'evening prices by start time, with the general price to strike through');
 select test.fails($$select public.booking_availability(jsonb_build_object('program', 'elite', 'term', '4w', 'start', (current_date + (7 - extract(isodow from current_date)::int + 7))::text))$$,
   'closed on Sundays', 'Sundays are closed');
 select test.fails($$select public.booking_availability('{"program": "elite", "term": "4w", "start": "2020-01-01"}')$$, 'Pick a start date between', 'no start date in the past');

@@ -1,0 +1,659 @@
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  bookingAvailability, bookingCatalog, bookingConfirm, bookingStart, payWithRazorpay, slotPrice,
+  type BookingCatalog, type BookingProgram, type BookingTerm, type PayPayload, type SlotAvailability,
+} from '../../db/booking'
+import { useSite, whatsappLink, type SiteInfo } from '../../db/site'
+import { publicRpc } from '../../lib/rest'
+import { Ic, Squad } from '../art'
+import { fill, PATHS } from '../content'
+import { rupees } from '../data'
+import { useCopy } from '../layout'
+import { BOOK_COPY, type BookCopy } from './copy'
+import { clockOf, consultSummary, dateOf, fmtDate, isoOf } from './format'
+import { session, source, track } from './track'
+import {
+  EMPTY, PLAN_STYLE, QUESTIONS, recommend,
+  type Answers, type Blocker, type Body, type QuestionKey, type Reason, type Recommendation, type When,
+} from './consult'
+
+// The booking pop-up's contents: one question at a time, the program the answers point to and why, the start times
+// laid out like a ticket counter (live seats in colour, price on every time), then details and Razorpay. Prices appear
+// only once a program is chosen. Answers and choices are kept in the tab, so closing and reopening picks up again.
+
+export type FlowStep = `q${number}` | 'plan' | 'times' | 'pay'
+interface Choice { program: string | null; term: string | null; start: string | null; slot: string | null }
+interface Saved { answers: Answers; choice: Choice }
+const KEY = 'sf-book'
+const NO_CHOICE: Choice = { program: null, term: null, start: null, slot: null }
+const SIZE: Record<string, number> = { advanced: 8, elite: 2, vip: 1 }
+
+const load = (): Saved | null => { try { const raw = sessionStorage.getItem(KEY); return raw ? JSON.parse(raw) as Saved : null } catch { return null } }
+const save = (s: Saved) => { try { sessionStorage.setItem(KEY, JSON.stringify(s)) } catch { /* private mode: progress isn't kept */ } }
+const months = (days: number) => Math.round(days / 28)
+const termName = (t: BookingTerm, general: boolean, b: BookCopy) => general ? (months(t.days) === 1 ? b.months.one : fill(b.months.many, { n: months(t.days) })) : t.label
+const joinList = (items: string[], b: BookCopy) => items.length <= 1 ? items.join('') : items.slice(0, -1).join(', ') + b.rec.and + items[items.length - 1]
+
+export interface FlowProps {
+  step: FlowStep
+  go: (step: FlowStep, replace?: boolean) => void
+  close: () => void
+  plan: string | null
+  program: string | null
+}
+
+export default function BookingFlow({ step, go, close, plan, program: programParam }: FlowProps) {
+  const { lang } = useCopy()
+  const b = BOOK_COPY[lang]
+  const site = useSite().data ?? null
+  const [answers, setAnswers] = useState<Answers>(EMPTY)
+  const [choice, setChoice] = useState<Choice>(NO_CHOICE)
+  const [ready, setReady] = useState(false)
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const catalog = useQuery({ queryKey: ['booking-catalog'], queryFn: bookingCatalog, staleTime: 60_000 })
+  const cat = catalog.data ?? null
+  const rec = useMemo(() => recommend(answers), [answers])
+  const program = cat?.programs.find((p) => p.code === choice.program) ?? null
+
+  // Progress from earlier in this tab; "Choose Elite Coaching" on the website answers how they want to train.
+  useEffect(() => {
+    const s = load()
+    let a = s?.answers ?? EMPTY
+    if (plan && PLAN_STYLE[plan]) a = { ...a, style: PLAN_STYLE[plan] }
+    setAnswers(a)
+    setChoice(s?.choice ?? NO_CHOICE)
+    setReady(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  useEffect(() => { if (ready) save({ answers, choice }) }, [answers, choice, ready])
+
+  const choose = (code: string, term?: string | null, replace = false) => {
+    const p = cat?.programs.find((x) => x.code === code)
+    const t = term && p?.terms.some((x) => x.code === term) ? term : p?.terms.find((x) => x.code === rec.term)?.code ?? p?.terms[0]?.code ?? null
+    setChoice({ program: code, term: t, start: null, slot: null })
+    go('times', replace)
+  }
+
+  // A program picked straight from the website ("go to times"), or a step that needs earlier choices.
+  useEffect(() => {
+    if (!ready || !cat) return
+    if (programParam && cat.programs.some((p) => p.code === programParam) && choice.program !== programParam) { choose(programParam, null, true); return }
+    if ((step === 'times' || step === 'pay') && !program) go('q0', true)
+    else if (step === 'pay' && !choice.slot) go('times', true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, cat, step])
+
+  // Each step starts at its top, with its heading focused for screen readers; the funnel counts the step.
+  useEffect(() => {
+    const el = bodyRef.current
+    el?.scrollTo({ top: 0 })
+    el?.querySelector<HTMLElement>('[data-focus]')?.focus({ preventScroll: true })
+    if (step === 'plan') track('consult', rec.pick)
+    if (step === 'times' && program) track('times', program.code)
+    if (step === 'pay' && program) track('details', program.code)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step])
+
+  const qIndex = step.startsWith('q') ? Number(step.slice(1)) : -1
+  const back = () => {
+    if (qIndex > 0) go(`q${qIndex - 1}`)
+    else if (step === 'plan') go(`q${QUESTIONS.length - 1}`)
+    else if (step === 'times') { if (answers.goal) go('plan'); else close() }
+    else if (step === 'pay') go('times')
+    else close()
+  }
+
+  const body: ReactNode = !ready || catalog.isLoading ? <p className="sf-bk-wait" role="status"><span className="sf-spinner" aria-hidden="true" />{b.loading}</p>
+    : catalog.isError || !cat ? <Problem b={b} site={site} soon={/could not find the function/i.test(String((catalog.error as Error | null)?.message))} onRetry={() => void catalog.refetch()} onClose={close} />
+    : !cat.enabled ? <Problem b={b} site={site} closed onClose={close} />
+    : qIndex >= 0 && qIndex < QUESTIONS.length ? (
+      <Question key={qIndex} b={b} index={qIndex} answers={answers} setAnswers={setAnswers} onNext={() => go(qIndex + 1 < QUESTIONS.length ? `q${qIndex + 1}` : 'plan')} />
+    )
+    : step === 'plan' ? <Plan b={b} lang={lang} cat={cat} rec={rec} answers={answers} onChoose={choose} onEdit={() => go('q1')} />
+    : step === 'times' && program ? (
+      <Showtimes b={b} lang={lang} cat={cat} program={program} choice={choice} setChoice={setChoice} suggested={program.code === rec.pick ? rec.term : null}
+        onChange={() => (answers.goal ? go('plan') : go('q0'))} onNext={() => go('pay')} site={site} />
+    )
+    : step === 'pay' && program ? <Pay b={b} lang={lang} cat={cat} program={program} choice={choice} answers={answers} rec={rec} site={site} />
+    : <p className="sf-bk-wait">{b.loading}</p>
+
+  const total = QUESTIONS.length - 1
+  const pct = qIndex >= 0 ? ((qIndex + 0.5) / (total + 1)) * 45 : step === 'plan' ? 60 : step === 'times' ? 78 : 94
+  const label = qIndex > 0 ? fill(b.step, { n: qIndex, total }) : qIndex === 0 ? b.modal.title : step === 'plan' ? b.rec.kickerNoName : step === 'times' ? b.times.slots : b.pay.title
+  return (
+    <div className={`sf-bk-flow is-${qIndex >= 0 ? 'q' : step}`}>
+      <header className="sf-bk-head">
+        <button type="button" className="sf-bk-icon" onClick={back} aria-label={b.modal.back} disabled={qIndex === 0}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg></button>
+        <div className="sf-bk-meter">
+          <span className="sf-bk-label" aria-live="polite">{label}</span>
+          <div className="sf-bk-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)} aria-label={label}><i style={{ width: `${pct}%` }} /></div>
+        </div>
+        <button type="button" className="sf-bk-icon" onClick={close} aria-label={b.modal.close}>{Ic.close(20)}</button>
+      </header>
+      {qIndex > 0 && <Trail b={b} answers={answers} upTo={qIndex} />}
+      <div className="sf-bk-body" ref={bodyRef}>
+        <div className="sf-bk-step" key={step}>{body}</div>
+      </div>
+    </div>
+  )
+}
+
+// The answers so far, as a line of chips (a quick look back while answering) -------------------------------------
+function Trail({ b, answers, upTo }: { b: BookCopy; answers: Answers; upTo: number }) {
+  const chips: string[] = []
+  if (answers.name) chips.push(answers.name)
+  if (upTo > 1 && answers.goal) chips.push(b.opt.goal[answers.goal][0])
+  if (upTo > 2 && answers.level) chips.push(b.opt.level[answers.level][0])
+  if (upTo > 3 && answers.body.length) chips.push(answers.body.map((x) => b.opt.body[x][0]).join(', '))
+  if (upTo > 4 && answers.blockers.length) chips.push(answers.blockers.map((x) => b.opt.blockers[x][0]).join(', '))
+  if (upTo > 5 && answers.style) chips.push(b.opt.style[answers.style][0])
+  if (!chips.length) return null
+  return <p className="sf-bk-trail" aria-label={b.notes.title}>{chips.map((c, i) => <span key={i}>{c}</span>)}</p>
+}
+
+// One question ---------------------------------------------------------------------------------------------------------
+function Question({ b, index, answers, setAnswers, onNext }: { b: BookCopy; index: number; answers: Answers; setAnswers: (a: Answers) => void; onNext: () => void }) {
+  const q = QUESTIONS[index]
+  const key = q.key as QuestionKey
+  const qc = b.q[key]
+  const title = key === 'goal' && answers.name ? fill(b.q.goal.named, { name: answers.name }) : qc.t
+  const [name, setName] = useState(answers.name)
+  const timer = useRef<number | null>(null)
+  const pointer = useRef(false)
+  useEffect(() => () => { if (timer.current) window.clearTimeout(timer.current) }, [])
+
+  if (q.kind === 'text') {
+    const submit = () => { setAnswers({ ...answers, name: name.trim().split(/\s+/)[0]?.slice(0, 24) ?? '' }); onNext() }
+    return (
+      <form className="sf-q" onSubmit={(e) => { e.preventDefault(); submit() }}>
+        <p className="sf-q-who">{b.coach}</p>
+        <h2 id="sf-bk-title" className="sf-q-title" tabIndex={-1} data-focus>{title}</h2>
+        <p className="sf-q-sub">{b.intro}</p>
+        <label className="sf-sr" htmlFor="sf-q-name">{qc.t}</label>
+        <input id="sf-q-name" className="sf-q-input" type="text" autoComplete="given-name" maxLength={40} placeholder={(qc as typeof b.q.name).ph}
+          value={name} onChange={(e) => setName(e.target.value)} />
+        <ul className="sf-bk-facts">{b.facts.map((f) => <li key={f}>{Ic.check(15)}{f}</li>)}</ul>
+        <div className="sf-bk-foot"><button type="submit" className="sf-btn sf-btn-red sf-bk-go">{name.trim() ? b.next : b.skip}</button></div>
+      </form>
+    )
+  }
+
+  const opts = q.options as readonly string[]
+  const labels = b.opt[key as Exclude<QuestionKey, 'name'>] as Record<string, string[]>
+  if (q.kind === 'one') {
+    const value = answers[key as 'goal'] as string | null
+    // A tap moves on by itself; arrow keys only choose (Next moves on), so keyboard users can look at every option.
+    const pick = (v: string) => {
+      setAnswers({ ...answers, [key]: v })
+      if (timer.current) window.clearTimeout(timer.current)
+      if (pointer.current) timer.current = window.setTimeout(onNext, 280)
+      pointer.current = false
+    }
+    return (
+      <fieldset className="sf-q">
+        <legend className="sf-q-legend"><span className="sf-q-who">{b.coach}</span><h2 id="sf-bk-title" className="sf-q-title" tabIndex={-1} data-focus>{title}</h2></legend>
+        {qc.sub && <p className="sf-q-sub">{qc.sub}</p>}
+        <div className={`sf-q-opts is-${opts.length}`}>
+          {opts.map((o, i) => (
+            <label key={o} className="sf-opt" style={{ '--i': i } as CSSProperties} onPointerDown={() => { pointer.current = true }}>
+              <input type="radio" name={`sf-q-${key}`} value={o} checked={value === o} onChange={() => pick(o)} onClick={() => value === o && pick(o)} />
+              <span className="sf-opt-t">{labels[o][0]}</span>
+              {labels[o][1] && <span className="sf-opt-s">{labels[o][1]}</span>}
+              <span className="sf-opt-tick" aria-hidden="true">{Ic.check(15)}</span>
+            </label>
+          ))}
+        </div>
+        {value && <div className="sf-bk-foot"><button type="button" className="sf-btn sf-btn-red sf-bk-go" onClick={onNext}>{b.next}</button></div>}
+      </fieldset>
+    )
+  }
+
+  // Several answers: "nothing" clears the others and the others clear "nothing".
+  const multi = q as Extract<(typeof QUESTIONS)[number], { kind: 'multi' }>
+  const list = answers[key as 'body'] as string[]
+  const max = 'max' in multi ? multi.max : 99
+  const toggle = (v: string) => {
+    let next: string[]
+    if (v === multi.none) next = list.includes(v) ? [] : [v]
+    else {
+      next = list.filter((x) => x !== multi.none)
+      next = next.includes(v) ? next.filter((x) => x !== v) : [...next, v].slice(-max)
+    }
+    setAnswers({ ...answers, [key]: next as Body[] & Blocker[] })
+  }
+  return (
+    <fieldset className="sf-q">
+      <legend className="sf-q-legend"><span className="sf-q-who">{b.coach}</span><h2 id="sf-bk-title" className="sf-q-title" tabIndex={-1} data-focus>{title}</h2></legend>
+      {qc.sub && <p className="sf-q-sub">{qc.sub}</p>}
+      <div className="sf-q-opts is-multi">
+        {opts.map((o, i) => (
+          <label key={o} className={`sf-opt is-check ${o === multi.none ? 'is-none' : ''}`} style={{ '--i': i } as CSSProperties}>
+            <input type="checkbox" value={o} checked={list.includes(o)} onChange={() => toggle(o)} />
+            <span className="sf-opt-t">{labels[o][0]}</span>
+            {labels[o][1] && <span className="sf-opt-s">{labels[o][1]}</span>}
+            <span className="sf-opt-tick" aria-hidden="true">{Ic.check(15)}</span>
+          </label>
+        ))}
+      </div>
+      <div className="sf-bk-foot"><button type="button" className="sf-btn sf-btn-red sf-bk-go" onClick={onNext} disabled={!list.length}>{b.next}</button></div>
+    </fieldset>
+  )
+}
+
+// The recommendation ---------------------------------------------------------------------------------------------------
+function reasonText(r: Reason, b: BookCopy, lang: string): string {
+  const R = b.rec.reasons
+  const range = (w: When) => b.opt.when[w][0]
+  const lower = (s: string) => (lang === 'te' ? s : s.toLowerCase())
+  switch (r.k) {
+    case 'safety': return fill(R.safety, { what: joinList(r.what.map((x) => lower(b.opt.body[x][0])), b) })
+    case 'styleUp': return fill(R.styleUp, { style: b.rec.style[r.style] })
+    case 'coachingHours': return fill(R.coachingHours, { range: range(r.when) })
+    case 'noGroupTime': return fill(R.noGroupTime, { range: range(r.when) })
+    case 'body': return fill(r.general ? R.bodyGeneral : R.body, { parts: joinList(r.parts.map((x) => lower(b.opt.body[x][0])), b) })
+    case 'goal': return R.goal[r.goal]
+    case 'level': return R.level[r.level]
+    case 'blocker': return r.b === 'diet' ? (r.personal ? R.blocker.diet : R.blocker.dietAddon) : R.blocker[r.b as Exclude<Blocker, 'first' | 'diet'>]
+    case 'self': return R.self
+  }
+}
+
+function Notes({ b, answers, stamp }: { b: BookCopy; answers: Answers; stamp: string }) {
+  const rows: [string, string][] = []
+  if (answers.name) rows.push([b.notes.name, answers.name])
+  if (answers.goal) rows.push([b.notes.goal, b.opt.goal[answers.goal][0]])
+  if (answers.level) rows.push([b.notes.level, b.opt.level[answers.level][0]])
+  if (answers.body.length) rows.push([b.notes.body, answers.body.map((x) => b.opt.body[x][0]).join(', ')])
+  if (answers.blockers.length) rows.push([b.notes.blockers, answers.blockers.map((x) => b.opt.blockers[x][0]).join(', ')])
+  if (answers.style) rows.push([b.notes.style, b.opt.style[answers.style].filter(Boolean).join(', ')])
+  if (answers.when) rows.push([b.notes.when, b.opt.when[answers.when][0]])
+  return (
+    <aside className="sf-notes-card" aria-label={b.notes.title}>
+      <p className="sf-notes-title">{b.notes.title}</p>
+      <dl>{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+      <p className="sf-stamp" aria-hidden="true">{stamp}</p>
+    </aside>
+  )
+}
+
+function Plan({ b, lang, cat, rec, answers, onChoose, onEdit }: {
+  b: BookCopy; lang: string; cat: BookingCatalog; rec: Recommendation; answers: Answers; onChoose: (code: string) => void; onEdit: () => void
+}) {
+  const [showAll, setShowAll] = useState(false)
+  const byCode = (c: string | null) => cat.programs.find((p) => p.code === c) ?? null
+  const pick = byCode(rec.pick) ?? cat.programs[0]
+  const alt = byCode(rec.alt)
+  const pc = b.programs[pick.code]
+  const reasons = rec.reasons.map((r) => reasonText(r, b, lang)).filter(Boolean)
+  return (
+    <div className="sf-rec">
+      <div className="sf-rec-main">
+        <p className="sf-rec-kicker">{answers.name ? fill(b.rec.kicker, { name: answers.name }) : b.rec.kickerNoName}</p>
+        <h2 id="sf-bk-title" className="sf-rec-name" tabIndex={-1} data-focus>{pick.name}</h2>
+        <p className="sf-rec-tag">{pc?.tag ?? pick.format}</p>
+        {SIZE[pick.code] && <div className="sf-rec-squad"><Squad size={SIZE[pick.code]} label={pc?.ratio ?? ''} coach={b.coach} /><span>{pc?.ratio}</span></div>}
+        {cat.booked_week >= 3 && <p className="sf-proof"><span className="sf-dot is-open" />{fill(b.proof, { n: cat.booked_week })}</p>}
+        <h3 className="sf-rec-h">{b.rec.why}</h3>
+        <ol className="sf-reasons">{reasons.map((t) => <li key={t}>{t}</li>)}</ol>
+        <h3 className="sf-rec-h">{b.rec.includes}</h3>
+        <ul className="sf-checks sf-checks-sm">{(pc?.includes ?? pick.includes).map((x) => <li key={x}>{Ic.check(17)}<span>{x}</span></li>)}</ul>
+        {alt && (
+          <div className="sf-rec-alt">
+            <p className="sf-rec-h">{b.rec.alt}</p>
+            <p><b>{alt.name}</b>: {b.programs[alt.code]?.tag ?? alt.format}. {b.programs[alt.code]?.ratio}</p>
+            <button type="button" className="sf-link sf-tap" onClick={() => onChoose(alt.code)}>{fill(b.rec.altCta, { name: alt.name })}</button>
+          </div>
+        )}
+        <div className="sf-rec-all">
+          <button type="button" className="sf-link sf-tap" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>{b.rec.all}</button>
+          {showAll && <div className="sf-bk-pills">{cat.programs.map((p) => <button key={p.code} type="button" className="sf-pill" onClick={() => onChoose(p.code)}>{p.name}</button>)}</div>}
+          <button type="button" className="sf-link sf-tap" onClick={onEdit}>{b.rec.edit}</button>
+        </div>
+      </div>
+      <div className="sf-rec-side">
+        <Notes b={b} answers={answers} stamp={pick.name} />
+        <PlanLead b={b} answers={answers} code={pick.code} />
+      </div>
+      <div className="sf-bk-foot"><button type="button" className="sf-btn sf-btn-red sf-bk-go" onClick={() => onChoose(pick.code)}>{b.rec.cta}</button></div>
+    </div>
+  )
+}
+
+/** "Get this plan on WhatsApp": a lead for the front desk at the moment interest is highest, with value first. */
+function PlanLead({ b, answers, code }: { b: BookCopy; answers: Answers; code: string }) {
+  const [phone, setPhone] = useState('')
+  const [state, setState] = useState<'idle' | 'sending' | 'sent'>('idle')
+  const [error, setError] = useState<string | null>(null)
+  const send = async () => {
+    setError(null)
+    const d = phone.replace(/\D/g, '')
+    if (!/^[6-9]\d{9}$/.test(d.slice(-10)) || d.length < 10) { setError(b.pay.errors.phone); return }
+    setState('sending')
+    try {
+      await publicRpc('booking_plan_lead', { p: { name: answers.name, phone, recommended: code, consult: { summary: consultSummary(answers) }, session: session(), source: source() } })
+      setState('sent')
+    } catch (e) { setState('idle'); setError((e as Error).message || b.pay.failed) }
+  }
+  if (state === 'sent') return <p className="sf-planlead-done" role="status">{Ic.check(18)}{b.lead.sent}</p>
+  return (
+    <form className="sf-planlead" onSubmit={(e) => { e.preventDefault(); void send() }}>
+      <p className="sf-rec-h">{b.lead.title}</p>
+      <p className="sf-small">{b.lead.text}</p>
+      <div className="sf-planlead-row">
+        <label className="sf-sr" htmlFor="sf-lead-phone">{b.lead.phone}</label>
+        <input id="sf-lead-phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={16} placeholder={b.lead.phone} value={phone}
+          onChange={(e) => setPhone(e.target.value)} aria-invalid={!!error || undefined} aria-describedby={error ? 'sf-lead-err' : undefined} />
+        <button type="submit" className="sf-btn sf-btn-sm" disabled={state === 'sending'}>{Ic.whatsapp(16)}{state === 'sending' ? b.lead.sending : b.lead.send}</button>
+      </div>
+      {error && <p id="sf-lead-err" className="sf-field-err" role="alert">{error}</p>}
+    </form>
+  )
+}
+
+// Start times, like a ticket counter -------------------------------------------------------------------------------------
+function openDates(min: string, max: string, n = 14) {
+  const out: string[] = []
+  const d = dateOf(min)
+  const end = dateOf(max)
+  while (d <= end && out.length < n) { if (d.getDay() !== 0) out.push(isoOf(d)); d.setDate(d.getDate() + 1) }
+  return out
+}
+function termFrom(program: BookingProgram, cat: BookingCatalog, t: BookingTerm) {
+  if (t.price != null) return t.price
+  const prices = cat.slots.filter((s) => s.program === program.code).map((s) => slotPrice(s, t)).filter((x): x is number => x != null)
+  return prices.length ? Math.min(...prices) : null
+}
+/** Seats as a colour: plenty, filling fast, almost full, sold out. */
+const seatTone = (left: number, cap: number) =>
+  left <= 0 ? 'sold' : left <= Math.max(1, Math.ceil(cap * 0.2)) ? 'red' : left <= Math.ceil(cap * 0.5) ? 'yellow' : 'green'
+const groupOf = (start: string) => { const h = Number(start.slice(0, 2)); return h < 12 ? 'morning' : h < 16 ? 'afternoon' : h < 19 ? 'evening' : 'night' }
+
+function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, onChange, onNext, site }: {
+  b: BookCopy; lang: string; cat: BookingCatalog; program: BookingProgram; choice: Choice; setChoice: (c: Choice) => void
+  suggested: string | null; onChange: () => void; onNext: () => void; site: SiteInfo | null
+}) {
+  const win = program.window!
+  const term = program.terms.find((t) => t.code === choice.term) ?? program.terms[0]
+  const start = choice.start && choice.start >= win.min && choice.start <= win.max ? choice.start : win.min
+  const general = program.family === 'general'
+  const four = program.terms.find((t) => t.days === 28)
+  const avail = useQuery({
+    queryKey: ['booking-avail', program.code, term.code, start],
+    queryFn: () => bookingAvailability({ program: program.code, term: term.code, start }),
+    enabled: win.open, refetchInterval: 15_000, refetchOnWindowFocus: true, retry: 2,
+  })
+  const slots = avail.data?.slots ?? []
+  const chosen = slots.find((s) => s.id === choice.slot) ?? null
+  const dates = useMemo(() => openDates(win.min, win.max), [win.min, win.max])
+  const founding = cat.founding.active && cat.founding.program === program.code ? (avail.data?.founding ?? cat.founding) : null
+  // "Best price" only means something when the times are priced differently.
+  const open = slots.filter((s) => s.left > 0)
+  const best = open.length && Math.max(...open.map((s) => s.price)) > Math.min(...open.map((s) => s.price)) ? Math.min(...open.map((s) => s.price)) : null
+  const set = (p: Partial<Choice>) => setChoice({ ...choice, program: program.code, term: term.code, start, ...p })
+  const wa = whatsappLink(site?.website.whatsapp || site?.studio.mobile, `Hi Shaan Fitness, I'd like to book ${program.name}.`)
+  const byGroup: Record<string, SlotAvailability[]> = {}
+  for (const s of slots) (byGroup[groupOf(s.start)] ??= []).push(s)
+  const groups = Object.entries(byGroup)
+
+  // A time chosen before that has since sold out is unchosen.
+  useEffect(() => {
+    if (choice.slot && avail.data && !avail.data.slots.some((s) => s.id === choice.slot && s.left > 0)) set({ slot: null })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [avail.data])
+
+  return (
+    <div className="sf-show">
+      <div className="sf-show-head">
+        <div>
+          <p className="sf-rec-kicker">{b.programs[program.code]?.tag ?? program.format}</p>
+          <h2 id="sf-bk-title" className="sf-show-name" tabIndex={-1} data-focus>{program.name}</h2>
+        </div>
+        <button type="button" className="sf-link sf-tap" onClick={onChange}>{b.times.change}</button>
+      </div>
+
+      {!win.open ? (
+        <div className="sf-bk-note">
+          <p>{fill(b.times.opens, { name: program.name, date: fmtDate(win.opens!, lang, { day: 'numeric', month: 'long' }) })}</p>
+          {wa && <a className="sf-btn sf-btn-red" href={wa} target="_blank" rel="noreferrer">{Ic.whatsapp(18)}{b.times.opensCta}</a>}
+        </div>
+      ) : (
+        <>
+          {founding && <p className="sf-founding">{Ic.star(18)}<span>{fill(b.times.founding, { left: founding.left ?? 0, limit: founding.limit ?? 0 })}</span></p>}
+
+          <div className="sf-show-terms" role="radiogroup" aria-label={b.times.length}>
+            {program.terms.map((t) => {
+              const from = termFrom(program, cat, t)
+              const save = !general && four && t.days > 28 && four.price && t.price ? four.price * (t.days / 28) - t.price : 0
+              return (
+                <label key={t.code} className="sf-seg">
+                  <input type="radio" name="sf-term" checked={t.code === term.code} onChange={() => set({ term: t.code, slot: null })} />
+                  <b>{termName(t, general, b)}</b>
+                  <span>{fill(b.times.days, { n: t.days })}{from != null ? ` · ${general ? fill(b.times.from, { price: rupees(from) }) : rupees(from)}` : ''}</span>
+                  {save > 0 && <em>{fill(b.times.save, { amount: rupees(save) })}</em>}
+                  {suggested === t.code && <i className="sf-seg-tag">{b.times.suggested}</i>}
+                </label>
+              )
+            })}
+          </div>
+
+          <div className="sf-show-dates" role="radiogroup" aria-label={b.times.start}>
+            {dates.map((d) => (
+              <label key={d} className="sf-day">
+                <input type="radio" name="sf-date" checked={d === start} onChange={() => set({ start: d, slot: null })} />
+                <span>{fmtDate(d, lang, { weekday: 'short' })}</span><b>{fmtDate(d, lang, { day: 'numeric' })}</b><span>{fmtDate(d, lang, { month: 'short' })}</span>
+              </label>
+            ))}
+            <label className="sf-day is-other">
+              <span>{b.times.other}</span>
+              <input type="date" min={win.min} max={win.max} value={start} onChange={(e) => { const v = e.target.value; if (v && dateOf(v).getDay() !== 0) set({ start: v, slot: null }) }} />
+            </label>
+          </div>
+
+          <div className="sf-show-legend" aria-hidden="true">
+            {(['green', 'yellow', 'red', 'sold'] as const).map((k) => <span key={k} className={`is-${k}`}><i />{b.show.legend[k]}</span>)}
+            <span className="sf-show-live"><span className={`sf-dot ${avail.isError ? '' : 'is-open'}`} />{avail.isError ? b.times.refreshFailed : b.times.live}</span>
+          </div>
+          {program.kind === 'pt' && <p className="sf-small sf-show-pt">{b.times.pt}</p>}
+
+          {avail.isLoading ? <p className="sf-bk-wait"><span className="sf-spinner" aria-hidden="true" />{b.loading}</p> : !slots.length ? (
+            <p className="sf-bk-note">{b.times.noSlots}</p>
+          ) : (
+            <fieldset className="sf-show-groups">
+              <legend className="sf-sr">{b.times.slots}</legend>
+              {groups.map(([g, list]) => (
+                <div key={g} className="sf-show-group">
+                  <p className="sf-show-g">{b.show.groups[g]}</p>
+                  <div className="sf-show-grid">
+                    {list.map((s, i) => <Ticket key={s.id} b={b} s={s} i={i} general={general} best={s.price === best} chosen={s.id === choice.slot} onPick={() => { set({ slot: s.id }); track('slot', program.code) }} />)}
+                  </div>
+                </div>
+              ))}
+            </fieldset>
+          )}
+          <p className="sf-small sf-show-terms-note">
+            {term.extension_days > 0 && <span>{fill(b.times.ext, { n: term.extension_days })}. </span>}
+            {program.code === 'advanced' && <span>{b.times.daily}. </span>}
+            {term.steam && <span>{fill(b.times.steam, { steam: term.steam })}. </span>}
+            <span>{b.times.sunday}</span>
+          </p>
+
+          <div className="sf-bk-foot is-bar">
+            <p aria-live="polite">{chosen
+              ? <><b>{clockOf(chosen.start)}</b> · {fmtDate(start, lang)} · {termName(term, general, b)}</>
+              : b.times.pickTime}</p>
+            <button type="button" className="sf-btn sf-btn-red sf-bk-go" disabled={!chosen} onClick={onNext}>{chosen ? fill(b.show.pay, { price: rupees(chosen.price) }) : b.continue}</button>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+function Ticket({ b, s, i, general, best, chosen, onPick }: { b: BookCopy; s: SlotAvailability; i: number; general: boolean; best: boolean; chosen: boolean; onPick: () => void }) {
+  const tone = seatTone(s.left, s.capacity)
+  const struck = general && s.general_price && s.general_price > s.price ? s.general_price : null
+  const left = tone === 'sold' ? b.show.soldOut : fill(b.show.left, { n: s.left })
+  return (
+    <label className={`sf-ticket is-${tone} ${chosen ? 'is-chosen' : ''}`} style={{ '--i': i } as CSSProperties}
+      aria-label={fill(b.show.seat, { time: clockOf(s.start), end: clockOf(s.end), price: rupees(s.price), left }) + (s.note ? `. ${s.note}` : '')}>
+      <input type="radio" name="sf-slot" checked={chosen} disabled={tone === 'sold'} onChange={onPick} />
+      {best && tone !== 'sold' && <span className="sf-ticket-best">{b.show.best}</span>}
+      <span className="sf-ticket-time">{clockOf(s.start)}</span>
+      <span className="sf-ticket-till">{s.label !== 'Day Club' && s.label !== '5AM Club' ? `${s.label} · ` : ''}{fill(b.show.till, { time: clockOf(s.end) })}</span>
+      <span className="sf-ticket-price">{struck && <s>{rupees(struck)}</s>}<b>{rupees(s.price)}</b></span>
+      <span className="sf-ticket-left">{tone === 'green' ? b.show.legend.green : left}</span>
+      {chosen && <span className="sf-ticket-tick" aria-hidden="true">{Ic.check(14)}</span>}
+    </label>
+  )
+}
+
+// Details and payment ----------------------------------------------------------------------------------------------------
+function Pay({ b, lang, cat, program, choice, answers, rec, site }: {
+  b: BookCopy; lang: string; cat: BookingCatalog; program: BookingProgram; choice: Choice; answers: Answers; rec: Recommendation; site: SiteInfo | null
+}) {
+  const navigate = useNavigate()
+  const qc = useQueryClient()
+  const term = program.terms.find((t) => t.code === choice.term) ?? program.terms[0]
+  const slot = cat.slots.find((s) => s.id === choice.slot) ?? null
+  const price = slot ? slotPrice(slot, term) : null
+  const general = program.family === 'general'
+  const start = choice.start ?? program.window?.min ?? ''
+  const end = start ? isoOf(new Date(dateOf(start).getTime() + (term.days - 1) * 86400000)) : ''
+  const [f, setF] = useState(() => ({ name: answers.name, phone: '', email: '', agree: false, website: '' }))
+  const [bad, setBad] = useState<'name' | 'phone' | 'email' | 'agree' | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [state, setState] = useState<'idle' | 'starting' | 'paying' | 'confirming'>('idle')
+  const [hold, setHold] = useState<string | null>(null)
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => { if (!hold) return; const t = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(t) }, [hold])
+  const holdLeft = hold ? Math.max(0, Math.floor((new Date(hold).getTime() - now) / 1000)) : null
+
+  const rules = [
+    general ? b.pay.rules.entry : null,
+    general ? b.pay.rules.session : null,
+    term.sessions ? fill(b.pay.rules.pt, { sessions: term.sessions, days: term.days, ext: term.extension_days }) : null,
+    !general ? b.pay.rules.coaching : null,
+    b.pay.rules.change, b.pay.rules.missed, b.pay.rules.refund,
+  ].filter((x): x is string => !!x)
+
+  const flag = (k: NonNullable<typeof bad>, msg: string) => { setBad(k); setError(msg); requestAnimationFrame(() => document.getElementById(`sf-p-${k}`)?.focus()) }
+  const submit = async () => {
+    setError(null); setBad(null)
+    const digits = f.phone.replace(/\D/g, '')
+    if (f.name.trim().length < 2) return flag('name', b.pay.errors.name)
+    if (!/^[6-9]\d{9}$/.test(digits.slice(-10)) || digits.length < 10) return flag('phone', b.pay.errors.phone)
+    if (f.email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email.trim())) return flag('email', b.pay.errors.email)
+    if (!f.agree) return flag('agree', b.pay.errors.agree)
+    setState('starting')
+    let res
+    try {
+      res = await bookingStart({
+        slot_id: choice.slot, term: term.code, start, name: f.name, phone: f.phone, email: f.email || null, agree: f.agree, website: f.website,
+        consult: { answers, summary: consultSummary(answers) }, recommended: rec.pick, page: PATHS.book, session: session(), source: source(),
+      })
+    } catch (e) {
+      const m = (e as Error).message
+      setState('idle')
+      if (/filled up|no longer offered/.test(m)) void qc.invalidateQueries({ queryKey: ['booking-avail'] })
+      setError(/10-digit/.test(m) ? b.pay.errors.phone : /Enter your name/.test(m) ? b.pay.errors.name : m && !/HTTP|fetch/i.test(m) ? m : b.pay.failed)
+      return
+    }
+    if (res.mode === 'request') {
+      setState('idle')
+      if (res.token) navigate(`/booking/receipt/${res.token}`); else setError(b.pay.failed)
+      return
+    }
+    const p: PayPayload = res
+    setHold(p.hold_until)
+    setState('paying')
+    let paid
+    try { paid = await payWithRazorpay(p, { color: '#E8283B', onFail: (msg) => setError(msg) }) } catch { setState('idle'); setError(b.pay.noScript); return }
+    if (!paid) { setState('idle'); setError(b.pay.dismissed); return }
+    setState('confirming'); setError(null)
+    try { await bookingConfirm({ token: p.token, order_id: paid.razorpay_order_id, payment_id: paid.razorpay_payment_id, signature: paid.razorpay_signature }) } catch { /* the receipt page keeps checking with Razorpay */ }
+    try { sessionStorage.removeItem(KEY) } catch { /* nothing kept */ }
+    navigate(`/booking/receipt/${p.token}`)
+  }
+
+  if (!slot || price == null) return <p className="sf-bk-wait">{b.loading}</p>
+  const busy = state !== 'idle'
+  const mm = holdLeft != null ? `${Math.floor(holdLeft / 60)}:${String(holdLeft % 60).padStart(2, '0')}` : ''
+  const wa = whatsappLink(site?.website.whatsapp || site?.studio.mobile, `Hi Shaan Fitness, I'm booking ${program.name}.`)
+  const field = (k: 'name' | 'phone' | 'email') => ({
+    'aria-invalid': bad === k || undefined, 'aria-describedby': bad === k ? 'sf-p-err' : k === 'email' ? 'sf-p-email-hint' : undefined,
+  })
+  return (
+    <div className="sf-pay">
+      <form className="sf-pay-form" noValidate onSubmit={(e) => { e.preventDefault(); if (!busy) void submit() }}>
+        <h2 id="sf-bk-title" className="sf-pay-h" tabIndex={-1} data-focus>{b.pay.title}</h2>
+        <div className="sf-gfield">
+          <label htmlFor="sf-p-name">{b.pay.name}</label>
+          <input id="sf-p-name" type="text" autoComplete="name" maxLength={80} value={f.name} onChange={(e) => { setF({ ...f, name: e.target.value }); if (bad === 'name') setBad(null) }} {...field('name')} />
+          {bad === 'name' && <p id="sf-p-err" className="sf-field-err" role="alert">{error}</p>}
+        </div>
+        <div className="sf-gfield">
+          <label htmlFor="sf-p-phone">{b.pay.phone}</label>
+          <input id="sf-p-phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={16} placeholder="98480 12345" value={f.phone} onChange={(e) => { setF({ ...f, phone: e.target.value }); if (bad === 'phone') setBad(null) }} {...field('phone')} />
+          {bad === 'phone' && <p id="sf-p-err" className="sf-field-err" role="alert">{error}</p>}
+        </div>
+        <div className="sf-gfield">
+          <label htmlFor="sf-p-email">{b.pay.email}</label>
+          <input id="sf-p-email" type="email" inputMode="email" autoComplete="email" maxLength={120} value={f.email} onChange={(e) => { setF({ ...f, email: e.target.value }); if (bad === 'email') setBad(null) }} {...field('email')} />
+          {bad === 'email' ? <p id="sf-p-err" className="sf-field-err" role="alert">{error}</p> : <p id="sf-p-email-hint" className="sf-gfield-hint">{b.pay.emailHint}</p>}
+        </div>
+        <div className="sf-rules">
+          <p className="sf-rules-t">{b.pay.rulesTitle}</p>
+          <ul>{rules.map((r) => <li key={r}>{r}</li>)}</ul>
+          <label className={`sf-agree ${bad === 'agree' ? 'is-bad' : ''}`}>
+            <input id="sf-p-agree" type="checkbox" checked={f.agree} onChange={(e) => { setF({ ...f, agree: e.target.checked }); if (bad === 'agree') setBad(null) }}
+              aria-invalid={bad === 'agree' || undefined} aria-describedby={bad === 'agree' ? 'sf-p-err' : undefined} />
+            <span>{b.pay.agree}</span>
+          </label>
+          {bad === 'agree' && <p id="sf-p-err" className="sf-field-err" role="alert">{error}</p>}
+        </div>
+        <div className="sf-hp" aria-hidden="true"><label htmlFor="sf-p-web">Website</label><input id="sf-p-web" type="text" tabIndex={-1} autoComplete="off" value={f.website} onChange={(e) => setF({ ...f, website: e.target.value })} /></div>
+        {error && !bad && <p className="sf-form-err" role="alert">{error}</p>}
+        {holdLeft != null && state !== 'confirming' && <p className="sf-hold" role="status">{holdLeft > 0 ? fill(b.pay.held, { time: mm }) : b.pay.heldOut}</p>}
+        <div className="sf-bk-foot">
+          <button type="submit" className="sf-btn sf-btn-red sf-bk-go" disabled={busy} data-pay>
+            {state === 'starting' || state === 'paying' ? b.pay.paying : state === 'confirming' ? b.pay.confirming : cat.pay ? fill(b.pay.pay, { amount: rupees(price) }) : b.pay.request}
+          </button>
+        </div>
+        <p className="sf-small sf-pay-note">{Ic.check(14)}{cat.pay ? b.pay.secure : b.pay.requestNote}</p>
+        {cat.pay && cat.mode === 'test' && <p className="sf-test-mode">{b.pay.test}</p>}
+        <p className="sf-small sf-pay-note">{b.pay.privacy}{wa && <> <a className="sf-link" href={wa} target="_blank" rel="noreferrer">WhatsApp</a></>}</p>
+      </form>
+
+      <aside className="sf-summary" aria-label={b.pay.summary}>
+        <p className="sf-rec-h">{b.pay.summary}</p>
+        <p className="sf-summary-name">{program.name}</p>
+        <dl>
+          <div><dt>{b.pay.length}</dt><dd>{termName(term, general, b)} · {fill(b.times.days, { n: term.days })}</dd></div>
+          <div><dt>{b.pay.time}</dt><dd>{slot.label} · {clockOf(slot.start)}–{clockOf(slot.end)}</dd></div>
+          <div><dt>{b.pay.starts}</dt><dd>{fmtDate(start, lang, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}</dd></div>
+          <div><dt>{b.pay.ends}</dt><dd>{fmtDate(end, lang, { day: 'numeric', month: 'long', year: 'numeric' })}</dd></div>
+          {term.steam && <div><dt>{b.pay.steam}</dt><dd>{term.steam}</dd></div>}
+        </dl>
+        <p className="sf-summary-total"><span>{b.pay.total}</span>
+          <span>{general && term.general_price && term.general_price > price && <s>{rupees(term.general_price)}</s>}<b>{rupees(price)}</b></span>
+        </p>
+      </aside>
+    </div>
+  )
+}
+
+function Problem({ b, site, soon, closed, onRetry, onClose }: { b: BookCopy; site: SiteInfo | null; soon?: boolean; closed?: boolean; onRetry?: () => void; onClose: () => void }) {
+  const wa = whatsappLink(site?.website.whatsapp || site?.studio.mobile, BOOK_COPY.en.h1)
+  return (
+    <div className="sf-q">
+      <h2 id="sf-bk-title" className="sf-q-title" tabIndex={-1} data-focus>{b.h1}</h2>
+      <p className="sf-q-sub" role="alert">{closed ? b.closed : soon ? b.soon : b.loadFailed}</p>
+      <div className="sf-bk-foot">
+        {soon || closed ? <a className="sf-btn sf-btn-red" href="#assessment" onClick={onClose}>{b.soonCta}</a> : <button type="button" className="sf-btn sf-btn-red" onClick={onRetry}>{b.retry}</button>}
+        {wa && <a className="sf-btn" href={wa} target="_blank" rel="noreferrer">{Ic.whatsapp(18)}WhatsApp</a>}
+      </div>
+    </div>
+  )
+}

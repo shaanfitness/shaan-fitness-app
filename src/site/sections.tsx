@@ -6,6 +6,7 @@ import { GLYPHS, Ic, PAGE_ART, Squad, cosd, sind } from './art'
 import { PATHS, fill, type PageId } from './content'
 import { addressText, batchTier, clock, cycle, liveStatus, offerTier, offers, openSpans, services, type Tier } from './data'
 import { canUseDom, prefersReducedMotion, useCountUp, useInView, useNow } from './motion'
+import { BookLink } from './book/modal'
 import { useCopy } from './layout'
 import { guideById, isGuideId } from './guides'
 
@@ -189,7 +190,7 @@ function SubCard({ o }: { o: SiteOffer }) {
       {o.size != null && <div className="sf-sub-people"><Squad size={o.size} label={size!} coach={c.subs.coach} /><span>{size}</span></div>}
       <p className="sf-sub-text">{c.subs.text[tier]}</p>
       <footer>
-        <Link to={`${PATHS.book}?plan=${TIER_PROGRAM[tier]}`} viewTransition className="sf-btn sf-btn-red sf-magnet" data-plan={o.name} data-tier={tier}>{fill(c.subs.choose, { name: o.name })}</Link>
+        <BookLink plan={TIER_PROGRAM[tier]} className="sf-btn sf-btn-red sf-magnet" data-plan={o.name} data-tier={tier}>{fill(c.subs.choose, { name: o.name })}</BookLink>
       </footer>
     </article>
   )
@@ -563,7 +564,7 @@ export function BmiCheck() {
             <strong>{c.check.band[band]}</strong>
             <p className="sf-small">{fill(c.check.healthy, { low, high })}</p>
             <p style={{ marginTop: 8 }}>{c.check.advice[band]}</p>
-            <div style={{ marginTop: 18 }}><Link to={PATHS.book} viewTransition className="sf-btn sf-btn-red sf-magnet">{c.check.cta}</Link></div>
+            <div style={{ marginTop: 18 }}><BookLink className="sf-btn sf-btn-red sf-magnet">{c.check.cta}</BookLink></div>
           </div>
         </div>
       </div>
@@ -726,7 +727,7 @@ export function PageHero({ id, title, intro, site }: { id: PageId; title: string
           <h1 id="sf-h1" className="sf-h1">{title}</h1>
           <p className="sf-lede">{intro}</p>
           <div className="sf-ctas" style={{ marginTop: 28 }}>
-            <Link to={PATHS.book} viewTransition className="sf-btn sf-btn-red sf-magnet">{c.nav.trial}</Link>
+            <BookLink className="sf-btn sf-btn-red sf-magnet">{c.nav.trial}</BookLink>
             {id !== 'plans' && <Link to={PATHS.plans} viewTransition className="sf-btn sf-magnet">{c.common.seePlans}</Link>}
           </div>
         </div>

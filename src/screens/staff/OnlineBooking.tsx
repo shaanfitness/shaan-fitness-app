@@ -3,10 +3,10 @@ import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../../auth'
 import {
-  bookingAdmin, onlineBookings, recheckBooking, saveBookingSettings, saveOnlineSlots, setStudioSecret,
+  bookingAdmin, bookingFunnel, onlineBookings, recheckBooking, saveBookingSettings, saveOnlineSlots, setStudioSecret,
   type AdminSlot, type BookingAdmin, type BookingProgram, type OnlineBooking,
 } from '../../db/booking'
-import { fmtDateTime } from '../../lib/dates'
+import { fmtDateTime, fmtDay } from '../../lib/dates'
 import { Checkbox, Field, Notice, Select, TextInput } from '../../components/controls'
 import { DataTable } from '../../components/table'
 import { useToast } from '../../components/toast'
@@ -262,7 +262,7 @@ export function OnlineBookingsList() {
   const plan = (b: OnlineBooking) => (
     <div className="max-w-[340px]">
       <div className="font-semibold">{b.program_name} · {b.term_label}</div>
-      <div className="text-[12px] text-muted">{b.slot_text} · from {b.start_date}</div>
+      <div className="text-[12px] text-muted">{b.slot_text} · from {fmtDay(b.start_date, 'd MMM yyyy')}</div>
       {b.founding && <span className="chip chip-amber mt-1">Founding member</span>}
       {b.over_capacity && <span className="chip chip-red mt-1">Time was full: offer another</span>}
     </div>
@@ -272,6 +272,7 @@ export function OnlineBookingsList() {
       <PageHeader title="Online bookings" sub="Everyone who booked on the website, or started to"
         actions={me.role === 'owner' && <Link to="/settings/online-booking" className="btn btn-sm no-underline">Settings</Link>} />
       <div className="flex flex-col gap-4 px-5 pt-5 pb-10 lg:px-8">
+        <FunnelPanel studioId={me.studioId} />
         <div role="tablist" aria-label="Status" className="flex flex-wrap gap-1.5">
           {TABS.map((t) => (
             <button key={t.l} type="button" role="tab" aria-selected={status === t.v} onClick={() => setStatus(t.v)}
@@ -286,6 +287,7 @@ export function OnlineBookingsList() {
             { key: 'plan', header: 'Plan', cell: plan },
             { key: 'amt', header: 'Amount', cell: (b) => <div className="whitespace-nowrap tabular-nums">{money(b.amount)}{b.receipt_no && <div className="text-[12px] text-muted">{b.receipt_no}</div>}</div> },
             { key: 'st', header: 'Status', cell: (b) => <div><span className={`chip ${STATUS[b.status].chip}`}>{STATUS[b.status].label}</span>{b.paid_at && <div className="text-[12px] text-muted">{b.rzp_method ?? 'Razorpay'}{b.captured_at ? '' : ' · capture pending'}</div>}{b.last_error && <div className="max-w-[220px] text-[12px] text-red">{b.last_error}</div>}</div> },
+            { key: 'src', header: 'Came from', cell: (b) => <span className="chip chip-muted whitespace-nowrap" title={b.source_detail ? Object.entries(b.source_detail).map(([k, v]) => `${k}: ${v}`).join(', ') : undefined}>{b.source}</span> },
             { key: 'told', header: 'What they told us', cell: (b) => <div className="line-clamp-3 max-w-[320px] text-[12px] text-muted">{b.summary || '—'}</div> },
             { key: 'act', header: 'Action', cell: actions },
           ]}
@@ -301,5 +303,87 @@ export function OnlineBookingsList() {
           )} />
       </div>
     </>
+  )
+}
+
+// The sales funnel: of the browser sessions that opened booking, how many reached each step and paid; the money; and
+// which sources (campaigns, ad clicks, sites) bring visits and paying members.
+const FUNNEL: [keyof import('../../db/booking').Funnel['steps'], string][] = [
+  ['open', 'Opened booking'], ['consult', 'Answered the questions'], ['times', 'Saw times and prices'], ['slot', 'Chose a time'],
+  ['details', 'Reached payment'], ['pay', 'Pressed Pay'], ['paid', 'Paid'],
+]
+const pct = (a: number, b: number) => (b > 0 ? `${Math.round((a / b) * 1000) / 10}%` : '—')
+
+function FunnelPanel({ studioId }: { studioId: string }) {
+  const [days, setDays] = useState(30)
+  const q = useQuery({ queryKey: ['booking-funnel', studioId, days], queryFn: () => bookingFunnel(studioId, days) })
+  const f = q.data
+  const opened = f?.steps.open ?? 0
+  return (
+    <section className="card flex flex-col gap-4 p-5" data-funnel aria-labelledby="funnel-h">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="funnel-h" className="m-0 text-[16px] font-semibold">Sales funnel</h2>
+        <div role="tablist" aria-label="Period" className="flex gap-1.5">
+          {[7, 30, 90].map((d) => (
+            <button key={d} type="button" role="tab" aria-selected={days === d} onClick={() => setDays(d)}
+              className={`rounded-full border px-3 py-1 text-[12px] font-semibold ${days === d ? 'border-gold bg-gold text-on-gold' : 'border-line bg-surface'}`}>{d} days</button>
+          ))}
+        </div>
+      </div>
+      {q.isLoading ? <Loading /> : q.isError ? <Notice tone="error">{(q.error as Error).message}</Notice> : f && (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Stat label="Paid online" value={money(f.paid.revenue)} sub={`${f.paid.count} bookings`} />
+            <Stat label="Visit to paid" value={pct(f.steps.paid ?? 0, opened)} sub={`${opened} opened booking`} />
+            <Stat label="Leads to call" value={String((f.steps.lead ?? 0) + f.requests + f.abandoned)} sub={`${f.steps.lead ?? 0} asked for their plan · ${f.abandoned} didn’t finish paying${f.requests ? ` · ${f.requests} requests` : ''}`} />
+            <Stat label="Average booking" value={f.paid.count ? money(f.paid.revenue / f.paid.count) : '—'} sub="per paid booking" />
+          </div>
+          <ol className="m-0 flex list-none flex-col gap-1.5 p-0">
+            {FUNNEL.map(([k, label]) => {
+              const n = f.steps[k] ?? 0
+              return (
+                <li key={k} className="grid grid-cols-[150px_1fr_90px] items-center gap-3 text-[13px] sm:grid-cols-[190px_1fr_110px]">
+                  <span>{label}</span>
+                  <span className="h-2.5 overflow-hidden rounded-full bg-line" aria-hidden="true"><span className="block h-full rounded-full bg-gold" style={{ width: opened ? `${Math.max(2, (n / opened) * 100)}%` : '0%' }} /></span>
+                  <span className="tabular-nums text-right">{n} <span className="text-muted">· {pct(n, opened)}</span></span>
+                </li>
+              )
+            })}
+          </ol>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className="overflow-x-auto">
+              <table className="w-full text-[13px]">
+                <caption className="pb-1 text-left text-[13px] font-semibold">Where they came from</caption>
+                <thead><tr className="text-left text-muted"><th className="py-1">Source</th><th className="text-right">Visits</th><th className="text-right">Paid</th><th className="text-right">Revenue</th><th className="text-right">Visit to paid</th></tr></thead>
+                <tbody>{f.sources.length ? f.sources.map((s) => (
+                  <tr key={s.source} className="border-t border-line"><td className="py-1.5">{s.source}</td><td className="text-right tabular-nums">{s.visits}</td><td className="text-right tabular-nums">{s.bookings}</td>
+                    <td className="text-right tabular-nums">{money(s.revenue)}</td><td className="text-right tabular-nums">{pct(s.bookings, s.visits)}</td></tr>
+                )) : <tr><td colSpan={5} className="py-2 text-muted">No visits yet.</td></tr>}</tbody>
+              </table>
+              <p className="m-0 mt-2 text-[12px] text-muted">Tag your ad and post links with utm_source and utm_campaign (for example ?utm_source=instagram&amp;utm_campaign=dec-reel) to see each campaign here.</p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-[13px]">
+                <caption className="pb-1 text-left text-[13px] font-semibold">What sells</caption>
+                <thead><tr className="text-left text-muted"><th className="py-1">Program</th><th className="text-right">Bookings</th><th className="text-right">Revenue</th></tr></thead>
+                <tbody>{f.by_program.length ? f.by_program.map((p) => (
+                  <tr key={p.name} className="border-t border-line"><td className="py-1.5">{p.name}</td><td className="text-right tabular-nums">{p.bookings}</td><td className="text-right tabular-nums">{money(p.revenue)}</td></tr>
+                )) : <tr><td colSpan={3} className="py-2 text-muted">No paid bookings yet.</td></tr>}</tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+    </section>
+  )
+}
+
+function Stat({ label, value, sub }: { label: string; value: string; sub: string }) {
+  return (
+    <div className="rounded-2xl border border-line bg-surface p-4">
+      <div className="text-[12px] font-semibold text-muted">{label}</div>
+      <div className="text-[22px] font-semibold tabular-nums">{value}</div>
+      <div className="text-[12px] text-muted">{sub}</div>
+    </div>
   )
 }

@@ -1,0 +1,46 @@
+import { publicRpc } from '../../lib/rest'
+
+// Where a visitor came from (campaign tags, ad clicks, the site that sent them) and the steps they take in booking,
+// for the dashboard's funnel. No names or numbers: a random id for this browser tab, the step, the program.
+
+const SRC = 'sf-src'
+const SID = 'sf-sid'
+const KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'gclid', 'fbclid'] as const
+export type Source = Partial<Record<(typeof KEYS)[number] | 'ref' | 'landing', string>>
+
+/** Called once per page load: keeps the first source a visitor came with, replaced by a newer campaign or ad click. */
+export function captureSource() {
+  try {
+    const q = new URLSearchParams(window.location.search)
+    const tagged: Source = {}
+    for (const k of KEYS) { const v = q.get(k); if (v) tagged[k] = v.slice(0, 120) }
+    let ref = ''
+    try { const r = document.referrer ? new URL(document.referrer).hostname : ''; if (r && r !== window.location.hostname) ref = r } catch { /* no referrer */ }
+    if (Object.keys(tagged).length || !localStorage.getItem(SRC)) {
+      localStorage.setItem(SRC, JSON.stringify({ ...tagged, ...(ref ? { ref } : {}), landing: window.location.pathname.slice(0, 80) }))
+    }
+  } catch { /* storage off: no source */ }
+}
+
+export function source(): Source | null {
+  try { const s = localStorage.getItem(SRC); return s ? JSON.parse(s) as Source : null } catch { return null }
+}
+
+export function session(): string {
+  try {
+    let s = sessionStorage.getItem(SID)
+    if (!s) {
+      const a = new Uint8Array(16)
+      crypto.getRandomValues(a)
+      s = 's' + Array.from(a, (x) => x.toString(16).padStart(2, '0')).join('')
+      sessionStorage.setItem(SID, s)
+    }
+    return s
+  } catch { return 'sno-storage-' + Math.random().toString(36).slice(2, 14) }
+}
+
+export type Step = 'open' | 'consult' | 'times' | 'slot' | 'details'
+/** A booking step for the funnel. Never in the way: failures are ignored. */
+export function track(event: Step, program?: string | null) {
+  void publicRpc('booking_track', { p: { session: session(), event, program: program ?? null, source: event === 'open' ? source() : null } }).catch(() => undefined)
+}

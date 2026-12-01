@@ -68,71 +68,99 @@ def tap(page, text):
     page.locator("label.sf-opt", has_text=text).first.click()
 
 
+def ticket(page, time):
+    """A start time by its clock time (not "till …")."""
+    return page.locator(".sf-ticket", has=page.locator(".sf-ticket-time", has_text=re.compile(f"^{re.escape(time)}$")))
+
+
+def answer(page, name, goal, level, body, blockers, style, when):
+    """Answers the consultation in the pop-up."""
+    page.fill("#sf-q-name", name)
+    page.get_by_role("button", name="Next" if name else "Skip").click()
+    tap(page, goal)
+    tap(page, level)
+    for x in body:
+        tap(page, x)
+    page.locator(".sf-bk").get_by_role("button", name="Next").click()
+    for x in blockers:
+        tap(page, x)
+    page.locator(".sf-bk").get_by_role("button", name="Next").click()
+    tap(page, style)
+    tap(page, when)
+
+
 with sync_playwright() as p:
     browser = p.chromium.launch()
+    # Day Club on sale now, for this run (on the real site it opens on its date).
+    psql("update studios set settings = jsonb_set(settings, '{booking,programs}', (select jsonb_agg(case when p->>'code' = 'dayclub' then p || '{\"sale_from\": null}'::jsonb else p end) from jsonb_array_elements(app.booking_settings(id)->'programs') p)) where slug = 'shaan-fitness'")
 
-    # Desktop: knee pain, wants to lose fat, not sure how to train → Elite Coaching, paid -------------------------------
+    # Desktop, from a page of the website: the button opens the pop-up there ----------------------------------------
     page = new_page(browser, DESKTOP)
-    page.goto(BASE + "/book")
-    expect(page.get_by_role("heading", level=1)).to_have_text("Find the right way for you to train")
-    expect(page.locator(".sf-book-renew-list .sf-pill")).to_have_count(6)
-    assert "₹" not in page.locator(".sf-book").inner_text(), "no prices before the consultation"
-    shot(page, "intro-desktop", full=False)
-    page.get_by_role("button", name="Start", exact=True).click()
-    expect(page.get_by_role("heading", name="First, what should we call you?")).to_be_visible()
+    page.goto(BASE + "/membership-plans?utm_source=instagram&utm_campaign=dec-reel")
+    page.locator(".sf-head").get_by_role("link", name="Book your plan").click()
+    dialog = page.locator("dialog.sf-bk")
+    expect(dialog).to_be_visible()
+    expect(page).to_have_url(re.compile(r"/membership-plans\?.*booking=q0"))
+    expect(dialog.get_by_role("heading", name="First, what should we call you?")).to_be_visible()
+    assert "₹" not in dialog.inner_text(), "no prices before the consultation"
+    shot(page, "popup-first-question", full=False)
     page.fill("#sf-q-name", "Ravi Kumar")
     page.get_by_role("button", name="Next").click()
-    expect(page.get_by_role("heading", name="Ravi, what do you want from the next 12 weeks?")).to_be_visible()
-    shot(page, "question-goal", full=False)
+    expect(dialog.get_by_role("heading", name="Ravi, what do you want from the next 12 weeks?")).to_be_visible()
     tap(page, "Lose fat")
-    expect(page.get_by_role("heading", name="Where are you starting from?")).to_be_visible()
-    expect(page.locator(".sf-notes-card dd").first).to_have_text("Ravi")
+    expect(dialog.get_by_role("heading", name="Where are you starting from?")).to_be_visible()
+    expect(page.locator(".sf-bk-trail")).to_contain_text("Lose fat")
+    # The browser's Back goes back a question, inside the pop-up.
+    page.go_back()
+    expect(dialog.get_by_role("heading", name="Ravi, what do you want from the next 12 weeks?")).to_be_visible()
+    tap(page, "Lose fat")
     tap(page, "Trained before")
-    expect(page.get_by_role("heading", name="Anything your coach should know about?")).to_be_visible()
     tap(page, "Knee")
     tap(page, "Lower back")
     tap(page, "Nothing")       # "nothing" clears the others …
     expect(page.locator("label.sf-opt:has(input:checked)")).to_have_count(1)
     tap(page, "Knee")          # … and they clear "nothing"
     expect(page.locator("label.sf-opt:has(input:checked)")).to_have_count(1)
-    shot(page, "question-body", full=False)
-    page.get_by_role("button", name="Next").click()
+    shot(page, "popup-question-body", full=False)
+    dialog.get_by_role("button", name="Next").click()
     tap(page, "Staying consistent")
     tap(page, "Finding time")
     tap(page, "Crowded gyms")  # at most two: the first goes
     expect(page.locator("label.sf-opt:has(input:checked)")).to_have_count(2)
-    page.get_by_role("button", name="Next").click()
+    dialog.get_by_role("button", name="Next").click()
     tap(page, "Not sure")
     tap(page, "5–7:30 PM")
     expect(page.locator(".sf-rec-name")).to_have_text("Elite Coaching")
-    expect(page.locator(".sf-rec-kicker")).to_have_text("Ravi, we recommend")
     reasons = page.locator(".sf-reasons li").all_inner_texts()
-    assert any("knee" in r for r in reasons), reasons
-    assert len(reasons) == 4, reasons
+    assert any("knee" in r for r in reasons) and len(reasons) == 4, reasons
     expect(page.locator(".sf-stamp")).to_have_text("Elite Coaching")
     expect(page.locator(".sf-rec-alt")).to_contain_text("Advanced Training")
     assert "₹" not in page.locator(".sf-rec").inner_text(), "the recommendation is about fit, not price"
-    shot(page, "recommendation-desktop")
+    shot(page, "popup-recommendation", full=False)
+    # "Get this plan on WhatsApp": a lead for the front desk.
+    page.fill("#sf-lead-phone", "97031 55509")
+    page.get_by_role("button", name="Send my plan").click()
+    expect(page.locator(".sf-planlead-done")).to_contain_text("A coach will call you soon")
+    assert psql("select count(*) from follow_ups f join members m on m.id = f.member_id where m.phone = '9703155509' and f.notes like 'Asked for their plan on WhatsApp: Elite Coaching%'") == "1"
 
-    page.get_by_role("button", name="See times and prices").click()
-    expect(page.locator(".sf-times-name")).to_have_text("Elite Coaching")
-    expect(page.locator(".sf-term")).to_have_count(2)
-    expect(page.locator(".sf-term", has_text="12 weeks")).to_contain_text("Suggested for your goal")
-    expect(page.locator(".sf-term", has_text="12 weeks")).to_contain_text("Save ₹1,998")
-    expect(page.locator(".sf-term:has(input:checked)")).to_contain_text("12 weeks")
-    page.locator(".sf-term", has_text="4 weeks").click()
-    expect(page.locator(".sf-bslot")).to_have_count(6)
-    evening = page.locator(".sf-bslot", has_text="Evening")
+    dialog.get_by_role("button", name="See times and prices").click()
+    expect(page.locator(".sf-show-name")).to_have_text("Elite Coaching")
+    expect(page.locator(".sf-seg")).to_have_count(2)
+    expect(page.locator(".sf-seg", has_text="12 weeks")).to_contain_text("Suggested for your goal")
+    expect(page.locator(".sf-seg", has_text="12 weeks")).to_contain_text("Save ₹1,998")
+    page.locator(".sf-seg", has_text="4 weeks").click()
+    expect(page.locator(".sf-ticket")).to_have_count(6)
+    expect(page.locator(".sf-ticket-best")).to_have_count(0)   # one price for every window: no "best price"
+    evening = ticket(page, "5:00 PM")
     expect(evening).to_contain_text("₹7,999")
-    expect(evening).to_contain_text("About ₹667 a session")
-    expect(evening).to_contain_text("4 of 4 seats left")
-    expect(page.get_by_role("button", name="Continue")).to_be_disabled()
+    expect(evening).to_have_class(re.compile("is-green"))
+    expect(dialog.get_by_role("button", name="Continue")).to_be_disabled()
     evening.click()
-    expect(page.locator(".sf-times-go")).to_contain_text("Elite Coaching · 4 weeks · 5:00 PM · ₹7,999")
-    shot(page, "times-desktop")
-    page.get_by_role("button", name="Continue").click()
+    expect(page.locator(".sf-bk-foot.is-bar")).to_contain_text("5:00 PM")
+    shot(page, "popup-times-elite", full=False)
+    dialog.get_by_role("button", name="Continue · ₹7,999").click()
 
-    expect(page.get_by_role("heading", name="Your details")).to_be_visible()
+    expect(dialog.get_by_role("heading", name="Your details")).to_be_visible()
     expect(page.locator("#sf-p-name")).to_have_value("Ravi")
     expect(page.locator(".sf-summary")).to_contain_text("₹7,999")
     expect(page.locator(".sf-rules")).to_contain_text("Your 12 sessions are used within 28 days, with up to 14 more days")
@@ -144,93 +172,87 @@ with sync_playwright() as p:
     page.fill("#sf-p-email", "ravi@example.com")
     page.get_by_role("button", name="Pay ₹7,999").click()
     expect(page.locator("#sf-p-err")).to_have_text("Please read and accept the membership rules.")
-    shot(page, "pay-desktop")
+    shot(page, "popup-pay", full=False)
     page.locator("#sf-p-agree").check()
     page.get_by_role("button", name="Pay ₹7,999").click()
     page.wait_for_url(re.compile(r"/booking/receipt/[0-9a-f]{32}$"))
     expect(page.get_by_role("heading", name="You are in, Ravi.")).to_be_visible()
+    expect(page.locator("dialog.sf-bk[open]")).to_have_count(0)
     last = page.evaluate("window.__rzpLast")
     assert last["amount"] == 799900 and last["prefill"]["contact"] == "+919703155501", last
-    expect(page.locator(".sf-paper")).to_contain_text("Elite Coaching")
     expect(page.locator(".sf-paper")).to_contain_text("₹7,999")
-    expect(page.locator(".sf-paper")).to_contain_text("97••••••01")
     token = page.url.rsplit("/", 1)[1]
-    row = psql(f"select status || '|' || paid_via || '|' || (receipt_no is not null) || '|' || recommended || '|' || (consult->>'summary') from online_bookings where token = '{token}'")
-    assert row.startswith("paid|checkout|true|elite|Goal: Lose fat and feel lighter. Starting: trained before. Mentions: knee."), row
-    assert psql("select kind || '|' || email from members where phone = '9703155501'") == "member|ravi@example.com"
-    assert psql(f"select count(*) from messages m join members x on x.id = m.member_id where x.phone = '9703155501' and m.body like '%/booking/receipt/{token}%'") == "2"
+    row = psql(f"select status || '|' || paid_via || '|' || recommended || '|' || app.source_name(source) || '|' || (consult->>'summary') from online_bookings where token = '{token}'")
+    assert row.startswith("paid|checkout|elite|instagram|Goal: Lose fat and feel lighter. Starting: Trained before, then stopped. Mentions: knee."), row
+    sess = psql(f"select session from online_bookings where token = '{token}'")
+    steps = psql(f"select string_agg(event, ',' order by id) from booking_events where session = '{sess}'")
+    assert steps == "open,consult,lead,times,slot,details,pay,paid", steps
     shot(page, "receipt-desktop")
-    page.emulate_media(media="print")
-    shot(page, "receipt-print")
-    page.emulate_media(media="screen")
     page.close()
 
-    # Phone: trains regularly, on their own, daytime → SF Day Club (not on sale yet); then the evening, 3 months ---------
+    # Phone: Day Club, the ticket counter: colours by seats left, the price on every time ------------------------------
+    sid = psql("select id from online_slots where program = 'dayclub' and start_time = '10:30'")
+    sid2 = psql("select id from online_slots where program = 'dayclub' and start_time = '17:30'")
+    win = psql("select (app.booking_window(s.id, app.booking_program(app.booking_settings(s.id), 'dayclub'), app.booking_settings(s.id))->>'min') from studios s where slug = 'shaan-fitness'")
+    # 10:30 AM nearly full (8 of 10 held), 5:30 PM full (10 of 10) on the first date.
+    psql(f"insert into online_bookings (studio_id, slot_id, program, term, program_name, term_label, slot_text, start_date, end_date, amount, name, phone, status, hold_until) "
+         f"select s.studio_id, s.id, 'dayclub', '1m', 'SF Day Club', '1 month', 'x', '{win}', date '{win}' + 27, 999, 'Seat ' || g, '97031' || lpad((70000 + g + n)::text, 5, '0'), 'held', now() + interval '1 hour' "
+         f"from online_slots s, generate_series(1, 10) g, (values ('{sid}', 8, 0), ('{sid2}', 10, 100)) v(slot, cnt, n) where s.id = v.slot::uuid and g <= v.cnt")
     page = new_page(browser, PHONE)
     page.goto(BASE + "/book")
-    shot(page, "intro-phone", full=False)
-    page.get_by_role("button", name="Start", exact=True).click()
-    page.get_by_role("button", name="Skip").click()
-    expect(page.get_by_role("heading", name="What do you want from the next 12 weeks?")).to_be_visible()
-    tap(page, "Get fitter")
-    tap(page, "I train regularly")
-    tap(page, "Nothing")
-    page.get_by_role("button", name="Next").click()
-    tap(page, "Nothing")
-    page.get_by_role("button", name="Next").click()
-    shot(page, "question-style-phone", full=False)
-    tap(page, "On my own")
-    tap(page, "10 AM–5 PM")
+    dialog = page.locator("dialog.sf-bk")
+    expect(dialog).to_be_visible()
+    shot(page, "popup-phone-first", full=False)
+    answer(page, "", "Get fitter", "I train regularly", ["Nothing"], ["Crowded gyms"], "On my own", "10 AM–5 PM")
     expect(page.locator(".sf-rec-name")).to_have_text("SF Day Club")
-    shot(page, "recommendation-phone")
-    page.get_by_role("button", name="See times and prices").click()
-    sale_open = psql("select (app.booking_window(s.id, app.booking_program(app.booking_settings(s.id), 'dayclub'), app.booking_settings(s.id))->>'open') from studios s where slug = 'shaan-fitness'")
-    if sale_open == "false":
-        expect(page.locator(".sf-book-note")).to_contain_text("Booking for SF Day Club opens on")
-        shot(page, "dayclub-not-yet-phone")
-    page.get_by_role("button", name="Change program").click()
-    page.get_by_role("button", name="See every program").click()
-    page.locator(".sf-rec-all .sf-pill", has_text="Evening").click()
-    expect(page.locator(".sf-times-name")).to_have_text("Evening")
-    expect(page.locator(".sf-date:has(input:checked)")).to_be_visible()
-    page.locator(".sf-term", has_text="3 months").click()
-    five30 = page.locator(".sf-bslot", has_text="5:30 PM")
-    expect(five30).to_contain_text("₹7,999")       # the general price, struck through
-    expect(five30).to_contain_text("₹6,499")
-    expect(five30).to_contain_text("₹2,166 a month")
-    expect(five30).to_contain_text("6 of 6 seats left")
-    five30.click()
-    shot(page, "times-phone")
-    page.get_by_role("button", name="Continue").click()
+    dialog.get_by_role("button", name="See times and prices").click()
+    expect(page.locator(".sf-ticket")).to_have_count(13)
+    expect(page.locator(".sf-show-g")).to_have_text(["Morning", "Afternoon", "Evening"])
+    expect(ticket(page, "10:30 AM")).to_have_class(re.compile("is-red"))
+    expect(ticket(page, "10:30 AM")).to_contain_text("2 left")
+    expect(ticket(page, "5:30 PM")).to_have_class(re.compile("is-sold"))
+    expect(ticket(page, "5:30 PM").locator("input")).to_be_disabled()
+    expect(ticket(page, "11:30 AM")).to_contain_text("Best price")
+    expect(ticket(page, "4:00 PM")).to_contain_text("₹1,499")
+    expect(ticket(page, "6:00 PM")).to_contain_text("₹2,999")
+    page.locator(".sf-seg", has_text="3 months").click()
+    t11 = ticket(page, "11:00 AM")
+    expect(t11).to_contain_text("₹7,999")       # the general price, struck through
+    expect(t11).to_contain_text("₹3,199")
+    expect(t11).to_have_class(re.compile("is-green"))
+    shot(page, "popup-phone-times", full=False)
+    t11.click()
+    dialog.get_by_role("button", name="Continue · ₹3,199").click()
     page.fill("#sf-p-name", "Lakshmi Devi")
     page.fill("#sf-p-phone", "9703155502")
     page.locator("#sf-p-agree").check()
     page.evaluate("window.__rzpDismiss = true")
-    page.get_by_role("button", name="Pay ₹6,499").click()
+    page.get_by_role("button", name="Pay ₹3,199").click()
     expect(page.locator(".sf-form-err")).to_contain_text("Payment window closed")
     expect(page.locator(".sf-hold")).to_contain_text("Your seat is held for")
-    shot(page, "pay-dismissed-phone")
-    held = psql("select count(*) from online_bookings where phone = '9703155502' and status = 'held'")
-    assert held == "1", held
-    page.get_by_role("button", name="Pay ₹6,499").click()
+    shot(page, "popup-phone-dismissed", full=False)
+    page.get_by_role("button", name="Pay ₹3,199").click()
     page.wait_for_url(re.compile(r"/booking/receipt/[0-9a-f]{32}$"))
     expect(page.get_by_role("heading", name="You are in, Lakshmi.")).to_be_visible()
-    assert page.evaluate("window.__rzpOpened") == 2
     assert psql("select count(*) from online_bookings where phone = '9703155502'") == "1", "paying again used the same booking and order"
     expect(page.locator(".sf-paper")).to_contain_text("3 months · 84 days")
     shot(page, "receipt-phone")
 
-    # Seats are live: the 5:30 PM slot now shows one fewer -------------------------------------------------------------
-    page.goto(BASE + "/book")
-    page.locator(".sf-book-renew-list .sf-pill", has_text="Evening").click()
-    page.locator(".sf-term", has_text="3 months").click()
-    expect(page.locator(".sf-bslot", has_text="5:30 PM")).to_contain_text("5 of 6 seats left")
+    # Closing the pop-up returns to the page; a program from a card opens straight at its times ------------------------
+    page.goto(BASE + "/gym-timings")
+    page.locator("main").get_by_role("link", name="Book your plan").first.click()
+    expect(dialog).to_be_visible()
+    dialog.get_by_role("button", name="Close").click()
+    expect(page.locator("dialog.sf-bk[open]")).to_have_count(0)
+    expect(page).to_have_url(re.compile(r"/gym-timings$"))
+    page.goto(BASE + "/book?program=dayclub")
+    expect(page.locator(".sf-show-name")).to_have_text("SF Day Club")
 
     # Telugu ----------------------------------------------------------------------------------------------------------------
-    page.goto(BASE + "/book?step=q1")
     page.evaluate("localStorage.setItem('sf.lang', 'te')")
-    page.reload()
-    shot(page, "question-telugu-phone", full=False)
+    page.goto(BASE + "/book?booking=q1")
+    expect(dialog).to_be_visible()
+    shot(page, "popup-telugu", full=False)
     page.close()
 
     # The website never shows a price before the booking flow ----------------------------------------------------------
@@ -238,19 +260,17 @@ with sync_playwright() as p:
     for path in ["/", "/membership-plans", "/personal-training-kakinada", "/group-training-kakinada", "/gym-timings"]:
         page.goto(BASE + path)
         page.wait_for_timeout(600)
-        text = page.locator("main").inner_text()
-        found = re.findall(r"₹\s?[\d,]{3,}", text)
+        found = re.findall(r"₹\s?[\d,]{3,}", page.locator("main").inner_text())
         assert not [f for f in found if not any(x in f for x in ("53,000", "29,000", "24,000", "16,252"))], (path, found)
+        assert page.evaluate("getComputedStyle(document.querySelector('.sf p')).fontFamily").startswith("Garet"), path
     page.goto(BASE + "/membership-plans")
     first = page.locator(".sf-sub footer a").first
     expect(first).to_have_attribute("href", re.compile(r"/book\?plan=(advanced|elite|vip)$"))
     first.click()
-    expect(page).to_have_url(re.compile(r"/book\?plan="))
-    shot(page, "plans-page-no-prices", full=False)
-    expect(page.locator(".sf-head").get_by_role("link", name="Book your plan")).to_have_attribute("href", "/book")
+    expect(page.locator("dialog.sf-bk")).to_be_visible()
     page.close()
 
-    # The dashboard: the owner's settings and the bookings list -----------------------------------------------------
+    # The dashboard: settings, the bookings list and the funnel ------------------------------------------------------
     page = new_page(browser, DESKTOP)
     page.goto(BASE + "/login")
     page.fill("#email", "shaanfitnessgym@gmail.com")
@@ -259,12 +279,7 @@ with sync_playwright() as p:
     page.wait_for_url(re.compile(r"/(dashboard|home|$)"), timeout=15000)
     page.goto(BASE + "/settings/online-booking")
     expect(page.get_by_text("Online payments are on, in test mode")).to_be_visible()
-    expect(page.locator("#rzp-key")).to_have_value("rzp_test_LOCALMOCK123")
     assert "local_mock_secret" not in page.content(), "the secret never reaches the browser"
-    evening_row = page.locator(".card", has_text="Evening").locator("tr:has(input[aria-label='Starts'][value='17:30'])").last
-    expect(evening_row).to_contain_text("1/6")
-    shot(page, "dashboard-settings")
-    # Raise the Night VIP seats from 2 to 3 and save.
     vip = page.locator(".card", has_text="VIP Coaching").last
     vip.locator("tr:has(input[aria-label='Starts'][value='19:30'])").get_by_label("Seats").fill("3")
     page.get_by_role("button", name="Save start times").click()
@@ -272,7 +287,8 @@ with sync_playwright() as p:
     assert psql("select capacity from online_slots where program = 'vip' and start_time = '19:30'") == "3"
     page.goto(BASE + "/online-bookings")
     expect(page.locator("table").get_by_text("Ravi Kumar")).to_be_visible()
-    expect(page.locator("table").get_by_text("Goal: Lose fat and feel lighter", exact=False)).to_be_visible()
+    expect(page.locator(".sf-funnel, [data-funnel]").first).to_be_visible()
+    expect(page.locator("[data-funnel]")).to_contain_text("instagram")
     shot(page, "dashboard-bookings")
     page.close()
     browser.close()

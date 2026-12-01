@@ -15,12 +15,12 @@ export function consultSummary(a: Answers) {
   const e = BOOK_COPY.en
   const parts: string[] = []
   if (a.goal) parts.push(`Goal: ${e.opt.goal[a.goal].join(' ')}`)
-  if (a.level) parts.push(`Starting: ${e.opt.level[a.level][0].toLowerCase()}`)
+  if (a.level) parts.push(`Starting: ${e.opt.level[a.level].join(', ')}`)
   const body = a.body.filter((x) => x !== 'none')
   parts.push(body.length ? `Mentions: ${body.map((x) => e.opt.body[x][0].toLowerCase()).join(', ')}` : a.body.length ? 'Mentions: nothing' : '')
   const bl = a.blockers.filter((x) => x !== 'first')
   if (bl.length) parts.push(`Held back by: ${bl.map((x) => e.opt.blockers[x][0].toLowerCase()).join(', ')}`)
-  if (a.style) parts.push(`Prefers: ${e.opt.style[a.style].join(' ')}`)
+  if (a.style) parts.push(`Prefers: ${e.opt.style[a.style].join(', ')}`)
   if (a.when) parts.push(`Can train: ${e.opt.when[a.when][0]}`)
   return parts.filter(Boolean).join('. ') + (parts.length ? '.' : '')
 }

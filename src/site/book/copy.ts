@@ -105,8 +105,8 @@ const en = {
       includes: ['A 45-minute session at 5:00 AM', 'Full equipment, cardio, AC and showers', 'A trainer on the floor', 'A monthly body-composition check'],
     },
     dayclub: {
-      tag: 'General membership, 10 AM to 5 PM', ratio: 'A trainer on the floor',
-      includes: ['90-minute sessions, a start every 30 minutes', 'Full equipment, cardio, AC and showers', 'A trainer on the floor', 'A monthly progress check-in'],
+      tag: 'General membership, 10 AM to 7:30 PM', ratio: 'A trainer on the floor, 10 members per start time',
+      includes: ['90-minute sessions, a start every 30 minutes from 10 AM to 6 PM', 'Full equipment, cardio, AC and showers', 'A trainer on the floor', 'A monthly progress check-in'],
     },
     evening: {
       tag: 'General membership, 5 to 7:30 PM', ratio: 'A trainer on the floor',
@@ -174,6 +174,19 @@ const en = {
     founding: 'Founding member: this price stays on every on-time renewal, and your body-composition assessment is free.',
     waText: 'Hi Shaan Fitness, I just booked online. Receipt {{no}}.',
   },
+  modal: { title: 'Book your plan', close: 'Close', back: 'Back', resume: 'Pick up where you left off' },
+  show: {
+    legend: { green: 'Available', yellow: 'Filling fast', red: 'Almost full', sold: 'Sold out' },
+    left: '{{n}} left', best: 'Best price', till: 'till {{time}}',
+    groups: { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening', night: 'Night' } as Record<string, string>,
+    seat: '{{time}} to {{end}}, {{price}}, {{left}}', soldOut: 'sold out',
+    pay: 'Continue · {{price}}',
+  },
+  lead: {
+    title: 'Get this plan on WhatsApp', text: 'We send your plan, and a coach calls to help you pick a time.',
+    phone: 'Your WhatsApp number', send: 'Send my plan', sending: 'Sending…', sent: 'Sent. A coach will call you soon.',
+  },
+  proof: '{{n}} people booked in the last 7 days',
   methods: { upi: 'UPI', card: 'Card', netbanking: 'Net banking', wallet: 'Wallet', emi: 'EMI' } as Record<string, string>,
   months: { one: '1 month', many: '{{n}} months' },
 }
@@ -283,8 +296,8 @@ const te: BookCopy = {
       includes: ['ఉదయం 5 గంటలకు 45 నిమిషాల సెషన్', 'పూర్తి ఎక్విప్‌మెంట్, కార్డియో, AC, షవర్లు', 'ఫ్లోర్‌పై ట్రైనర్', 'నెలవారీ బాడీ-కంపోజిషన్ చెక్'],
     },
     dayclub: {
-      tag: 'జనరల్ మెంబర్‌షిప్, ఉదయం 10 నుండి సాయంత్రం 5', ratio: 'ఫ్లోర్‌పై ట్రైనర్',
-      includes: ['90 నిమిషాల సెషన్లు, ప్రతి 30 నిమిషాలకు ఒక మొదలు', 'పూర్తి ఎక్విప్‌మెంట్, కార్డియో, AC, షవర్లు', 'ఫ్లోర్‌పై ట్రైనర్', 'నెలవారీ ప్రోగ్రెస్ చెక్-ఇన్'],
+      tag: 'జనరల్ మెంబర్‌షిప్, ఉదయం 10 నుండి రాత్రి 7:30', ratio: 'ఫ్లోర్‌పై ట్రైనర్, ప్రతి సమయానికి 10 మంది',
+      includes: ['90 నిమిషాల సెషన్లు, ఉదయం 10 నుండి సాయంత్రం 6 వరకు ప్రతి 30 నిమిషాలకు ఒక మొదలు', 'పూర్తి ఎక్విప్‌మెంట్, కార్డియో, AC, షవర్లు', 'ఫ్లోర్‌పై ట్రైనర్', 'నెలవారీ ప్రోగ్రెస్ చెక్-ఇన్'],
     },
     evening: {
       tag: 'జనరల్ మెంబర్‌షిప్, సాయంత్రం 5 నుండి 7:30', ratio: 'ఫ్లోర్‌పై ట్రైనర్',
@@ -352,6 +365,19 @@ const te: BookCopy = {
     founding: 'ఫౌండింగ్ మెంబర్: సమయానికి రెన్యూ చేస్తే ఇదే ధర, బాడీ-కంపోజిషన్ అసెస్‌మెంట్ ఉచితం.',
     waText: 'హాయ్ షాన్ ఫిట్‌నెస్, నేను ఇప్పుడే ఆన్‌లైన్‌లో బుక్ చేశాను. రసీదు {{no}}.',
   },
+  modal: { title: 'మీ ప్లాన్ బుక్ చేయండి', close: 'మూసేయండి', back: 'వెనక్కి', resume: 'ఆపిన చోటు నుండి కొనసాగండి' },
+  show: {
+    legend: { green: 'ఖాళీ ఉంది', yellow: 'త్వరగా నిండుతోంది', red: 'దాదాపు నిండింది', sold: 'నిండిపోయింది' },
+    left: '{{n}} మిగిలాయి', best: 'తక్కువ ధర', till: '{{time}} వరకు',
+    groups: { morning: 'ఉదయం', afternoon: 'మధ్యాహ్నం', evening: 'సాయంత్రం', night: 'రాత్రి' },
+    seat: '{{time}} నుండి {{end}}, {{price}}, {{left}}', soldOut: 'నిండిపోయింది',
+    pay: 'కొనసాగండి · {{price}}',
+  },
+  lead: {
+    title: 'ఈ ప్లాన్ WhatsAppలో పొందండి', text: 'మీ ప్లాన్ పంపిస్తాం, సమయం ఎంచుకోవడానికి కోచ్ కాల్ చేస్తారు.',
+    phone: 'మీ WhatsApp నంబర్', send: 'నా ప్లాన్ పంపండి', sending: 'పంపుతోంది…', sent: 'పంపాం. కోచ్ త్వరలో కాల్ చేస్తారు.',
+  },
+  proof: 'గత 7 రోజుల్లో {{n}} మంది బుక్ చేశారు',
   methods: { upi: 'UPI', card: 'కార్డు', netbanking: 'నెట్ బ్యాంకింగ్', wallet: 'వాలెట్', emi: 'EMI' },
   months: { one: '1 నెల', many: '{{n}} నెలలు' },
 }

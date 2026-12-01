@@ -44,14 +44,10 @@ const shell = template.replace('<head>', '<head>\n    <meta name="robots" conten
 await writeFile(path.join(dist, 'app.html'), shell)
 await writeFile(path.join(dist, '404.html'), shell)
 
-// The website's own fonts (Lovelo for the headlines, Archivo for the text, Instrument Serif for the story lines),
-// preloaded so the headline paints in them straight away. Vite names Archivo's and Instrument Serif's files with a
-// hash: find them in the build.
+// The website's two fonts (Lovelo Black for the headlines, Garet for everything else), preloaded so the first paint
+// is already in them.
 const assetFiles = await readdir(path.join(dist, 'assets'))
-const preload = ['/fonts/lovelo-black.woff2', ...[/^archivo-latin-wdth-normal-.*\.woff2$/, /^instrument-serif-latin-400-normal-.*\.woff2$/]
-  .map((re) => assetFiles.find((f) => re.test(f)))
-  .filter(Boolean)
-  .map((f) => `/assets/${f}`)]
+const preload = ['/fonts/lovelo-black.woff2', '/fonts/garet-book.woff2', '/fonts/garet-heavy.woff2']
   .map((f) => `<link rel="preload" href="${f}" as="font" type="font/woff2" crossorigin />`).join('\n    ')
 
 // Home only: on the first visit in a session, a black screen covers the page until the opening loader takes over

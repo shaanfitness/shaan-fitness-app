@@ -24,6 +24,8 @@ export interface Founding { active: boolean; program?: string; limit?: number; l
 export interface BookingCatalog {
   enabled: boolean; pay: boolean; mode: 'test' | 'live' | null; today: string; hold_minutes: number
   founding: Founding; programs: BookingProgram[]; slots: BookingSlot[]
+  /** Paid online bookings in the last 7 days (shown as social proof from 3). */
+  booked_week: number
 }
 export interface SlotAvailability {
   id: string; label: string; start: string; end: string; note: string | null; capacity: number; left: number
@@ -116,7 +118,15 @@ export interface OnlineBooking {
   member_id: string | null; subscription_id: string | null; invoice_no: string | null; receipt_no: string | null
   over_capacity: boolean; lead_at: string | null; last_error: string | null; token: string
   member_code: string | null; enquiry_code: string | null
+  source: string; source_detail: Record<string, string | boolean> | null
 }
+export interface Funnel {
+  days: number; steps: Partial<Record<'open' | 'consult' | 'times' | 'slot' | 'details' | 'pay' | 'paid' | 'lead', number>>
+  paid: { count: number; revenue: number }; requests: number; abandoned: number
+  by_program: { name: string; bookings: number; revenue: number }[]
+  sources: { source: string; visits: number; bookings: number; revenue: number }[]
+}
+export const bookingFunnel = (studioId: string, days = 30) => rpc<Funnel>('booking_funnel', { p_studio: studioId, p_days: days })
 
 async function rpc<T>(fn: string, args: Record<string, unknown>) {
   const res = await (await getSupabase()).rpc(fn, args)
