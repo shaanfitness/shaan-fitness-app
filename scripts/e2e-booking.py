@@ -196,7 +196,7 @@ with sync_playwright() as p:
     win = psql("select (app.booking_window(s.id, app.booking_program(app.booking_settings(s.id), 'dayclub'), app.booking_settings(s.id))->>'min') from studios s where slug = 'shaan-fitness'")
     # 10:30 AM nearly full (8 of 10 held), 5:30 PM full (10 of 10) on the first date.
     psql(f"insert into online_bookings (studio_id, slot_id, program, term, program_name, term_label, slot_text, start_date, end_date, amount, name, phone, status, hold_until) "
-         f"select s.studio_id, s.id, 'dayclub', '1m', 'SF Day Club', '1 month', 'x', '{win}', date '{win}' + 27, 999, 'Seat ' || g, '97031' || lpad((70000 + g + n)::text, 5, '0'), 'held', now() + interval '1 hour' "
+         f"select s.studio_id, s.id, 'dayclub', '1m', 'Day Club', '1 month', 'x', '{win}', date '{win}' + 27, 999, 'Seat ' || g, '97031' || lpad((70000 + g + n)::text, 5, '0'), 'held', now() + interval '1 hour' "
          f"from online_slots s, generate_series(1, 10) g, (values ('{sid}', 8, 0), ('{sid2}', 10, 100)) v(slot, cnt, n) where s.id = v.slot::uuid and g <= v.cnt")
     page = new_page(browser, PHONE)
     page.goto(BASE + "/book")
@@ -204,7 +204,7 @@ with sync_playwright() as p:
     expect(dialog).to_be_visible()
     shot(page, "popup-phone-first", full=False)
     answer(page, "", "Get fitter", "I train regularly", ["Nothing"], ["Crowded gyms"], "On my own", "10 AM–5 PM")
-    expect(page.locator(".sf-rec-name")).to_have_text("SF Day Club")
+    expect(page.locator(".sf-rec-name")).to_have_text("Day Club")
     dialog.get_by_role("button", name="See times and prices").click()
     expect(page.locator(".sf-ticket")).to_have_count(13)
     expect(page.locator(".sf-show-g")).to_have_text(["Morning", "Afternoon", "Evening"])
@@ -246,7 +246,7 @@ with sync_playwright() as p:
     expect(page.locator("dialog.sf-bk[open]")).to_have_count(0)
     expect(page).to_have_url(re.compile(r"/gym-timings$"))
     page.goto(BASE + "/book?program=dayclub")
-    expect(page.locator(".sf-show-name")).to_have_text("SF Day Club")
+    expect(page.locator(".sf-show-name")).to_have_text("Day Club")
 
     # Telugu ----------------------------------------------------------------------------------------------------------------
     page.evaluate("localStorage.setItem('sf.lang', 'te')")

@@ -113,3 +113,10 @@ select test.fails($$select public.booking_funnel('00000000-0000-4000-8000-000000
 reset role;
 
 select 'booking funnel: ok';
+
+-- The name (part 15) -------------------------------------------------------------------------------------------------------------
+set role anon;
+select test.eq((select p->>'name' from jsonb_array_elements(public.booking_catalog()->'programs') p where p->>'code' = 'dayclub'), 'Day Club', 'it is called Day Club');
+reset role;
+select test.eq((select count(*) from public.plans where name like 'SF Day Club%')::int + (select count(*) from public.online_bookings where program_name = 'SF Day Club')::int, 0, 'nowhere SF Day Club');
+select 'day club name: ok';
