@@ -8,6 +8,8 @@ import { SiteLayout } from './layout'
 // delivery. Plain words that match how the studio actually works and what the booking pages already say.
 
 const UPDATED = '3 December 2026'
+// The business name registered with Razorpay; the policy pages must name it.
+const BUSINESS = 'Shaan Fitness Gym'
 
 function useStudio() {
   const { data } = useSite()
@@ -27,7 +29,7 @@ function Page({ title, children }: { title: string; children: ReactNode }) {
     <SiteLayout>
       <article className="sf-wrap sf-prose" lang="en">
         <header>
-          <p className="sf-small">Last updated {UPDATED}</p>
+          <p className="sf-small">{BUSINESS}, Kakinada · Last updated {UPDATED}</p>
           <h1 className="sf-h1">{title}</h1>
           {i18n.language === 'te' && <p className="sf-small" lang="te">ఈ పేజీ ప్రస్తుతం ఇంగ్లీష్‌లో మాత్రమే ఉంది. సందేహాలుంటే ఫ్రంట్ డెస్క్‌ను అడగండి.</p>}
         </header>
@@ -61,7 +63,7 @@ export function Terms() {
   return (
     <Page title="Terms and conditions">
       <p>
-        These terms apply to every membership, coaching program and booking with {name} (“we”, “the studio”), bought at the studio or
+        These terms apply to every membership, coaching program and booking with {BUSINESS} ({name}, “we”, “the studio”), bought at the studio or
         on this website. By booking or paying, you agree to them.
       </p>
       <Part title="Memberships and programs">
