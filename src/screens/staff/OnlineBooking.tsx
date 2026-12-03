@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../../auth'
 import {
-  bookingAdmin, bookingFunnel, messageChannels, onlineBookings, recheckBooking, saveBookingSettings, saveOnlineSlots, setStudioSecret, websiteEnquiries,
+  bookingAdmin, bookingFunnel, messageChannels, onlineBookings, razorpayCheck, recheckBooking, saveBookingSettings, saveOnlineSlots, setStudioSecret, websiteEnquiries,
   type AdminSlot, type BookingAdmin, type BookingProgram, type Channels, type OnlineBooking, type SentMessage, type WebsiteEnquiry,
 } from '../../db/booking'
 import { fmtDateTime, fmtDay } from '../../lib/dates'
@@ -86,9 +86,10 @@ function Razorpay({ a, studioId }: { a: BookingAdmin; studioId: string }) {
       if (secret.trim()) await setStudioSecret(studioId, 'razorpay_key_secret', secret.trim())
       if (hook.trim()) await setStudioSecret(studioId, 'razorpay_webhook_secret', hook.trim())
     },
-    onSuccess: () => { setSecret(''); setHook(''); toast('Razorpay saved'); void qc.invalidateQueries({ queryKey: ['booking-admin'] }) },
+    onSuccess: () => { setSecret(''); setHook(''); toast('Razorpay saved'); check.reset(); void qc.invalidateQueries({ queryKey: ['booking-admin'] }) },
     onError: (e: Error) => toast(e.message),
   })
+  const check = useMutation({ mutationFn: () => razorpayCheck(studioId) })
   const set = (k: 'razorpay_key_secret' | 'razorpay_webhook_secret') => a.secrets[k] ? `Saved ${fmtDateTime(a.secrets[k]!)}. Type a new one to replace it.` : 'Not set.'
   return (
     <Section title="Razorpay" id="rzp">
@@ -104,7 +105,15 @@ function Razorpay({ a, studioId }: { a: BookingAdmin; studioId: string }) {
             In Razorpay › Webhooks, add <code className="break-all">{WEBHOOK}</code> with the events <b>payment.captured</b>, <b>payment.failed</b> and <b>order.paid</b>, and the same secret. It confirms a payment even if the person closes their browser straight after paying. Without it, the database checks with Razorpay every 5 minutes.
           </div>
         </div>
-        <div><button type="button" className="btn btn-gold" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save Razorpay'}</button></div>
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" className="btn btn-gold" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save Razorpay'}</button>
+          <button type="button" className="btn" disabled={check.isPending || save.isPending} onClick={() => check.mutate()}>{check.isPending ? 'Checking…' : 'Check Razorpay'}</button>
+        </div>
+        {check.data || check.error ? (
+          <p role="status" data-rzp-check={check.data?.ok ? 'ok' : 'fail'} className={`m-0 text-[13px] ${check.data?.ok ? 'text-[var(--ok,#16a34a)]' : 'text-[var(--danger,#dc2626)]'}`}>
+            {check.data?.message ?? (check.error as Error).message}
+          </p>
+        ) : null}
       </div>
     </Section>
   )

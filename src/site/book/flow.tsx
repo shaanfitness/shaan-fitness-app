@@ -44,6 +44,9 @@ export interface FlowProps {
   program: string | null
 }
 
+// Server and network errors a customer can't act on: they get the plain "couldn't book" message instead.
+const TECHNICAL = /HTTP|fetch|SSL|curl|errno|socket|statement|timeout|extension|function|relation|syntax|violates|permission/i
+
 export default function BookingFlow({ step, go, close, plan, program: programParam }: FlowProps) {
   const { lang } = useCopy()
   const b = BOOK_COPY[lang]
@@ -55,6 +58,8 @@ export default function BookingFlow({ step, go, close, plan, program: programPar
   const fromTab = useRef(false)
   const catalog = useQuery({ queryKey: ['booking-catalog'], queryFn: bookingCatalog, staleTime: 60_000 })
   const cat = catalog.data ?? null
+  // Whether online payment is on can change while the pop-up is open: ask again when the details step opens.
+  useEffect(() => { if (step === 'pay') void catalog.refetch() }, [step])   // eslint-disable-line react-hooks/exhaustive-deps
   const rec = useMemo(() => recommend(answers), [answers])
   const program = cat?.programs.find((p) => p.code === choice.program) ?? null
 
@@ -570,7 +575,7 @@ function Pay({ b, lang, cat, program, choice, answers, rec, site }: {
       } catch (e) {
         const m = (e as Error).message
         setState('idle')
-        setError(/10-digit/.test(m) ? b.pay.errors.phone : /Enter your name/.test(m) ? b.pay.errors.name : m && !/HTTP|fetch/i.test(m) ? m : b.pay.failed)
+        setError(/10-digit/.test(m) ? b.pay.errors.phone : /Enter your name/.test(m) ? b.pay.errors.name : m && !TECHNICAL.test(m) ? m : b.pay.failed)
       }
       return
     }
@@ -586,7 +591,7 @@ function Pay({ b, lang, cat, program, choice, answers, rec, site }: {
       const m = (e as Error).message
       setState('idle')
       if (/filled up|no longer offered/.test(m)) void qc.invalidateQueries({ queryKey: ['booking-avail'] })
-      setError(/10-digit/.test(m) ? b.pay.errors.phone : /Enter your name/.test(m) ? b.pay.errors.name : m && !/HTTP|fetch/i.test(m) ? m : b.pay.failed)
+      setError(/10-digit/.test(m) ? b.pay.errors.phone : /Enter your name/.test(m) ? b.pay.errors.name : m && !TECHNICAL.test(m) ? m : b.pay.failed)
       return
     }
     if (res.mode === 'request') {

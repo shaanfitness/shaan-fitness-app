@@ -158,5 +158,7 @@ export const setStudioSecret = (studioId: string, key: 'razorpay_key_secret' | '
   rpc<null>('set_studio_secret', { p_studio: studioId, p_key: key, p_value: value })
 export const onlineBookings = (studioId: string, status?: string | null) => rpc<OnlineBooking[]>('online_booking_list', { p_studio: studioId, p_status: status ?? null, p_limit: 300 })
 export const recheckBooking = (id: string) => rpc<string>('booking_recheck', { p_id: id })
+export interface RazorpayCheck { ok: boolean; status: number | null; message: string; via?: string | null; mode?: string }
+export const razorpayCheck = (studioId: string) => rpc<RazorpayCheck>('razorpay_check', { p_studio: studioId })
 export const websiteEnquiries = (studioId: string, days = 30) => rpc<WebsiteEnquiry[]>('online_enquiry_list', { p_studio: studioId, p_days: days })
 export const messageChannels = (studioId: string) => rpc<Channels>('message_channels', { p_studio: studioId })

@@ -61,6 +61,32 @@ async function razorpayWebhook(request, env) {
   }
 }
 
+// Razorpay's API for the database (/razorpay/api/v1/...). The database's own HTTPS calls to api.razorpay.com can fail on
+// Supabase, so it sends them here and this forwards them unchanged, with the database's own Razorpay login. Only
+// Razorpay's orders and payments, only to api.razorpay.com; nothing is kept here.
+const RZP_PATH = /^\/v1\/(orders|payments)(\/[A-Za-z0-9_]{1,40}){0,2}$/
+async function razorpayRelay(request, url) {
+  const json = (o, status) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
+  const path = url.pathname.slice('/razorpay/api'.length)
+  if (!RZP_PATH.test(path) || !['GET', 'POST'].includes(request.method)) return json({ error: { description: 'Not found' } }, 404)
+  const auth = request.headers.get('authorization') || ''
+  if (!/^Basic [A-Za-z0-9+/=]{16,200}$/.test(auth)) return json({ error: { description: 'Razorpay keys are missing' } }, 401)
+  const init = { method: request.method, headers: { Authorization: auth, Accept: 'application/json', 'Content-Type': 'application/json' } }
+  if (request.method === 'POST') {
+    const body = await request.text()
+    if (body.length > 20000) return json({ error: { description: 'Too large' } }, 413)
+    init.body = body
+  }
+  try {
+    const res = await fetch('https://api.razorpay.com' + path + url.search, init)
+    const out = await res.text()
+    return new Response(out, { status: res.status, headers: { 'Content-Type': res.headers.get('content-type') || 'application/json', 'Cache-Control': 'no-store' } })
+  } catch (e) {
+    console.error('razorpay relay', String(e))
+    return json({ error: { description: 'Razorpay could not be reached' } }, 502)
+  }
+}
+
 // Email relay (POST /mail/send). The database can't speak SMTP, so it hands each email here with the studio's own
 // mailbox login (Dashboard › Fitness Center › Email Manager), and this sends it through that mailbox: Gmail, Hostinger,
 // Zoho or any provider on port 465 (SSL) or 587 (STARTTLS). Nothing is kept here; without a valid mailbox login nothing
@@ -201,6 +227,7 @@ export default {
     const url = new URL(request.url)
     if (/^\/iclock(\/|$)/i.test(url.pathname)) return iclock(request, env, url)
     if (url.pathname === '/razorpay/webhook') return razorpayWebhook(request, env)
+    if (url.pathname.startsWith('/razorpay/api/')) return razorpayRelay(request, url)
     if (url.pathname === '/mail/send') return mailRelay(request, env)
     const short = SHORT[url.pathname.replace(/\/+$/, '').toLowerCase()]
     if (short) {
