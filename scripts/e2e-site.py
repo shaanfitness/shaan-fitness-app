@@ -377,6 +377,22 @@ with sync_playwright() as p:
     page.wait_for_url("**/app/profile")
     ctx.close()
 
+    # Reduce Motion (iPhone Accessibility, Android "Remove animations" and some battery savers): animations are off,
+    # and the phone menu must still show its links -----------------------------------------------------------------
+    ctx = browser.new_context(viewport=PHONE, is_mobile=True, has_touch=True, reduced_motion="reduce")
+    page = ctx.new_page()
+    watch(page)
+    page.goto(BASE + "/")
+    page.mouse.wheel(0, 2400)
+    page.wait_for_timeout(300)
+    page.get_by_role("button", name="Menu").click()
+    link = page.locator("#sf-menu").get_by_role("link", name="Day Club")
+    expect(link).to_be_visible()
+    page.wait_for_timeout(800)
+    assert link.evaluate("a => getComputedStyle(a).opacity") == "1", "menu links hidden with Reduce Motion"
+    shot(page, "website-phone-menu-reduce-motion", full=False)
+    ctx.close()
+
     # Telugu ------------------------------------------------------------------------------------------
     ctx = browser.new_context(viewport=PHONE, is_mobile=True, has_touch=True)
     page = ctx.new_page()
