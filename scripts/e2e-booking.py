@@ -268,6 +268,7 @@ with sync_playwright() as p:
     expect(page.locator(".sf-show-offer")).to_have_count(0)
     for t in ["6:15 AM", "7:30 AM", "8:45 AM", "6:30 PM", "7:00 PM", "7:30 PM"]:
         expect(ticket(page, t)).to_have_class(re.compile("is-sold"))
+    expect(dialog.locator(".sf-founding")).to_have_count(0)      # no founding-member offer
     ticket(page, "12:00 PM").click()
     dialog.get_by_role("button", name="Continue · ₹999").click()
     page.fill("#sf-p-name", "Suresh Babu")
@@ -278,7 +279,8 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Pay ₹999").click()
     page.wait_for_url(re.compile(r"/booking/receipt/[0-9a-f]{32}$"))
     expect(page.get_by_role("heading", name="You are in, Suresh.")).to_be_visible()
-    assert psql("select status || '|' || amount || '|' || founding::text || '|' || (source->>'utm_campaign') from online_bookings where phone = '9703155577'") == "paid|999.00|true|dayclub-999"
+    expect(page.locator(".sf-paper-founding")).to_have_count(0)
+    assert psql("select status || '|' || amount || '|' || founding::text || '|' || (source->>'utm_campaign') from online_bookings where phone = '9703155577'") == "paid|999.00|false|dayclub-999"
     assert psql("select count(*) from messages m join members x on x.id = m.member_id where x.phone = '9703155577' and m.source = 'bill' and m.scope = 'website'") == "2", "receipt on WhatsApp and by email"
     page.goto(BASE + "/day-club")
     dialog.get_by_role("tab", name="Coaching plans").click()
