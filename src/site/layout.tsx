@@ -242,7 +242,9 @@ function Footer() {
       <div className="sf-foot-legal">
         <div className="sf-wrap" style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 }}>
           <span suppressHydrationWarning>{fill(c.common.rights, { year })}</span>
-          <span style={{ display: 'flex', gap: 18 }}>
+          <span style={{ display: 'flex', flexWrap: 'wrap', gap: 18 }}>
+            <Link to="/terms">{c.common.terms}</Link>
+            <Link to="/refund-policy">{c.common.refunds}</Link>
             <Link to="/privacy">{c.common.privacy}</Link>
             <Link to="/login">{c.common.staffLogin}</Link>
           </span>

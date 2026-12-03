@@ -44,6 +44,7 @@ import { MemberShell } from './components/MemberShell'
 import Website from './site/Website'
 import { NotFoundPage, SITE_ROUTES, SitePage } from './site/pages'
 import Privacy from './site/Privacy'
+import { Delivery, Refunds, Terms } from './site/Policies'
 import { ForgotPassword, Join, Login, ResetPassword } from './site/Auth'
 import WebsiteSettings from './screens/staff/WebsiteSettings'
 import { BiometricManager, CenterEdit, CenterList, CenterView, CurrencySetting, EmailManager, InvoiceSettings, OtpManager } from './screens/staff/Center'
@@ -400,6 +401,9 @@ export default function App() {
       {SITE_ROUTES.filter((r) => r.id !== 'home').map((r) => <Route key={r.id} path={r.path} element={<SitePage id={r.id} />} />)}
       <Route path="/booking/receipt/:token" element={<Suspense fallback={null}><BookingReceipt /></Suspense>} />
       <Route path="/privacy" element={<Privacy />} />
+      <Route path="/terms" element={<Terms />} />
+      <Route path="/refund-policy" element={<Refunds />} />
+      <Route path="/shipping-policy" element={<Delivery />} />
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route element={<Gate />}>
         <Route path="/login" element={<SignedOutOnly><Login /></SignedOutOnly>} />
