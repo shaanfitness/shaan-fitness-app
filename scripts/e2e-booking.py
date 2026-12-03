@@ -239,8 +239,13 @@ with sync_playwright() as p:
     page.locator("#sf-p-agree").check()
     page.evaluate("window.__rzpDismiss = true")
     page.get_by_role("button", name="Pay ₹3,199").click()
-    expect(page.locator(".sf-form-err")).to_contain_text("Payment window closed")
-    expect(page.locator(".sf-hold")).to_contain_text("Your seat is held for")
+    expect(page.locator(".sf-form-err")).to_contain_text("Payment window closed. Nothing was paid and the seat is open again.")
+    expect(page.locator(".sf-hold")).to_have_count(0)
+    for _ in range(20):
+        if psql("select (hold_until < now())::text from online_bookings where phone = '9703155502'") == "true":
+            break
+        page.wait_for_timeout(250)
+    assert psql("select status || '|' || (hold_until < now())::text from online_bookings where phone = '9703155502'") == "held|true", "closing checkout gave the seat back"
     shot(page, "popup-phone-dismissed", full=False)
     assert page.evaluate("document.querySelector('dialog.sf-bk').matches(':modal')"), "the pop-up is back on top after checkout closed"
     page.get_by_role("button", name="Pay ₹3,199").click()

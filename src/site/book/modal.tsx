@@ -38,6 +38,17 @@ export function BookLink({ plan, program, onClick, children, ...rest }: AnchorHT
   return <a href={href} onClick={click} {...rest}>{children}</a>
 }
 
+// A page left open while a newer website went live would book with old code: when the pop-up opens, a newer build
+// reloads the page (once per build; the booking steps are in the address and the answers are kept for the tab).
+function reloadIfOutdated() {
+  if (!import.meta.env.PROD || typeof fetch === 'undefined') return
+  fetch('/build.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j: { id?: string } | null) => {
+    if (!j?.id || j.id === __BUILD_ID__) return
+    try { if (sessionStorage.getItem('sf-build-reload') === j.id) return; sessionStorage.setItem('sf-build-reload', j.id) } catch { return }
+    location.reload()
+  }).catch(() => { /* offline or blocked: carry on with this build */ })
+}
+
 export function BookingModal() {
   const { lang } = useCopy()
   const [params, setParams] = useSearchParams()
@@ -65,11 +76,12 @@ export function BookingModal() {
     if (step && !d.open) {
       d.showModal()
       html.classList.add('sf-locked')
-      if (!wasOpen.current) track('open')
+      if (!wasOpen.current) { track('open'); reloadIfOutdated() }
       wasOpen.current = true
     } else if (!step && d.open) {
       d.close()
     }
+    d.dataset.wanted = step ? '1' : '0'   // read by payWithRazorpay when the payment window closes
     if (!step) { html.classList.remove('sf-locked'); wasOpen.current = false }
     return () => html.classList.remove('sf-locked')
   }, [step])

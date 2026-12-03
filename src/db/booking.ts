@@ -61,6 +61,8 @@ export const bookingAvailability = (p: { program: string; term: string; start?: 
 export const bookingStart = (p: Record<string, unknown>) => publicRpc<StartResult>('booking_start', { p })
 /** A by-request time, or a time chosen before booking opens: no payment, the front desk calls. */
 export const bookingRequest = (p: Record<string, unknown>) => publicRpc<{ mode: 'request'; token: string | null }>('booking_request', { p })
+/** The payment window was closed without paying: give the seat back at once. */
+export const bookingRelease = (token: string) => publicRpc<{ released: boolean }>('booking_release', { p: { token } })
 export const bookingConfirm = (p: { token: string; order_id: string; payment_id: string; signature: string }) =>
   publicRpc<{ status: 'paid'; token: string }>('booking_confirm', { p })
 export const bookingReceipt = (token: string) => publicRpc<BookingReceipt | null>('booking_receipt', { p_token: token })
@@ -92,15 +94,19 @@ export function loadRazorpay(): Promise<RazorpayCtor> {
 
 /** Opens Razorpay's checkout for an order. Resolves with the payment once Razorpay says it went through; resolves
  *  null when the person closes the window; `onFail` hears about failed attempts (they can retry in the window). */
-// A pop-up opened with showModal() sits in the browser's top layer, above everything else, and makes the rest of the page
-// unclickable, so Razorpay's checkout (added to the page) would open behind it. While checkout is open, such pop-ups
-// become ordinary ones under it (class is-under-pay), and go back on top when it closes.
-function lowerModals(): () => void {
-  const lowered = Array.from(document.querySelectorAll('dialog[open]')).filter((d): d is HTMLDialogElement => {
-    try { return d.matches(':modal') } catch { return true }
-  })
-  for (const d of lowered) { d.classList.add('is-under-pay'); d.close(); d.show() }
-  return () => { for (const d of lowered) { d.classList.remove('is-under-pay'); if (d.isConnected) { d.close(); d.showModal() } } }
+// A pop-up opened with showModal() sits in the browser's top layer, above everything else whatever its z-index, and makes
+// the rest of the page unclickable, so Razorpay's checkout (added to the page) would open behind it. While checkout is
+// open, open pop-ups are put away (closed, their contents kept), and come back when it closes, unless they were meant to
+// close meanwhile (data-wanted="0", set by the booking pop-up).
+function putAwayModals(): () => void {
+  const away = Array.from(document.querySelectorAll('dialog[open]')) as HTMLDialogElement[]
+  for (const d of away) { d.dataset.underPay = '1'; d.close() }
+  return () => {
+    for (const d of away) {
+      delete d.dataset.underPay
+      if (d.isConnected && !d.open && d.dataset.wanted !== '0') { try { d.showModal() } catch { d.show() } }
+    }
+  }
 }
 
 export async function payWithRazorpay(p: PayPayload, opts: { color: string; onFail: (msg: string) => void }) {
@@ -115,7 +121,7 @@ export async function payWithRazorpay(p: PayPayload, opts: { color: string; onFa
       modal: { ondismiss: () => done(null), confirm_close: true, escape: false },
     })
     rzp.on('payment.failed', (r) => opts.onFail(r.error?.description || 'The payment did not go through.'))
-    restore = lowerModals()
+    restore = putAwayModals()
     try { rzp.open() } catch (e) { restore(); restore = null; throw e }
   })
 }

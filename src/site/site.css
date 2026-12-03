@@ -918,8 +918,6 @@ html.sf-locked { overflow: hidden; }
 .sf-bk { padding: 0; border: 0; margin: auto; background: transparent; color: var(--sf-porcelain); font-family: var(--sf-body); font-size: 16px; line-height: 1.55;
   width: min(1000px, calc(100vw - 32px)); height: min(880px, calc(100dvh - 32px)); max-width: none; max-height: none; overflow: visible; -webkit-font-smoothing: antialiased; }
 .sf-bk[open] { animation: sf-bk-in .45s var(--sf-ease-out) both; }
-/* While Razorpay's checkout is open: an ordinary layer under it, in the same place (see payWithRazorpay). */
-.sf-bk.is-under-pay { position: fixed; inset: 0; z-index: 80; animation: none; }
 @keyframes sf-bk-in { from { opacity: 0; transform: translateY(18px) scale(.97); } }
 .sf-bk::backdrop { background: radial-gradient(60% 50% at 20% 10%, rgba(59, 91, 255, .28), transparent 70%), radial-gradient(50% 50% at 90% 90%, rgba(232, 40, 59, .18), transparent 70%), rgba(3, 5, 18, .62);
   -webkit-backdrop-filter: blur(12px) saturate(130%); backdrop-filter: blur(12px) saturate(130%); animation: sf-fade .35s ease both; }

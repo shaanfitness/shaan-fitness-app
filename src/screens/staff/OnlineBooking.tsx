@@ -293,7 +293,7 @@ function Slots({ a, studioId }: { a: BookingAdmin; studioId: string }) {
 
 // The bookings list ----------------------------------------------------------------------------------------------------
 const STATUS: Record<OnlineBooking['status'], { label: string; chip: string }> = {
-  paid: { label: 'Paid', chip: 'chip-green' }, held: { label: 'Paying now', chip: 'chip-info' }, requested: { label: 'Request (call)', chip: 'chip-amber' },
+  paid: { label: 'Paid', chip: 'chip-green' }, held: { label: 'Paying now (not paid yet)', chip: 'chip-info' }, requested: { label: 'Request (call)', chip: 'chip-amber' },
   expired: { label: 'Not paid', chip: 'chip-muted' }, replaced: { label: 'Replaced', chip: 'chip-muted' }, failed: { label: 'Failed', chip: 'chip-red' },
 }
 const TABS = [{ v: '', l: 'All' }, { v: 'paid', l: 'Paid' }, { v: 'requested', l: 'Requests' }, { v: 'expired', l: 'Not paid' }, { v: 'held', l: 'Paying now' }, { v: 'enquiries', l: 'Website enquiries' }]

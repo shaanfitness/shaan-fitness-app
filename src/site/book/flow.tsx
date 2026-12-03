@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  bookingAvailability, bookingCatalog, bookingConfirm, bookingRequest, bookingStart, payWithRazorpay, slotPrice,
+  bookingAvailability, bookingCatalog, bookingConfirm, bookingRelease, bookingRequest, bookingStart, payWithRazorpay, slotPrice,
   type BookingCatalog, type BookingProgram, type BookingTerm, type PayPayload, type SlotAvailability,
 } from '../../db/booking'
 import { useSite, whatsappLink, type SiteInfo } from '../../db/site'
@@ -604,7 +604,11 @@ function Pay({ b, lang, cat, program, choice, answers, rec, site }: {
     setState('paying')
     let paid
     try { paid = await payWithRazorpay(p, { color: '#E8283B', onFail: (msg) => setError(msg) }) } catch { setState('idle'); setError(b.pay.noScript); return }
-    if (!paid) { setState('idle'); setError(b.pay.dismissed); return }
+    if (!paid) {
+      setState('idle'); setHold(null); setError(b.pay.dismissed)
+      void bookingRelease(p.token).catch(() => null).then(() => qc.invalidateQueries({ queryKey: ['booking-avail'] }))
+      return
+    }
     setState('confirming'); setError(null)
     try { await bookingConfirm({ token: p.token, order_id: paid.razorpay_order_id, payment_id: paid.razorpay_payment_id, signature: paid.razorpay_signature }) } catch { /* the receipt page keeps checking with Razorpay */ }
     try { sessionStorage.removeItem(KEY) } catch { /* nothing kept */ }
