@@ -208,8 +208,9 @@ with sync_playwright() as p:
     dialog.get_by_role("button", name="See times and prices").click()
     expect(page.locator(".sf-ticket")).to_have_count(20)
     expect(page.locator(".sf-show-g")).to_have_text(["Morning", "Afternoon", "Evening", "Night"])
-    expect(ticket(page, "6:15 AM")).to_have_class(re.compile("is-ask"))
-    expect(ticket(page, "6:15 AM")).to_contain_text("By request")
+    expect(ticket(page, "6:15 AM")).to_have_class(re.compile("is-sold"))
+    expect(ticket(page, "6:15 AM").locator("input")).to_be_disabled()
+    expect(ticket(page, "6:15 AM")).to_contain_text("₹2,999")
     expect(ticket(page, "10:00 AM")).to_contain_text("50% off")
     expect(ticket(page, "10:30 AM")).to_have_class(re.compile("is-red"))
     expect(ticket(page, "10:30 AM")).to_contain_text("2 left")
@@ -251,32 +252,34 @@ with sync_playwright() as p:
     page.goto(BASE + "/book?program=dayclub")
     expect(page.locator(".sf-show-name")).to_have_text("Day Club")
 
-    # The Day Club tab: the ad link opens straight on the times; a by-request time is a request, not a payment ----------
+    # The Day Club tab: the ad link opens straight on the times; the filled times can't be chosen ------------------------
     page.goto(BASE + "/day-club?utm_source=instagram&utm_campaign=dayclub-999")
     expect(dialog).to_be_visible()
     expect(page.locator(".sf-show-name")).to_have_text("Day Club")
     expect(page.locator(".sf-bk-tabs [aria-selected='true']")).to_have_text("Day Club")
     expect(page.locator(".sf-show-offer")).to_contain_text("₹999 a month")
-    ticket(page, "6:15 AM").click()
-    dialog.get_by_role("button", name="Request this time").click()
-    expect(page.get_by_role("heading", name="Request this time")).to_be_visible()
-    expect(page.locator("#sf-p-agree")).to_have_count(0)
+    for t in ["6:15 AM", "7:30 AM", "8:45 AM", "6:30 PM", "7:00 PM", "7:30 PM"]:
+        expect(ticket(page, t)).to_have_class(re.compile("is-sold"))
+    ticket(page, "12:00 PM").click()
+    dialog.get_by_role("button", name="Continue · ₹999").click()
     page.fill("#sf-p-name", "Suresh Babu")
     page.fill("#sf-p-phone", "9703155577")
     page.fill("#sf-p-email", "suresh@example.com")
-    shot(page, "popup-phone-request", full=False)
-    page.get_by_role("button", name="Send request").click()
+    page.locator("#sf-p-agree").check()
+    shot(page, "popup-phone-dayclub-pay", full=False)
+    page.get_by_role("button", name="Pay ₹999").click()
     page.wait_for_url(re.compile(r"/booking/receipt/[0-9a-f]{32}$"))
-    expect(page.get_by_role("heading", name="Your request is in")).to_be_visible()
-    assert psql("select status || '|' || (plan->>'request') || '|' || (source->>'utm_campaign') from online_bookings where phone = '9703155577'") == "requested|restricted|dayclub-999"
-    assert psql("select count(*) from messages m join members x on x.id = m.member_id where x.phone = '9703155577' and m.source = 'enquiry' and m.scope = 'website'") == "2", "welcome on WhatsApp and by email"
+    expect(page.get_by_role("heading", name="You are in, Suresh.")).to_be_visible()
+    assert psql("select status || '|' || amount || '|' || founding::text || '|' || (source->>'utm_campaign') from online_bookings where phone = '9703155577'") == "paid|999.00|true|dayclub-999"
+    assert psql("select count(*) from messages m join members x on x.id = m.member_id where x.phone = '9703155577' and m.source = 'bill' and m.scope = 'website'") == "2", "receipt on WhatsApp and by email"
     page.goto(BASE + "/day-club")
     dialog.get_by_role("tab", name="Coaching plans").click()
     expect(page.locator(".sf-q-title")).to_be_visible()
     dialog.get_by_role("button", name="Close").click()
     expect(page.locator("main h1")).to_have_text("Day Club")
     expect(page.locator(".sf-dc-row")).to_have_count(20)
-    expect(page.locator(".sf-dc-row.is-ask")).to_have_count(6)
+    expect(page.locator(".sf-dc-row.is-full")).to_have_count(6)
+    expect(page.locator("a.sf-dc-row")).to_have_count(14)
     shot(page, "day-club-page")
 
     # Telugu ----------------------------------------------------------------------------------------------------------------
@@ -319,20 +322,18 @@ with sync_playwright() as p:
     expect(page.locator("[data-golive]")).to_contain_text("Razorpay live Key Id")
     day = page.locator(".card", has_text="Day Club").last
     row = day.locator("tr:has(input[aria-label='Starts'][value='19:30'])")
-    row.get_by_label("19:30 by request").uncheck()
+    row.get_by_label("19:30 filled").uncheck()
     row.get_by_label("19:30 1 month actual price").fill("3499")
     page.get_by_role("button", name="Save start times").click()
     for _ in range(40):   # the first save's message may still be showing: wait for the database
         if psql("select restricted::text || '|' || (list_prices->>'1m') from online_slots where program = 'dayclub' and start_time = '19:30'") == "false|3499": break
         page.wait_for_timeout(250)
     assert psql("select restricted::text || '|' || (list_prices->>'1m') from online_slots where program = 'dayclub' and start_time = '19:30'") == "false|3499"
-    assert psql("select count(*) from online_slots where program = 'dayclub' and restricted") == "5", "the others stay by request"
+    assert psql("select count(*) from online_slots where program = 'dayclub' and restricted") == "5", "the others stay filled"
     page.goto(BASE + "/online-bookings")
     expect(page.locator("table").get_by_text("Ravi Kumar")).to_be_visible()
-    expect(page.locator("table").get_by_text("By-request time: approve and take payment")).to_be_visible()
     page.get_by_role("tab", name="Website enquiries").click()
-    expect(page.locator("table").get_by_text("Suresh Babu")).to_be_visible()
-    expect(page.get_by_role("table", name="Website enquiries")).to_contain_text("Day Club · 1 month · Day Club · 6:15 AM")
+    expect(page.get_by_role("table", name="Website enquiries")).to_contain_text("Asked for their plan on WhatsApp")
     expect(page.locator(".sf-funnel, [data-funnel]").first).to_be_visible()
     expect(page.locator("[data-funnel]")).to_contain_text("instagram")
     shot(page, "dashboard-bookings")

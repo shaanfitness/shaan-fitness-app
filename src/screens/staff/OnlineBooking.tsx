@@ -224,7 +224,7 @@ function Slots({ a, studioId }: { a: BookingAdmin; studioId: string }) {
   return (
     <Section title="Start times" id="slots">
       <p className="m-0 text-[13px] text-muted">Seats are counted live on the website: paid online bookings, seats held while someone pays, and, when a start time is linked to a batch, members on that batch sold at the desk. Taken shows today (or the first start date).
-        For general programs each length has two prices: <b>Pay</b> (what the member pays) and <b>Actual</b> (shown struck through when it is more). <b>By request</b> times show on the website with their price, but people send a request and you confirm them.</p>
+        For general programs each length has two prices: <b>Pay</b> (what the member pays) and <b>Actual</b> (shown struck through when it is more). <b>Filled</b> times show on the website with their price and no seats, and can't be booked; untick to open one.</p>
       {a.settings.programs.map((p) => {
         const list = rows.map((r, i) => ({ r, i })).filter((x) => x.r.program === p.code)
         return (
@@ -234,7 +234,7 @@ function Slots({ a, studioId }: { a: BookingAdmin; studioId: string }) {
               <table className="w-full min-w-[900px] text-[13px]">
                 <thead><tr className="text-left text-muted"><th className="py-1 pr-2">Name</th><th className="pr-2">Starts</th><th className="pr-2">Ends</th><th className="pr-2">Seats</th><th className="pr-2">Taken</th>
                   {p.family === 'general' && p.terms.map((t) => <th key={t.code} className="pr-2">{t.label}<div className="font-normal">Pay / Actual</div></th>)}
-                  <th className="pr-2">By request</th><th className="pr-2">Batch</th><th className="pr-2">Note</th><th>On</th></tr></thead>
+                  <th className="pr-2">Filled</th><th className="pr-2">Batch</th><th className="pr-2">Note</th><th>On</th></tr></thead>
                 <tbody>
                   {list.map(({ r, i }) => (
                     <tr key={r.id ?? `new-${i}`} className={r.active ? '' : 'opacity-60'}>
@@ -251,7 +251,7 @@ function Slots({ a, studioId }: { a: BookingAdmin; studioId: string }) {
                           </div>
                         </td>
                       ))}
-                      <td className="pr-2"><input type="checkbox" className="check" aria-label={`${r.start} by request`} checked={r.restricted} onChange={(e) => set(i, { restricted: e.target.checked })} /></td>
+                      <td className="pr-2"><input type="checkbox" className="check" aria-label={`${r.start} filled`} checked={r.restricted} onChange={(e) => set(i, { restricted: e.target.checked })} /></td>
                       <td className="pr-2"><Select small ariaLabel="Batch" value={r.batch_id} onChange={(v) => set(i, { batch_id: v })} placeholder="Not linked" options={batchOpts} className="w-44" /></td>
                       <td className="pr-2"><TextInput small ariaLabel="Note" value={r.note} onChange={(v) => set(i, { note: v })} maxLength={160} /></td>
                       <td><input type="checkbox" className="check" aria-label="Offered" checked={r.active} onChange={(e) => set(i, { active: e.target.checked })} /></td>
@@ -334,7 +334,6 @@ export function OnlineBookingsList() {
       <div className="font-semibold">{b.program_name} · {b.term_label}</div>
       <div className="text-[12px] text-muted">{b.slot_text} · from {fmtDay(b.start_date, 'd MMM yyyy')}</div>
       {b.founding && <span className="chip chip-amber mt-1">Founding member</span>}
-      {b.restricted && b.status === 'requested' && <span className="chip chip-info mt-1">By-request time: approve and take payment</span>}
       {b.over_capacity && <span className="chip chip-red mt-1">Time was full: offer another</span>}
     </div>
   )

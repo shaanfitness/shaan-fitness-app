@@ -32,8 +32,7 @@ const COPY = {
     boardTitle: 'Every start time, with its monthly price',
     boardSub: 'Quieter hours cost less. Every time is 90 minutes on the same floor, with the same equipment.',
     groups: { early: 'Early morning', late: 'Late morning', afternoon: 'Afternoon', evening: 'Evening' } as Record<string, string>,
-    till: 'till {{time}}', month: 'a month', ask: 'By request', book: 'Book',
-    askNote: 'By request: early mornings are coached group hours and evenings are our busiest, so our team confirms these times with you first.',
+    till: 'till {{time}}', month: 'a month', ask: 'Filled', book: 'Book',
     howTitle: 'How it works',
     how: [
       { t: 'Pick your time', d: 'Choose a start time and your start date. Green means plenty of seats; red means almost full.' },
@@ -53,8 +52,7 @@ const COPY = {
     boardTitle: 'ప్రతి సమయం, దాని నెలవారీ ధరతో',
     boardSub: 'రద్దీ తక్కువ సమయాలకు ధర తక్కువ. ప్రతి సమయం 90 నిమిషాలు, అదే ఫ్లోర్, అదే ఎక్విప్‌మెంట్.',
     groups: { early: 'తెల్లవారుజాము', late: 'ఉదయం', afternoon: 'మధ్యాహ్నం', evening: 'సాయంత్రం' } as Record<string, string>,
-    till: '{{time}} వరకు', month: 'నెలకు', ask: 'అభ్యర్థనపై', book: 'బుక్',
-    askNote: 'అభ్యర్థనపై: తెల్లవారుజాము కోచింగ్ గ్రూప్ సమయాలు, సాయంత్రం అత్యంత రద్దీ సమయం, అందుకే ఈ సమయాలను మా టీమ్ ముందుగా మీతో నిర్ధారిస్తుంది.',
+    till: '{{time}} వరకు', month: 'నెలకు', ask: 'నిండింది', book: 'బుక్',
     howTitle: 'ఎలా పని చేస్తుంది',
     how: [
       { t: 'మీ సమయం ఎంచుకోండి', d: 'మొదలయ్యే సమయం, తేదీ ఎంచుకోండి. ఆకుపచ్చ అంటే చాలా సీట్లు; ఎరుపు అంటే దాదాపు నిండింది.' },
@@ -132,16 +130,17 @@ export function DayClubPage({ site }: { site: SiteInfo | null }) {
                   {list.map((r, i) => {
                     const price = r.slot && month ? r.slot.prices?.[month.code] ?? null : null
                     const actual = r.slot && month ? r.slot.list_prices?.[month.code] ?? month.general_price : null
+                    const cells = <>
+                      <span className="sf-dc-time">{clockOf(r.start)}</span>
+                      <span className="sf-dc-till">{fill(d.till, { time: clockOf(r.end) })}</span>
+                      <span className="sf-dc-price">
+                        {price != null ? <>{actual && actual > price && <s>{rupees(actual)}</s>}<b>{rupees(price)}</b><small>{d.month}</small></> : <small>&nbsp;</small>}
+                      </span>
+                      <span className="sf-dc-go">{r.ask ? d.ask : d.book}</span>
+                    </>
                     return (
                       <li key={r.start} style={{ '--i': i } as CSSProperties}>
-                        <BookLink program="dayclub" className={`sf-dc-row ${r.ask ? 'is-ask' : ''}`}>
-                          <span className="sf-dc-time">{clockOf(r.start)}</span>
-                          <span className="sf-dc-till">{fill(d.till, { time: clockOf(r.end) })}</span>
-                          <span className="sf-dc-price">
-                            {price != null ? <>{actual && actual > price && <s>{rupees(actual)}</s>}<b>{rupees(price)}</b><small>{d.month}</small></> : <small>&nbsp;</small>}
-                          </span>
-                          <span className="sf-dc-go">{r.ask ? <>{Ic.lock(14)}{d.ask}</> : d.book}</span>
-                        </BookLink>
+                        {r.ask ? <div className="sf-dc-row is-full">{cells}</div> : <BookLink program="dayclub" className="sf-dc-row">{cells}</BookLink>}
                       </li>
                     )
                   })}
@@ -149,7 +148,6 @@ export function DayClubPage({ site }: { site: SiteInfo | null }) {
               </div>
             ))}
           </div>
-          <p className="sf-small sf-dc-note">{Ic.lock(14)} {d.askNote}</p>
         </div>
       </section>
 

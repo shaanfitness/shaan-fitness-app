@@ -106,7 +106,7 @@ const en = {
     },
     dayclub: {
       tag: 'Self training at your own start time', ratio: 'A trainer on the floor, 10 members per start time',
-      includes: ['90 minutes from your start time: a start every 30 minutes, 10 AM to 7:30 PM', 'Early mornings and late evenings by request', 'Full equipment, cardio, AC and showers', 'A trainer on the floor'],
+      includes: ['90 minutes from your start time: a start every 30 minutes, 10 AM to 7:30 PM', 'Full equipment, cardio, AC and showers', 'A trainer on the floor', 'At most 10 members per start time'],
     },
     evening: {
       tag: 'General membership, 5 to 7:30 PM', ratio: 'A trainer on the floor',
@@ -307,7 +307,7 @@ const te: BookCopy = {
     },
     dayclub: {
       tag: 'మీరు ఎంచుకున్న సమయంలో సెల్ఫ్ ట్రైనింగ్', ratio: 'ఫ్లోర్‌పై ట్రైనర్, ప్రతి సమయానికి 10 మంది',
-      includes: ['మీ సమయం నుండి 90 నిమిషాలు: ఉదయం 10 నుండి రాత్రి 7:30 వరకు ప్రతి 30 నిమిషాలకు ఒక మొదలు', 'తెల్లవారుజాము, రాత్రి సమయాలు అభ్యర్థనపై', 'పూర్తి ఎక్విప్‌మెంట్, కార్డియో, AC, షవర్లు', 'ఫ్లోర్‌పై ట్రైనర్'],
+      includes: ['మీ సమయం నుండి 90 నిమిషాలు: ఉదయం 10 నుండి రాత్రి 7:30 వరకు ప్రతి 30 నిమిషాలకు ఒక మొదలు', 'పూర్తి ఎక్విప్‌మెంట్, కార్డియో, AC, షవర్లు', 'ఫ్లోర్‌పై ట్రైనర్', 'ప్రతి సమయానికి గరిష్టంగా 10 మంది'],
     },
     evening: {
       tag: 'జనరల్ మెంబర్‌షిప్, సాయంత్రం 5 నుండి 7:30', ratio: 'ఫ్లోర్‌పై ట్రైనర్',

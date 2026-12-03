@@ -25,31 +25,40 @@ select test.eq((select count(*) from public.online_slots where studio_id = :stud
   'every Day Club time has its actual price, ₹2,999 a month');
 select test.eq((select string_agg(distinct program || ':' || capacity, ',' order by program || ':' || capacity) from public.online_slots
   where studio_id = :studio and program in ('advanced', 'elite', 'vip', 'dayclub')), 'advanced:8,dayclub:10,elite:6,vip:2', 'seats: group 8, Elite 6, VIP 2, Day Club 10');
-select test.eq((select p->>'format' like '%early mornings and late evenings by request' from jsonb_array_elements(app.booking_settings(:studio)->'programs') p
-  where p->>'code' = 'dayclub'), true, 'Day Club says some times are by request');
+select test.eq((select p->>'format' from jsonb_array_elements(app.booking_settings(:studio)->'programs') p where p->>'code' = 'dayclub'),
+  '90-minute sessions, a start every 30 minutes, 10 AM to 7:30 PM', 'Day Club says its hours (part 17)');
+select test.eq((select string_agg(distinct prices->>'1m', ',') from public.online_slots where studio_id = :studio and program = 'dayclub' and restricted), '2999',
+  'the filled times are ₹2,999 a month, mornings too (part 17)');
 
 set role anon;
 select test.eq((select (s->>'restricted')::boolean and (s->'list_prices'->>'1m')::int = 2999 from jsonb_array_elements(public.booking_catalog()->'slots') s
-  where s->>'program' = 'dayclub' and s->>'start' = '06:15'), true, 'the website knows a time is by request, and its actual price');
-select test.eq((select (s->>'restricted')::text || '|' || (s->>'price') || '|' || (s->>'general_price') from jsonb_array_elements(public.booking_availability(
-  '{"program": "dayclub", "term": "1m"}')->'slots') s where s->>'start' = '06:15'), 'true|2499|2999', 'availability: by request, ₹2,499, actual ₹2,999');
+  where s->>'program' = 'dayclub' and s->>'start' = '06:15'), true, 'the website knows a time is filled, and its price');
+select test.eq((select (s->>'restricted')::text || '|' || (s->>'left') || '|' || (s->>'price') from jsonb_array_elements(public.booking_availability(
+  '{"program": "dayclub", "term": "1m"}')->'slots') s where s->>'start' = '06:15'), 'true|0|2999', 'a filled time shows no seats, at ₹2,999');
 select test.fails(format($$select public.booking_start(jsonb_build_object('slot_id', %L, 'term', '1m', 'name', 'Ravi Teja', 'phone', '9703140001', 'agree', true))$$,
-  (select v from t_d where k = 'day_0615')), 'by request', 'a by-request time can''t be paid for straight away');
+  (select v from t_d where k = 'day_0615')), 'is full', 'a filled time can''t be booked');
+select test.fails(format($$select public.booking_request(jsonb_build_object('slot_id', %L, 'term', '1m', 'name', 'Ravi Teja', 'phone', '9703140001'))$$,
+  (select v from t_d where k = 'day_0615')), 'is full', 'or requested');
 select test.fails(format($$select public.booking_request(jsonb_build_object('slot_id', %L, 'term', '1m', 'name', 'Ravi Teja', 'phone', '9703140001'))$$,
   (select v from t_d where k = 'day_1200')), 'right away', 'an open time is booked, not requested');
+reset role;
 
--- A request for a by-request time ------------------------------------------------------------------------------------------------
-select public.booking_request(jsonb_build_object('slot_id', (select v from t_d where k = 'day_0615'), 'term', '1m', 'name', 'Ravi Teja', 'phone', '+91 97031 40001',
+-- Before booking opens, a time can be chosen as a request ----------------------------------------------------------------------
+update public.studios set settings = jsonb_set(settings, '{booking,programs}', (select jsonb_agg(case when p->>'code' = 'dayclub'
+  then p || jsonb_build_object('sale_from', (current_date + 20)::text) else p end) from jsonb_array_elements(app.booking_settings(id)->'programs') p))
+where id = :studio;
+set role anon;
+select public.booking_request(jsonb_build_object('slot_id', (select v from t_d where k = 'day_1200'), 'term', '1m', 'name', 'Ravi Teja', 'phone', '+91 97031 40001',
   'email', 'Ravi@Example.com', 'session', 'sess-request-00001', 'source', jsonb_build_object('utm_source', 'instagram', 'utm_campaign', 'dayclub999'))) as rq \gset
 select test.eq((:'rq'::jsonb)->>'mode', 'request', 'the request is taken');
 reset role;
 select test.eq((select status || '|' || amount || '|' || general_price || '|' || (plan->>'request') || '|' || (lead_at is not null)::text from public.online_bookings
-  where token = (:'rq'::jsonb)->>'token'), 'requested|2499.00|2999.00|restricted|true', 'kept as a request with its price, and the front desk told');
+  where token = (:'rq'::jsonb)->>'token'), 'requested|999.00|2999.00|presale|true', 'kept as a request with its price, and the front desk told');
 select test.eq((select kind || '|' || source_promotion || '|' || email from public.members where phone = '9703140001'), 'enquiry|Website|ravi@example.com',
   'the person is an enquiry from the website');
-select test.eq((select f.notes like 'Asked for a by-request time on the website: Day Club (1 month), Day Club · 6:15 AM–7:15 AM%Came from: instagram.%call to approve it%'
-  from public.follow_ups f join public.members m on m.id = f.member_id where m.phone = '9703140001'), true, 'the front desk''s call says what they asked for');
-select test.eq((select count(*) from public.staff_alerts where studio_id = :studio and title = 'Ravi Teja asked for Day Club at 06:15 (by request)')::int, 1, 'and an alert');
+select test.eq((select f.notes like 'Chose a time on the website before booking opened: Day Club (1 month), Day Club · 12:00 PM–1:30 PM%Came from: instagram.%when booking opens%'
+  from public.follow_ups f join public.members m on m.id = f.member_id where m.phone = '9703140001'), true, 'the front desk''s call says what they chose');
+select test.eq((select count(*) from public.staff_alerts where studio_id = :studio and title = 'Ravi Teja chose Day Club before booking opened')::int, 1, 'and an alert');
 select test.eq((select scope || '|' || (body like 'Hi Ravi, welcome to %Website: https://www.shaanfitness.com%Day Club, from Rs. 999 a month: https://www.shaanfitness.com/day-club%')::text
   from public.messages x join public.members m on m.id = x.member_id where m.phone = '9703140001' and x.channel = 'whatsapp'), 'website|true',
   'the welcome on WhatsApp: the app, the website and Day Club');
@@ -58,31 +67,22 @@ select test.eq((select x.to_address || '|' || x.scope || '|' || (x.html like '%<
   'and by email, designed');
 select test.eq((select count(*) from public.booking_events where session = 'sess-request-00001' and event = 'lead')::int, 1, 'the funnel counts it as a lead');
 set role anon;
-select test.eq(public.booking_request(jsonb_build_object('slot_id', (select v from t_d where k = 'day_0615'), 'term', '3m', 'name', 'Ravi Teja', 'phone', '9703140001'))->>'token',
+select test.eq(public.booking_request(jsonb_build_object('slot_id', (select v from t_d where k = 'day_1200'), 'term', '3m', 'name', 'Ravi Teja', 'phone', '9703140001'))->>'token',
   (:'rq'::jsonb)->>'token', 'asking again for the same time updates the same request');
 reset role;
-select test.eq((select term || '|' || amount from public.online_bookings where token = (:'rq'::jsonb)->>'token'), '3m|6499.00', 'with the new length and price');
+select test.eq((select term || '|' || amount from public.online_bookings where token = (:'rq'::jsonb)->>'token'), '3m|2699.00', 'with the new length and price');
 select test.eq((select count(*) from public.follow_ups f join public.members m on m.id = f.member_id where m.phone = '9703140001')::int, 1, 'and no second call');
-
--- Before booking opens, a time can be chosen as a request -----------------------------------------------------------------------
-update public.studios set settings = jsonb_set(settings, '{booking,programs}', (select jsonb_agg(case when p->>'code' = 'dayclub'
-  then p || jsonb_build_object('sale_from', (current_date + 20)::text) else p end) from jsonb_array_elements(app.booking_settings(id)->'programs') p))
-where id = :studio;
 set role anon;
 select public.booking_request(jsonb_build_object('slot_id', (select v from t_d where k = 'day_1200'), 'term', '1m', 'name', 'Lakshmi', 'phone', '9703140002')) as pre \gset
+select test.eq(public.booking_request(jsonb_build_object('slot_id', (select v from t_d where k = 'day_1200'), 'term', '1m', 'name', 'Robot', 'phone', '9703140003', 'website', 'x'))->>'token',
+  null, 'robots get nothing');
+select test.fails(format($$select public.booking_request(jsonb_build_object('slot_id', %L, 'term', '1m', 'name', 'A', 'phone', '9703140004'))$$,
+  (select v from t_d where k = 'day_1200')), 'Enter your name', 'a name is needed');
 reset role;
-select test.eq((select status || '|' || (plan->>'request') from public.online_bookings where token = (:'pre'::jsonb)->>'token'), 'requested|presale', 'a time chosen before booking opens');
-select test.eq((select f.notes like 'Chose a time on the website before booking opened:%' from public.follow_ups f join public.members m on m.id = f.member_id where m.phone = '9703140002'),
-  true, 'the front desk calls when it opens');
+select test.eq((select status || '|' || (plan->>'request') from public.online_bookings where token = (:'pre'::jsonb)->>'token'), 'requested|presale', 'a second person''s request');
 update public.studios set settings = jsonb_set(settings, '{booking,programs}', (select jsonb_agg(case when p->>'code' = 'dayclub'
   then p || '{"sale_from": null}'::jsonb else p end) from jsonb_array_elements(app.booking_settings(id)->'programs') p))
 where id = :studio;
-set role anon;
-select test.eq(public.booking_request(jsonb_build_object('slot_id', (select v from t_d where k = 'day_0615'), 'term', '1m', 'name', 'Robot', 'phone', '9703140003', 'website', 'x'))->>'token',
-  null, 'robots get nothing');
-select test.fails(format($$select public.booking_request(jsonb_build_object('slot_id', %L, 'term', '1m', 'name', 'A', 'phone', '9703140004'))$$,
-  (select v from t_d where k = 'day_0615')), 'Enter your name', 'a name is needed');
-reset role;
 
 -- The dashboard sets by-request, the actual price and the price paid ----------------------------------------------------------
 set role authenticated;
@@ -95,7 +95,7 @@ select public.save_online_slots(:studio, (select jsonb_agg(jsonb_build_object('i
 select test.eq((select (s->>'restricted')::text || '|' || (s->'list_prices')::text from jsonb_array_elements(public.booking_admin(:studio)->'slots') s
   where s->>'program' = 'dayclub' and s->>'start' = '12:00'), 'false|{"1m": 3499}', 'the actual price is saved (empty ones left out)');
 select test.eq((select restricted from public.online_slots where id = (select v from t_d where k = 'day_1930')::uuid), false, '7:30 PM opened to everyone');
-select test.eq((select restricted from public.online_slots where id = (select v from t_d where k = 'day_0615')::uuid), true, 'the others stay by request');
+select test.eq((select restricted from public.online_slots where id = (select v from t_d where k = 'day_0615')::uuid), true, 'the others stay filled');
 select test.fails($$select public.save_online_slots('00000000-0000-4000-8000-000000000001', '[{"program": "dayclub", "label": "X", "start": "10:00", "end": "11:00", "capacity": 2, "list_prices": {"1m": "abc"}}]')$$,
   'Prices must be numbers', 'prices must be numbers');
 select test.eq((public.booking_admin(:studio)->'channels'->>'whatsapp')::boolean, false, 'the dashboard sees WhatsApp is not connected yet');
@@ -185,9 +185,9 @@ select public.save_message_settings(:studio, 'whatsapp', '{"send_scope": "all"}'
 select test.eq((public.message_channels(:studio)->>'scope'), 'all', 'the owner chose all');
 select set_config('request.jwt.claim.sub', :desk, false);
 select test.eq((select count(*) from jsonb_array_elements(public.online_booking_list(:studio)) b
-  where b->>'name' = 'Ravi Teja' and (b->>'restricted')::boolean and jsonb_array_length(b->'messages') = 2)::int, 1, 'the bookings list shows the request and its messages');
+  where b->>'name' = 'Ravi Teja' and not (b->>'restricted')::boolean and jsonb_array_length(b->'messages') = 2)::int, 1, 'the bookings list shows the request and its messages');
 select test.eq((select e->>'wanted' || '|' || (e->'messages'->0->>'status') from jsonb_array_elements(public.online_enquiry_list(:studio, 30)) e where e->>'phone' = '9703140001'),
-  'Day Club · 3 months · Day Club · 6:15 AM–7:15 AM|sent', 'the enquiries list: what they wanted, and the welcome sent');
+  'Day Club · 3 months · Day Club · 12:00 PM–1:30 PM|sent', 'the enquiries list: what they wanted, and the welcome sent');
 select test.fails($$select public.save_message_settings('00000000-0000-4000-8000-000000000001', 'whatsapp', '{"send_scope": "website"}')$$, 'permission', 'the front desk can''t switch it');
 select set_config('request.jwt.claim.sub', '', false);
 reset role;

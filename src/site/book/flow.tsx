@@ -465,7 +465,6 @@ function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, onChan
             <span className="sf-show-live"><span className={`sf-dot ${avail.isError ? '' : 'is-open'}`} />{avail.isError ? b.times.refreshFailed : b.times.live}</span>
           </div>
           {program.kind === 'pt' && <p className="sf-small sf-show-pt">{b.times.pt}</p>}
-          {slots.some((x) => x.restricted) && <p className="sf-small sf-show-ask">{Ic.lock(14)}<span>{b.times.byRequest}</span></p>}
 
           {avail.isLoading ? <p className="sf-bk-wait"><span className="sf-spinner" aria-hidden="true" />{b.loading}</p> : !slots.length ? (
             <p className="sf-bk-note">{b.times.noSlots}</p>
