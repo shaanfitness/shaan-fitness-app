@@ -1,7 +1,7 @@
 import { useEffect, type CSSProperties } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { bookingCatalog, type BookingCatalog, type BookingSlot } from '../../db/booking'
+import { bookingCatalog, type BookingSlot } from '../../db/booking'
 import { whatsappLink, type SiteInfo } from '../../db/site'
 import { Ic } from '../art'
 import { fill, type Lang } from '../content'
@@ -10,7 +10,7 @@ import { useCopy } from '../layout'
 import { clockOf } from './format'
 import { BOOKING, BookLink } from './modal'
 
-// /day-club: the page the ₹999 ads and posters land on. Arriving opens the booking pop-up straight on Day Club's
+// /day-club: the page the ads and posters land on. Arriving opens the booking pop-up straight on Day Club's
 // start times (seats live, price on every time). Behind it, the whole timetable with each time's monthly price, how
 // it works, and what is included. The times are written into the page for search engines; prices come in live.
 
@@ -26,7 +26,7 @@ const TIMES: { start: string; end: string; ask?: boolean }[] = [
 const COPY = {
   en: {
     h1: 'Day Club',
-    lede: 'Train at Shaan Fitness from {{price}} a month. Pick your start time, see the seats left, and pay online in a minute.',
+    lede: 'Self training at Shaan Fitness at the start time you choose. Pick your time, see the seats left, and pay online in a minute.',
     cta: 'See times and seats', wa: 'Ask on WhatsApp', waText: 'Hi Shaan Fitness, I want to join Day Club.',
     facts: ['90 minutes from your start time', '10 members per start time', 'A trainer on the floor'],
     boardTitle: 'Every start time, with its monthly price',
@@ -46,7 +46,7 @@ const COPY = {
   },
   te: {
     h1: 'డే క్లబ్',
-    lede: 'షాన్ ఫిట్‌నెస్‌లో నెలకు {{price}} నుండి ట్రైన్ అవ్వండి. మీ సమయం ఎంచుకోండి, మిగిలిన సీట్లు చూడండి, ఒక నిమిషంలో ఆన్‌లైన్‌లో చెల్లించండి.',
+    lede: 'మీరు ఎంచుకున్న సమయంలో షాన్ ఫిట్‌నెస్‌లో సెల్ఫ్ ట్రైనింగ్. మీ సమయం ఎంచుకోండి, మిగిలిన సీట్లు చూడండి, ఒక నిమిషంలో ఆన్‌లైన్‌లో చెల్లించండి.',
     cta: 'సమయాలు, సీట్లు చూడండి', wa: 'WhatsAppలో అడగండి', waText: 'హాయ్ షాన్ ఫిట్‌నెస్, నేను డే క్లబ్‌లో చేరాలనుకుంటున్నాను.',
     facts: ['మీ సమయం నుండి 90 నిమిషాలు', 'ప్రతి సమయానికి 10 మంది', 'ఫ్లోర్‌పై ట్రైనర్'],
     boardTitle: 'ప్రతి సమయం, దాని నెలవారీ ధరతో',
@@ -67,15 +67,6 @@ const COPY = {
 } satisfies Record<Lang, unknown>
 
 const groupOf = (start: string) => (start < '10:00' ? 'early' : start < '13:00' ? 'late' : start < '18:00' ? 'afternoon' : 'evening')
-
-/** The lowest monthly price anyone can book straight away (₹999 until the catalog says otherwise). */
-function dayClubFrom(cat: BookingCatalog | null) {
-  const prog = cat?.programs.find((p) => p.code === 'dayclub')
-  const month = prog?.terms.find((t) => t.days === 28)
-  if (!cat || !month) return 999
-  const prices = cat.slots.filter((s) => s.program === 'dayclub' && !s.restricted).map((s) => s.prices?.[month.code]).filter((x): x is number => x != null)
-  return prices.length ? Math.min(...prices) : 999
-}
 
 export function DayClubPage({ site }: { site: SiteInfo | null }) {
   const { lang } = useCopy()
@@ -106,7 +97,7 @@ export function DayClubPage({ site }: { site: SiteInfo | null }) {
         <div className="sf-wrap sf-dc-hero">
           <div className="sf-book-intro">
             <h1 id="sf-h1" className="sf-h1 sf-dc-title">{d.h1}</h1>
-            <p className="sf-lede">{fill(d.lede, { price: rupees(dayClubFrom(cat)) })}</p>
+            <p className="sf-lede">{d.lede}</p>
             <div className="sf-ctas">
               <BookLink program="dayclub" className="sf-btn sf-btn-red sf-magnet">{d.cta}</BookLink>
               {wa && <a className="sf-btn" href={wa} target="_blank" rel="noreferrer">{Ic.whatsapp(18)}{d.wa}</a>}

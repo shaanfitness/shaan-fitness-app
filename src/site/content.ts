@@ -84,7 +84,7 @@ export const SEO: Record<PageId, { title: string; description: string }> = {
     description: 'Shaan Fitness, Kakinada: Andhra Pradesh’s first IREFs certified gym, under the Swastha Bharat Abhiyan. Unique ID IREFS1042, valid till July 2027.',
   },
   dayclub: {
-    title: 'Day Club: Gym in Kakinada from ₹999 a Month | Shaan Fitness',
+    title: 'Day Club: Self Training at Your Own Time | Shaan Fitness, Kakinada',
     description: 'Self training at Shaan Fitness, Kakinada, at your own start time: 90 minutes, 10 members per time, a trainer on the floor. Live seats, pay online.',
   },
   book: {

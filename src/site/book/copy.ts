@@ -135,7 +135,6 @@ const en = {
     request: 'Request this time', reserve: 'Reserve this time',
     presale: 'Booking opens on {{date}}. Pick your time now: we note it and call you to confirm your seat.',
     byRequest: 'Times marked “By request” are confirmed by our team: send a request and we call you.',
-    offer: 'Train at Shaan Fitness from {{price}} a month',
   },
   tabs: { label: 'What to book', coaching: 'Coaching plans', dayclub: 'Day Club' },
   pay: {
@@ -336,7 +335,6 @@ const te: BookCopy = {
     request: 'ఈ సమయం అభ్యర్థించండి', reserve: 'ఈ సమయం రిజర్వ్ చేయండి',
     presale: 'బుకింగ్ {{date}}న మొదలవుతుంది. ఇప్పుడే మీ సమయం ఎంచుకోండి: నోట్ చేసుకుని, సీటు నిర్ధారించడానికి కాల్ చేస్తాం.',
     byRequest: '“అభ్యర్థనపై” అని ఉన్న సమయాలను మా టీమ్ నిర్ధారిస్తుంది: అభ్యర్థన పంపండి, కాల్ చేస్తాం.',
-    offer: 'షాన్ ఫిట్‌నెస్‌లో నెలకు {{price}} నుండి ట్రైన్ అవ్వండి',
   },
   tabs: { label: 'ఏది బుక్ చేయాలి', coaching: 'కోచింగ్ ప్లాన్లు', dayclub: 'డే క్లబ్' },
   pay: {

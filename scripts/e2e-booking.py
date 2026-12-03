@@ -257,7 +257,7 @@ with sync_playwright() as p:
     expect(dialog).to_be_visible()
     expect(page.locator(".sf-show-name")).to_have_text("Day Club")
     expect(page.locator(".sf-bk-tabs [aria-selected='true']")).to_have_text("Day Club")
-    expect(page.locator(".sf-show-offer")).to_contain_text("₹999 a month")
+    expect(page.locator(".sf-show-offer")).to_have_count(0)
     for t in ["6:15 AM", "7:30 AM", "8:45 AM", "6:30 PM", "7:00 PM", "7:30 PM"]:
         expect(ticket(page, t)).to_have_class(re.compile("is-sold"))
     ticket(page, "12:00 PM").click()

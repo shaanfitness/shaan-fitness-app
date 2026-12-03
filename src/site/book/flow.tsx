@@ -403,7 +403,6 @@ function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, onChan
   const open = slots.filter((s) => s.left > 0 && !s.restricted)
   const best = open.length && Math.max(...open.map((s) => s.price)) > Math.min(...open.map((s) => s.price)) ? Math.min(...open.map((s) => s.price)) : null
   const set = (p: Partial<Choice>) => setChoice({ ...choice, program: program.code, term: term.code, start, ...p })
-  const fromMonth = general && four ? termFrom(program, { ...cat, slots: cat.slots.filter((x) => !x.restricted) }, four) : null
   const asks = !!chosen && (chosen.restricted || preview)
   const byGroup: Record<string, SlotAvailability[]> = {}
   for (const s of slots) (byGroup[groupOf(s.start)] ??= []).push(s)
@@ -427,7 +426,6 @@ function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, onChan
 
       {(
         <>
-          {program.code === 'dayclub' && fromMonth != null && <p className="sf-show-offer">{fill(b.times.offer, { price: rupees(fromMonth) })}</p>}
           {preview && <p className="sf-founding">{Ic.star(18)}<span>{fill(b.times.presale, { date: fmtDate(win.opens!, lang, { day: 'numeric', month: 'long' }) })}</span></p>}
           {founding && !preview && <p className="sf-founding">{Ic.star(18)}<span>{fill(b.times.founding, { left: founding.left ?? 0, limit: founding.limit ?? 0 })}</span></p>}
 
