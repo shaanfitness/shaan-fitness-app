@@ -34,6 +34,8 @@ export interface BookingCatalog {
 export interface SlotAvailability {
   id: string; label: string; start: string; end: string; note: string | null; capacity: number; left: number
   price: number; general_price: number | null; restricted?: boolean
+  /** Starting today, and this time has already begun today. */
+  passed?: boolean
 }
 export interface Availability { start: string; end: string; window: NonNullable<BookingProgram['window']>; founding: Founding; slots: SlotAvailability[] }
 
@@ -90,17 +92,31 @@ export function loadRazorpay(): Promise<RazorpayCtor> {
 
 /** Opens Razorpay's checkout for an order. Resolves with the payment once Razorpay says it went through; resolves
  *  null when the person closes the window; `onFail` hears about failed attempts (they can retry in the window). */
+// A pop-up opened with showModal() sits in the browser's top layer, above everything else, and makes the rest of the page
+// unclickable, so Razorpay's checkout (added to the page) would open behind it. While checkout is open, such pop-ups
+// become ordinary ones under it (class is-under-pay), and go back on top when it closes.
+function lowerModals(): () => void {
+  const lowered = Array.from(document.querySelectorAll('dialog[open]')).filter((d): d is HTMLDialogElement => {
+    try { return d.matches(':modal') } catch { return true }
+  })
+  for (const d of lowered) { d.classList.add('is-under-pay'); d.close(); d.show() }
+  return () => { for (const d of lowered) { d.classList.remove('is-under-pay'); if (d.isConnected) { d.close(); d.showModal() } } }
+}
+
 export async function payWithRazorpay(p: PayPayload, opts: { color: string; onFail: (msg: string) => void }) {
   const Razorpay = await loadRazorpay()
   return new Promise<RazorpayResponse | null>((resolve) => {
+    let restore: (() => void) | null = null
+    const done = (r: RazorpayResponse | null) => { restore?.(); restore = null; resolve(r) }
     const rzp = new Razorpay({
       key: p.key, amount: p.amount, currency: p.currency, name: p.name, description: p.description, order_id: p.order_id,
       prefill: p.prefill, notes: { booking: p.token }, theme: { color: opts.color }, retry: { enabled: true },
-      handler: (r: RazorpayResponse) => resolve(r),
-      modal: { ondismiss: () => resolve(null), confirm_close: true, escape: false },
+      handler: (r: RazorpayResponse) => done(r),
+      modal: { ondismiss: () => done(null), confirm_close: true, escape: false },
     })
     rzp.on('payment.failed', (r) => opts.onFail(r.error?.description || 'The payment did not go through.'))
-    rzp.open()
+    restore = lowerModals()
+    try { rzp.open() } catch (e) { restore(); restore = null; throw e }
   })
 }
 

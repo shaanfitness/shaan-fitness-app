@@ -508,7 +508,7 @@ function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, onChan
 function Ticket({ b, s, i, general, best, chosen, onPick }: { b: BookCopy; s: SlotAvailability; i: number; general: boolean; best: boolean; chosen: boolean; onPick: () => void }) {
   const tone = seatTone(s.left, s.capacity)
   const struck = general && s.general_price && s.general_price > s.price ? s.general_price : null
-  const left = tone === 'sold' ? b.show.soldOut : fill(b.show.left, { n: s.left })
+  const left = s.passed ? b.show.started : tone === 'sold' ? b.show.soldOut : fill(b.show.left, { n: s.left })
   const ask = !!s.restricted && tone !== 'sold'
   return (
     <label className={`sf-ticket is-${tone} ${ask ? 'is-ask' : ''} ${chosen ? 'is-chosen' : ''}`} style={{ '--i': i } as CSSProperties}

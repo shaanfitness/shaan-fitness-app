@@ -28,12 +28,18 @@ window.Razorpay = function (o) {
   this.open = async function () {
     window.__rzpOpened = (window.__rzpOpened || 0) + 1;
     window.__rzpLast = { key: o.key, amount: o.amount, order_id: o.order_id, prefill: o.prefill, description: o.description };
-    if (window.__rzpDismiss) { window.__rzpDismiss = false; setTimeout(function () { o.modal.ondismiss(); }, 50); return; }
+    // Like Razorpay: a full-screen layer added to the page. It must be what a tap in the middle of the screen reaches.
+    var layer = document.createElement('div');
+    layer.id = 'rzp-fake'; layer.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.4)';
+    document.body.appendChild(layer);
+    window.__rzpOnTop = document.elementFromPoint(innerWidth / 2, innerHeight / 2) === layer;
+    var close = function () { layer.remove(); };
+    if (window.__rzpDismiss) { window.__rzpDismiss = false; setTimeout(function () { close(); o.modal.ondismiss(); }, 50); return; }
     var pay = 'pay_E2E' + Math.random().toString(36).slice(2, 10).toUpperCase();
     var key = await crypto.subtle.importKey('raw', new TextEncoder().encode('%s'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
     var sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(o.order_id + '|' + pay));
     var hex = Array.from(new Uint8Array(sig)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
-    setTimeout(function () { o.handler({ razorpay_payment_id: pay, razorpay_order_id: o.order_id, razorpay_signature: hex }); }, 80);
+    setTimeout(function () { close(); o.handler({ razorpay_payment_id: pay, razorpay_order_id: o.order_id, razorpay_signature: hex }); }, 80);
   };
 };
 """ % SECRET
@@ -178,6 +184,7 @@ with sync_playwright() as p:
     page.wait_for_url(re.compile(r"/booking/receipt/[0-9a-f]{32}$"))
     expect(page.get_by_role("heading", name="You are in, Ravi.")).to_be_visible()
     expect(page.locator("dialog.sf-bk[open]")).to_have_count(0)
+    assert page.evaluate("window.__rzpOnTop") is True, "Razorpay's checkout opened behind the booking pop-up"
     last = page.evaluate("window.__rzpLast")
     assert last["amount"] == 799900 and last["prefill"]["contact"] == "+919703155501", last
     expect(page.locator(".sf-paper")).to_contain_text("₹7,999")
@@ -235,6 +242,7 @@ with sync_playwright() as p:
     expect(page.locator(".sf-form-err")).to_contain_text("Payment window closed")
     expect(page.locator(".sf-hold")).to_contain_text("Your seat is held for")
     shot(page, "popup-phone-dismissed", full=False)
+    assert page.evaluate("document.querySelector('dialog.sf-bk').matches(':modal')"), "the pop-up is back on top after checkout closed"
     page.get_by_role("button", name="Pay ₹3,199").click()
     page.wait_for_url(re.compile(r"/booking/receipt/[0-9a-f]{32}$"))
     expect(page.get_by_role("heading", name="You are in, Lakshmi.")).to_be_visible()

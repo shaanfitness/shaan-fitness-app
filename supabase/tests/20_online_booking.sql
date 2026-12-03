@@ -9,6 +9,9 @@
 reset role;
 select set_config('request.jwt.claim.sub', '', false);
 \ir ../fixtures/razorpay-mock.sql
+-- The studio's clock stands at 11 PM in these tests: today's times have all begun, so every program starts tomorrow at the
+-- earliest (24_day_club_today.sql tests the daytime).
+create or replace function app.now_time(p_studio uuid) returns time language sql stable set search_path = '' as $$ select time '23:00' $$;
 create temp table t_b (k text primary key, v text);
 grant all on t_b to anon, authenticated;
 -- GST off to start with (an earlier test turned it on); its own test below turns it on.
@@ -35,8 +38,10 @@ select test.eq((select (t->>'days')::int from jsonb_array_elements(public.bookin
   where p->>'code' = 'dayclub' and t->>'code' = '3m'), 84, 'a month is 28 days: 3 months is 84');
 select test.eq((select (t->>'price')::int || '/' || (t->>'sessions') || '/' || (t->>'extension_days') from jsonb_array_elements(public.booking_catalog()->'programs') p, jsonb_array_elements(p->'terms') t
   where p->>'code' = 'vip' and t->>'code' = '4w'), '14999/12/14', 'VIP: ₹14,999 for 12 sessions in 4 weeks, up to 2 weeks extension');
-select test.eq((select (p->'window'->>'min')::date >= date '2027-01-01' from jsonb_array_elements(public.booking_catalog()->'programs') p where p->>'code' = 'dayclub'),
-  true, 'the time-based general prices start on 1 January 2027');
+select test.eq((select (p->'window'->>'min')::date < date '2027-01-01' from jsonb_array_elements(public.booking_catalog()->'programs') p where p->>'code' = 'dayclub'),
+  true, 'Day Club starts now, not on 1 January 2027');
+select test.eq((select (p->'window'->>'min')::date >= date '2027-01-01' from jsonb_array_elements(public.booking_catalog()->'programs') p where p->>'code' = 'club5am'),
+  true, 'the 5AM Club still starts on 1 January 2027');
 reset role;
 select test.eq((select count(*) from public.online_slots where studio_id = :studio)::int, 37, 'the studio has the timetable');
 select test.eq(app.seed_online_slots(:studio), 0, 'seeding again adds nothing');

@@ -188,7 +188,7 @@ const en = {
     legend: { green: 'Available', yellow: 'Filling fast', red: 'Almost full', sold: 'Sold out' },
     left: '{{n}} left', best: 'Best price', till: 'till {{time}}', restricted: 'By request', off: '{{n}}% off',
     groups: { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening', night: 'Night' } as Record<string, string>,
-    seat: '{{time}} to {{end}}, {{price}}, {{left}}', soldOut: 'sold out',
+    seat: '{{time}} to {{end}}, {{price}}, {{left}}', soldOut: 'sold out', started: 'Started today',
     pay: 'Continue · {{price}}',
   },
   lead: {
@@ -388,7 +388,7 @@ const te: BookCopy = {
     legend: { green: 'ఖాళీ ఉంది', yellow: 'త్వరగా నిండుతోంది', red: 'దాదాపు నిండింది', sold: 'నిండిపోయింది' },
     left: '{{n}} మిగిలాయి', best: 'తక్కువ ధర', till: '{{time}} వరకు', restricted: 'అభ్యర్థనపై', off: '{{n}}% తగ్గింపు',
     groups: { morning: 'ఉదయం', afternoon: 'మధ్యాహ్నం', evening: 'సాయంత్రం', night: 'రాత్రి' },
-    seat: '{{time}} నుండి {{end}}, {{price}}, {{left}}', soldOut: 'నిండిపోయింది',
+    seat: '{{time}} నుండి {{end}}, {{price}}, {{left}}', soldOut: 'నిండిపోయింది', started: 'ఈరోజు మొదలైంది',
     pay: 'కొనసాగండి · {{price}}',
   },
   lead: {
