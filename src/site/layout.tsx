@@ -36,7 +36,7 @@ export const TRAINING: { id: PageId; icon: keyof typeof Ic; desc: Record<Lang, s
   guideItem('athletes', 'bolt', true),
 ]
 const navLabel = (c: Copy, id: PageId) => (isEventId(id) ? c.nav.events : isGuideId(id) ? guideById(id).copy[c === COPY.te ? 'te' : 'en'].nav : { home: c.nav.home, personal: c.nav.personal, group: c.nav.group, weightLoss: c.nav.weightLoss, plans: c.nav.plans,
-  timings: c.nav.timings, coaches: c.nav.coaches, results: c.nav.results, about: c.nav.about, contact: c.nav.contact, events: c.nav.events, certified: c.nav.certified, book: c.nav.book }[id])
+  timings: c.nav.timings, coaches: c.nav.coaches, results: c.nav.results, about: c.nav.about, contact: c.nav.contact, events: c.nav.events, certified: c.nav.certified, book: c.nav.book, dayclub: c.nav.dayclub }[id])
 
 export function LangSwitch() {
   const { lang } = useCopy()
@@ -108,7 +108,7 @@ function TrainingMenu() {
   )
 }
 
-const MAIN_NAV: PageId[] = ['plans', 'timings', 'coaches', 'events', 'about', 'contact']
+const MAIN_NAV: PageId[] = ['plans', 'dayclub', 'timings', 'coaches', 'events', 'about', 'contact']
 
 function Header() {
   const { c } = useCopy()
@@ -154,7 +154,7 @@ function PhoneMenu({ onClose }: { onClose: () => void }) {
   const wa = whatsappLink(site?.website.whatsapp || phone, c.lead.waText)
   const close = useRef<HTMLButtonElement>(null)
   useEffect(() => { close.current?.focus() }, [])
-  const items: PageId[] = ['home', ...TRAINING.map((t) => t.id), 'assessment', 'plans', 'timings', 'coaches', 'results', 'events', 'about', 'contact']
+  const items: PageId[] = ['home', ...TRAINING.map((t) => t.id), 'assessment', 'plans', 'dayclub', 'timings', 'coaches', 'results', 'events', 'about', 'contact']
   return (
     <div className="sf-menu" id="sf-menu" role="dialog" aria-modal="true" aria-label={c.nav.menu}>
       <div className="sf-menu-top">
@@ -220,7 +220,7 @@ function Footer() {
           <nav aria-label="Shaan Fitness">
             <h2>Shaan</h2>
             <ul>
-              {(['assessment', 'timings', 'coaches', 'results', 'events', 'about', 'certified', 'contact'] as PageId[]).map((id) => <li key={id}><Link to={PATHS[id]} viewTransition>{navLabel(c, id)}</Link></li>)}
+              {(['assessment', 'dayclub', 'timings', 'coaches', 'results', 'events', 'about', 'certified', 'contact'] as PageId[]).map((id) => <li key={id}><Link to={PATHS[id]} viewTransition>{navLabel(c, id)}</Link></li>)}
             </ul>
           </nav>
           {spans && (

@@ -17,6 +17,8 @@ import { Checkbox, CheckboxGroup, Field, Notice, RadioGroup, Select, TextArea, T
 import { DataTable } from '../../components/table'
 import { useToast } from '../../components/toast'
 import { Icon, Loading, PageHeader, Section, Sheet } from '../../components/ui'
+import { sendTestMessage } from '../../db/messages'
+import { SendResult } from './messages/common'
 
 // YDL Fitness Center menu: My Fitness Centers (and its four-step profile), Invoice Settings,
 // Currency, Biometric Managers, DLT OTP Manager and Email Manager.
@@ -788,15 +790,24 @@ const EMAIL_ROWS: SRow[] = [
 ]
 
 export function EmailManager() {
+  const me = useMe()
+  const toast = useToast()
   const [test, setTest] = useState('')
-  const [note, setNote] = useState(false)
+  const [sent, setSent] = useState<string | null>(null)
+  const send = useMutation({
+    mutationFn: () => sendTestMessage(me.studioId, 'email', test.trim(), 'This is a test email from Shaan Fitness. If you can read this, receipts and welcome emails will reach your members.'),
+    onSuccess: (id) => setSent(id),
+    onError: (e: Error) => toast(e.message),
+  })
   return (
     <SectionForm title="Fitness Center Email Manager" section="email" rows={EMAIL_ROWS}>
       <SecretField label="Sender password" secretKey="smtp_password" hint="For Gmail use an App password (Google Account › Security › 2-Step Verification › App passwords), not your Gmail password." />
       <div className="card flex flex-col gap-3 p-5">
+        <p className="m-0 text-[13px] text-muted">Receipts for online payments and welcome emails go from this mailbox. Gmail: host smtp.gmail.com, port 465, SSL, your Gmail address as the sender, and an App password. Hostinger: smtp.hostinger.com, 465, SSL. Save first, then send a test.</p>
         <Field label="TEST MAIL" id="test-mail"><TextInput id="test-mail" type="email" value={test} onChange={setTest} placeholder="you@example.com" /></Field>
-        <button type="button" className="btn btn-sm self-start" onClick={() => setNote(true)}>Send Test Mail</button>
-        {note && <Notice>Your settings are saved. Emails from the system (receipts, reports) start with Notifications &amp; WhatsApp; the test mail goes out then. Sign-in and password emails come from Supabase’s own email settings.</Notice>}
+        <button type="button" className="btn btn-sm self-start" disabled={!test.trim() || send.isPending} onClick={() => send.mutate()}>Send Test Mail</button>
+        <SendResult id={sent} />
+        <p className="m-0 text-[12px] text-muted">Sign-in and password emails come from Supabase’s own email settings.</p>
       </div>
     </SectionForm>
   )

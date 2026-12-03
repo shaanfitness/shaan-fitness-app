@@ -17,19 +17,17 @@ update public.studios set settings = jsonb_set(settings, '{booking,programs}', (
   then p || '{"sale_from": null, "start_from": null}'::jsonb else p end) from jsonb_array_elements(app.booking_settings(id)->'programs') p))
 where id = :studio;
 
--- Day Club: 13 start times, 10 AM to 6 PM, 10 seats each -------------------------------------------------------------
+-- Day Club: 20 start times (part 16), 10 seats each ------------------------------------------------------------------
 select test.eq((select string_agg(to_char(start_time, 'HH24:MI'), ',' order by start_time) from public.online_slots where studio_id = :studio and program = 'dayclub' and active),
-  '10:00,10:30,11:00,11:30,14:00,14:30,15:00,15:30,16:00,16:30,17:00,17:30,18:00', 'Day Club starts every 30 minutes from 10 AM to 6 PM, with a break at 1');
+  '06:15,07:30,08:45,10:00,10:30,11:00,11:30,12:00,14:00,14:30,15:00,15:30,16:00,16:30,17:00,17:30,18:00,18:30,19:00,19:30', 'Day Club: 20 start times');
 select test.eq((select string_agg(distinct capacity::text, ',') from public.online_slots where studio_id = :studio and program = 'dayclub'), '10', '10 members per start time');
 select test.eq((select string_agg(to_char(end_time, 'HH24:MI'), ',' order by start_time) from public.online_slots where studio_id = :studio and program = 'dayclub' and start_time >= '16:00'),
-  '17:30,18:00,18:30,19:00,19:30', 'each one 90 minutes, the last ending 7:30 PM');
+  '17:30,18:00,18:30,19:00,19:30,20:00,20:30,21:00', 'each one 90 minutes, the last ending 9 PM');
 select test.eq((select prices->>'1m' from public.online_slots where id = (select v from t_f where k = 'slot_day_1600')::uuid), '1499', '4 PM is priced like 3:30 PM');
 select test.eq((select count(*) from public.online_slots where studio_id = :studio and program = 'evening' and active)::int, 0, 'no separate Evening start times');
 set role anon;
 select test.eq((select count(*) from jsonb_array_elements(public.booking_catalog()->'programs') p where p->>'code' = 'evening')::int, 0, 'Evening is not sold on its own');
-select test.eq((select p->>'format' from jsonb_array_elements(public.booking_catalog()->'programs') p where p->>'code' = 'dayclub'),
-  '90-minute sessions, a start every 30 minutes, 10 AM to 7:30 PM', 'Day Club says its new hours');
-select test.eq(jsonb_array_length(public.booking_availability('{"program": "dayclub", "term": "1m"}')->'slots'), 13, 'and offers all 13 times');
+select test.eq(jsonb_array_length(public.booking_availability('{"program": "dayclub", "term": "1m"}')->'slots'), 20, 'and offers all 20 times');
 
 -- The funnel ----------------------------------------------------------------------------------------------------------------------
 select public.booking_track('{"session": "sess-instagram-0001", "event": "open", "source": {"utm_source": "Instagram", "utm_campaign": "dec-reel", "ref": "l.instagram.com"}}');

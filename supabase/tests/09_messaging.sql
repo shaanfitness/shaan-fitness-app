@@ -28,8 +28,9 @@ insert into public.members (id, studio_id, kind, first_name, last_name, phone, g
   ('00000000-0000-4000-8000-0000000009f1', :s3, 'enquiry', 'Ravi', 'Kumar', '98480 11111', 'male');
 select test.eq((select to_address || '|' || source from public.messages where member_id = '00000000-0000-4000-8000-0000000009f1'), '919848011111|enquiry',
   'a new enquiry gets the welcome WhatsApp, to the number with its country code');
-select test.eq((select body like 'Welcome To Messages Test Branch, We are glad%' from public.messages where member_id = '00000000-0000-4000-8000-0000000009f1'), true,
-  'the welcome text names the fitness center');
+select test.eq((select body like 'Hi Ravi, welcome to Messages Test Branch!%Get the Messages Test Branch app:%Android: https://play.google.com/%iPhone: https://apps.apple.com/%Website: https://www.shaanfitness.com%Call us:%'
+  from public.messages where member_id = '00000000-0000-4000-8000-0000000009f1'), true,
+  'the welcome names the fitness center, with the app to install and the website');
 insert into public.members (id, studio_id, kind, first_name, phone, phone_withheld, gender) values ('00000000-0000-4000-8000-0000000009f9', :s3, 'enquiry', 'NoPhone', null, true, 'female');
 select test.eq((select count(*) from public.messages where member_id = '00000000-0000-4000-8000-0000000009f9')::int, 0, 'no number, no message (and no error)');
 

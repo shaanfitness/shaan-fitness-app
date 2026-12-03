@@ -5,7 +5,7 @@ import { EVENTS, type EventId } from './events'
 import { GUIDES, type GuideId } from './guides'
 
 export type Lang = 'en' | 'te'
-export type PageId = 'home' | 'personal' | 'group' | 'weightLoss' | 'plans' | 'timings' | 'coaches' | 'results' | 'about' | 'contact' | 'certified' | 'book' | 'events' | EventId | GuideId
+export type PageId = 'home' | 'personal' | 'group' | 'weightLoss' | 'plans' | 'timings' | 'coaches' | 'results' | 'about' | 'contact' | 'certified' | 'book' | 'dayclub' | 'events' | EventId | GuideId
 
 export const PATHS: Record<PageId, string> = {
   home: '/',
@@ -21,6 +21,7 @@ export const PATHS: Record<PageId, string> = {
   contact: '/contact',
   certified: '/irefs-certified-gym-kakinada',
   book: '/book',
+  dayclub: '/day-club',
   events: '/events',
   bluecrest: '/events/bluecrest-charity-fete-2026',
   dandiya: '/events/dandiya-nights-2026',
@@ -82,6 +83,10 @@ export const SEO: Record<PageId, { title: string; description: string }> = {
     title: 'IREFs Certified Gym in Kakinada | Shaan Fitness',
     description: 'Shaan Fitness, Kakinada: Andhra Pradesh’s first IREFs certified gym, under the Swastha Bharat Abhiyan. Unique ID IREFS1042, valid till July 2027.',
   },
+  dayclub: {
+    title: 'Day Club: Gym in Kakinada from ₹999 a Month | Shaan Fitness',
+    description: 'Self training at Shaan Fitness, Kakinada, at your own start time: 90 minutes, 10 members per time, a trainer on the floor. Live seats, pay online.',
+  },
   book: {
     title: 'Book Your Plan Online | Shaan Fitness, Kakinada',
     description: 'Answer six questions and get the training plan that fits you, with live start times and seats. Pay securely online and start at Shaan Fitness, Kakinada.',
@@ -97,7 +102,7 @@ const en = {
     training: 'Training', personal: 'Personal training', group: 'Group training', weightLoss: 'Weight loss', plans: 'Subscriptions',
     timings: 'Timings', coaches: 'Coaches', results: 'Transformations', about: 'About', contact: 'Contact', home: 'Home', events: 'Events', certified: 'IREFs certified',
     menu: 'Menu', close: 'Close menu', login: 'Log in', join: 'Join online', openApp: 'My Shaan app', openDashboard: 'Staff dashboard',
-    book: 'Book online', trial: 'Book your plan', call: 'Call', whatsapp: 'WhatsApp', skip: 'Skip to content',
+    book: 'Book online', dayclub: 'Day Club', trial: 'Book your plan', call: 'Call', whatsapp: 'WhatsApp', skip: 'Skip to content',
   },
   live: {
     openUntil: 'Open now, until {{time}}', opensAt: 'Opens today at {{time}}', opensOn: 'Opens {{day}} at {{time}}', closedNow: 'Closed now',
@@ -367,6 +372,9 @@ const en = {
     bookPay: { q: 'Is it safe to pay online?', a: 'Yes. Payments go through Razorpay by UPI, card, net banking or wallet, and we never see your card or UPI details. Your receipt comes on screen and on WhatsApp, and by email if you give one.' },
     bookRefund: { q: 'Can I get a refund or change my start time?', a: 'Memberships are non-refundable. You can ask to change your start time: the front desk approves it when there is a seat, and the new time’s price applies.' },
     bookStart: { q: 'What happens after I book?', a: 'We call you to confirm your first session. Come 10 minutes early on your start date: we set up your biometric entry, and your first session starts with an assessment.' },
+    dcWhat: { q: 'What is Day Club?', a: 'Self training at Shaan Fitness at a start time you choose. Each time is 90 minutes, at most 10 members start together, and a trainer is on the floor to help.' },
+    dcPrice: { q: 'Why does the price change with the time?', a: 'Quieter hours cost less. Late morning and early afternoon are the lowest; evenings, when the studio is busiest, cost more. You pay the price of the time you book, and a month is 28 days.' },
+    dcAsk: { q: 'What does “by request” mean?', a: 'The early mornings (6:15, 7:30 and 8:45 AM) are coached group hours and 6:30 to 7:30 PM is our busiest time, so our team confirms these times with you first. Send a request on the website and we call you.' },
     timings: { q: 'What are the gym timings?', a: 'We are open {{days}}, {{hours}}. Batches start throughout the morning and evening.' },
     assess: { q: 'What happens at the assessment?', a: 'A coach checks your posture, mobility and strength, asks about your health history and your goal, and tells you which subscription fits. Book it with the form on this page or on WhatsApp.' },
     women: { q: 'Is there a woman trainer?', a: 'Yes. Our team includes a woman trainer, and there are changing rooms and showers on site. For complete privacy, choose one-to-one personal training.' },
@@ -391,7 +399,7 @@ const te: Copy = {
     training: 'ట్రైనింగ్', personal: 'పర్సనల్ ట్రైనింగ్', group: 'గ్రూప్ ట్రైనింగ్', weightLoss: 'వెయిట్ లాస్', plans: 'సబ్‌స్క్రిప్షన్లు',
     timings: 'టైమింగ్స్', coaches: 'కోచ్‌లు', results: 'ట్రాన్స్‌ఫర్మేషన్స్', about: 'మా గురించి', contact: 'సంప్రదించండి', home: 'హోమ్', events: 'ఈవెంట్లు', certified: 'IREFs సర్టిఫైడ్',
     menu: 'మెనూ', close: 'మెనూ మూసివేయండి', login: 'లాగిన్', join: 'ఆన్‌లైన్‌లో చేరండి', openApp: 'నా షాన్ యాప్', openDashboard: 'స్టాఫ్ డాష్‌బోర్డ్',
-    book: 'ఆన్‌లైన్ బుకింగ్', trial: 'మీ ప్లాన్ బుక్ చేయండి', call: 'కాల్', whatsapp: 'WhatsApp', skip: 'కంటెంట్‌కు వెళ్ళండి',
+    book: 'ఆన్‌లైన్ బుకింగ్', dayclub: 'డే క్లబ్', trial: 'మీ ప్లాన్ బుక్ చేయండి', call: 'కాల్', whatsapp: 'WhatsApp', skip: 'కంటెంట్‌కు వెళ్ళండి',
   },
   live: {
     openUntil: 'ఇప్పుడు తెరిచి ఉంది, {{time}} వరకు', opensAt: 'ఈరోజు {{time}} కి తెరుస్తాం', opensOn: '{{day}} {{time}} కి తెరుస్తాం', closedNow: 'ఇప్పుడు మూసి ఉంది',
@@ -661,6 +669,9 @@ const te: Copy = {
     bookPay: { q: 'ఆన్‌లైన్‌లో చెల్లించడం సురక్షితమా?', a: 'అవును. చెల్లింపులు Razorpay ద్వారా UPI, కార్డు, నెట్ బ్యాంకింగ్ లేదా వాలెట్‌తో జరుగుతాయి, మీ కార్డు లేదా UPI వివరాలు మాకు కనిపించవు. రసీదు స్క్రీన్‌పై, WhatsAppలో, ఈమెయిల్ ఇస్తే ఈమెయిల్‌లో వస్తుంది.' },
     bookRefund: { q: 'రిఫండ్ వస్తుందా, లేదా సమయం మార్చుకోవచ్చా?', a: 'మెంబర్‌షిప్‌లు రిఫండ్ కావు. మొదలయ్యే సమయం మార్చమని అడగవచ్చు: సీటు ఉంటే ఫ్రంట్ డెస్క్ అనుమతిస్తుంది, కొత్త సమయం ధర వర్తిస్తుంది.' },
     bookStart: { q: 'బుక్ చేసిన తర్వాత ఏమిటి?', a: 'మీ మొదటి సెషన్ నిర్ధారించడానికి కాల్ చేస్తాం. మొదటి రోజు 10 నిమిషాలు ముందుగా రండి: బయోమెట్రిక్ ఎంట్రీ సెట్ చేస్తాం, మొదటి సెషన్ అసెస్‌మెంట్‌తో మొదలవుతుంది.' },
+    dcWhat: { q: 'డే క్లబ్ అంటే ఏమిటి?', a: 'మీరు ఎంచుకున్న సమయంలో షాన్ ఫిట్‌నెస్‌లో సెల్ఫ్ ట్రైనింగ్. ప్రతి సమయం 90 నిమిషాలు, ఒకేసారి గరిష్టంగా 10 మంది, సహాయానికి ఫ్లోర్‌పై ట్రైనర్.' },
+    dcPrice: { q: 'సమయాన్ని బట్టి ధర ఎందుకు మారుతుంది?', a: 'రద్దీ తక్కువ సమయాలకు ధర తక్కువ. ఉదయం చివర, మధ్యాహ్నం మొదట్లో అత్యంత తక్కువ; స్టూడియో రద్దీగా ఉండే సాయంత్రం ఎక్కువ. మీరు బుక్ చేసిన సమయం ధర చెల్లిస్తారు, ఒక నెల అంటే 28 రోజులు.' },
+    dcAsk: { q: '“అభ్యర్థనపై” అంటే ఏమిటి?', a: 'తెల్లవారుజాము (ఉదయం 6:15, 7:30, 8:45) కోచింగ్ గ్రూప్ సమయాలు, సాయంత్రం 6:30 నుండి 7:30 అత్యంత రద్దీ సమయం, అందుకే ఈ సమయాలను మా టీమ్ ముందుగా మీతో నిర్ధారిస్తుంది. వెబ్‌సైట్‌లో అభ్యర్థన పంపండి, కాల్ చేస్తాం.' },
     timings: { q: 'జిమ్ టైమింగ్స్ ఏమిటి?', a: 'మేము {{days}}, {{hours}} తెరిచి ఉంటాం. ఉదయం, సాయంత్రం అంతా బ్యాచ్‌లు మొదలవుతాయి.' },
     assess: { q: 'అసెస్‌మెంట్‌లో ఏం జరుగుతుంది?', a: 'కోచ్ మీ పోస్చర్, మొబిలిటీ, బలం చూస్తారు, మీ ఆరోగ్య చరిత్ర, లక్ష్యం అడుగుతారు, ఏ సబ్‌స్క్రిప్షన్ సరిపోతుందో చెబుతారు. ఈ పేజీలోని ఫారంతో లేదా WhatsAppలో బుక్ చేయండి.' },
     women: { q: 'మహిళా ట్రైనర్ ఉన్నారా?', a: 'అవును. మా బృందంలో మహిళా ట్రైనర్ ఉన్నారు, చేంజింగ్ రూమ్‌లు, షవర్లు కూడా ఉన్నాయి. పూర్తి ప్రైవసీ కోసం వన్-టు-వన్ పర్సనల్ ట్రైనింగ్ ఎంచుకోండి.' },

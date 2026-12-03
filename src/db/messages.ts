@@ -4,7 +4,7 @@ import { throwIf } from './studio'
 // Notifications, WhatsApp, SMS and email (supabase/migrations/20261011000015_messaging.sql).
 
 export type Channel = 'whatsapp' | 'sms' | 'email'
-export type MessageStatus = 'queued' | 'sending' | 'sent' | 'failed'
+export type MessageStatus = 'queued' | 'sending' | 'sent' | 'failed' | 'skipped'
 export type MessageSource = 'birthday' | 'balance_due' | 'on_expiry' | 'before_expiry' | 'after_expiry' | 'irregular' | 'enquiry' | 'bill' | 'paid_balance' | 'bulk' | 'test' | 'single'
 
 export interface Message {
@@ -28,7 +28,7 @@ export const SOURCE_LABEL: Record<MessageSource, string> = {
   paid_balance: 'ON PAID BALANCE', bulk: 'BULK MESSAGE', test: 'TEST MESSAGE', single: 'SENT FROM THE APP',
 }
 /** YDL's status words. */
-export const STATUS_LABEL: Record<MessageStatus, string> = { queued: 'WAITING', sending: 'SENDING', sent: 'SUCCESS', failed: 'FAILURE' }
+export const STATUS_LABEL: Record<MessageStatus, string> = { queued: 'WAITING', sending: 'SENDING', sent: 'SUCCESS', failed: 'FAILURE', skipped: 'NOT SENT' }
 
 /** YDL "Select Group Of User" (Notification) and "Members Status" (Email, SMS). */
 export const NOTIFY_GROUPS = [
@@ -60,6 +60,10 @@ export const sendTestMessage = (studioId: string, channel: Channel, to: string, 
   rpc<string>('send_test_message', { p_studio: studioId, p_channel: channel, p_to: to, p_body: body })
 export const resendMessages = (studioId: string, channel: Channel, scope: 'selected' | 'today' | 'yesterday' | 'failed', ids?: string[]) =>
   rpc<number>('resend_messages', { p_studio: studioId, p_channel: channel, p_scope: scope, p_ids: ids ?? null })
+/** One message's state (a test message waiting for the sender, which runs every minute). */
+export async function messageById(id: string) {
+  return throwIf(await supabase.from('messages').select('id,status,error,sent_at').eq('id', id).maybeSingle()) as Pick<Message, 'id' | 'status' | 'error' | 'sent_at'> | null
+}
 export const messageStats = (studioId: string, channel: Channel) => rpc<MessageStats>('message_stats', { p_studio: studioId, p_channel: channel })
 export const campaigns = (studioId: string, channel: Channel) => rpc<Campaign[]>('message_campaign_list', { p_studio: studioId, p_channel: channel })
 

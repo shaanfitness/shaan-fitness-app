@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../../../auth'
 import { useStudio } from '../../../db/studio'
 import {
-  messageHistory, messageStats, resendMessages, SOURCE_LABEL, STATUS_LABEL, type Channel, type Message, type MessageSource, type MessageStatus,
+  messageById, messageHistory, messageStats, resendMessages, SOURCE_LABEL, STATUS_LABEL, type Channel, type Message, type MessageSource, type MessageStatus,
 } from '../../../db/messages'
 import { fmtDateTime } from '../../../lib/dates'
 import { studioLine } from '../../../components/crud'
@@ -15,6 +15,19 @@ import { PageHeader, Sheet } from '../../../components/ui'
 import { RangeControl, Tiles, count, rangeFor, type RangeValue } from '../analysis/kit'
 
 // Shared by the WhatsApp, SMS and email pages.
+
+/** A test message, watched until the sender (every minute) has sent it or says why not. */
+export function SendResult({ id }: { id: string | null }) {
+  const q = useQuery({
+    queryKey: ['message-one', id], queryFn: () => messageById(id!), enabled: !!id,
+    refetchInterval: (query) => (['queued', 'sending'].includes(query.state.data?.status ?? 'queued') && Date.now() - query.state.dataUpdatedAt < 150_000 ? 4000 : false),
+  })
+  if (!id) return null
+  const m = q.data
+  if (!m || m.status === 'queued' || m.status === 'sending') return <p className="m-0 text-[13px] text-muted" role="status">Sending… it goes out within a minute.</p>
+  if (m.status === 'sent') return <Notice tone="success">Sent {m.sent_at ? fmtDateTime(m.sent_at) : ''}. Check the phone or inbox.</Notice>
+  return <Notice tone="error">Not sent: {m.error || 'no reason given'}</Notice>
+}
 
 export function useMessageSettings<T extends Record<string, unknown>>(channel: 'whatsapp' | 'sms', defaults: T): T {
   const { data: studio } = useStudio()
@@ -89,7 +102,7 @@ export function MessageHistory({ channel, title, bulk = true, connected, childre
           <RangeControl value={range} onChange={setRange} label="SENT DATE RANGE" keys={['today', 'last_7', 'last_30', 'this_month', 'last_month']} />
           <div className="flex flex-col gap-1"><span className="text-[12px] font-semibold text-muted">DELIVERY STATUS</span>
             <Select small ariaLabel="Delivery status" value={status} onChange={setStatus} placeholder="All Statuses"
-              options={[{ value: 'sent', label: 'SUCCESS' }, { value: 'failed', label: 'FAILURE' }, { value: 'queued', label: 'WAITING' }]} className="w-48" /></div>
+              options={[{ value: 'sent', label: 'SUCCESS' }, { value: 'failed', label: 'FAILURE' }, { value: 'queued', label: 'WAITING' }, { value: 'skipped', label: 'NOT SENT' }]} className="w-48" /></div>
         </div>
         <BulkBar count={selected.size} onClear={() => setSelected(new Set())}>
           <button type="button" className="btn btn-sm" disabled={resend.isPending} onClick={() => resend.mutate({ scope: 'selected', ids: [...selected] })}>Resend Selected</button>
@@ -102,7 +115,7 @@ export function MessageHistory({ channel, title, bulk = true, connected, childre
             { key: 'status', header: 'Status', cell: (m) => statusChip(m.status) },
             { key: 'time', header: 'Sent Time', cell: (m) => <span className="nowrap">{fmtDateTime(m.sent_at ?? m.created_at)}</span> },
             { key: 'action', header: 'Action', width: 90, cell: (m) => <ActionMenu actions={[
-              { label: m.status === 'failed' ? 'View Reason' : 'View Message', onClick: () => setView(m) },
+              { label: m.status === 'failed' || m.status === 'skipped' ? 'View Reason' : 'View Message', onClick: () => setView(m) },
               { label: 'Resend Message', onClick: () => resend.mutate({ scope: 'selected', ids: [m.id] }), hidden: m.status === 'queued' },
             ]} /> },
           ]}
@@ -116,7 +129,7 @@ export function MessageHistory({ channel, title, bulk = true, connected, childre
             </div>
           )} />
       </div>
-      <Sheet open={!!view} onClose={() => setView(null)} title={view?.status === 'failed' ? 'Failure Reason' : 'View Message'}>
+      <Sheet open={!!view} onClose={() => setView(null)} title={view?.status === 'failed' ? 'Failure Reason' : view?.status === 'skipped' ? 'Why it was not sent' : 'View Message'}>
         {view && (
           <div className="flex flex-col gap-3">
             <p className="m-0 text-[13px] text-muted">{formatAddress(view)}{view.to_name ? ` · ${view.to_name}` : ''} · {SOURCE_LABEL[view.source]} · {fmtDateTime(view.created_at)}</p>

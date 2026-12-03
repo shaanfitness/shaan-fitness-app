@@ -57,7 +57,9 @@ export default function ReceiptPage() {
               <p className="sf-lede">{tries > 8 ? b.receipt.slow : b.receipt.pendingSub}</p>
             </div>
           ) : r.status === 'requested' ? (
-            <Head title={b.receipt.requested} sub={b.receipt.requestedSub} b={b} wa={wa} ok />
+            r.plan?.request === 'restricted' ? <Head title={b.receipt.restricted} sub={b.receipt.restrictedSub} b={b} wa={wa} ok />
+              : r.plan?.request === 'presale' ? <Head title={b.receipt.presale} sub={b.receipt.presaleSub} b={b} wa={wa} ok />
+              : <Head title={b.receipt.requested} sub={b.receipt.requestedSub} b={b} wa={wa} ok />
           ) : (
             <Head title={b.receipt.expired} sub={b.receipt.expiredSub} b={b} wa={wa} again />
           )}

@@ -1,3 +1,4 @@
+import re
 """Click-through of Notification & WhatsApp against the local test stack (fresh stack): an app
 notification to a group, WhatsApp Settings and QR Manager (test message, connection), Messages
 History (filter, view, resend), SMS (templates, bulk send, campaigns, recharges, balance), bulk email,
@@ -97,8 +98,12 @@ def run(p):
     expect(page.get_by_role("heading", name="WhatsApp Not Connected")).to_be_visible()
     page.fill("#wa-mobile", "98480 12345")
     page.get_by_role("button", name="Send Test Message").click()
-    toast("Test message queued")
+    expect(page.get_by_text("Sending… it goes out within a minute.")).to_be_visible()
     assert sql("select count(*) from messages where source = 'test' and to_address = '919848012345'") == "1"
+    # The sender marks it; the page shows the outcome.
+    sql("update messages set status = 'sent', sent_at = now() where source = 'test' and to_address = '919848012345'")
+    expect(page.get_by_text(re.compile(r"^Sent .*Check the phone or inbox"))).to_be_visible(timeout=10000)
+    expect(page.get_by_role("radio", name=re.compile("Website messages only"))).to_be_checked()
     page.select_option("#wa-provider", "ultramsg")
     page.fill("#wa-instance", "instance99999")
     page.get_by_role("button", name="Save connection").click()

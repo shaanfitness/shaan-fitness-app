@@ -25,7 +25,7 @@ set role anon;
 select test.eq((public.booking_catalog()->>'enabled')::boolean, true, 'online booking is on');
 select test.eq((public.booking_catalog()->>'pay')::boolean, false, 'but payments are not ready without Razorpay keys');
 select test.eq(jsonb_array_length(public.booking_catalog()->'programs'), 5, 'five programs: three coaching, the 5AM Club and Day Club');
-select test.eq(jsonb_array_length(public.booking_catalog()->'slots'), 30, 'the timetable: 30 start times');
+select test.eq(jsonb_array_length(public.booking_catalog()->'slots'), 37, 'the timetable: 37 start times');
 select test.eq((select string_agg(s->>'start', ',' order by s->>'start') from jsonb_array_elements(public.booking_catalog()->'slots') s where s->>'program' = 'advanced'),
   '06:15,07:30,08:45,19:30', 'group coaching at 6:15, 7:30 and 8:45 AM and 7:30 PM');
 select test.eq((select (s->'prices'->>'1m')::int from jsonb_array_elements(public.booking_catalog()->'slots') s where s->>'program' = 'dayclub' and s->>'start' = '11:30'),
@@ -38,7 +38,7 @@ select test.eq((select (t->>'price')::int || '/' || (t->>'sessions') || '/' || (
 select test.eq((select (p->'window'->>'min')::date >= date '2027-01-01' from jsonb_array_elements(public.booking_catalog()->'programs') p where p->>'code' = 'dayclub'),
   true, 'the time-based general prices start on 1 January 2027');
 reset role;
-select test.eq((select count(*) from public.online_slots where studio_id = :studio)::int, 30, 'the studio has the timetable');
+select test.eq((select count(*) from public.online_slots where studio_id = :studio)::int, 37, 'the studio has the timetable');
 select test.eq(app.seed_online_slots(:studio), 0, 'seeding again adds nothing');
 
 -- Live seats ----------------------------------------------------------------------------------------------------------------
@@ -50,7 +50,7 @@ set role anon;
 select test.eq((select string_agg((s->>'left') || '/' || (s->>'price'), ',') from jsonb_array_elements(public.booking_availability(
   jsonb_build_object('program', 'advanced', 'term', '12w', 'start', :'d0'))->'slots') s), '8/13999,8/13999,8/13999,8/13999', 'four group times, 8 seats each, ₹13,999 for 12 weeks');
 select test.eq((select string_agg((s->>'price') || '~' || (s->>'general_price'), ',' order by s->>'start') from jsonb_array_elements(public.booking_availability(
-  '{"program": "dayclub", "term": "1m"}')->'slots') s where s->>'start' >= '17:00'), '1999~2999,2499~2999,2999~2999', 'evening prices by start time, with the general price to strike through');
+  '{"program": "dayclub", "term": "1m"}')->'slots') s where s->>'start' between '17:00' and '18:00'), '1999~2999,2499~2999,2999~2999', 'evening prices by start time, with the general price to strike through');
 select test.fails($$select public.booking_availability(jsonb_build_object('program', 'elite', 'term', '4w', 'start', (current_date + (7 - extract(isodow from current_date)::int + 7))::text))$$,
   'closed on Sundays', 'Sundays are closed');
 select test.fails($$select public.booking_availability('{"program": "elite", "term": "4w", "start": "2020-01-01"}')$$, 'Pick a start date between', 'no start date in the past');
@@ -116,7 +116,7 @@ reset role;
 select test.eq((select count(*) from app.rzp_mock_log where path = '/orders')::int, 1, 'no second order');
 set role anon;
 select test.eq((select (s->>'left')::int from jsonb_array_elements(public.booking_availability(jsonb_build_object('program', 'elite', 'term', '4w', 'start', :'d0'))->'slots') s
-  where s->>'label' = 'Evening'), 3, 'the held seat is taken: 3 of 4 left');
+  where s->>'label' = 'Evening'), 5, 'the held seat is taken: 5 of 6 left');
 
 select test.fails(format($$select public.booking_confirm(jsonb_build_object('token', %L, 'order_id', %L, 'payment_id', 'pay_FAKE1', 'signature', 'deadbeef'))$$,
   (:'pay'::jsonb)->>'token', (:'pay'::jsonb)->>'order_id'), 'could not verify', 'a wrong signature is refused');

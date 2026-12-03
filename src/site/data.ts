@@ -137,6 +137,7 @@ export function faqFor(id: PageId, site: SiteInfo | null, c: Copy, lang: Lang): 
     case 'about': out.push(f.beginner, f.women); steam(); out.push(f.certified); break
     case 'certified': out.push(f.certified); where(); break
     case 'book': out.push(f.bookStart, f.bookPay, f.bookRefund, f.beginner); break
+    case 'dayclub': out.push(f.dcWhat, f.dcPrice, f.dcAsk, f.bookPay, f.bookRefund, f.women); break
     default:
       if (isGuideId(id)) out.push(...guideById(id).copy[lang].faq)
       break

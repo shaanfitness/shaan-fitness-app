@@ -8,12 +8,12 @@ import { Checkbox, Field, Notice, RadioGroup, Select, TextArea, TextInput } from
 import { useToast } from '../../../components/toast'
 import { Loading, PageHeader } from '../../../components/ui'
 import { SecretField } from '../Center'
-import { MessageHistory, useMessageSettings } from './common'
+import { MessageHistory, SendResult, useMessageSettings } from './common'
 
 // YDL Notification & WhatsApp › WhatsApp (Third Party): QR Manager, WhatsApp Settings, Messages History.
 
 export const WA_DEFAULTS = {
-  provider: 'none', instance_id: '' as string | null, number: '' as string | null,
+  provider: 'none', instance_id: '' as string | null, number: '' as string | null, send_scope: 'website' as 'website' | 'all',
   birthday: true, balance_due: true, on_expiry: true, before_expiry: true, after_expiry: true, irregular: true,
   on_enquiry: true, on_bill: true, on_paid_balance: false, auto_resend: true, internationalization: true, customized_bill: true,
   salutation: 'Dear', before_expiry_days: 3, after_expiry_days: 7, irregular_days: 10,
@@ -43,6 +43,12 @@ export function QrManager() {
   const [conn, setConn] = useState<{ provider: string; instance_id: string; number: string } | null>(null)
   const c = conn ?? { provider: wa.provider, instance_id: wa.instance_id ?? '', number: wa.number ?? '' }
   const [test, setTest] = useState({ cc: '91', mobile: '', body: 'Test message from Shaan Fitness.' })
+  const [testId, setTestId] = useState<string | null>(null)
+  const scope = useMutation({
+    mutationFn: (v: 'website' | 'all') => saveMessageSettings(me.studioId, 'whatsapp', { send_scope: v }),
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['studio'] }); toast('Saved') },
+    onError: (e: Error) => toast(e.message),
+  })
   const save = useMutation({
     mutationFn: () => saveMessageSettings(me.studioId, 'whatsapp', { provider: c.provider, instance_id: c.instance_id.trim() || null, number: c.number.trim() || null }),
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['studio'] }); setConn(null); toast('WhatsApp connection saved') },
@@ -50,7 +56,7 @@ export function QrManager() {
   })
   const send = useMutation({
     mutationFn: () => sendTestMessage(me.studioId, 'whatsapp', `${test.cc}${test.mobile}`, test.body),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['messages'] }); qc.invalidateQueries({ queryKey: ['message-stats'] }); toast('Test message queued. See it in Messages History.') },
+    onSuccess: (id) => { setTestId(id); qc.invalidateQueries({ queryKey: ['messages'] }); qc.invalidateQueries({ queryKey: ['message-stats'] }) },
     onError: (e: Error) => toast(e.message),
   })
   if (!studio) return <Loading />
@@ -90,9 +96,18 @@ export function QrManager() {
               </div>
               <button type="button" className="btn-gold self-start px-6" disabled={save.isPending || !conn} onClick={() => save.mutate()}>Save connection</button>
               <SecretField label="Service token" secretKey="whatsapp_token" hint="From the service's dashboard (UltraMsg: Token; Green API: apiTokenInstance; Cloud API: a permanent access token)." />
-              <p className="m-0 text-[12px] text-muted">Sending starts once the message sender is switched on for your account (switch-day setup). Until then the queue keeps everything.</p>
+              <p className="m-0 text-[12px] text-muted">Once connected, waiting messages go out within a minute. A message that waited more than 2 days is not sent by itself (resend it from Messages History if it still matters).</p>
             </>
           )}
+        </section>
+        <section className="card flex flex-col gap-3 p-5" aria-labelledby="wa-scope">
+          <h2 id="wa-scope" className="m-0 text-[17px] font-bold">Messages this app sends</h2>
+          <RadioGroup name="wa-scope-choice" legend="Send automatically" value={wa.send_scope} onChange={(v) => owner && scope.mutate(v as 'website' | 'all')}
+            options={[
+              { value: 'website', label: 'Website messages only: receipts for online payments, welcomes for website enquiries (while YDL sends the rest)' },
+              { value: 'all', label: 'All automatic messages: birthdays, expiry and balance reminders, bills and every enquiry (once YDL is switched off)' },
+            ]} />
+          <p className="m-0 text-[12px] text-muted">{owner ? 'Messages you send by hand (tests, bulk, to one client) always go.' : 'Only the owner changes this.'} Emails follow the same choice.</p>
         </section>
         <section className="card flex flex-col gap-4 p-5" aria-labelledby="wa-test">
           <h2 id="wa-test" className="m-0 text-[17px] font-bold">Test Functionality</h2>
@@ -102,6 +117,7 @@ export function QrManager() {
           </div>
           <Field label="Message Content" id="wa-body"><TextArea id="wa-body" value={test.body} onChange={(v) => setTest({ ...test, body: v })} /></Field>
           <button type="button" className="btn-gold self-start px-6" disabled={send.isPending || !test.mobile.trim()} onClick={() => send.mutate()}>Send Test Message</button>
+          <SendResult id={testId} />
         </section>
         <section className="card flex flex-col gap-2 p-5">
           <h2 className="m-0 text-[17px] font-bold">Knowledge Base</h2>
@@ -134,7 +150,7 @@ function WaSettingsForm({ initial, sub }: { initial: WaSettings; sub: string }) 
   const [f, setF] = useState(initial)
   const save = useMutation({
     mutationFn: () => {
-      const { provider: _p, instance_id: _i, number: _n, ...rest } = f
+      const { provider: _p, instance_id: _i, number: _n, send_scope: _s, ...rest } = f
       return saveMessageSettings(me.studioId, 'whatsapp', { ...rest, before_expiry_days: Number(f.before_expiry_days), after_expiry_days: Number(f.after_expiry_days), irregular_days: Number(f.irregular_days) })
     },
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['studio'] }); toast('WhatsApp settings saved') },

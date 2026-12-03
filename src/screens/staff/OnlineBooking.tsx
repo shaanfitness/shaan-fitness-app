@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../../auth'
 import {
-  bookingAdmin, bookingFunnel, onlineBookings, recheckBooking, saveBookingSettings, saveOnlineSlots, setStudioSecret,
-  type AdminSlot, type BookingAdmin, type BookingProgram, type OnlineBooking,
+  bookingAdmin, bookingFunnel, messageChannels, onlineBookings, recheckBooking, saveBookingSettings, saveOnlineSlots, setStudioSecret, websiteEnquiries,
+  type AdminSlot, type BookingAdmin, type BookingProgram, type Channels, type OnlineBooking, type SentMessage, type WebsiteEnquiry,
 } from '../../db/booking'
 import { fmtDateTime, fmtDay } from '../../lib/dates'
 import { Checkbox, Field, Notice, Select, TextInput } from '../../components/controls'
@@ -45,11 +45,31 @@ function Forms({ a, studioId }: { a: BookingAdmin; studioId: string }) {
 
 function Status({ a }: { a: BookingAdmin }) {
   const mode = a.settings.key_id?.startsWith('rzp_live_') ? 'live' : a.settings.key_id?.startsWith('rzp_test_') ? 'test' : null
+  const ch = a.channels
+  const steps: [boolean, string, ReactNode][] = [
+    [mode === 'live', 'Razorpay live Key Id', mode === 'test' ? 'Test key saved: switch to the live one (Razorpay › Live mode › API Keys).' : 'Razorpay › switch to Live mode › Account & Settings › API Keys › Generate key.'],
+    [!!a.secrets.razorpay_key_secret, 'Razorpay Key Secret', 'Shown once by Razorpay when you generate the key.'],
+    [!!a.secrets.razorpay_webhook_secret, 'Razorpay webhook', <>Razorpay › Webhooks › Add: <code className="break-all">{WEBHOOK}</code>, events payment.captured, payment.failed, order.paid.</>],
+    [!!ch?.whatsapp, 'WhatsApp connected', <>Receipts and welcomes on WhatsApp: <Link to="/whatsapp/qr">QR Manager</Link>.</>],
+    [!!ch?.email, 'Email connected', <>Receipts by email from your mailbox: <Link to="/centers/email">Email Manager</Link>.</>],
+  ]
   return (
     <Section>
       {!a.settings.enabled ? <Notice tone="warn">Online booking is off. The website asks visitors to call or WhatsApp instead.</Notice>
-        : a.pay ? <Notice tone="success">Online payments are on, in <b>{mode} mode</b>{mode === 'test' ? ': no real money is taken. Switch to the live keys when you are ready.' : '.'}</Notice>
+        : a.pay ? <Notice tone="success">Online payments are on, in <b>{mode} mode</b>{mode === 'test' ? ': no real money is taken. Switch to the live keys when you are ready.' : ': real payments, straight to your bank account.'}</Notice>
         : <Notice tone="warn">Payments are not set up yet{!a.http ? ' (the database needs the http extension: Supabase › Database › Extensions › http)' : ''}. Until they are, bookings come to you as requests to call, with everything the person chose.</Notice>}
+      <div className="card flex flex-col gap-2 p-5" data-golive>
+        <strong className="text-[15px]">Going live</strong>
+        <ul className="m-0 flex list-none flex-col gap-2 p-0">
+          {steps.map(([ok, label, how]) => (
+            <li key={label} className="grid grid-cols-[22px_1fr] gap-2 text-[13px]">
+              <span aria-hidden="true" className={ok ? 'text-green' : 'text-muted'}>{ok ? '✓' : '○'}</span>
+              <span><b>{label}</b>{ok ? '' : <span className="text-muted"> · {how}</span>}</span>
+            </li>
+          ))}
+        </ul>
+        {ch && ch.waiting > 0 && <p className="m-0 text-[12px] text-muted">{ch.waiting} message{ch.waiting === 1 ? '' : 's'} waiting to send.</p>}
+      </div>
     </Section>
   )
 }
@@ -173,11 +193,19 @@ function Programs({ a, studioId }: { a: BookingAdmin; studioId: string }) {
   )
 }
 
-type SlotRow = { id: string | null; program: string; label: string; start: string; end: string; capacity: string; prices: Record<string, string>; note: string; batch_id: string; active: boolean; taken: number }
+type SlotRow = {
+  id: string | null; program: string; label: string; start: string; end: string; capacity: string; prices: Record<string, string>; list: Record<string, string>
+  note: string; batch_id: string; active: boolean; restricted: boolean; taken: number
+}
 const toRow = (s: AdminSlot): SlotRow => ({
-  id: s.id, program: s.program, label: s.label, start: s.start, end: s.end, capacity: str(s.capacity), note: s.note ?? '', batch_id: s.batch_id ?? '', active: s.active, taken: s.taken,
+  id: s.id, program: s.program, label: s.label, start: s.start, end: s.end, capacity: str(s.capacity), note: s.note ?? '', batch_id: s.batch_id ?? '', active: s.active,
+  restricted: !!s.restricted, taken: s.taken,
   prices: Object.fromEntries(Object.entries(s.prices ?? {}).map(([k, v]) => [k, str(v)])),
+  list: Object.fromEntries(Object.entries(s.list_prices ?? {}).map(([k, v]) => [k, str(v)])),
 })
+const numbers = (o: Record<string, string>) => (Object.values(o).some(Boolean) ? Object.fromEntries(Object.entries(o).filter(([, v]) => v).map(([k, v]) => [k, Number(v)])) : null)
+/** "1:30 PM" ends: a new start time ends 90 minutes later until changed. */
+const plus = (t: string, min: number) => { const [h, m] = t.split(':').map(Number); const x = h * 60 + m + min; return `${String(Math.floor(x / 60) % 24).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}` }
 
 function Slots({ a, studioId }: { a: BookingAdmin; studioId: string }) {
   const toast = useToast()
@@ -187,7 +215,7 @@ function Slots({ a, studioId }: { a: BookingAdmin; studioId: string }) {
   const save = useMutation({
     mutationFn: () => saveOnlineSlots(studioId, rows.map((r) => ({
       id: r.id, program: r.program, label: r.label, start: r.start, end: r.end, capacity: Number(r.capacity), note: r.note || null, batch_id: r.batch_id || null, active: r.active,
-      prices: Object.keys(r.prices).some((k) => r.prices[k]) ? Object.fromEntries(Object.entries(r.prices).filter(([, v]) => v).map(([k, v]) => [k, Number(v)])) : null,
+      restricted: r.restricted, prices: numbers(r.prices), list_prices: numbers(r.list),
     }))),
     onSuccess: () => { toast('Start times saved'); void qc.invalidateQueries({ queryKey: ['booking-admin'] }) },
     onError: (e: Error) => toast(e.message),
@@ -195,7 +223,8 @@ function Slots({ a, studioId }: { a: BookingAdmin; studioId: string }) {
   const batchOpts = a.batches.map((b) => ({ value: b.id, label: `${b.name} (${b.start}–${b.end})` }))
   return (
     <Section title="Start times" id="slots">
-      <p className="m-0 text-[13px] text-muted">Seats are counted live on the website: paid online bookings, seats held while someone pays, and, when a start time is linked to a batch, members on that batch sold at the desk. Taken shows today (or the first start date).</p>
+      <p className="m-0 text-[13px] text-muted">Seats are counted live on the website: paid online bookings, seats held while someone pays, and, when a start time is linked to a batch, members on that batch sold at the desk. Taken shows today (or the first start date).
+        For general programs each length has two prices: <b>Pay</b> (what the member pays) and <b>Actual</b> (shown struck through when it is more). <b>By request</b> times show on the website with their price, but people send a request and you confirm them.</p>
       {a.settings.programs.map((p) => {
         const list = rows.map((r, i) => ({ r, i })).filter((x) => x.r.program === p.code)
         return (
@@ -204,8 +233,8 @@ function Slots({ a, studioId }: { a: BookingAdmin; studioId: string }) {
             <div className="overflow-x-auto">
               <table className="w-full min-w-[900px] text-[13px]">
                 <thead><tr className="text-left text-muted"><th className="py-1 pr-2">Name</th><th className="pr-2">Starts</th><th className="pr-2">Ends</th><th className="pr-2">Seats</th><th className="pr-2">Taken</th>
-                  {p.family === 'general' && p.terms.map((t) => <th key={t.code} className="pr-2">{t.label}</th>)}
-                  <th className="pr-2">Batch</th><th className="pr-2">Note</th><th>On</th></tr></thead>
+                  {p.family === 'general' && p.terms.map((t) => <th key={t.code} className="pr-2">{t.label}<div className="font-normal">Pay / Actual</div></th>)}
+                  <th className="pr-2">By request</th><th className="pr-2">Batch</th><th className="pr-2">Note</th><th>On</th></tr></thead>
                 <tbody>
                   {list.map(({ r, i }) => (
                     <tr key={r.id ?? `new-${i}`} className={r.active ? '' : 'opacity-60'}>
@@ -215,8 +244,14 @@ function Slots({ a, studioId }: { a: BookingAdmin; studioId: string }) {
                       <td className="pr-2"><TextInput small ariaLabel="Seats" inputMode="numeric" value={r.capacity} onChange={(v) => set(i, { capacity: v })} className="w-16" /></td>
                       <td className="pr-2 tabular-nums">{r.id ? `${r.taken}/${r.capacity}` : '—'}</td>
                       {p.family === 'general' && p.terms.map((t) => (
-                        <td key={t.code} className="pr-2"><TextInput small ariaLabel={`${t.label} price`} inputMode="numeric" value={r.prices[t.code] ?? ''} onChange={(v) => set(i, { prices: { ...r.prices, [t.code]: v } })} className="w-24" /></td>
+                        <td key={t.code} className="pr-2 align-top">
+                          <div className="flex flex-col gap-1">
+                            <TextInput small ariaLabel={`${r.start} ${t.label} price paid`} inputMode="numeric" value={r.prices[t.code] ?? ''} onChange={(v) => set(i, { prices: { ...r.prices, [t.code]: v } })} className="w-24" />
+                            <TextInput small ariaLabel={`${r.start} ${t.label} actual price`} inputMode="numeric" value={r.list[t.code] ?? ''} onChange={(v) => set(i, { list: { ...r.list, [t.code]: v } })} placeholder={str(t.general_price)} className="w-24 opacity-80" />
+                          </div>
+                        </td>
                       ))}
+                      <td className="pr-2"><input type="checkbox" className="check" aria-label={`${r.start} by request`} checked={r.restricted} onChange={(e) => set(i, { restricted: e.target.checked })} /></td>
                       <td className="pr-2"><Select small ariaLabel="Batch" value={r.batch_id} onChange={(v) => set(i, { batch_id: v })} placeholder="Not linked" options={batchOpts} className="w-44" /></td>
                       <td className="pr-2"><TextInput small ariaLabel="Note" value={r.note} onChange={(v) => set(i, { note: v })} maxLength={160} /></td>
                       <td><input type="checkbox" className="check" aria-label="Offered" checked={r.active} onChange={(e) => set(i, { active: e.target.checked })} /></td>
@@ -225,7 +260,20 @@ function Slots({ a, studioId }: { a: BookingAdmin; studioId: string }) {
                 </tbody>
               </table>
             </div>
-            <div><button type="button" className="btn btn-sm" onClick={() => setRows((xs) => [...xs, { id: null, program: p.code, label: p.name, start: '', end: '', capacity: '6', prices: {}, note: '', batch_id: '', active: true, taken: 0 }])}>Add a start time</button></div>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn btn-sm" onClick={() => {
+                const last = list[list.length - 1]?.r
+                const start = last?.start ? plus(last.start, 30) : '10:00'
+                setRows((xs) => [...xs, { id: null, program: p.code, label: p.code === 'dayclub' ? 'Day Club' : p.name, start, end: plus(start, p.code === 'dayclub' ? 90 : 60),
+                  capacity: last?.capacity ?? '10', prices: { ...(last?.prices ?? {}) }, list: { ...(last?.list ?? {}) }, note: '', batch_id: '', active: true, restricted: false, taken: 0 }])
+              }}>Add a start time</button>
+              {p.family === 'general' && list.length > 1 && (
+                <button type="button" className="btn btn-sm" onClick={() => {
+                  const first = list[0].r
+                  setRows((xs) => xs.map((x) => (x.program === p.code ? { ...x, list: { ...first.list } } : x)))
+                }}>Use the first time’s actual prices for all</button>
+              )}
+            </div>
           </div>
         )
       })}
@@ -239,14 +287,36 @@ const STATUS: Record<OnlineBooking['status'], { label: string; chip: string }> =
   paid: { label: 'Paid', chip: 'chip-green' }, held: { label: 'Paying now', chip: 'chip-info' }, requested: { label: 'Request (call)', chip: 'chip-amber' },
   expired: { label: 'Not paid', chip: 'chip-muted' }, replaced: { label: 'Replaced', chip: 'chip-muted' }, failed: { label: 'Failed', chip: 'chip-red' },
 }
-const TABS = [{ v: '', l: 'All' }, { v: 'paid', l: 'Paid' }, { v: 'requested', l: 'Requests' }, { v: 'expired', l: 'Not paid' }, { v: 'held', l: 'Paying now' }]
+const TABS = [{ v: '', l: 'All' }, { v: 'paid', l: 'Paid' }, { v: 'requested', l: 'Requests' }, { v: 'expired', l: 'Not paid' }, { v: 'held', l: 'Paying now' }, { v: 'enquiries', l: 'Website enquiries' }]
+const SENT: Record<SentMessage['status'], { l: string; c: string }> = {
+  sent: { l: 'sent', c: 'chip-green' }, queued: { l: 'waiting', c: 'chip-muted' }, sending: { l: 'sending', c: 'chip-info' }, failed: { l: 'failed', c: 'chip-red' }, skipped: { l: 'not sent', c: 'chip-muted' },
+}
+/** What went to the person: the receipt or welcome, on WhatsApp and by email. */
+function Sent({ list }: { list: SentMessage[] }) {
+  if (!list?.length) return <span className="text-[12px] text-muted">—</span>
+  return (
+    <div className="flex flex-col gap-1">
+      {list.map((m, i) => (
+        <span key={i} className={`chip ${SENT[m.status].c} whitespace-nowrap`} title={m.error ?? undefined}>{m.channel === 'whatsapp' ? 'WhatsApp' : 'Email'} {SENT[m.status].l}</span>
+      ))}
+    </div>
+  )
+}
+function ChannelNote({ ch }: { ch: Channels | undefined }) {
+  if (!ch || (ch.whatsapp && ch.email)) return null
+  const missing = [!ch.whatsapp && <Link key="w" to="/whatsapp/qr">WhatsApp (QR Manager)</Link>, !ch.email && <Link key="e" to="/centers/email">email (Email Manager)</Link>].filter(Boolean)
+  return <Notice tone="warn">Receipts and welcome messages wait until you connect {missing.reduce<ReactNode[]>((a, x, i) => (i ? [...a, ' and ', x] : [x]), [])}. They go out within a minute of connecting.</Notice>
+}
 
 export function OnlineBookingsList() {
   const me = useMe()
   const toast = useToast()
   const qc = useQueryClient()
   const [status, setStatus] = useState('')
-  const q = useQuery({ queryKey: ['online-bookings', me.studioId, status], queryFn: () => onlineBookings(me.studioId, status || null), refetchInterval: 60_000 })
+  const enq = status === 'enquiries'
+  const q = useQuery({ queryKey: ['online-bookings', me.studioId, status], queryFn: () => onlineBookings(me.studioId, status || null), refetchInterval: 60_000, enabled: !enq })
+  const e = useQuery({ queryKey: ['website-enquiries', me.studioId], queryFn: () => websiteEnquiries(me.studioId, 60), refetchInterval: 60_000, enabled: enq })
+  const ch = useQuery({ queryKey: ['message-channels', me.studioId], queryFn: () => messageChannels(me.studioId), staleTime: 60_000 })
   const check = useMutation({
     mutationFn: recheckBooking,
     onSuccess: (s) => { toast(s === 'paid' ? 'Paid at Razorpay' : 'Not paid at Razorpay yet'); void qc.invalidateQueries({ queryKey: ['online-bookings'] }) },
@@ -264,6 +334,7 @@ export function OnlineBookingsList() {
       <div className="font-semibold">{b.program_name} · {b.term_label}</div>
       <div className="text-[12px] text-muted">{b.slot_text} · from {fmtDay(b.start_date, 'd MMM yyyy')}</div>
       {b.founding && <span className="chip chip-amber mt-1">Founding member</span>}
+      {b.restricted && b.status === 'requested' && <span className="chip chip-info mt-1">By-request time: approve and take payment</span>}
       {b.over_capacity && <span className="chip chip-red mt-1">Time was full: offer another</span>}
     </div>
   )
@@ -272,6 +343,7 @@ export function OnlineBookingsList() {
       <PageHeader title="Online bookings" sub="Everyone who booked on the website, or started to"
         actions={me.role === 'owner' && <Link to="/settings/online-booking" className="btn btn-sm no-underline">Settings</Link>} />
       <div className="flex flex-col gap-4 px-5 pt-5 pb-10 lg:px-8">
+        <ChannelNote ch={ch.data} />
         <FunnelPanel studioId={me.studioId} />
         <div role="tablist" aria-label="Status" className="flex flex-wrap gap-1.5">
           {TABS.map((t) => (
@@ -279,7 +351,7 @@ export function OnlineBookingsList() {
               className={`rounded-full border px-3.5 py-1.5 text-[13px] font-semibold ${status === t.v ? 'border-gold bg-gold text-on-gold' : 'border-line bg-surface'}`}>{t.l}</button>
           ))}
         </div>
-        <DataTable<OnlineBooking> loading={q.isLoading} rows={q.data ?? []} rowKey={(b) => b.id} caption="Online bookings"
+        {enq ? <Enquiries rows={e.data ?? []} loading={e.isLoading} /> : <DataTable<OnlineBooking> loading={q.isLoading} rows={q.data ?? []} rowKey={(b) => b.id} caption="Online bookings"
           empty="No online bookings yet. They appear here as soon as someone presses Pay on the website."
           columns={[
             { key: 'when', header: 'When', cell: (b) => <span className="whitespace-nowrap">{fmtDateTime(b.created_at)}</span> },
@@ -289,6 +361,7 @@ export function OnlineBookingsList() {
             { key: 'st', header: 'Status', cell: (b) => <div><span className={`chip ${STATUS[b.status].chip}`}>{STATUS[b.status].label}</span>{b.paid_at && <div className="text-[12px] text-muted">{b.rzp_method ?? 'Razorpay'}{b.captured_at ? '' : ' · capture pending'}</div>}{b.last_error && <div className="max-w-[220px] text-[12px] text-red">{b.last_error}</div>}</div> },
             { key: 'src', header: 'Came from', cell: (b) => <span className="chip chip-muted whitespace-nowrap" title={b.source_detail ? Object.entries(b.source_detail).map(([k, v]) => `${k}: ${v}`).join(', ') : undefined}>{b.source}</span> },
             { key: 'told', header: 'What they told us', cell: (b) => <div className="line-clamp-3 max-w-[320px] text-[12px] text-muted">{b.summary || '—'}</div> },
+            { key: 'sent', header: 'Sent to them', cell: (b) => <Sent list={b.messages} /> },
             { key: 'act', header: 'Action', cell: actions },
           ]}
           card={(b) => (
@@ -298,11 +371,39 @@ export function OnlineBookingsList() {
               {plan(b)}
               <span className="text-[14px] font-semibold">{money(b.amount)}</span>
               {b.summary && <span className="line-clamp-3 text-[12px] text-muted">{b.summary}</span>}
+              <Sent list={b.messages} />
               {actions(b)}
             </div>
-          )} />
+          )} />}
       </div>
     </>
+  )
+}
+
+// Everyone who enquired on the website (requests, plan on WhatsApp, the call-back form, unfinished payments).
+function Enquiries({ rows, loading }: { rows: WebsiteEnquiry[]; loading: boolean }) {
+  return (
+    <DataTable<WebsiteEnquiry> loading={loading} rows={rows} rowKey={(x) => x.id} caption="Website enquiries"
+      empty="No website enquiries in the last 60 days."
+      columns={[
+        { key: 'when', header: 'When', cell: (x) => <span className="whitespace-nowrap">{fmtDateTime(x.created_at)}</span> },
+        { key: 'who', header: 'Name', cell: (x) => <div><div className="font-semibold">{x.name}</div><div className="text-[12px] text-muted">{x.phone}{x.email ? ` · ${x.email}` : ''}</div>
+          <div className="text-[12px] text-muted">{x.kind === 'member' ? `Member ${x.member_code ?? ''}` : `Enquiry ${x.enquiry_code ?? ''}`}</div></div> },
+        { key: 'want', header: 'Wanted', cell: (x) => <div className="max-w-[300px] text-[13px]">{x.wanted ?? '—'}</div> },
+        { key: 'note', header: 'Front desk', cell: (x) => <div className="line-clamp-3 max-w-[340px] text-[12px] text-muted">{x.note ?? '—'}</div> },
+        { key: 'sent', header: 'Welcome', cell: (x) => <Sent list={x.messages} /> },
+        { key: 'act', header: 'Action', cell: (x) => <Link to={`/clients/${x.id}`} className="btn btn-sm no-underline">Open</Link> },
+      ]}
+      card={(x) => (
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center justify-between gap-2"><strong>{x.name}</strong><span className="text-[12px] text-muted">{fmtDateTime(x.created_at)}</span></div>
+          <span className="text-[13px] text-muted">{x.phone}{x.email ? ` · ${x.email}` : ''}</span>
+          {x.wanted && <span className="text-[13px]">{x.wanted}</span>}
+          {x.note && <span className="line-clamp-3 text-[12px] text-muted">{x.note}</span>}
+          <Sent list={x.messages} />
+          <Link to={`/clients/${x.id}`} className="btn btn-sm self-start no-underline">Open</Link>
+        </div>
+      )} />
   )
 }
 

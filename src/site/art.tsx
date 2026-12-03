@@ -132,6 +132,7 @@ export const Ic = {
   people: (s?: number) => <I size={s} d={<><circle cx="9" cy="9" r="3" /><circle cx="17" cy="10" r="2.4" /><path d="M3.5 19c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5M15 15c2.6 0 4.6 1.2 5.3 4" /></>} />,
   external: (s?: number) => <I size={s} d={<><path d="M14 4h6v6M20 4l-8.5 8.5" /><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" /></>} />,
   gallery: (s?: number) => <I size={s} d={<><rect x="3.5" y="3.5" width="7" height="7" rx="1.6" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.6" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.6" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.6" /></>} />,
+  lock: (s?: number) => <I size={s} d={<><rect x="5" y="10.5" width="14" height="10" rx="2.5" /><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" /></>} />,
   star: (s?: number) => <I size={s} d={<path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z" />} />,
   squad: (s?: number) => <I size={s} d={<><circle cx="12" cy="6.5" r="2.3" /><circle cx="5.5" cy="13" r="2" /><circle cx="18.5" cy="13" r="2" /><path d="M8.5 13.5c.9-2 2-3 3.5-3s2.6 1 3.5 3M2.5 20c.5-2.2 1.6-3.3 3-3.3s2.5 1.1 3 3.3M15.5 20c.5-2.2 1.6-3.3 3-3.3s2.5 1.1 3 3.3" /></>} />,
   barbell: (s?: number) => <I size={s} d={<path d="M2.5 12h19M5.5 7.5v9M8.5 9v6M18.5 7.5v9M15.5 9v6" />} />,

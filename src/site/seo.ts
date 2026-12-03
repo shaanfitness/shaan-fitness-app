@@ -83,7 +83,7 @@ export function jsonLd(id: PageId, site: SiteInfo | null, origin: string, lang: 
 
 const NAV_NAME: Record<Exclude<PageId, EventId | GuideId>, string> = {
   home: 'Home', personal: 'Personal training', group: 'Group training', weightLoss: 'Weight loss', plans: 'Membership plans',
-  timings: 'Gym timings', coaches: 'Coaches', results: 'Transformations', about: 'About', contact: 'Contact', events: 'Events', certified: 'IREFs certified', book: 'Book online',
+  timings: 'Gym timings', coaches: 'Coaches', results: 'Transformations', about: 'About', contact: 'Contact', events: 'Events', certified: 'IREFs certified', book: 'Book online', dayclub: 'Day Club',
 }
 const navName = (id: PageId) => (isEventId(id) ? eventById(id).copy.en.name : isGuideId(id) ? guideById(id).copy.en.nav : NAV_NAME[id])
 

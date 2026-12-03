@@ -61,11 +61,153 @@ async function razorpayWebhook(request, env) {
   }
 }
 
+// Email relay (POST /mail/send). The database can't speak SMTP, so it hands each email here with the studio's own
+// mailbox login (Dashboard › Fitness Center › Email Manager), and this sends it through that mailbox: Gmail, Hostinger,
+// Zoho or any provider on port 465 (SSL) or 587 (STARTTLS). Nothing is kept here; without a valid mailbox login nothing
+// can be sent, so the relay is no use to anyone else. Answers {ok, id} or {ok: false, error} with the server's reason.
+const MAIL_HOST = /^(smtp|mail|smtpout|smtppro|smtp-relay|outbound|send)[a-z0-9-]*(\.[a-z0-9-]+)+\.[a-z]{2,}$/
+const EMAIL = /^[^@\s<>"(),;:\\]+@[a-z0-9.-]+\.[a-z]{2,}$/i
+const oneLine = (s, max = 300) => String(s ?? '').replace(/[\r\n]+/g, ' ').trim().slice(0, max)
+const b64 = (s) => {
+  const bytes = new TextEncoder().encode(String(s ?? ''))
+  let bin = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(bin)
+}
+const wrap76 = (s) => s.replace(/.{1,76}/g, '$&\r\n')
+const word = (s) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${b64(s)}?=`)
+const address = (name, email) => (name ? `${/^[\x20-\x7e]*$/.test(name) ? `"${name.replace(/["\\]/g, '')}"` : word(name)} <${email}>` : `<${email}>`)
+
+function mimeMessage(m) {
+  const domain = m.from.split('@')[1]
+  const id = `<${crypto.randomUUID()}@${domain}>`
+  const boundary = `sf-${crypto.randomUUID()}`
+  const head = [
+    `From: ${address(oneLine(m.from_name, 80), m.from)}`,
+    `To: ${address(oneLine(m.to_name, 80), m.to)}`,
+    ...(m.reply_to ? [`Reply-To: <${m.reply_to}>`] : []),
+    `Subject: ${word(oneLine(m.subject, 200))}`,
+    `Date: ${new Date().toUTCString().replace('GMT', '+0000')}`,
+    `Message-ID: ${id}`,
+    'MIME-Version: 1.0',
+  ]
+  const part = (type, body) => `--${boundary}\r\nContent-Type: ${type}; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${wrap76(b64(body))}`
+  const body = m.html
+    ? [`Content-Type: multipart/alternative; boundary="${boundary}"`, '', part('text/plain', m.text || ''), part('text/html', m.html), `--${boundary}--`, ''].join('\r\n')
+    : ['Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap76(b64(m.text || ''))].join('\r\n')
+  return { id, data: `${head.join('\r\n')}\r\n${body}` }
+}
+
+// One SMTP conversation: read whole replies (multi-line ones end with "NNN "), write commands.
+function smtpLines(socket) {
+  const reader = socket.readable.getReader()
+  const writer = socket.writable.getWriter()
+  const dec = new TextDecoder()
+  let buf = ''
+  return {
+    async reply() {
+      const lines = []
+      for (;;) {
+        let nl
+        while ((nl = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, nl).replace(/\r$/, '')
+          buf = buf.slice(nl + 1)
+          lines.push(line)
+          if (/^\d{3}( |$)/.test(line)) return { code: Number(line.slice(0, 3)), text: lines.join('\n') }
+        }
+        const { value, done } = await reader.read()
+        if (done) throw new Error(`the mail server closed the connection${lines.length ? `: ${lines.join(' ')}` : ''}`)
+        buf += dec.decode(value, { stream: true })
+      }
+    },
+    write: (s) => writer.write(new TextEncoder().encode(s)),
+    release() { reader.releaseLock(); writer.releaseLock() },
+  }
+}
+
+async function smtpSend(m, env) {
+  const { connect } = await import('cloudflare:sockets')
+  const local = env?.MAIL_TEST_PLAIN === '1' && m.host === '127.0.0.1'   // the local test server only
+  let socket = connect({ hostname: m.host, port: m.port }, { secureTransport: local ? 'off' : m.secure === 'ssl' ? 'on' : 'starttls' })
+  let io = smtpLines(socket)
+  const step = async (cmd, ok, label) => {
+    if (cmd != null) await io.write(`${cmd}\r\n`)
+    const r = await io.reply()
+    if (!ok.includes(r.code)) throw new Error(`${label}: ${r.text.replace(/\n/g, ' ').slice(0, 240)}`)
+    return r
+  }
+  try {
+    await step(null, [220], 'Greeting')
+    let hello = await step('EHLO shaanfitness.com', [250], 'EHLO')
+    if (m.secure !== 'ssl' && !local) {
+      await step('STARTTLS', [220], 'STARTTLS')
+      io.release()
+      socket = socket.startTls()
+      io = smtpLines(socket)
+      hello = await step('EHLO shaanfitness.com', [250], 'EHLO')
+    }
+    if (/AUTH[ =][^\n]*\bPLAIN\b/i.test(hello.text)) await step(`AUTH PLAIN ${b64(`\0${m.user}\0${m.pass}`)}`, [235], 'Login')
+    else {
+      await step('AUTH LOGIN', [334], 'Login')
+      await step(b64(m.user), [334], 'Login')
+      await step(b64(m.pass), [235], 'Login')
+    }
+    await step(`MAIL FROM:<${m.from}>`, [250], 'Sender')
+    await step(`RCPT TO:<${m.to}>`, [250, 251], 'Recipient')
+    await step('DATA', [354], 'DATA')
+    const msg = mimeMessage(m)
+    await io.write(`${msg.data}\r\n.\r\n`)
+    await step(null, [250], 'Sending')
+    try { await io.write('QUIT\r\n') } catch { /* already done */ }
+    return msg.id
+  } finally {
+    try { socket.close() } catch { /* closed */ }
+  }
+}
+
+async function mailRelay(request, env) {
+  const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
+  if (request.method !== 'POST') return json({ ok: false, error: 'POST only' }, 405)
+  let m
+  try {
+    const raw = await request.text()
+    if (raw.length > 400000) return json({ ok: false, error: 'Too large' }, 413)
+    m = JSON.parse(raw)
+  } catch { return json({ ok: false, error: 'Not JSON' }, 400) }
+  m.host = String(m.host || '').toLowerCase().trim()
+  m.port = Number(m.port)
+  const local = env?.MAIL_TEST_PLAIN === '1' && m.host === '127.0.0.1'
+  if (!local && (!MAIL_HOST.test(m.host) || ![465, 587].includes(m.port))) return json({ ok: false, error: 'Use your mail provider\'s SMTP server on port 465 (SSL) or 587 (TLS), e.g. smtp.gmail.com' }, 400)
+  for (const k of ['from', 'to']) if (!EMAIL.test(String(m[k] || ''))) return json({ ok: false, error: `Not an email address: ${k}` }, 400)
+  if (m.reply_to && !EMAIL.test(String(m.reply_to))) delete m.reply_to
+  if (!m.user || !m.pass) return json({ ok: false, error: 'The mailbox login is missing' }, 400)
+  if (!m.text && !m.html) return json({ ok: false, error: 'Nothing to send' }, 400)
+  try {
+    const id = await Promise.race([smtpSend(m, env), new Promise((_, no) => setTimeout(() => no(new Error('The mail server did not answer in time')), 20000))])
+    return json({ ok: true, id })
+  } catch (e) {
+    return json({ ok: false, error: String(e?.message || e).slice(0, 300) })
+  }
+}
+
+// Short links for posters, QR codes and word of mouth.
+const SHORT = {
+  '/999': '/day-club?utm_source=offline&utm_medium=qr&utm_campaign=dayclub-999',
+  '/dayclub': '/day-club',
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url)
     if (/^\/iclock(\/|$)/i.test(url.pathname)) return iclock(request, env, url)
     if (url.pathname === '/razorpay/webhook') return razorpayWebhook(request, env)
+    if (url.pathname === '/mail/send') return mailRelay(request, env)
+    const short = SHORT[url.pathname.replace(/\/+$/, '').toLowerCase()]
+    if (short) {
+      const to = new URL(short, url.origin)
+      for (const [k, v] of url.searchParams) to.searchParams.set(k, v)
+      return Response.redirect(to.toString(), 302)
+    }
     // One address for everyone: shaanfitness.com goes to www.shaanfitness.com.
     if (url.hostname === 'shaanfitness.com') {
       url.hostname = 'www.shaanfitness.com'

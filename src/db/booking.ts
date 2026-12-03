@@ -19,6 +19,10 @@ export interface BookingProgram {
 export interface BookingSlot {
   id: string; program: ProgramCode; label: string; start: string; end: string; note: string | null; capacity: number
   prices: Record<string, number> | null
+  /** The actual price, struck through when it is more than the price paid. */
+  list_prices?: Record<string, number> | null
+  /** By request: shown with its price, booked through the front desk. */
+  restricted?: boolean
 }
 export interface Founding { active: boolean; program?: string; limit?: number; left?: number; from?: string; to?: string }
 export interface BookingCatalog {
@@ -29,7 +33,7 @@ export interface BookingCatalog {
 }
 export interface SlotAvailability {
   id: string; label: string; start: string; end: string; note: string | null; capacity: number; left: number
-  price: number; general_price: number | null
+  price: number; general_price: number | null; restricted?: boolean
 }
 export interface Availability { start: string; end: string; window: NonNullable<BookingProgram['window']>; founding: Founding; slots: SlotAvailability[] }
 
@@ -42,7 +46,7 @@ export type StartResult = PayPayload | { mode: 'request'; token: string | null }
 export interface BookingReceipt {
   status: 'requested' | 'held' | 'paid' | 'expired' | 'replaced' | 'failed'; token: string; name: string; phone: string; email: string | null
   program: string; program_name: string; term: string; term_label: string; slot_text: string
-  plan: { family?: string; format?: string; days?: number; sessions?: number | null; extension_days?: number; steam?: string | null; note?: string | null; label?: string; start?: string; end?: string }
+  plan: { family?: string; format?: string; days?: number; sessions?: number | null; extension_days?: number; steam?: string | null; note?: string | null; label?: string; start?: string; end?: string; request?: 'restricted' | 'presale' }
   start_date: string; end_date: string; amount: number; general_price: number | null; founding: boolean
   hold_until: string | null; paid_at: string | null; receipt_no: string | null; invoice_no: string | null; member_code: string | null
   payment_ref: string | null; method: string | null; created_at: string
@@ -53,6 +57,8 @@ export const bookingCatalog = () => publicRpc<BookingCatalog | null>('booking_ca
 export const bookingAvailability = (p: { program: string; term: string; start?: string | null }) =>
   publicRpc<Availability>('booking_availability', { p: { ...p, start: p.start ?? null } })
 export const bookingStart = (p: Record<string, unknown>) => publicRpc<StartResult>('booking_start', { p })
+/** A by-request time, or a time chosen before booking opens: no payment, the front desk calls. */
+export const bookingRequest = (p: Record<string, unknown>) => publicRpc<{ mode: 'request'; token: string | null }>('booking_request', { p })
 export const bookingConfirm = (p: { token: string; order_id: string; payment_id: string; signature: string }) =>
   publicRpc<{ status: 'paid'; token: string }>('booking_confirm', { p })
 export const bookingReceipt = (token: string) => publicRpc<BookingReceipt | null>('booking_receipt', { p_token: token })
@@ -100,6 +106,11 @@ export async function payWithRazorpay(p: PayPayload, opts: { color: string; onFa
 
 // Dashboard -------------------------------------------------------------------------------------------------------------
 export interface AdminSlot extends BookingSlot { batch_id: string | null; batch_name: string | null; active: boolean; taken: number }
+/** Whether WhatsApp and email are connected, and which messages the app sends. */
+export interface Channels {
+  whatsapp: boolean; whatsapp_provider: string; email: boolean; email_from: string | null; scope: 'website' | 'all'; http: boolean; waiting: number
+}
+export interface SentMessage { channel: 'whatsapp' | 'email'; status: 'queued' | 'sending' | 'sent' | 'failed' | 'skipped'; error: string | null; at: string }
 export interface BookingSettings {
   enabled: boolean; key_id: string | null; hold_minutes: number; days_ahead: number; site_url: string
   founding: { program: string; from: string; to: string; limit: number } | null; programs: BookingProgram[]
@@ -108,6 +119,7 @@ export interface BookingAdmin {
   settings: BookingSettings; saved: boolean; http: boolean; pay: boolean
   secrets: Partial<Record<'razorpay_key_secret' | 'razorpay_webhook_secret', string>>
   founding: Founding; slots: AdminSlot[]; batches: { id: string; name: string; start: string; end: string }[]
+  channels?: Channels
 }
 export interface OnlineBooking {
   id: string; created_at: string; status: BookingReceipt['status']; name: string; phone: string; email: string | null
@@ -119,6 +131,12 @@ export interface OnlineBooking {
   over_capacity: boolean; lead_at: string | null; last_error: string | null; token: string
   member_code: string | null; enquiry_code: string | null
   source: string; source_detail: Record<string, string | boolean> | null
+  restricted: boolean | null; messages: SentMessage[]
+}
+export interface WebsiteEnquiry {
+  id: string; created_at: string; name: string; phone: string | null; email: string | null; kind: 'enquiry' | 'member'
+  enquiry_code: string | null; member_code: string | null; lead_status: string | null
+  note: string | null; follow_status: string | null; wanted: string | null; booking_status: string | null; messages: SentMessage[]
 }
 export interface Funnel {
   days: number; steps: Partial<Record<'open' | 'consult' | 'times' | 'slot' | 'details' | 'pay' | 'paid' | 'lead', number>>
@@ -140,3 +158,5 @@ export const setStudioSecret = (studioId: string, key: 'razorpay_key_secret' | '
   rpc<null>('set_studio_secret', { p_studio: studioId, p_key: key, p_value: value })
 export const onlineBookings = (studioId: string, status?: string | null) => rpc<OnlineBooking[]>('online_booking_list', { p_studio: studioId, p_status: status ?? null, p_limit: 300 })
 export const recheckBooking = (id: string) => rpc<string>('booking_recheck', { p_id: id })
+export const websiteEnquiries = (studioId: string, days = 30) => rpc<WebsiteEnquiry[]>('online_enquiry_list', { p_studio: studioId, p_days: days })
+export const messageChannels = (studioId: string) => rpc<Channels>('message_channels', { p_studio: studioId })

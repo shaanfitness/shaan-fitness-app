@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  bookingAvailability, bookingCatalog, bookingConfirm, bookingStart, payWithRazorpay, slotPrice,
+  bookingAvailability, bookingCatalog, bookingConfirm, bookingRequest, bookingStart, payWithRazorpay, slotPrice,
   type BookingCatalog, type BookingProgram, type BookingTerm, type PayPayload, type SlotAvailability,
 } from '../../db/booking'
 import { useSite, whatsappLink, type SiteInfo } from '../../db/site'
@@ -52,6 +52,7 @@ export default function BookingFlow({ step, go, close, plan, program: programPar
   const [choice, setChoice] = useState<Choice>(NO_CHOICE)
   const [ready, setReady] = useState(false)
   const bodyRef = useRef<HTMLDivElement>(null)
+  const fromTab = useRef(false)
   const catalog = useQuery({ queryKey: ['booking-catalog'], queryFn: bookingCatalog, staleTime: 60_000 })
   const cat = catalog.data ?? null
   const rec = useMemo(() => recommend(answers), [answers])
@@ -100,7 +101,7 @@ export default function BookingFlow({ step, go, close, plan, program: programPar
   const back = () => {
     if (qIndex > 0) go(`q${qIndex - 1}`)
     else if (step === 'plan') go(`q${QUESTIONS.length - 1}`)
-    else if (step === 'times') { if (answers.goal) go('plan'); else close() }
+    else if (step === 'times') { if (answers.goal) go('plan'); else if (fromTab.current) go('q0'); else close() }
     else if (step === 'pay') go('times')
     else close()
   }
@@ -114,7 +115,7 @@ export default function BookingFlow({ step, go, close, plan, program: programPar
     : step === 'plan' ? <Plan b={b} lang={lang} cat={cat} rec={rec} answers={answers} onChoose={choose} onEdit={() => go('q1')} />
     : step === 'times' && program ? (
       <Showtimes b={b} lang={lang} cat={cat} program={program} choice={choice} setChoice={setChoice} suggested={program.code === rec.pick ? rec.term : null}
-        onChange={() => (answers.goal ? go('plan') : go('q0'))} onNext={() => go('pay')} site={site} />
+        onChange={() => (answers.goal ? go('plan') : go('q0'))} onNext={() => go('pay')} />
     )
     : step === 'pay' && program ? <Pay b={b} lang={lang} cat={cat} program={program} choice={choice} answers={answers} rec={rec} site={site} />
     : <p className="sf-bk-wait">{b.loading}</p>
@@ -132,6 +133,14 @@ export default function BookingFlow({ step, go, close, plan, program: programPar
         </div>
         <button type="button" className="sf-bk-icon" onClick={close} aria-label={b.modal.close}>{Ic.close(20)}</button>
       </header>
+      {cat?.programs.some((p) => p.code === 'dayclub') && (qIndex === 0 || step === 'times') && (
+        <div className="sf-bk-tabs" role="tablist" aria-label={b.tabs.label}>
+          <button type="button" role="tab" aria-selected={program?.code !== 'dayclub' || step !== 'times'}
+            onClick={() => { if (step !== 'q0') go('q0') }}>{b.tabs.coaching}</button>
+          <button type="button" role="tab" aria-selected={step === 'times' && program?.code === 'dayclub'}
+            onClick={() => { if (!(step === 'times' && program?.code === 'dayclub')) { fromTab.current = true; choose('dayclub', null) } }}>{b.tabs.dayclub}</button>
+        </div>
+      )}
       {qIndex > 0 && <Trail b={b} answers={answers} upTo={qIndex} />}
       <div className="sf-bk-body" ref={bodyRef}>
         <div className="sf-bk-step" key={step}>{body}</div>
@@ -370,29 +379,32 @@ const seatTone = (left: number, cap: number) =>
   left <= 0 ? 'sold' : left <= Math.max(1, Math.ceil(cap * 0.2)) ? 'red' : left <= Math.ceil(cap * 0.5) ? 'yellow' : 'green'
 const groupOf = (start: string) => { const h = Number(start.slice(0, 2)); return h < 12 ? 'morning' : h < 16 ? 'afternoon' : h < 19 ? 'evening' : 'night' }
 
-function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, onChange, onNext, site }: {
+function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, onChange, onNext }: {
   b: BookCopy; lang: string; cat: BookingCatalog; program: BookingProgram; choice: Choice; setChoice: (c: Choice) => void
-  suggested: string | null; onChange: () => void; onNext: () => void; site: SiteInfo | null
+  suggested: string | null; onChange: () => void; onNext: () => void
 }) {
   const win = program.window!
   const term = program.terms.find((t) => t.code === choice.term) ?? program.terms[0]
   const start = choice.start && choice.start >= win.min && choice.start <= win.max ? choice.start : win.min
   const general = program.family === 'general'
   const four = program.terms.find((t) => t.days === 28)
+  // Before booking opens the board is shown all the same: a time chosen then is a request the front desk confirms.
+  const preview = !win.open
   const avail = useQuery({
     queryKey: ['booking-avail', program.code, term.code, start],
     queryFn: () => bookingAvailability({ program: program.code, term: term.code, start }),
-    enabled: win.open, refetchInterval: 15_000, refetchOnWindowFocus: true, retry: 2,
+    refetchInterval: 15_000, refetchOnWindowFocus: true, retry: 2,
   })
   const slots = avail.data?.slots ?? []
   const chosen = slots.find((s) => s.id === choice.slot) ?? null
   const dates = useMemo(() => openDates(win.min, win.max), [win.min, win.max])
   const founding = cat.founding.active && cat.founding.program === program.code ? (avail.data?.founding ?? cat.founding) : null
-  // "Best price" only means something when the times are priced differently.
-  const open = slots.filter((s) => s.left > 0)
+  // "Best price" only means something when the times anyone can book are priced differently.
+  const open = slots.filter((s) => s.left > 0 && !s.restricted)
   const best = open.length && Math.max(...open.map((s) => s.price)) > Math.min(...open.map((s) => s.price)) ? Math.min(...open.map((s) => s.price)) : null
   const set = (p: Partial<Choice>) => setChoice({ ...choice, program: program.code, term: term.code, start, ...p })
-  const wa = whatsappLink(site?.website.whatsapp || site?.studio.mobile, `Hi Shaan Fitness, I'd like to book ${program.name}.`)
+  const fromMonth = general && four ? termFrom(program, { ...cat, slots: cat.slots.filter((x) => !x.restricted) }, four) : null
+  const asks = !!chosen && (chosen.restricted || preview)
   const byGroup: Record<string, SlotAvailability[]> = {}
   for (const s of slots) (byGroup[groupOf(s.start)] ??= []).push(s)
   const groups = Object.entries(byGroup)
@@ -413,14 +425,11 @@ function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, onChan
         <button type="button" className="sf-link sf-tap" onClick={onChange}>{b.times.change}</button>
       </div>
 
-      {!win.open ? (
-        <div className="sf-bk-note">
-          <p>{fill(b.times.opens, { name: program.name, date: fmtDate(win.opens!, lang, { day: 'numeric', month: 'long' }) })}</p>
-          {wa && <a className="sf-btn sf-btn-red" href={wa} target="_blank" rel="noreferrer">{Ic.whatsapp(18)}{b.times.opensCta}</a>}
-        </div>
-      ) : (
+      {(
         <>
-          {founding && <p className="sf-founding">{Ic.star(18)}<span>{fill(b.times.founding, { left: founding.left ?? 0, limit: founding.limit ?? 0 })}</span></p>}
+          {program.code === 'dayclub' && fromMonth != null && <p className="sf-show-offer">{fill(b.times.offer, { price: rupees(fromMonth) })}</p>}
+          {preview && <p className="sf-founding">{Ic.star(18)}<span>{fill(b.times.presale, { date: fmtDate(win.opens!, lang, { day: 'numeric', month: 'long' }) })}</span></p>}
+          {founding && !preview && <p className="sf-founding">{Ic.star(18)}<span>{fill(b.times.founding, { left: founding.left ?? 0, limit: founding.limit ?? 0 })}</span></p>}
 
           <div className="sf-show-terms" role="radiogroup" aria-label={b.times.length}>
             {program.terms.map((t) => {
@@ -456,6 +465,7 @@ function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, onChan
             <span className="sf-show-live"><span className={`sf-dot ${avail.isError ? '' : 'is-open'}`} />{avail.isError ? b.times.refreshFailed : b.times.live}</span>
           </div>
           {program.kind === 'pt' && <p className="sf-small sf-show-pt">{b.times.pt}</p>}
+          {slots.some((x) => x.restricted) && <p className="sf-small sf-show-ask">{Ic.lock(14)}<span>{b.times.byRequest}</span></p>}
 
           {avail.isLoading ? <p className="sf-bk-wait"><span className="sf-spinner" aria-hidden="true" />{b.loading}</p> : !slots.length ? (
             <p className="sf-bk-note">{b.times.noSlots}</p>
@@ -483,7 +493,9 @@ function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, onChan
             <p aria-live="polite">{chosen
               ? <><b>{clockOf(chosen.start)}</b> · {fmtDate(start, lang)} · {termName(term, general, b)}</>
               : b.times.pickTime}</p>
-            <button type="button" className="sf-btn sf-btn-red sf-bk-go" disabled={!chosen} onClick={onNext}>{chosen ? fill(b.show.pay, { price: rupees(chosen.price) }) : b.continue}</button>
+            <button type="button" className="sf-btn sf-btn-red sf-bk-go" disabled={!chosen} onClick={onNext}>
+              {!chosen ? b.continue : asks ? (chosen.restricted ? b.times.request : b.times.reserve) : fill(b.show.pay, { price: rupees(chosen.price) })}
+            </button>
           </div>
         </>
       )}
@@ -495,15 +507,16 @@ function Ticket({ b, s, i, general, best, chosen, onPick }: { b: BookCopy; s: Sl
   const tone = seatTone(s.left, s.capacity)
   const struck = general && s.general_price && s.general_price > s.price ? s.general_price : null
   const left = tone === 'sold' ? b.show.soldOut : fill(b.show.left, { n: s.left })
+  const ask = !!s.restricted && tone !== 'sold'
   return (
-    <label className={`sf-ticket is-${tone} ${chosen ? 'is-chosen' : ''}`} style={{ '--i': i } as CSSProperties}
-      aria-label={fill(b.show.seat, { time: clockOf(s.start), end: clockOf(s.end), price: rupees(s.price), left }) + (s.note ? `. ${s.note}` : '')}>
+    <label className={`sf-ticket is-${tone} ${ask ? 'is-ask' : ''} ${chosen ? 'is-chosen' : ''}`} style={{ '--i': i } as CSSProperties}
+      aria-label={fill(b.show.seat, { time: clockOf(s.start), end: clockOf(s.end), price: rupees(s.price), left }) + (ask ? `. ${b.show.restricted}` : '') + (s.note ? `. ${s.note}` : '')}>
       <input type="radio" name="sf-slot" checked={chosen} disabled={tone === 'sold'} onChange={onPick} />
       {best && tone !== 'sold' && <span className="sf-ticket-best">{b.show.best}</span>}
       <span className="sf-ticket-time">{clockOf(s.start)}</span>
       <span className="sf-ticket-till">{s.label !== 'Day Club' && s.label !== '5AM Club' ? `${s.label} · ` : ''}{fill(b.show.till, { time: clockOf(s.end) })}</span>
       <span className="sf-ticket-price">{struck && <s>{rupees(struck)}</s>}<b>{rupees(s.price)}</b></span>
-      <span className="sf-ticket-left">{tone === 'green' ? b.show.legend.green : left}</span>
+      <span className="sf-ticket-left">{ask ? <>{Ic.lock(12)} {b.show.restricted}</> : tone === 'green' ? (struck ? fill(b.show.off, { n: Math.round((1 - s.price / struck) * 100) }) : b.show.legend.green) : left}</span>
       {chosen && <span className="sf-ticket-tick" aria-hidden="true">{Ic.check(14)}</span>}
     </label>
   )
@@ -518,7 +531,10 @@ function Pay({ b, lang, cat, program, choice, answers, rec, site }: {
   const term = program.terms.find((t) => t.code === choice.term) ?? program.terms[0]
   const slot = cat.slots.find((s) => s.id === choice.slot) ?? null
   const price = slot ? slotPrice(slot, term) : null
+  const actual = slot?.list_prices?.[term.code] ?? term.general_price
   const general = program.family === 'general'
+  // A by-request time, or a time chosen before booking opens: details only, no payment; the front desk calls.
+  const ask: 'restricted' | 'presale' | null = slot?.restricted ? 'restricted' : program.window && !program.window.open ? 'presale' : null
   const start = choice.start ?? program.window?.min ?? ''
   const end = start ? isoOf(new Date(dateOf(start).getTime() + (term.days - 1) * 86400000)) : ''
   const [f, setF] = useState(() => ({ name: answers.name, phone: '', email: '', agree: false, website: '' }))
@@ -545,6 +561,22 @@ function Pay({ b, lang, cat, program, choice, answers, rec, site }: {
     if (f.name.trim().length < 2) return flag('name', b.pay.errors.name)
     if (!/^[6-9]\d{9}$/.test(digits.slice(-10)) || digits.length < 10) return flag('phone', b.pay.errors.phone)
     if (f.email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email.trim())) return flag('email', b.pay.errors.email)
+    if (ask) {
+      setState('starting')
+      try {
+        const r = await bookingRequest({
+          slot_id: choice.slot, term: term.code, start, name: f.name, phone: f.phone, email: f.email || null, website: f.website,
+          page: program.code === 'dayclub' ? PATHS.dayclub : PATHS.book, session: session(), source: source(),
+        })
+        try { sessionStorage.removeItem(KEY) } catch { /* nothing kept */ }
+        if (r.token) navigate(`/booking/receipt/${r.token}`); else { setState('idle'); setError(b.pay.failed) }
+      } catch (e) {
+        const m = (e as Error).message
+        setState('idle')
+        setError(/10-digit/.test(m) ? b.pay.errors.phone : /Enter your name/.test(m) ? b.pay.errors.name : m && !/HTTP|fetch/i.test(m) ? m : b.pay.failed)
+      }
+      return
+    }
     if (!f.agree) return flag('agree', b.pay.errors.agree)
     setState('starting')
     let res
@@ -587,7 +619,9 @@ function Pay({ b, lang, cat, program, choice, answers, rec, site }: {
   return (
     <div className="sf-pay">
       <form className="sf-pay-form" noValidate onSubmit={(e) => { e.preventDefault(); if (!busy) void submit() }}>
-        <h2 id="sf-bk-title" className="sf-pay-h" tabIndex={-1} data-focus>{b.pay.title}</h2>
+        <h2 id="sf-bk-title" className="sf-pay-h" tabIndex={-1} data-focus>{ask === 'restricted' ? b.pay.requestTitle : ask === 'presale' ? b.pay.reserveTitle : b.pay.title}</h2>
+        {ask && <p className="sf-founding">{Ic.lock(18)}<span>{ask === 'restricted' ? b.pay.requestInfo
+          : fill(b.pay.presaleInfo, { date: program.window?.opens ? fmtDate(program.window.opens, lang, { day: 'numeric', month: 'long' }) : '' })}</span></p>}
         <div className="sf-gfield">
           <label htmlFor="sf-p-name">{b.pay.name}</label>
           <input id="sf-p-name" type="text" autoComplete="name" maxLength={80} value={f.name} onChange={(e) => { setF({ ...f, name: e.target.value }); if (bad === 'name') setBad(null) }} {...field('name')} />
@@ -603,7 +637,7 @@ function Pay({ b, lang, cat, program, choice, answers, rec, site }: {
           <input id="sf-p-email" type="email" inputMode="email" autoComplete="email" maxLength={120} value={f.email} onChange={(e) => { setF({ ...f, email: e.target.value }); if (bad === 'email') setBad(null) }} {...field('email')} />
           {bad === 'email' ? <p id="sf-p-err" className="sf-field-err" role="alert">{error}</p> : <p id="sf-p-email-hint" className="sf-gfield-hint">{b.pay.emailHint}</p>}
         </div>
-        <div className="sf-rules">
+        {!ask && <div className="sf-rules">
           <p className="sf-rules-t">{b.pay.rulesTitle}</p>
           <ul>{rules.map((r) => <li key={r}>{r}</li>)}</ul>
           <label className={`sf-agree ${bad === 'agree' ? 'is-bad' : ''}`}>
@@ -612,17 +646,18 @@ function Pay({ b, lang, cat, program, choice, answers, rec, site }: {
             <span>{b.pay.agree}</span>
           </label>
           {bad === 'agree' && <p id="sf-p-err" className="sf-field-err" role="alert">{error}</p>}
-        </div>
+        </div>}
         <div className="sf-hp" aria-hidden="true"><label htmlFor="sf-p-web">Website</label><input id="sf-p-web" type="text" tabIndex={-1} autoComplete="off" value={f.website} onChange={(e) => setF({ ...f, website: e.target.value })} /></div>
         {error && !bad && <p className="sf-form-err" role="alert">{error}</p>}
         {holdLeft != null && state !== 'confirming' && <p className="sf-hold" role="status">{holdLeft > 0 ? fill(b.pay.held, { time: mm }) : b.pay.heldOut}</p>}
         <div className="sf-bk-foot">
           <button type="submit" className="sf-btn sf-btn-red sf-bk-go" disabled={busy} data-pay>
-            {state === 'starting' || state === 'paying' ? b.pay.paying : state === 'confirming' ? b.pay.confirming : cat.pay ? fill(b.pay.pay, { amount: rupees(price) }) : b.pay.request}
+            {ask ? (state === 'starting' ? b.pay.sending : b.pay.send)
+              : state === 'starting' || state === 'paying' ? b.pay.paying : state === 'confirming' ? b.pay.confirming : cat.pay ? fill(b.pay.pay, { amount: rupees(price) }) : b.pay.request}
           </button>
         </div>
-        <p className="sf-small sf-pay-note">{Ic.check(14)}{cat.pay ? b.pay.secure : b.pay.requestNote}</p>
-        {cat.pay && cat.mode === 'test' && <p className="sf-test-mode">{b.pay.test}</p>}
+        {!ask && <p className="sf-small sf-pay-note">{Ic.check(14)}{cat.pay ? b.pay.secure : b.pay.requestNote}</p>}
+        {!ask && cat.pay && cat.mode === 'test' && <p className="sf-test-mode">{b.pay.test}</p>}
         <p className="sf-small sf-pay-note">{b.pay.privacy}{wa && <> <a className="sf-link" href={wa} target="_blank" rel="noreferrer">WhatsApp</a></>}</p>
       </form>
 
@@ -637,7 +672,7 @@ function Pay({ b, lang, cat, program, choice, answers, rec, site }: {
           {term.steam && <div><dt>{b.pay.steam}</dt><dd>{term.steam}</dd></div>}
         </dl>
         <p className="sf-summary-total"><span>{b.pay.total}</span>
-          <span>{general && term.general_price && term.general_price > price && <s>{rupees(term.general_price)}</s>}<b>{rupees(price)}</b></span>
+          <span>{general && actual && actual > price && <s>{rupees(actual)}</s>}<b>{rupees(price)}</b></span>
         </p>
       </aside>
     </div>
