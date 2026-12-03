@@ -4,11 +4,13 @@ import { BookLink } from '../book/modal'
 import { Crest, Ic, Squad } from '../art'
 import { offers } from '../data'
 import { useCopy } from '../layout'
-import { prefersReducedMotion, useInView } from '../motion'
+import { useInView } from '../motion'
 import { Facts, KineticWord, LiveChip, sizeLine } from '../sections'
 import { CertBadge } from '../certified'
 import type { Emblem } from './emblem'
+import type { Sequence } from './sequence'
 import { chooseFx, type Fx } from './fx'
+import { recording } from './gpu'
 import { LOGO, LOGO_COLORS } from './logoPaths'
 
 // The home page hero: the Shaan logo as a cinematic scroll sequence in five chapters. The section is tall and the
@@ -62,7 +64,7 @@ function Loader({ ctl, state, place, onDone }: { ctl: RefObject<Ctl>; state: 'wa
     const tick = (now: number) => {
       const c = ctl.current
       if (c.fx === '3d' && !c.steady && now > LOADER_BUDGET) c.late = true
-      const real = c.fx === '2d' || c.dropped || c.late
+      const real = c.fx !== '3d' || c.dropped || c.late
         ? (c.fonts ? 100 : 80)
         : (c.fonts ? 25 : 0) + (c.code ? 35 : 0) + (c.ready ? 20 : 0) + (c.steady ? 20 : 0)
       // Eases by time, not by frame, so a slow phone gets there too.
@@ -129,6 +131,9 @@ export function HomeHero({ site }: { site: SiteInfo | null }) {
   const k = c.cine
   const section = useRef<HTMLElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
+  // The recorded animation (sequence.ts), for devices that can't run the live 3D.
+  const seqCanvas = useRef<HTMLCanvasElement>(null)
+  const [seqLive, setSeqLive] = useState(false)
   const [ch, setCh] = useState(0)
   // live: the 3D is what you see. warm: it is running behind the loader, which hides it (no fades there).
   const [live, setLive] = useState(false)
@@ -194,6 +199,7 @@ export function HomeHero({ site }: { site: SiteInfo | null }) {
     html.dataset.fxWhy = choice.why
 
     let emblem: Emblem | null = null
+    let seq: Sequence | null = null, seqStarted = false
     let cancelled = false, raf = 0, p = 0
     const read = () => {
       raf = 0
@@ -203,24 +209,39 @@ export function HomeHero({ site }: { site: SiteInfo | null }) {
       sec.style.setProperty('--p', p.toFixed(4))
       setCh(Math.min(CHAPTERS - 1, Math.floor(p * CHAPTERS * 0.999)))
       emblem?.setProgress(p)
+      seq?.setProgress(p)
     }
     const on = () => { if (!raf) raf = requestAnimationFrame(read) }
     read()
     window.addEventListener('scroll', on, { passive: true })
     window.addEventListener('resize', on)
 
-    // Back to the flat logo for this visit: no WebGL after all, or the device can't draw even the lightest scene.
+    // The recorded animation: on devices without the live 3D, and when the live 3D can't run smoothly after all.
+    const startSeq = () => {
+      const scv = seqCanvas.current
+      if (seqStarted || cancelled || !scv) return
+      seqStarted = true
+      html.dataset.fx = 'seq'
+      import('./sequence').then(({ startSequence }) => {
+        if (cancelled) return
+        seq = startSequence(scv, { onReady: () => { if (!cancelled) setSeqLive(true) }, onFail: () => { html.dataset.fx = '2d' } })
+        seq?.setProgress(p)
+      }).catch(() => { html.dataset.fx = '2d' })
+    }
+    // The live 3D can't run here after all (no WebGL, or too slow even at one pixel per screen pixel): the recorded
+    // animation takes over, at full quality.
     const drop = () => {
       if (cur.dropped) return
       cur.dropped = true
-      html.dataset.fx = '2d'
       setWarm(false)
       setLive(false)
       const e = emblem
       emblem = null
       emblemRef.current = null
       timers.current.push(window.setTimeout(() => e?.stop(), 900))
+      if (!recording()) startSeq()
     }
+    if (cur.fx === 'seq') startSeq()
 
     if (cur.fx === '3d' && !cur.dropped) {
       if (cur.loader) setWarm(true)
@@ -228,7 +249,8 @@ export function HomeHero({ site }: { site: SiteInfo | null }) {
       const run = (startEmblem: typeof import('./emblem').startEmblem) => {
         if (cancelled || cur.dropped) return
         emblem = startEmblem(cv, {
-          mobile, still: prefersReducedMotion(),
+          // Still frames only when recording the sequence (scripts/record-hero.py); every visitor gets the motion.
+          mobile, still: recording(),
           onReady: () => { cur.ready = true },
           onSteady: () => {
             if (cancelled || cur.dropped) return
@@ -242,6 +264,7 @@ export function HomeHero({ site }: { site: SiteInfo | null }) {
           onFail: () => { if (!cancelled) drop() },
         })
         emblemRef.current = emblem
+        if (recording()) (window as { __sfEmblem?: Emblem | null }).__sfEmblem = emblem
         if (!emblem) drop()
         else emblem.setProgress(p)
       }
@@ -263,6 +286,7 @@ export function HomeHero({ site }: { site: SiteInfo | null }) {
       window.removeEventListener('resize', on)
       cancelAnimationFrame(raf)
       emblem?.stop()
+      seq?.stop()
       emblemRef.current = null
       // React runs this twice in development: start the next run clean.
       Object.assign(cur, { code: false, ready: false, steady: false, dropped: false, late: false })
@@ -273,11 +297,12 @@ export function HomeHero({ site }: { site: SiteInfo | null }) {
   return (
     <>
     {intro !== 'off' && <Loader ctl={ctl} state={intro} place={k.place} onDone={onLoaderDone} />}
-    <section ref={section} className={`sf-cine${live ? ' is-live' : ''}${warm ? ' is-warm' : ''}`} style={{ '--n': CHAPTERS } as CSSProperties} aria-labelledby="sf-h1">
+    <section ref={section} className={`sf-cine${live || seqLive ? ' is-live' : ''}${seqLive ? ' is-seq' : ''}${warm ? ' is-warm' : ''}`} style={{ '--n': CHAPTERS } as CSSProperties} aria-labelledby="sf-h1">
       <div className="sf-cine-stage">
         <div className="sf-cine-glow" aria-hidden="true" />
         <PosterMark />
         <canvas ref={canvas} className="sf-cine-canvas" aria-hidden="true" />
+        <canvas ref={seqCanvas} className="sf-cine-canvas sf-cine-seq" aria-hidden="true" />
         <div className="sf-cine-vignette" aria-hidden="true" />
 
         <div className="sf-wrap sf-cine-hud">

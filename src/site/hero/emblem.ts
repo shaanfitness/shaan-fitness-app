@@ -7,8 +7,9 @@
 //   (exit)   the emblem breaks apart into embers that drift up as you scroll on into the site
 // Loaded only in the browser, and only on devices that can run it (fx.ts); lighter on phones. On the first visit it
 // starts behind the opening loader: shaders compile and the frame rate is measured there, so the page opens on a
-// 3D emblem that is already running smoothly. On a slow device it first renders fewer pixels, then drops the glow,
-// and if that still isn't smooth it hands back to the flat logo rather than showing a blurred, stuttering 3D.
+// 3D emblem that is already running smoothly. A device that can't keep it smooth first renders fewer pixels (never
+// less glow or smoke); if it still can't, the recorded version of this same animation takes over (sequence.ts), so
+// every device shows the animation at full quality.
 import {
   ACESFilmicToneMapping, AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, EdgesGeometry, ExtrudeGeometry,
   DataTexture, Group, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, NormalBlending,
@@ -35,10 +36,10 @@ interface Options {
   mobile: boolean
   still: boolean
   onReady: () => void
-  /** The frame rate has been measured and the scene runs smoothly at this quality level (0 full, 1 fewer pixels,
-   *  2 no glow): the page can open on it. */
+  /** The frame rate has been measured and the scene runs smoothly at this sharpness (0 full, 1 and 2 fewer pixels):
+   *  the page can open on it. */
   onSteady?: (level: number) => void
-  /** The device can't keep up even at the lightest quality: the flat logo takes over. */
+  /** The device can't keep it smooth even at one pixel per screen pixel: the recorded animation takes over. */
   onFail?: () => void
 }
 
@@ -173,7 +174,8 @@ export function startEmblem(canvas: HTMLCanvasElement, opts: Options): Emblem | 
   } catch {
     return null
   }
-  let dpr = Math.min(window.devicePixelRatio || 1, opts.mobile ? 1.5 : weakGpu ? 1 : 2)
+  // As sharp as the screen, up to 2 pixels per screen pixel (phones included); the frame-rate check steps it down.
+  let dpr = Math.min(window.devicePixelRatio || 1, weakGpu ? 1 : 2)
   renderer.setPixelRatio(dpr)
   renderer.outputColorSpace = SRGBColorSpace
   renderer.toneMapping = ACESFilmicToneMapping
@@ -472,11 +474,12 @@ export function startEmblem(canvas: HTMLCanvasElement, opts: Options): Emblem | 
     if (direct) renderer.render(scene, camera); else composer.render(dt)
     if (!ready) { ready = true; opts.onReady() }
   }
-  // Quality steps: 0 as started, 1 at most one pixel per screen pixel, 2 no glow and half the smoke. The first
-  // windows are short and run while the loader still covers the page, so the page opens at a quality the device can
-  // hold (onSteady); after that the check carries on every two seconds while the hero is on screen. 26 frames a second
-  // passes, so phones capped at 30 (battery saver, screen recording) keep the full scene. The 3D always stays: only a
-  // device that can't draw even the lightest scene at 10 frames a second, twice running, gets the flat logo.
+  // Sharpness steps: 0 as started, 1 at most 1.5 pixels per screen pixel, 2 one pixel per screen pixel. The glow, smoke
+  // and every layer always stay. The first windows are short and run while the loader still covers the page, so the
+  // page opens at a sharpness the device can hold (onSteady); after that the check carries on every two seconds while
+  // the hero is on screen. 26 frames a second passes, so phones capped at 30 (battery saver, screen recording) keep
+  // full sharpness. A device under 20 frames a second at one pixel per screen pixel, twice running, gets the recorded
+  // animation instead (onFail), at full quality.
   let winStart = 0, winFrames = 0, failed = false, steady = false, strikes = 0
   const settle = () => { if (!steady) { steady = true; opts.onSteady?.(level) } }
   const govern = (now: number) => {
@@ -492,14 +495,13 @@ export function startEmblem(canvas: HTMLCanvasElement, opts: Options): Emblem | 
     if (fps >= 26) { strikes = 0; settle(); return }
     if (level < 2) {
       level++
-      if (level === 1) dpr = Math.min(dpr, 1)
-      if (level === 2) { bloom.enabled = false; smokes.forEach((m, i) => { if (i % 2) m.visible = false }) }
+      dpr = Math.min(dpr, level === 1 ? 1.5 : 1)
       renderer.setPixelRatio(dpr)
       composer.setPixelRatio(dpr)
       resize()
       return
     }
-    if (fps >= 10) { strikes = 0; settle(); return }
+    if (fps >= 20) { strikes = 0; settle(); return }
     if (++strikes >= 2) { failed = true; opts.onFail?.() }
   }
   const loop = (now: number) => {

@@ -276,9 +276,8 @@ export function SiteLayout({ children }: { children: ReactNode }) {
   useEffect(() => {
     const html = document.documentElement
     html.lang = lang === 'te' ? 'te' : 'en'
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     html.style.scrollPaddingTop = '88px'
-    if (!reduce) html.style.scrollBehavior = 'smooth'
+    html.style.scrollBehavior = 'smooth'
     return () => { html.style.scrollBehavior = ''; html.style.scrollPaddingTop = '' }
   }, [lang])
   return (

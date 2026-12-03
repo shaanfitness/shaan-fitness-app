@@ -68,8 +68,10 @@ with sync_playwright() as p:
     expect(page.locator(".sf-pillar")).to_have_count(5)
     page.locator(".sf-pillar").nth(1).get_by_role("button").click()
     expect(page.locator(".sf-pillar").nth(1)).to_have_class(re.compile("is-open"))
-    # The hero picks what this device can play (3D emblem or the flat logo) and says which on <html>.
-    expect(page.locator("html")).to_have_attribute("data-fx", re.compile(r"^(2d|3d)$"))
+    # The hero plays the animation on every device: the live 3D emblem, or (no graphics chip here, in the test browser)
+    # the same animation recorded at full quality; never just the flat logo. It says which on <html>.
+    expect(page.locator("html")).to_have_attribute("data-fx", re.compile(r"^(3d|seq)$"))
+    expect(page.locator(".sf-cine")).to_have_class(re.compile(r"\bis-live\b"), timeout=20000)
     # The positioning is carried by what the studio does, never by the words "premium" or "premier".
     assert not re.search(r"premium|premier", page.locator("body").inner_text(), re.I), "premium/premier on the home page"
     expect(page.get_by_text("free trial", exact=False)).to_have_count(0)
@@ -388,8 +390,8 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Menu").click()
     link = page.locator("#sf-menu").get_by_role("link", name="Day Club")
     expect(link).to_be_visible()
-    page.wait_for_timeout(800)
-    assert link.evaluate("a => getComputedStyle(a).opacity") == "1", "menu links hidden with Reduce Motion"
+    # The links rise in one after another (the website plays its animations on every device); then all are shown.
+    page.wait_for_function("() => [...document.querySelectorAll('#sf-menu nav a')].every((a) => getComputedStyle(a).opacity === '1')", timeout=4000)
     shot(page, "website-phone-menu-reduce-motion", full=False)
     ctx.close()
 

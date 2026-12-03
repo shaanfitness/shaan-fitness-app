@@ -28,3 +28,7 @@ export const softwareGpu = () => /SwiftShader|llvmpipe|softpipe|Basic Render/i.t
 
 /** Set when recording the sequence in a headless browser: full quality whatever the chip. */
 export const fixedQuality = () => (window as { __sfFixedQuality?: boolean }).__sfFixedQuality === true
+
+/** Set when recording the sequence the website plays on devices that can't run the live 3D (scripts/record-hero.py):
+ *  still frames at full quality, driven by the recorder. */
+export const recording = () => (window as { __sfRecord?: boolean }).__sfRecord === true

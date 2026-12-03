@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 
-// Small motion helpers for the website. Everything checks "reduce motion", and nothing runs during the build's
-// static render (no window there).
+// Small motion helpers for the website. Nothing runs during the build's static render (no window there).
 
 export const canUseDom = typeof window !== 'undefined' && typeof document !== 'undefined'
 
+/** The website plays its animations the same way on every device, whatever the phone's Reduce Motion, Remove
+ *  animations or battery-saver setting (the owner's decision, 3 December 2026). Kept so the motion code has one place
+ *  to ask. */
 export function prefersReducedMotion() {
-  return canUseDom && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  return false
 }
 
 /** True once the element has been on screen (stays true). */

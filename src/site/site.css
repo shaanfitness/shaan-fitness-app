@@ -219,6 +219,10 @@
   filter: drop-shadow(0 0 40px rgba(232, 40, 59, .35)) drop-shadow(0 0 80px rgba(47, 140, 255, .2)); transition: opacity 1s ease; animation: sf-float 7s ease-in-out infinite; }
 .sf-cine-canvas { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; opacity: 0; transition: opacity .9s ease; }
 .sf-cine.is-live .sf-cine-canvas { opacity: 1; }
+/* The recorded animation (hero/sequence.ts) on devices without the live 3D: the same picture, in place of the 3D canvas. */
+.sf-cine-seq { display: none; }
+.sf-cine.is-seq .sf-cine-seq { display: block; }
+.sf-cine.is-seq .sf-cine-canvas:not(.sf-cine-seq) { display: none; }
 .sf-cine.is-live .sf-cine-poster { opacity: 0; transition-duration: .6s; }
 /* The 3D running behind the opening loader: already in place, no fades, when the loader lifts. */
 .sf-cine.is-warm .sf-cine-canvas { opacity: 1; transition: none; }
@@ -292,15 +296,6 @@
   .sf-cine-steps li { font-size: 0; }
   .sf-cine-steps li b { font-size: 12px; }
   .sf-cine-cue { display: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .sf-cine { height: auto; }
-  .sf-cine-stage { position: relative; height: auto; min-height: 100svh; padding-bottom: 60px; }
-  .sf-cine-copy { position: relative; bottom: auto; padding-top: 62svh; display: grid; gap: 56px; }
-  .sf-cine-ch { position: relative; left: auto; opacity: 1; transform: none; filter: none; pointer-events: auto; width: auto; padding-inline: var(--sf-gutter); }
-  .sf-cine-canvas { height: 70svh; }
-  .sf-shine, .sf-cine-glow, .sf-cine-poster { animation: none; }
-  .sf-cine-quote, .sf-cine-foot { display: none; }
 }
 
 
@@ -703,16 +698,6 @@
 @keyframes sf-vt-out { to { opacity: 0; transform: translateY(-14px); filter: blur(6px); } }
 @keyframes sf-vt-in { from { opacity: 0; transform: translateY(18px); filter: blur(6px); } }
 
-@media (prefers-reduced-motion: reduce) {
-  .sf *, .sf *::before, .sf *::after { animation: none !important; transition: none !important; }
-  .sf-intro .sf-crest .sf-crest-draw, .sf-glyph .sf-draw, .sf-page-art .sf-draw, .sf-form-ok .sf-draw { stroke-dashoffset: 0 !important; }
-  .sf-marquee-track { flex-wrap: wrap; width: auto; }
-  .sf-marquee-track > ul:nth-child(2) { display: none; }
-  .sf-manifesto p span { color: var(--sf-porcelain); }
-  .sf-phase-bar { transform: none !important; opacity: 1 !important; }
-  .sf-zone-glow { opacity: .25 !important; }
-  ::view-transition-old(root), ::view-transition-new(root) { animation: none !important; }
-}
 
 /* Long reading pages (privacy notice) */
 .sf-prose { max-width: 860px; padding-block: clamp(40px, 7vw, 96px) clamp(72px, 10vw, 140px); display: flex; flex-direction: column; gap: 34px; color: var(--sf-mist); }
@@ -1222,9 +1207,4 @@ html.sf-locked { overflow: hidden; }
   .sf, .sf-book { background: #fff !important; color: #000; min-height: 0; padding: 0; margin: 0; border: 0; }
   .sf::after { display: none; }
   .sf-paper { box-shadow: none; max-width: none; padding: 0; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .sf-bk[open], .sf-bk::backdrop, .sf-bk-step, .sf-opt, .sf-stamp, .sf-ticket, .sf-ticket-price b, .sf-bk-trail span, .sf-tick .sf-draw { animation: none; }
-  .sf-tick .sf-draw { stroke-dashoffset: 0; }
-  .sf-bk-bar i { transition: none; }
 }
