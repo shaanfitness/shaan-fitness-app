@@ -3,12 +3,14 @@
 # BASE is in the file, and each one runs only if the database doesn't have it yet, so the same
 # file works whichever earlier update was (or wasn't) run, and running it twice changes nothing.
 # One transaction: if anything fails, nothing changes.
-#   scripts/build-update-sql.sh [BASE]   → supabase/update.sql
-#   BASE defaults to 20261008000007_member_billing (the first live setup, 8 Oct 2026).
+#   scripts/build-update-sql.sh [BASE] [OUT]   → supabase/update.sql
+#   BASE defaults to the last update the live database has (20261203000034_release_unpaid_seat, run 3 Dec 2026), so the
+#   file holds only what is new and stays small enough for Supabase's SQL Editor (it refuses about 1 MB and more).
+#   For an older database, pass its BASE (e.g. 20261008000007_member_billing, the first live setup, 8 Oct 2026).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-BASE="${1:-20261008000007_member_billing}"
-OUT="$ROOT/supabase/update.sql"
+BASE="${1:-20261203000034_release_unpaid_seat}"
+OUT="${2:-$ROOT/supabase/update.sql}"
 NEW=()
 for f in "$ROOT"/supabase/migrations/*.sql; do v="$(basename "$f" .sql)"; [[ "$v" > "$BASE" ]] && NEW+=("$f"); done
 LATEST="$(basename "${NEW[-1]}" .sql)"
