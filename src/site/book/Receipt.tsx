@@ -109,6 +109,7 @@ function Paid({ r, b, lang, wa }: { r: BookingReceipt; b: BookCopy; lang: string
   const canSet = !!login && login.can_set && login.state !== 'ready' && login.by === 'mobile'
   const [pwOpen, setPwOpen] = useState(false)
   const [signedIn, setSignedIn] = useState(false)
+  const [openOn, setOpenOn] = useState('/app/memberships')
   const clientSignedIn = !!auth.user && auth.user.roles.every((x) => x.role === 'member')
   // The pop-up opens once, a moment after the receipt (and its PDF) appear.
   useEffect(() => {
@@ -119,12 +120,13 @@ function Paid({ r, b, lang, wa }: { r: BookingReceipt; b: BookCopy; lang: string
   // Signed in: once the app knows them, open it on their purchases.
   useEffect(() => {
     if (!signedIn) return
-    if (clientSignedIn) { navigate('/app/memberships', { replace: true }); return }
+    if (clientSignedIn) { navigate(openOn, { replace: true }); return }
     const t = window.setTimeout(() => navigate('/app', { replace: true }), 8000)
     return () => window.clearTimeout(t)
-  }, [signedIn, clientSignedIn, navigate])
+  }, [signedIn, clientSignedIn, navigate, openOn])
   const createAccount = async (password: string) => {
     const res = await bookingSetPassword(r.token, password)
+    if (res.payment_id) setOpenOn(`/app/memberships?receipt=${res.payment_id}`)
     const supabase = await startAuth()
     const { error } = await supabase.auth.signInWithPassword({ email: res.email, password })
     if (error) throw new Error(b.receipt.account.failed)
@@ -224,7 +226,7 @@ function Paid({ r, b, lang, wa }: { r: BookingReceipt; b: BookCopy; lang: string
         </div>
       </article>
 
-      {canSet && <AccountPopup open={pwOpen && !signedIn} b={b} mobile={r.phone} onClose={() => setPwOpen(false)} onCreate={createAccount} />}
+      {canSet && <AccountPopup open={pwOpen && !signedIn} b={b} mobile={r.phone} onClose={() => { setPwOpen(false); window.setTimeout(() => paper.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120) }} onCreate={createAccount} />}
 
       <div className="sf-receipt-next sf-noprint">
         <h2 className="sf-h3">{b.receipt.next}</h2>

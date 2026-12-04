@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { lazy, Suspense, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { addDays, addMonths, endOfMonth, format, getISODay, parseISO, startOfMonth } from 'date-fns'
@@ -15,6 +15,8 @@ import { useToast } from '../../components/toast'
 import { Avatar, Icon, Loading, Sheet } from '../../components/ui'
 import type { SubscriptionOverview } from '../../db/types'
 import { AskForm } from './Services'
+
+const BillDoc = lazy(() => import('../Print').then((m) => ({ default: m.BillDoc })))
 
 // Member app: my memberships (payments, invoices, freeze requests), my attendance, how busy the gym is,
 // refer a friend, and our coaches (call, WhatsApp, book an appointment when the gym allows it).
@@ -39,6 +41,10 @@ export function MemberMemberships() {
   const freezes = useQuery({ queryKey: ['my-freezes', me.memberId], queryFn: () => myFreezes(me.memberId!), enabled: !!me.memberId })
   const canFreeze = useAppSetting('fc_allow_freeze_memberships', true)
   const [freeze, setFreeze] = useState<SubscriptionOverview | null>(null)
+  // Straight after paying online and choosing a password: that receipt, to download or print, or on to the app.
+  const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
+  const receiptId = params.get('receipt')
   const rank = (s: SubscriptionOverview) => (['active', 'frozen', 'pending', 'upcoming'].includes(s.state) ? 0 : 1)
   const list = (subs.data ?? []).filter((s) => s.state !== 'deleted').sort((a, b) => rank(a) - rank(b) || b.start_date.localeCompare(a.start_date))
   return (
@@ -96,6 +102,15 @@ export function MemberMemberships() {
           </ul>
         </section>
       )}
+      <Sheet open={!!receiptId} onClose={() => setParams({}, { replace: true })} title={t('account.yourReceipt')} wide>
+        {receiptId && (
+          <div className="flex flex-col gap-4">
+            <p className="m-0 text-[14px] text-muted">{t('account.receiptReady')}</p>
+            <Suspense fallback={<Loading />}><BillDoc kind="receipt" id={receiptId} embedded /></Suspense>
+            <button type="button" className="btn-gold" onClick={() => { setParams({}, { replace: true }); navigate('/app') }}>{t('account.toApp')}</button>
+          </div>
+        )}
+      </Sheet>
       <Sheet open={!!freeze} onClose={() => setFreeze(null)} title={t('account.freezeTitle')}>{freeze && <FreezeForm sub={freeze} onDone={() => setFreeze(null)} />}</Sheet>
     </div>
   )

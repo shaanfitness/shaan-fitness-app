@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { ROLE_LABEL, useAuth, useMe } from '../auth'
@@ -6,12 +7,14 @@ import { money } from '../lib/format'
 import { setLanguage } from '../i18n'
 import { GROUP_LABEL, THEMES, groupOf, useTheme, type ThemeGroup, type ThemeId } from '../theme'
 import { useToast } from '../components/toast'
-import { Avatar, Icon, PageHeader, Section } from '../components/ui'
+import { Avatar, Icon, PageHeader, Section, Sheet } from '../components/ui'
+import { DoorScanner } from '../components/DoorScanner'
 import { MyBookingLink } from '../components/BookingLinks'
 
 // Profile and settings: language, look, the studio's default looks and rules, sign out.
 export default function More() {
   const me = useMe()
+  const [scan, setScan] = useState(false)
   const { signOut, switchRole } = useAuth()
   const toast = useToast()
   const { t, i18n } = useTranslation()
@@ -55,9 +58,11 @@ export default function More() {
 
       {!isMember && me.studioId && (
         <Section>
+          <button type="button" className="btn max-w-[320px] justify-start" onClick={() => setScan(true)}><Icon name="qr" size={18} />{t('door.scan')}</button>
           <MyBookingLink studioId={me.studioId} />
         </Section>
       )}
+      <Sheet open={scan} onClose={() => setScan(false)} title={t('door.scan')}>{scan && <DoorScanner onClose={() => setScan(false)} />}</Sheet>
 
       {isMember && (
         <Section>

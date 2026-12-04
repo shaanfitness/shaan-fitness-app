@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../../../auth'
 import { useStudio } from '../../../db/studio'
 import { messageStats, saveMessageSettings, sendTestMessage } from '../../../db/messages'
+import { whatsappLinkStatus } from '../../../db/access'
 import { studioLine } from '../../../components/crud'
 import { Checkbox, Field, Notice, RadioGroup, Select, TextArea, TextInput } from '../../../components/controls'
 import { useToast } from '../../../components/toast'
@@ -13,7 +14,7 @@ import { MessageHistory, SendResult, useMessageSettings } from './common'
 // YDL Notification & WhatsApp › WhatsApp (Third Party): QR Manager, WhatsApp Settings, Messages History.
 
 export const WA_DEFAULTS = {
-  provider: 'none', instance_id: '' as string | null, number: '' as string | null, send_scope: 'website' as 'website' | 'all',
+  provider: 'none', instance_id: '' as string | null, number: '' as string | null, send_scope: 'website' as 'website' | 'all', api_url: '' as string | null,
   birthday: true, balance_due: true, on_expiry: true, before_expiry: true, after_expiry: true, irregular: true,
   on_enquiry: true, on_bill: true, on_paid_balance: false, auto_resend: true, internationalization: true, customized_bill: true,
   salutation: 'Dear', before_expiry_days: 3, after_expiry_days: 7, irregular_days: 10,
@@ -25,8 +26,8 @@ export const WA_DEFAULTS = {
 export type WaSettings = typeof WA_DEFAULTS
 const PROVIDERS = [
   { value: 'none', label: 'Not connected' },
-  { value: 'ultramsg', label: 'UltraMsg (scan a QR, like YDL’s service)' },
-  { value: 'greenapi', label: 'Green API (scan a QR)' },
+  { value: 'greenapi', label: 'Green API (scan the QR here, like YDL)' },
+  { value: 'ultramsg', label: 'UltraMsg (scan the QR in UltraMsg)' },
   { value: 'cloud_api', label: 'WhatsApp Business Cloud API (official, by Meta)' },
 ]
 export const useWhatsApp = () => useMessageSettings('whatsapp', WA_DEFAULTS)
@@ -40,8 +41,8 @@ export function QrManager() {
   const wa = useWhatsApp()
   const owner = me.role === 'owner'
   const stats = useQuery({ queryKey: ['message-stats', me.studioId, 'whatsapp'], queryFn: () => messageStats(me.studioId, 'whatsapp') })
-  const [conn, setConn] = useState<{ provider: string; instance_id: string; number: string } | null>(null)
-  const c = conn ?? { provider: wa.provider, instance_id: wa.instance_id ?? '', number: wa.number ?? '' }
+  const [conn, setConn] = useState<{ provider: string; instance_id: string; number: string; api_url: string } | null>(null)
+  const c = conn ?? { provider: wa.provider, instance_id: wa.instance_id ?? '', number: wa.number ?? '', api_url: wa.api_url ?? '' }
   const [test, setTest] = useState({ cc: '91', mobile: '', body: 'Test message from Shaan Fitness.' })
   const [testId, setTestId] = useState<string | null>(null)
   const scope = useMutation({
@@ -50,7 +51,8 @@ export function QrManager() {
     onError: (e: Error) => toast(e.message),
   })
   const save = useMutation({
-    mutationFn: () => saveMessageSettings(me.studioId, 'whatsapp', { provider: c.provider, instance_id: c.instance_id.trim() || null, number: c.number.trim() || null }),
+    mutationFn: () => saveMessageSettings(me.studioId, 'whatsapp', { provider: c.provider, instance_id: c.instance_id.trim() || null, number: c.number.trim() || null,
+      ...(c.provider === 'greenapi' ? { api_url: c.api_url.trim() || null } : {}) }),
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['studio'] }); setConn(null); toast('WhatsApp connection saved') },
     onError: (e: Error) => toast(e.message),
   })
@@ -76,9 +78,9 @@ export function QrManager() {
         <section className="card flex flex-col gap-4 p-5" aria-labelledby="wa-connect">
           <h2 id="wa-connect" className="m-0 text-[17px] font-bold">How to Connect</h2>
           <ol className="m-0 flex flex-col gap-1.5 pl-5 text-[14px]">
-            <li>Make an account with the WhatsApp service (UltraMsg or Green API both link by QR, like YDL's), and create an instance.</li>
-            <li>In the service's dashboard, scan its QR code with the gym's WhatsApp: WhatsApp › Linked devices › Link a device.</li>
-            <li>Copy the instance ID and the token here and save. The token is stored privately and never shown again.</li>
+            <li>Make a Green API account (green-api.com) and create an instance. Copy its idInstance, apiTokenInstance and API URL.</li>
+            <li>Choose Green API below, paste the instance ID and API URL, save, then save the token. The token is stored privately and never shown again.</li>
+            <li>A QR appears under “Link the gym’s WhatsApp”. On the gym’s phone: WhatsApp › Linked devices › Link a device, and scan it.</li>
             <li>Send a test message below, and check Messages History.</li>
           </ol>
           {!owner ? <Notice>Only the owner can connect or change the WhatsApp service.</Notice> : (
@@ -93,6 +95,11 @@ export function QrManager() {
                 <Field label="Gym WhatsApp number" id="wa-number">
                   <TextInput id="wa-number" type="tel" value={c.number} onChange={(v) => setConn({ ...c, number: v })} placeholder="+91 …" />
                 </Field>
+                {c.provider === 'greenapi' && (
+                  <Field label="API URL (Green API)" id="wa-api" hint="As Green API shows it for the instance, e.g. https://7103.api.greenapi.com">
+                    <TextInput id="wa-api" value={c.api_url} onChange={(v) => setConn({ ...c, api_url: v })} placeholder="https://api.green-api.com" plain />
+                  </Field>
+                )}
               </div>
               <button type="button" className="btn-gold self-start px-6" disabled={save.isPending || !conn} onClick={() => save.mutate()}>Save connection</button>
               <SecretField label="Service token" secretKey="whatsapp_token" hint="From the service's dashboard (UltraMsg: Token; Green API: apiTokenInstance; Cloud API: a permanent access token)." />
@@ -100,6 +107,7 @@ export function QrManager() {
             </>
           )}
         </section>
+        {owner && connected && <LinkWhatsApp studioId={me.studioId} />}
         <section className="card flex flex-col gap-3 p-5" aria-labelledby="wa-scope">
           <h2 id="wa-scope" className="m-0 text-[17px] font-bold">Messages this app sends</h2>
           <RadioGroup name="wa-scope-choice" legend="Send automatically" value={wa.send_scope} onChange={(v) => owner && scope.mutate(v as 'website' | 'all')}
@@ -132,6 +140,41 @@ export function QrManager() {
   )
 }
 
+// Link the gym's WhatsApp: the service's QR, shown here and refreshed, until the gym's phone has scanned it.
+function LinkWhatsApp({ studioId }: { studioId: string }) {
+  const [tick, setTick] = useState(0)
+  const q = useQuery({ queryKey: ['wa-link', studioId, tick], queryFn: () => whatsappLinkStatus(studioId), retry: false, staleTime: 0 })
+  const s = q.data
+  const waiting = !s || ['qr', 'waiting'].includes(s.state)
+  useEffect(() => {
+    if (!waiting) return
+    const t = window.setTimeout(() => setTick((n) => n + 1), s?.state === 'qr' ? 5000 : 4000)
+    return () => window.clearTimeout(t)
+  }, [waiting, s?.state, q.dataUpdatedAt])
+  return (
+    <section className="card flex flex-col gap-3 p-5" aria-labelledby="wa-link" aria-live="polite">
+      <h2 id="wa-link" className="m-0 text-[17px] font-bold">Link the gym’s WhatsApp</h2>
+      {q.isLoading && !s ? <p className="m-0 text-[14px] text-muted">Asking the WhatsApp service…</p>
+        : q.error ? <Notice tone="error">{(q.error as Error).message}</Notice>
+        : s?.state === 'connected' ? <Notice tone="success">The gym’s WhatsApp is linked. Receipts, codes and reminders go out from it.</Notice>
+        : s?.state === 'qr' && s.qr_png ? (
+          <div className="flex flex-wrap items-start gap-5">
+            <img src={`data:image/png;base64,${s.qr_png}`} alt="WhatsApp link QR" width={240} height={240} className="rounded-xl bg-white p-2" data-wa-qr />
+            <ol className="m-0 flex max-w-[360px] flex-col gap-1.5 pl-5 text-[14px]">
+              <li>Open WhatsApp (or WhatsApp Business) on the gym’s phone.</li>
+              <li>Settings › Linked devices › Link a device.</li>
+              <li>Point the phone at this QR. It refreshes by itself every few seconds.</li>
+            </ol>
+          </div>
+        )
+        : s?.state === 'elsewhere' ? <Notice>{s.note}. Scan the QR in UltraMsg’s dashboard{s.url ? <>: <a href={s.url} target="_blank" rel="noreferrer">open UltraMsg</a></> : ''}.</Notice>
+        : s?.state === 'official' ? <Notice>Meta’s Cloud API doesn’t use a QR: the number is linked in Meta’s Business Manager.</Notice>
+        : <Notice tone={s?.state === 'error' ? 'error' : undefined}>{s?.note ?? 'Save the service, instance ID and token above.'}</Notice>}
+      {!waiting && s?.state !== 'connected' && <button type="button" className="btn btn-sm self-start" onClick={() => setTick((n) => n + 1)}>Check again</button>}
+    </section>
+  )
+}
+
 // WhatsApp Settings --------------------------------------------------------------------------------------
 type Bool = 'birthday' | 'balance_due' | 'on_expiry' | 'before_expiry' | 'after_expiry' | 'irregular' | 'on_enquiry' | 'on_bill' | 'on_paid_balance' | 'auto_resend' | 'internationalization' | 'customized_bill'
 type Text = 'birthday_template' | 'irregular_template' | 'enquiry_template' | 'customized_bill_template' | 'suffix_bill' | 'suffix_before_expiry' | 'suffix_after_expiry' | 'suffix_on_expiry' | 'suffix_balance_due' | 'suffix_paid_balance'
@@ -150,7 +193,7 @@ function WaSettingsForm({ initial, sub }: { initial: WaSettings; sub: string }) 
   const [f, setF] = useState(initial)
   const save = useMutation({
     mutationFn: () => {
-      const { provider: _p, instance_id: _i, number: _n, send_scope: _s, ...rest } = f
+      const { provider: _p, instance_id: _i, number: _n, send_scope: _s, api_url: _a, ...rest } = f
       return saveMessageSettings(me.studioId, 'whatsapp', { ...rest, before_expiry_days: Number(f.before_expiry_days), after_expiry_days: Number(f.after_expiry_days), irregular_days: Number(f.irregular_days) })
     },
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['studio'] }); toast('WhatsApp settings saved') },

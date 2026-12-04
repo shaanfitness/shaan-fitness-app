@@ -1170,6 +1170,20 @@ html.sf-locked { overflow: hidden; }
 .sf-gfield input[aria-invalid='true'] { border-color: #FF5468; }
 .sf-gfield-hint { margin: 0; font-size: 13px; color: var(--sf-faint); }
 .sf-field-err { margin: 0; font-size: 14px; font-weight: 700; color: #FF8A97; }
+/* A code to confirm the mobile number or email, under its field. */
+.sf-otp { display: grid; gap: 8px; margin-top: 4px; }
+.sf-otp-send { justify-self: start; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid rgba(37, 211, 102, .55); background: rgba(37, 211, 102, .12); color: #C9F7DA; font: inherit; font-size: 14.5px; font-weight: 800; cursor: pointer; }
+.sf-otp-send.is-optional { border-color: rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .06); color: var(--sf-mist); }
+.sf-otp-send:hover:not(:disabled) { filter: brightness(1.15); }
+.sf-otp-send:disabled { opacity: .6; cursor: progress; }
+.sf-otp-l { font-size: 14px; font-weight: 700; color: var(--sf-mist); }
+.sf-otp-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.sf-otp-row input { min-height: 52px; padding: 0 16px; border-radius: 16px; border: 1px solid rgba(255, 255, 255, .2); background: rgba(5, 7, 22, .35); color: var(--sf-porcelain); font: inherit; font-size: 22px; letter-spacing: .3em; font-variant-numeric: tabular-nums; }
+.sf-otp-row input:focus { outline: none; border-color: var(--sf-champagne); box-shadow: 0 0 0 4px rgba(217, 185, 122, .2); }
+.sf-otp-row .sf-btn { min-height: 52px; }
+.sf-otp-again { justify-self: start; min-height: 36px; padding: 0; border: 0; background: none; color: var(--sf-mist); font: inherit; font-size: 13.5px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.sf-otp-again:disabled { text-decoration: none; opacity: .7; cursor: default; }
+.sf-otp-ok { display: inline-flex; align-items: center; gap: 6px; margin: 2px 0 0; font-size: 14px; font-weight: 800; color: #7BE3A1; }
 .sf-rules { display: grid; gap: 10px; padding: 16px 18px; border-radius: 18px; background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .12); }
 .sf-rules-t { font-size: 14px; font-weight: 800; color: var(--sf-champagne); }
 .sf-rules ul { display: grid; gap: 6px; }

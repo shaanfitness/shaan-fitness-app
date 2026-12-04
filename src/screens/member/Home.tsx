@@ -7,7 +7,9 @@ import { addDays, format, parseISO } from 'date-fns'
 import { useMe } from '../../auth'
 import { memberHome } from '../../db/care'
 import { mapsLink, prettyPhone, requestCallback, telLink, useSite, whatsappLink } from '../../db/site'
-import { fmtClock, fmtDay, studioToday } from '../../lib/dates'
+import { fmtClock, fmtDay, fmtTime, studioToday } from '../../lib/dates'
+import { mySession } from '../../db/access'
+import { DoorScanner } from '../../components/DoorScanner'
 import { initials, isoWeekday, money } from '../../lib/format'
 import { supabase } from '../../lib/supabase'
 import { BrandMark, Icon, Loading, Sheet } from '../../components/ui'
@@ -82,10 +84,11 @@ export default function MemberHome() {
       {c && (studio?.settings.app as Record<string, unknown> | undefined)?.live_gym_traffic !== false && (
         <div className="px-5 pt-3"><Link to="/app/traffic" className="block text-ink no-underline"><Suspense fallback={null}><TrafficCard compact /></Suspense></Link></div>
       )}
+      <SessionCard />
       <div className="px-5 pt-3"><Suspense fallback={null}><TodayCard /></Suspense></div>
       <HomeExtras paid={!!c} pt={pt} />
       {!c && <Welcome memberId={me.memberId!} />}
-      <Sheet open={qr} onClose={() => setQr(false)} title={t('member.checkIn')}>{qr && <CheckInCode />}</Sheet>
+      <Sheet open={qr} onClose={() => setQr(false)} title={t('member.checkIn')}>{qr && <CheckInSheet onDone={() => setQr(false)} />}</Sheet>
     </div>
   )
 }
@@ -326,6 +329,48 @@ function ClinicHome({ c, first, next, t, onCheckIn }: LookProps) {
 }
 
 /** "Check-in QR": the member code as a QR for the front desk. */
+// Check in: scan the door QR (the door opens and the visit is recorded), or show the member code at the desk.
+function CheckInSheet({ onDone }: { onDone: () => void }) {
+  const { t } = useTranslation()
+  const [tab, setTab] = useState<'scan' | 'code'>('scan')
+  return (
+    <div className="flex flex-col gap-4">
+      <div role="tablist" className="grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1">
+        {(['scan', 'code'] as const).map((k) => (
+          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+            className={`min-h-10 rounded-lg text-[14px] font-semibold ${tab === k ? 'bg-surface text-ink shadow-sm' : 'text-muted'}`}>
+            {k === 'scan' ? t('door.scan') : t('door.myCode')}
+          </button>
+        ))}
+      </div>
+      {tab === 'scan' ? <DoorScanner onClose={onDone} /> : <CheckInCode />}
+    </div>
+  )
+}
+
+// While checked in: when the session ends, and how long is left (a reminder comes on WhatsApp too).
+function SessionCard() {
+  const { t } = useTranslation()
+  const q = useQuery({ queryKey: ['my-session'], queryFn: mySession, refetchInterval: 60_000, retry: false })
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => { const x = window.setInterval(() => setNow(Date.now()), 20_000); return () => window.clearInterval(x) }, [])
+  const s = q.data
+  if (!s) return null
+  const left = Math.ceil((new Date(s.ends_at).getTime() - now) / 60000)
+  const soon = left <= s.remind_minutes
+  return (
+    <div className="px-5 pt-3">
+      <div className={`card flex items-center justify-between gap-3 p-4 ${soon ? 'border-amber/60' : ''}`} role="status" data-session>
+        <div className="min-w-0">
+          <div className="text-[13px] font-semibold text-muted">{t('door.inGym')} · {t('door.checkedAt', { time: fmtTime(s.checked_in_at) })}</div>
+          <div className="text-[16px] font-bold">{left > 0 ? t('door.session', { time: fmtTime(s.ends_at) }) : t('door.ended')}</div>
+        </div>
+        {left > 0 && <span className={`chip ${soon ? 'chip-amber' : 'chip-green'}`}>{t('door.left', { n: left })}</span>}
+      </div>
+    </div>
+  )
+}
+
 function CheckInCode() {
   const me = useMe()
   const { t } = useTranslation()

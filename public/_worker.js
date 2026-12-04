@@ -87,6 +87,37 @@ async function razorpayRelay(request, url) {
   }
 }
 
+// WhatsApp relay (POST /wa/relay) for the database's calls to the WhatsApp service it is connected to (UltraMsg, Green
+// API or Meta's Cloud API), as for Razorpay: its own HTTPS calls can fail on Supabase. Forwards only to those services;
+// nothing is kept here. Answers {status, body} with the service's own answer.
+const WA_HOST = /^(api\.ultramsg\.com|api\.green-api\.com|([a-z0-9-]+\.)?api\.greenapi\.com|graph\.facebook\.com)$/
+async function waRelay(request) {
+  const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
+  if (request.method !== 'POST') return json({ error: 'POST only' }, 405)
+  let m
+  try { m = JSON.parse(await request.text()) } catch { return json({ error: 'Bad request' }, 400) }
+  let u
+  try { u = new URL(String(m.url || '')) } catch { return json({ error: 'Bad address' }, 400) }
+  if (u.protocol !== 'https:' || !WA_HOST.test(u.hostname)) return json({ error: 'Only WhatsApp services' }, 400)
+  const method = m.method === 'GET' ? 'GET' : 'POST'
+  const headers = {}
+  for (const [k, v] of Object.entries(m.headers || {})) if (/^[A-Za-z-]{1,40}$/.test(k) && typeof v === 'string' && v.length < 2000) headers[k] = v
+  if (m.type) headers['Content-Type'] = String(m.type)
+  const init = { method, headers }
+  if (method === 'POST' && typeof m.body === 'string') {
+    if (m.body.length > 60000) return json({ error: 'Too large' }, 413)
+    init.body = m.body
+  }
+  try {
+    const res = await Promise.race([fetch(u.toString(), init), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 14000))])
+    const text = await res.text()
+    return json({ status: res.status, body: text.slice(0, 200000) })
+  } catch (e) {
+    console.error('wa relay', u.hostname, String(e))
+    return json({ error: 'The WhatsApp service could not be reached' }, 502)
+  }
+}
+
 // Email relay (POST /mail/send). The database can't speak SMTP, so it hands each email here with the studio's own
 // mailbox login (Dashboard › Fitness Center › Email Manager), and this sends it through that mailbox: Gmail, Hostinger,
 // Zoho or any provider on port 465 (SSL) or 587 (STARTTLS). Nothing is kept here; without a valid mailbox login nothing
@@ -229,6 +260,7 @@ export default {
     if (url.pathname === '/razorpay/webhook') return razorpayWebhook(request, env)
     if (url.pathname.startsWith('/razorpay/api/')) return razorpayRelay(request, url)
     if (url.pathname === '/mail/send') return mailRelay(request, env)
+    if (url.pathname === '/wa/relay') return waRelay(request)
     const short = SHORT[url.pathname.replace(/\/+$/, '').toLowerCase()]
     if (short) {
       const to = new URL(short, url.origin)

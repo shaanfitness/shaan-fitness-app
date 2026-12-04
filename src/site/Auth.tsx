@@ -12,6 +12,7 @@ import { PRIVACY_VERSION } from './Privacy'
 import { planDuration } from './Website'
 import { loginEmail, mobileDigits } from '../lib/mobileLogin'
 import { loginLinkCheck, loginLinkSetPassword } from '../db/booking'
+import { passwordResetFinish, passwordResetStart } from '../db/access'
 import { useAuth } from '../auth'
 
 // Sign in, join and password pages: one for everyone. After signing in, the app sends each
@@ -279,28 +280,73 @@ export function Join() {
 
 export function ForgotPassword() {
   const { t } = useTranslation()
-  const [email, setEmail] = useState('')
-  const [sent, setSent] = useState(false)
+  const { data: site } = useSite()
+  const [login, setLogin] = useState('')
+  const [step, setStep] = useState<'ask' | 'code' | 'email' | 'desk'>('ask')
+  const [sent, setSent] = useState<{ token: string; to: string } | null>(null)
+  const [code, setCode] = useState('')
+  const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const submit = async () => {
+  const phone = site?.studio.mobile ?? null
+  // A code on WhatsApp (or by email) through the gym's own WhatsApp and mailbox. Supabase's own reset email only
+  // reaches the Supabase account's team, so it is used only when the gym can't send a code and they gave an email.
+  const start = async () => {
     setError(null)
-    if (mobileDigits(email.trim())) return setError(t('auth.forgotMobile'))
-    if (!EMAIL_RE.test(email.trim())) return setError(t('auth.errEmail'))
+    if (!mobileDigits(login.trim()) && !EMAIL_RE.test(login.trim())) return setError(t('auth.enterId'))
     setBusy(true)
-    const { error: e } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${origin()}/reset-password` })
-    setBusy(false)
-    if (e) return setError(authError(e.message, t))
-    setSent(true)
+    try {
+      const r = await passwordResetStart(login.trim())
+      if (r.sent && r.token) { setSent({ token: r.token, to: (r.to ?? []).join(', ') }); setStep('code'); return }
+      if (r.email_link) {
+        const { error: e } = await supabase.auth.resetPasswordForEmail(login.trim(), { redirectTo: `${origin()}/reset-password` })
+        if (e) throw new Error(authError(e.message, t))
+        setStep('email'); return
+      }
+      setStep('desk')
+    } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
+  }
+  const finish = async () => {
+    setError(null)
+    if (!/^\d{6}$/.test(code.trim())) return setError(t('auth.codeSix'))
+    if (password.length < 8) return setError(t('auth.errPwd'))
+    setBusy(true)
+    try {
+      const r = await passwordResetFinish(sent!.token, code.trim(), password)
+      const { error: e } = await supabase.auth.signInWithPassword({ email: r.email, password })
+      if (e) throw new Error(authError(e.message, t))
+    } catch (e) { setError((e as Error).message); setBusy(false) }
   }
   return (
-    <AuthFrame title={t('auth.forgotTitle')} sub={<>{t('auth.forgotSub')} {t('auth.forgotMobile')}</>}>
-      {sent ? <Notice tone="success">{t('auth.sent')}</Notice> : (
-        <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); submit() }} noValidate>
-          <Field label={t('auth.email')} id="femail"><TextInput id="femail" type="email" inputMode="email" autoComplete="email" value={email} onChange={setEmail} /></Field>
+    <AuthFrame title={t('auth.forgotTitle')} sub={step === 'ask' ? t('auth.resetSub') : undefined}>
+      {step === 'ask' && (
+        <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (!busy) void start() }} noValidate>
+          <Field label={t('auth.loginId')} id="femail"><TextInput id="femail" type="text" inputMode="email" autoComplete="username" plain value={login} onChange={setLogin} /></Field>
           {error && <Notice tone="error">{error}</Notice>}
           <button type="submit" className="btn-gold min-h-[54px] text-[15px]" disabled={busy}>{busy ? t('auth.sending') : t('auth.send')}</button>
         </form>
+      )}
+      {step === 'code' && sent && (
+        <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (!busy) void finish() }} noValidate>
+          <Notice tone="success">{t('auth.codeSent', { to: sent.to })}</Notice>
+          <Field label={t('auth.code')} id="fcode"><TextInput id="fcode" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(v) => setCode(v.replace(/\D/g, ''))} /></Field>
+          <Field label={t('auth.newPassword')} id="fpass" hint={t('auth.pwdHint')}><Password id="fpass" autoComplete="new-password" value={password} onChange={setPassword} /></Field>
+          {error && <Notice tone="error">{error}</Notice>}
+          <button type="submit" className="btn-gold min-h-[54px] text-[15px]" disabled={busy}>{busy ? t('auth.saving') : t('auth.resetSave')}</button>
+          <button type="button" className="link-btn self-start text-[14px]" onClick={() => { setStep('ask'); setSent(null); setCode(''); setError(null) }}>{t('auth.otherLogin')}</button>
+        </form>
+      )}
+      {step === 'email' && <Notice tone="success">{t('auth.sent')}</Notice>}
+      {step === 'desk' && (
+        <Notice>
+          {t('auth.askDesk')}
+          {phone && (
+            <span className="mt-2 flex flex-wrap gap-4">
+              <a href={telLink(phone) ?? undefined}>{prettyPhone(phone)}</a>
+              <a href={whatsappLink(site?.website.whatsapp || phone) ?? undefined} target="_blank" rel="noreferrer">WhatsApp</a>
+            </span>
+          )}
+        </Notice>
       )}
       <Link to="/login" className="inline-flex min-h-11 items-center text-[14px] font-semibold no-underline">← {t('auth.signIn')}</Link>
     </AuthFrame>

@@ -1,0 +1,69 @@
+import { getSupabase, publicRpc } from '../lib/rest'
+
+// Client access: codes (OTP) for bookings and passwords, the client's details, the door QR and the session timer,
+// the desk's password setting and the gym's WhatsApp link. Website pages use the light public calls; the app and
+// dashboard use the signed-in client.
+
+async function rpc<T>(fn: string, args: Record<string, unknown> = {}) {
+  const res = await (await getSupabase()).rpc(fn, args)
+  if (res.error) throw new Error(res.error.message)
+  return res.data as T
+}
+
+// Codes ---------------------------------------------------------------------------------------------------------------
+export interface OtpSent { sent: boolean; token?: string; channel?: string; to?: string; reason?: string }
+export const bookingOtpState = () => publicRpc<{ mobile: boolean; email: boolean }>('booking_otp_state', { p_slug: null })
+export const otpSend = (channel: 'whatsapp' | 'email', to: string) => publicRpc<OtpSent>('otp_send', { p: { channel, to } })
+export const otpVerify = (token: string, code: string) => publicRpc<{ verified: boolean; token: string }>('otp_verify', { p: { token, code } })
+
+// Forgot password -----------------------------------------------------------------------------------------------------
+export const passwordResetStart = (login: string) =>
+  publicRpc<{ sent: boolean; token?: string; to?: string[]; email_link?: boolean }>('password_reset_start', { p: { login } })
+export const passwordResetFinish = (token: string, code: string, password: string) =>
+  publicRpc<{ email: string }>('password_reset_finish', { p: { token, code, password } })
+
+// The front desk sets a client's password ------------------------------------------------------------------------------
+export const clientSetPassword = (memberId: string, password: string) => rpc<{ mobile: string }>('client_set_password', { p_member: memberId, p_password: password })
+
+// The gym's WhatsApp, linked by QR --------------------------------------------------------------------------------------
+export interface WaLink { state: 'not_set' | 'connected' | 'qr' | 'waiting' | 'error' | 'elsewhere' | 'official'; provider?: string; qr_png?: string; note?: string; url?: string }
+export const whatsappLinkStatus = (studioId: string) => rpc<WaLink>('whatsapp_link_status', { p_studio: studioId })
+
+// The client's details ---------------------------------------------------------------------------------------------------
+export interface MyDetails {
+  member_id: string; studio_id: string; first_name: string | null; last_name: string | null; phone: string | null; email: string | null
+  photo_url: string | null; date_of_birth: string | null; gender: string | null; street1: string | null; street2: string | null
+  city: string | null; state: string | null; pincode: string | null; emergency_first_name: string | null; emergency_last_name: string | null
+  emergency_phone: string | null; emergency_relationship: string | null; phone_verified: boolean; has_plan: boolean; missing: string[]
+}
+export const myDetails = () => rpc<MyDetails | null>('my_details')
+export const saveMyDetails = (p: Record<string, unknown>) => rpc<{ missing: string[] }>('save_my_details', { p })
+/** The client's own photo, into their private folder. Returns the path to save with the details. */
+export async function uploadSelfie(studioId: string, memberId: string, file: Blob) {
+  const path = `${studioId}/${memberId}/selfie-${Date.now()}.jpg`
+  const up = await (await getSupabase()).storage.from('member-files').upload(path, file, { contentType: 'image/jpeg', upsert: false })
+  if (up.error) throw new Error(up.error.message)
+  return path
+}
+
+// The door QR --------------------------------------------------------------------------------------------------------------
+export interface DoorResult {
+  ok: boolean; reason?: 'signin' | 'code' | 'location' | 'far' | 'unknown' | 'details' | 'membership'; message?: string
+  name?: string; kind?: 'member' | 'staff'; checked_in_at?: string; op?: string | null; door?: boolean; missing?: string[]
+}
+export const doorInfo = (code: string) => publicRpc<{ studio: string; near: boolean } | null>('door_info', { p_code: code })
+export const doorCheckIn = (p: { code: string; lat?: number; lng?: number; accuracy?: number }) => rpc<DoorResult>('door_check_in', { p })
+export const doorStatus = (op: string) => rpc<{ status: string; result: string | null; return_code: number | null } | null>('door_status', { p_op: op })
+export interface DoorAdmin {
+  code: string | null; open_seconds: number; command: string | null; near_meters: number | null; lat: number | null; lng: number | null
+  device_id: string | null; session_reminder: boolean; reminder_minutes: number; session_minutes: number
+  devices: { id: string; name: string; serial: string; last_seen_at: string | null }[]
+  recent: { at: string; status: string; result: string | null; return_code: number | null; name: string | null; kind: string | null }[]
+}
+export const doorAdmin = (studioId: string) => rpc<DoorAdmin>('door_admin', { p_studio: studioId })
+export const saveDoor = (studioId: string, p: Record<string, unknown>) => rpc<DoorAdmin>('save_door', { p_studio: studioId, p })
+export const doorTest = (studioId: string) => rpc<string>('door_test', { p_studio: studioId })
+export const doorUrl = (code: string) => `${typeof window !== 'undefined' ? window.location.origin : 'https://www.shaanfitness.com'}/door/${code}`
+
+// The session timer ----------------------------------------------------------------------------------------------------------
+export const mySession = () => rpc<{ checked_in_at: string; ends_at: string; remind_minutes: number } | null>('my_session')

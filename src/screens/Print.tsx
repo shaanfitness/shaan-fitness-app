@@ -7,9 +7,14 @@ import { amt, getSubscription, subscriptionReceipts, type Receipt } from '../db/
 import { fmtDay } from '../lib/dates'
 import { useAuth } from '../auth'
 
-// Printable invoice (with its receipts) and single receipt, opened in a new tab and printed.
+// Printable invoice (with its receipts) and single receipt, opened in a new tab and printed. The same bill shows in
+// the member app's pop-up after paying online (BillDoc, embedded), with Download PDF and Print.
 export default function Print({ kind }: { kind: 'invoice' | 'receipt' }) {
   const { id = '' } = useParams()
+  return <BillDoc kind={kind} id={id} />
+}
+
+export function BillDoc({ kind, id, embedded }: { kind: 'invoice' | 'receipt'; id: string; embedded?: boolean }) {
   const { data: studio } = useStudio()
   const receipt = useQuery({
     queryKey: ['print', 'receipt', id], enabled: kind === 'receipt',
@@ -23,11 +28,11 @@ export default function Print({ kind }: { kind: 'invoice' | 'receipt' }) {
   const ready = !!studio && !signer.isLoading && (kind === 'invoice' ? sub.data && recs.data : receipt.data && (!subId || sub.data))
   // The front desk prints straight away; a client in the app gets the page with Download PDF and Print.
   const client = useAuth().user?.role === 'member'
-  useEffect(() => { if (ready && !client) setTimeout(() => window.print(), 300) }, [ready, client])
+  useEffect(() => { if (ready && !client && !embedded) setTimeout(() => window.print(), 300) }, [ready, client, embedded])
   const page = useRef<HTMLDivElement>(null)
   const [pdf, setPdf] = useState<'idle' | 'making' | 'failed'>('idle')
 
-  if (!ready) return <p style={{ padding: 24 }}>Preparing…</p>
+  if (!ready) return <p style={{ padding: 24 }} className={embedded ? 'text-muted' : undefined}>Preparing…</p>
   const s = sub.data
   const r = receipt.data
   const rows: Receipt[] = kind === 'invoice' ? (recs.data ?? []).filter((x) => x.status === 'paid') : r ? [r] : []
@@ -48,9 +53,9 @@ export default function Print({ kind }: { kind: 'invoice' | 'receipt' }) {
   }
   const gstNo = studio!.settings.gst?.number
   return (
-    <div className="print-page" ref={page}>
+    <div className={`print-page${embedded ? ' is-embedded' : ''}`} ref={page}>
       <style>{`
-        body { background: #fff !important; color: #111 !important; }
+        ${embedded ? '.print-page.is-embedded { background: #fff; border-radius: 14px; padding: 18px !important; overflow-x: auto; }' : 'body { background: #fff !important; color: #111 !important; }'}
         .print-page { max-width: 760px; margin: 0 auto; padding: 32px; font: 13px/1.5 system-ui, sans-serif; color: #111; }
         .print-page h1 { font-size: 22px; margin: 0; } .print-page table { width: 100%; border-collapse: collapse; margin-top: 16px; }
         .print-page th, .print-page td { border: 1px solid #ccc; padding: 6px 8px; text-align: left; } .print-page .r { text-align: right; }
@@ -105,7 +110,7 @@ export default function Print({ kind }: { kind: 'invoice' | 'receipt' }) {
         <button type="button" onClick={() => { void download() }} disabled={pdf === 'making'} style={{ padding: '10px 18px', fontWeight: 700 }}>
           {pdf === 'making' ? 'Preparing PDF…' : 'Download PDF'}
         </button>
-        <button type="button" onClick={() => window.print()} style={{ padding: '10px 18px' }}>Print</button>
+        <button type="button" onClick={() => { if (embedded) window.open(`/print/${kind}/${id}`, '_blank'); else window.print() }} style={{ padding: '10px 18px' }}>Print</button>
         {pdf === 'failed' && <span role="alert" style={{ color: '#B3132A' }}>The PDF couldn't be made here. Use Print and choose "Save as PDF".</span>}
       </div>
     </div>

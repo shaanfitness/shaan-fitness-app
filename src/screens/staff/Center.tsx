@@ -19,6 +19,7 @@ import { useToast } from '../../components/toast'
 import { Icon, Loading, PageHeader, Section, Sheet } from '../../components/ui'
 import { sendTestMessage } from '../../db/messages'
 import { SendResult } from './messages/common'
+import { DoorQrCard } from '../../components/DoorQrCard'
 
 // YDL Fitness Center menu: My Fitness Centers (and its four-step profile), Invoice Settings,
 // Currency, Biometric Managers, DLT OTP Manager and Email Manager.
@@ -547,6 +548,7 @@ export function BiometricManager({ extended }: { extended?: boolean }) {
             <button type="button" className="btn btn-sm" onClick={() => setSheet({ add: u.serial })}>Add this device</button>
           </div>
         ))}
+        {!extended && <DoorQrCard studioId={me.studioId} owner={me.role === 'owner'} gym={studio.name} />}
         <h2 className="eyebrow">{studioLine(studio)}</h2>
         {devices.isLoading ? <Loading /> : (devices.data ?? []).length === 0 ? <div className="card p-5 text-[14px] text-muted">No device yet. Add your biometric device.</div> : (
           <div className="grid gap-3 md:grid-cols-2">

@@ -317,3 +317,11 @@ begin
   insert into public.leave_requests (studio_id, staff_id, start_date, end_date, mode, reason) values (st, coach1, d + 9, d + 9, 'full', 'Cousin''s wedding');
   perform app.relink_existing_users();
 end $$;
+
+-- The demo member has given his details (photo, date of birth, address, emergency contact), as clients do before
+-- using the gym; the app asks for them first otherwise.
+update public.members set photo_url = coalesce(photo_url, studio_id || '/' || id || '/selfie-1.jpg'), date_of_birth = coalesce(date_of_birth, date '1992-06-01'),
+  gender = coalesce(gender, 'male'), street1 = coalesce(street1, '5 Temple Street'), city = coalesce(city, 'Kakinada'), pincode = coalesce(pincode, '533001'),
+  emergency_first_name = coalesce(emergency_first_name, 'Anil'), emergency_phone = coalesce(emergency_phone, '9848000111'),
+  emergency_relationship = coalesce(emergency_relationship, 'Brother')
+where email = 'member@example.com';

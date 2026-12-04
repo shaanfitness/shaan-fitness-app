@@ -95,8 +95,33 @@ def answer(page, name, goal, level, body, blockers, style, when):
     tap(page, when)
 
 
+# A small real JPEG (a grey square) for the client's photo.
+def _jpeg() -> bytes:
+    import io
+    from PIL import Image
+    b = io.BytesIO(); Image.new("RGB", (64, 64), (120, 120, 130)).save(b, "JPEG"); return b.getvalue()
+JPEG = _jpeg()
+
+def connect_channels(on: bool):
+    """The gym's WhatsApp and email "connected" (codes and messages go to app.e2e_sent), or back to not connected."""
+    if on:
+        psql("create table if not exists app.e2e_sent (id bigserial primary key, channel text, to_address text, body text)")
+        psql("create or replace function app.channel_ready(p_studio uuid, p_channel text) returns boolean language sql stable as $$ select p_channel in ('whatsapp', 'email') $$")
+        psql("create or replace function app.deliver_whatsapp(x public.messages) returns jsonb language plpgsql volatile security definer set search_path = '' as $$ "
+             "begin insert into app.e2e_sent (channel, to_address, body) values ('whatsapp', x.to_address, x.body); return jsonb_build_object('ok', true, 'id', 'E2E'); end $$")
+    else:
+        psql("create or replace function app.channel_ready(p_studio uuid, p_channel text) returns boolean language sql stable security definer set search_path = '' as $$ "
+             "select coalesce((app.channel_state(p_studio)->>p_channel)::boolean, false) $$")
+
+def last_code(phone: str) -> str:
+    return psql(f"select substring(body from '^([0-9]{{6}}) is your') from app.e2e_sent where to_address = '{phone}' order by id desc limit 1")
+
 with sync_playwright() as p:
     browser = p.chromium.launch()
+    # The door QR is on, with the studio's eSSL device.
+    DOOR = "e2edoorcode0123456789"
+    psql(f"update studios set settings = jsonb_set(settings, '{{door}}', coalesce(settings->'door', '{{}}') || '{{\"code\": \"{DOOR}\"}}') where slug = 'shaan-fitness'")
+    psql("insert into biometric_devices (studio_id, serial, name, last_seen_at) select id, 'E2EDOOR1', 'Entrance', now() from studios where slug = 'shaan-fitness' on conflict do nothing")
     # Day Club on sale now, for this run (on the real site it opens on its date).
     psql("update studios set settings = jsonb_set(settings, '{booking,programs}', (select jsonb_agg(case when p->>'code' = 'dayclub' then p || '{\"sale_from\": null}'::jsonb else p end) from jsonb_array_elements(app.booking_settings(id)->'programs') p)) where slug = 'shaan-fitness'")
     # The studio's clock reads 4 AM for this run, so no time has started yet today, whatever hour the test runs at.
@@ -297,6 +322,8 @@ with sync_playwright() as p:
     expect(page.locator(".sf-show-name")).to_have_text("Day Club")
 
     # The Day Club tab: the ad link opens straight on the times; the filled times can't be chosen ------------------------
+    # From here the gym's WhatsApp and email are "connected": codes and messages go to a table instead.
+    connect_channels(True)
     page.goto(BASE + "/day-club?utm_source=instagram&utm_campaign=dayclub-999&ref=sunitha")
     expect(dialog).to_be_visible()
     expect(page.locator(".sf-show-name")).to_have_text("Day Club")
@@ -311,6 +338,17 @@ with sync_playwright() as p:
     page.fill("#sf-p-phone", "9703155577")
     page.fill("#sf-p-email", "suresh@example.com")
     page.locator("#sf-p-agree").check()
+    # The mobile number is confirmed with a code on WhatsApp before paying.
+    page.get_by_role("button", name="Pay ₹999").click()
+    expect(page.locator("#sf-p-err")).to_have_text("Confirm your mobile number: tap “Send code on WhatsApp”.")
+    page.get_by_role("button", name="Send code on WhatsApp").click()
+    expect(page.get_by_text("Enter the 6-digit code sent to 97••••••77")).to_be_visible()
+    page.fill("#sf-otp-whatsapp", "000000")
+    page.locator("[data-otp=whatsapp]").get_by_role("button", name="Confirm").click()
+    expect(page.locator("[data-otp=whatsapp] .sf-field-err")).to_contain_text("That code is wrong")
+    page.fill("#sf-otp-whatsapp", last_code("9703155577"))
+    page.locator("[data-otp=whatsapp]").get_by_role("button", name="Confirm").click()
+    expect(page.get_by_text("Mobile number confirmed")).to_be_visible()
     shot(page, "popup-phone-dayclub-pay", full=False)
     page.get_by_role("button", name="Pay ₹999").click()
     page.wait_for_url(re.compile(r"/booking/receipt/[0-9a-f]{32}$"))
@@ -333,10 +371,51 @@ with sync_playwright() as p:
     acct.get_by_role("button", name="Show password").click()
     expect(acct.locator("#sf-pw-input")).to_have_attribute("type", "text")
     acct.get_by_role("button", name="Create password and open my app").click()
-    page.wait_for_url(re.compile(r"/app/memberships$"), timeout=20000)
-    expect(page.get_by_role("heading", name="My memberships")).to_be_visible()
-    expect(page.locator("main")).to_contain_text("Day Club")
-    shot(page, "app-memberships", full=False)
+    page.wait_for_url(re.compile(r"/app/memberships\?receipt=[0-9a-f-]{36}$"), timeout=20000)
+    # The app opens on that receipt: download, print, or go on to the app.
+    sheet = page.get_by_role("dialog", name="Your receipt")
+    expect(sheet).to_be_visible()
+    expect(sheet.locator(".print-page")).to_contain_text("Sunitha Rao")
+    shot(page, "app-receipt-popup", full=False)
+    with page.expect_download(timeout=30000) as dl:
+        sheet.get_by_role("button", name="Download PDF").click()
+    assert dl.value.suggested_filename.endswith(".pdf")
+    expect(page.get_by_role("heading", name="My memberships")).to_be_attached()
+    assert psql("select phone_verified_at is not null from members where phone = '9703155577'") == "t", "the confirmed mobile number is on the client's record"
+    sheet.get_by_role("button", name="Go to my app").click()
+    # Before using the gym: their details.
+    page.wait_for_url(re.compile(r"/app/details\?next="), timeout=15000)
+    expect(page.get_by_role("heading", name="Your details")).to_be_visible()
+    page.get_by_role("button", name="Save and continue").click()
+    expect(page.get_by_text("Enter your date of birth.")).to_be_visible()
+    page.set_input_files("[data-photo-input]", files=[{"name": "me.jpg", "mimeType": "image/jpeg", "buffer": JPEG}])
+    expect(page.get_by_role("button", name="Change photo")).to_be_visible(timeout=15000)
+    page.fill("#det-dob", "1994-03-12")
+    page.get_by_text("Male", exact=True).click()
+    page.fill("#det-st1", "Flat 4, Sai Residency, Main Road")
+    page.fill("#det-pin", "533003")
+    page.fill("#det-emn", "Lalitha")
+    page.fill("#det-emp", "97031 55578")
+    page.select_option("#det-emr", "Spouse")
+    shot(page, "app-details", full=False)
+    page.get_by_role("button", name="Save and continue").click()
+    page.wait_for_url(re.compile(r"/app$"), timeout=15000)
+    assert psql("select pincode || '|' || emergency_phone || '|' || (photo_url like '%/selfie-%.jpg')::text from members where phone = '9703155577'") == "533003|9703155578|true"
+
+    # The door QR: scanned, checked in, the device opens the door ------------------------------------------------------
+    page.goto(BASE + f"/door/{DOOR}")
+    expect(page.get_by_role("heading", name="Welcome, Suresh! The door is opening.")).to_be_visible(timeout=15000)
+    assert psql("select count(*) || '|' || min(source) from attendance a join members m on m.id = a.member_id where m.phone = '9703155577' and a.date = current_date") == "1|qr"
+    poll = psql("select public.device_poll('E2EDOOR1', '{}')")
+    assert "CONTROL DEVICE 01010105" in poll, poll
+    cmd = psql("select cmd_no from device_operations where operation = 'open_door' and status = 'sent' order by created_at desc limit 1")
+    psql(f"select public.device_report('E2EDOOR1', 'ID={cmd}&Return=0&CMD=CONTROL')")
+    expect(page.get_by_role("heading", name="The door is open. Have a great session!")).to_be_visible(timeout=10000)
+    shot(page, "door-open", full=False)
+    page.goto(BASE + "/app")
+    expect(page.locator("[data-session]")).to_contain_text("You’re checked in")
+    expect(page.locator("[data-session]")).to_contain_text("Session ends at")
+    shot(page, "app-home-session", full=False)
     assert psql("select au.email || '|' || (au.encrypted_password like '$2%')::text from members m join auth.users au on au.id = m.user_id where m.phone = '9703155577'") == \
         "9703155577@mobile.shaanfitness.com|true", "the client's login is their mobile number, with the password they chose"
     assert page.evaluate("localStorage.getItem('sf.app')") == "member"
@@ -365,18 +444,31 @@ with sync_playwright() as p:
     page.wait_for_url(re.compile(re.escape(BASE) + r"/$"), timeout=15000)
     expect(page.locator("#sf-h1")).to_be_visible()
     assert page.evaluate("localStorage.getItem('sf.app')") is None
+    # Forgot password: a code on WhatsApp, a new password, signed in.
+    page.goto(BASE + "/forgot-password")
+    page.fill("#femail", "97031 55577")
+    page.locator("form button[type=submit]").click()
+    expect(page.get_by_text("We sent a code to WhatsApp 97••••••77.")).to_be_visible()
+    page.fill("#fcode", last_code("9703155577"))
+    page.fill("#fpass", "Suresh-new-22")
+    page.get_by_role("button", name="Save and sign in").click()
+    page.wait_for_url(re.compile(r"/app$"), timeout=15000)
+    page.goto(BASE + "/app/profile")
+    page.get_by_role("button", name="Sign out").click()
+    page.wait_for_url(re.compile(re.escape(BASE) + r"/$"), timeout=15000)
     # Signing in with the mobile number.
     page.goto(BASE + "/login")
     page.fill("#email", "+91 97031 55577")
     page.fill("#password", "wrong-pass-0")
     page.locator("form button[type=submit]").click()
     expect(page.get_by_text("That mobile number or email and password don’t match.")).to_be_visible()
-    page.fill("#password", "Suresh-pass-1")
+    page.fill("#password", "Suresh-new-22")
     page.locator("form button[type=submit]").click()
     page.wait_for_url(re.compile(r"/app$"), timeout=15000)
     page.goto(BASE + "/app/profile")
     page.get_by_role("button", name="Sign out").click()
     page.wait_for_url(re.compile(re.escape(BASE) + r"/$"), timeout=15000)
+    connect_channels(False)
     page.goto(BASE + "/day-club")
     dialog.get_by_role("tab", name="Coaching plans").click()
     expect(page.locator(".sf-q-title")).to_be_visible()
@@ -474,14 +566,34 @@ with sync_playwright() as p:
     lp.goto(link)
     expect(lp.get_by_text("This link has expired or was already used.")).to_be_visible()
     lp.close()
+    # The door QR in Biometric Manager: the QR, the openings, a test from the dashboard.
+    page.goto(BASE + "/centers/biometric")
+    door = page.locator("[aria-labelledby='door-h']")
+    expect(door.locator("[data-door-url]")).to_contain_text("/door/e2edoorcode0123456789")
+    expect(door.locator("[data-door-recent]")).to_contain_text("Suresh Babu")
+    door.get_by_role("button", name="Open the door now").click()
+    expect(door.locator("[data-door-recent]")).to_contain_text("Test from the dashboard", timeout=15000)
+    door.scroll_into_view_if_needed()
+    shot(page, "dashboard-door-qr", full=False)
+    # The desk sets a client's app password.
+    ravi = psql("select id from members where phone = '9703155501'")
+    page.goto(BASE + f"/clients/{ravi}")
+    card = page.locator("[aria-labelledby='client-login-h']")
+    card.get_by_role("button", name="Set password").click()
+    card.locator("#cl-pw").fill("Ravi-desk-pass1")
+    card.get_by_role("button", name="Save password").click()
+    expect(card.locator("[data-login-status]")).to_contain_text("Signs in with mobile 97031 55501", timeout=10000)
+    assert psql("select encrypted_password = extensions.crypt('Ravi-desk-pass1', encrypted_password) from auth.users where email = '9703155501@mobile.shaanfitness.com'") == "t"
     page.close()
     browser.close()
 
 real = [e for e in errors if "checkout.razorpay.com" not in e]
-# The wrong password tried on purpose (signing in with the mobile number) answers 400 once.
-wrong = [e for e in real if e.startswith("400 POST") and "/auth/v1/token?grant_type=password" in e]
-assert len(wrong) <= 1, wrong
-real = [e for e in real if e not in wrong]
+# Answers of 400 the test asks for on purpose, once each: the wrong password (signing in with the mobile number), the
+# wrong WhatsApp code, and saving the details form empty.
+for part in ["/auth/v1/token?grant_type=password", "/rest/v1/rpc/otp_verify", "/rest/v1/rpc/save_my_details"]:
+    wrong = [e for e in real if e.startswith("400 POST") and part in e]
+    assert len(wrong) <= 1, wrong
+    real = [e for e in real if e not in wrong]
 print(json.dumps({"errors": real}, indent=1))
 print("booking e2e:", "FAILED" if real else "ok", f"({step} screenshots in {OUT})")
 sys.exit(1 if real else 0)

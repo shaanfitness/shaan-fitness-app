@@ -56,6 +56,11 @@ def row(text):
 
 
 ROHIT = sql("select id from members where email = 'member@example.com'")
+# Rohit has given his details (photo, date of birth, address, emergency contact), as clients do before using the gym.
+sql(f"update members set photo_url = coalesce(photo_url, studio_id || '/' || id || '/selfie-1.jpg'), date_of_birth = coalesce(date_of_birth, date '1992-06-01'), "
+    f"gender = coalesce(gender, 'male'), street1 = coalesce(street1, '5 Temple Street'), city = coalesce(city, 'Kakinada'), pincode = coalesce(pincode, '533001'), "
+    f"emergency_first_name = coalesce(emergency_first_name, 'Anil'), emergency_phone = coalesce(emergency_phone, '9848000111'), "
+    f"emergency_relationship = coalesce(emergency_relationship, 'Brother') where id = '{ROHIT}'")
 COACH = sql("select id from staff where first_name = 'Ravi' and role = 'coach' limit 1")
 # The next day with classes: the demo gym is closed on Sundays.
 TOMORROW = sql("select min(d)::date from generate_series(app.today('00000000-0000-4000-8000-000000000001') + 1, app.today('00000000-0000-4000-8000-000000000001') + 7, interval '1 day') d where extract(isodow from d) <> 7")

@@ -1,4 +1,6 @@
-import { Link, NavLink, Outlet } from 'react-router-dom'
+import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { myDetails } from '../db/access'
 import { useTranslation } from 'react-i18next'
 import { useStudio } from '../db/studio'
 import { setCurrency } from '../lib/format'
@@ -8,8 +10,14 @@ import { NotificationBell } from '../screens/member/Notifications'
 
 // The member app (/app): phone-first with tabs along the bottom; on a computer the same
 // tabs sit in a top bar and the pages stay in a comfortable reading width.
+// A client with a plan but without their details (photo, date of birth, address, emergency contact) is taken to
+// "Your details" first;
+// their receipts, profile and notices stay open meanwhile.
+const OPEN_WITHOUT_DETAILS = /^\/app\/(details|memberships|profile|notifications|notices|rules|contact|feedback)(\/|$)/
 export function MemberShell() {
   const me = useMe()
+  const { pathname, search } = useLocation()
+  const det = useQuery({ queryKey: ['my-details'], queryFn: myDetails, staleTime: 5 * 60_000, retry: false })
   const { data: studio } = useStudio()
   setCurrency(studio?.currency)
   const { t } = useTranslation()
@@ -20,6 +28,9 @@ export function MemberShell() {
     { to: '/app/chat', label: t('nav.chat'), icon: 'chat' },
     { to: '/app/profile', label: t('nav.profile'), icon: 'person' },
   ]
+  if (det.data && det.data.has_plan && det.data.missing.length > 0 && !OPEN_WITHOUT_DETAILS.test(pathname)) {
+    return <Navigate to={`/app/details?next=${encodeURIComponent(pathname + search)}`} replace />
+  }
   return (
     <div className="min-h-dvh">
       <header className="sticky top-0 z-40 hidden border-b border-line bg-nav/95 backdrop-blur lg:block">

@@ -143,6 +143,12 @@ const en = {
     requestInfo: 'No payment now. This time is by request: we call you to confirm it and take the payment.',
     presaleInfo: 'No payment now. Booking opens on {{date}}: we call you to confirm your seat and take the payment.',
     name: 'Full name', phone: 'Mobile number', email: 'Email', emailHint: 'Optional, for your receipt. It also comes on WhatsApp.',
+    otp: {
+      send: 'Send code on WhatsApp', sendEmail: 'Confirm email with a code (optional)', sending: 'Sending…',
+      sent: 'Enter the 6-digit code sent to {{to}}', verify: 'Confirm', verifying: 'Checking…', resend: 'Send again', resendIn: 'Send again in {{s}}s',
+      verified: 'Mobile number confirmed', emailVerified: 'Email confirmed', sixDigits: 'Enter the 6-digit code.',
+      needed: 'Confirm your mobile number: tap “Send code on WhatsApp”.', unavailable: 'Codes can’t be sent right now. Please try again in a minute.',
+    },
     summary: 'Your booking', steam: 'Steam', program: 'Program', length: 'Length', time: 'Time', starts: 'Starts', ends: 'Valid until', total: 'Total',
     rulesTitle: 'Membership rules',
     rules: {
@@ -187,7 +193,7 @@ const en = {
       what: 'In the app: your plan, receipts and purchase history.',
       password: 'Choose a password', hint: 'At least 8 characters.', show: 'Show password', hide: 'Hide password',
       tooShort: 'Use at least 8 characters.', create: 'Create password and open my app', creating: 'Opening your app…',
-      later: 'Not now', setUp: 'Create your app password', open: 'Open my app', signInEmail: 'Sign in to the app with your email',
+      later: 'Not now, show my receipt', setUp: 'Create your app password', open: 'Open my app', signInEmail: 'Sign in to the app with your email',
       failed: 'Your password is saved, but signing in didn\'t work here. Sign in with your mobile number and password.',
     },
     next: 'What happens next',
@@ -355,6 +361,12 @@ const te: BookCopy = {
     requestInfo: 'ఇప్పుడు చెల్లింపు లేదు. ఈ సమయం అభ్యర్థనపై: నిర్ధారించి చెల్లింపు తీసుకోవడానికి కాల్ చేస్తాం.',
     presaleInfo: 'ఇప్పుడు చెల్లింపు లేదు. బుకింగ్ {{date}}న మొదలవుతుంది: సీటు నిర్ధారించి చెల్లింపు తీసుకోవడానికి కాల్ చేస్తాం.',
     name: 'పూర్తి పేరు', phone: 'మొబైల్ నంబర్', email: 'ఈమెయిల్', emailHint: 'ఐచ్ఛికం, మీ రసీదు కోసం. ఇది WhatsAppలో కూడా వస్తుంది.',
+    otp: {
+      send: 'WhatsAppలో కోడ్ పంపండి', sendEmail: 'కోడ్‌తో ఈమెయిల్ నిర్ధారించండి (ఐచ్ఛికం)', sending: 'పంపుతోంది…',
+      sent: '{{to}} కు పంపిన 6 అంకెల కోడ్ ఇవ్వండి', verify: 'నిర్ధారించండి', verifying: 'చెక్ చేస్తోంది…', resend: 'మళ్ళీ పంపండి', resendIn: '{{s}} సెకన్లలో మళ్ళీ పంపండి',
+      verified: 'మొబైల్ నంబర్ నిర్ధారించబడింది', emailVerified: 'ఈమెయిల్ నిర్ధారించబడింది', sixDigits: '6 అంకెల కోడ్ ఇవ్వండి.',
+      needed: 'మీ మొబైల్ నంబర్ నిర్ధారించండి: “WhatsAppలో కోడ్ పంపండి” నొక్కండి.', unavailable: 'ఇప్పుడు కోడ్‌లు పంపలేకపోతున్నాం. ఒక నిమిషంలో మళ్ళీ ప్రయత్నించండి.',
+    },
     summary: 'మీ బుకింగ్', steam: 'స్టీమ్', program: 'ప్రోగ్రామ్', length: 'వ్యవధి', time: 'సమయం', starts: 'మొదలు', ends: 'చెల్లుబాటు', total: 'మొత్తం',
     rulesTitle: 'మెంబర్‌షిప్ నియమాలు',
     rules: {
@@ -399,7 +411,7 @@ const te: BookCopy = {
       what: 'యాప్‌లో: మీ ప్లాన్, రసీదులు, కొనుగోలు చరిత్ర.',
       password: 'పాస్‌వర్డ్ ఎంచుకోండి', hint: 'కనీసం 8 అక్షరాలు.', show: 'పాస్‌వర్డ్ చూపించు', hide: 'పాస్‌వర్డ్ దాచు',
       tooShort: 'కనీసం 8 అక్షరాలు వాడండి.', create: 'పాస్‌వర్డ్ సృష్టించి యాప్ తెరవండి', creating: 'మీ యాప్ తెరుస్తోంది…',
-      later: 'ఇప్పుడు కాదు', setUp: 'యాప్ పాస్‌వర్డ్ సృష్టించండి', open: 'నా యాప్ తెరవండి', signInEmail: 'మీ ఈమెయిల్‌తో యాప్‌లో సైన్ ఇన్ చేయండి',
+      later: 'ఇప్పుడు కాదు, రసీదు చూపించండి', setUp: 'యాప్ పాస్‌వర్డ్ సృష్టించండి', open: 'నా యాప్ తెరవండి', signInEmail: 'మీ ఈమెయిల్‌తో యాప్‌లో సైన్ ఇన్ చేయండి',
       failed: 'మీ పాస్‌వర్డ్ సేవ్ అయింది, కానీ ఇక్కడ సైన్ ఇన్ కాలేదు. మీ మొబైల్ నంబర్, పాస్‌వర్డ్‌తో సైన్ ఇన్ చేయండి.',
     },
     next: 'తర్వాత ఏమిటి',

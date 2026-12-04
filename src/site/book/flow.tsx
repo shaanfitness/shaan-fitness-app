@@ -14,6 +14,8 @@ import { useCopy } from '../layout'
 import { BOOK_COPY, type BookCopy } from './copy'
 import { clockOf, consultSummary, dateOf, fmtDate, isoOf } from './format'
 import { session, source, track } from './track'
+import { bookingOtpState } from '../../db/access'
+import { CodeCheck, type Proof } from './CodeCheck'
 import {
   EMPTY, PLAN_STYLE, QUESTIONS, recommend,
   type Answers, type Blocker, type Body, type QuestionKey, type Reason, type Recommendation, type When,
@@ -545,6 +547,13 @@ function Pay({ b, lang, cat, program, choice, answers, rec, site }: {
   const [state, setState] = useState<'idle' | 'starting' | 'paying' | 'confirming'>('idle')
   const [hold, setHold] = useState<string | null>(null)
   const [now, setNow] = useState(() => Date.now())
+  // Once the gym's WhatsApp is connected, the mobile number is confirmed with a code before paying; the email may be.
+  const otp = useQuery({ queryKey: ['booking-otp'], queryFn: bookingOtpState, staleTime: 60_000, retry: false })
+  const [phoneProof, setPhoneProof] = useState<Proof | null>(null)
+  const [emailProof, setEmailProof] = useState<Proof | null>(null)
+  const phone10 = (() => { const d = f.phone.replace(/\D/g, ''); const t = d.length === 12 && d.startsWith('91') ? d.slice(2) : d.length === 11 && d.startsWith('0') ? d.slice(1) : d; return /^[6-9]\d{9}$/.test(t) ? t : null })()
+  const email1 = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email.trim()) ? f.email.trim().toLowerCase() : null
+  const needCode = !!otp.data?.mobile
   useEffect(() => { if (!hold) return; const t = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(t) }, [hold])
   const holdLeft = hold ? Math.max(0, Math.floor((new Date(hold).getTime() - now) / 1000)) : null
 
@@ -563,12 +572,14 @@ function Pay({ b, lang, cat, program, choice, answers, rec, site }: {
     if (f.name.trim().length < 2) return flag('name', b.pay.errors.name)
     if (!/^[6-9]\d{9}$/.test(digits.slice(-10)) || digits.length < 10) return flag('phone', b.pay.errors.phone)
     if (f.email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email.trim())) return flag('email', b.pay.errors.email)
+    if (needCode && (!phoneProof || phoneProof.for !== phone10)) return flag('phone', b.pay.otp.needed)
+    const proofs = { phone_proof: phoneProof?.token ?? null, email_proof: emailProof && emailProof.for === email1 ? emailProof.token : null }
     if (ask) {
       setState('starting')
       try {
         const r = await bookingRequest({
           slot_id: choice.slot, term: term.code, start, name: f.name, phone: f.phone, email: f.email || null, website: f.website,
-          page: program.code === 'dayclub' ? PATHS.dayclub : PATHS.book, session: session(), source: source(),
+          page: program.code === 'dayclub' ? PATHS.dayclub : PATHS.book, session: session(), source: source(), ...proofs,
         })
         try { sessionStorage.removeItem(KEY) } catch { /* nothing kept */ }
         if (r.token) navigate(`/booking/receipt/${r.token}`); else { setState('idle'); setError(b.pay.failed) }
@@ -585,7 +596,7 @@ function Pay({ b, lang, cat, program, choice, answers, rec, site }: {
     try {
       res = await bookingStart({
         slot_id: choice.slot, term: term.code, start, name: f.name, phone: f.phone, email: f.email || null, agree: f.agree, website: f.website,
-        consult: { answers, summary: consultSummary(answers) }, recommended: rec.pick, page: PATHS.book, session: session(), source: source(),
+        consult: { answers, summary: consultSummary(answers) }, recommended: rec.pick, page: PATHS.book, session: session(), source: source(), ...proofs,
       })
     } catch (e) {
       const m = (e as Error).message
@@ -637,11 +648,13 @@ function Pay({ b, lang, cat, program, choice, answers, rec, site }: {
           <label htmlFor="sf-p-phone">{b.pay.phone}</label>
           <input id="sf-p-phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={16} placeholder="98480 12345" value={f.phone} onChange={(e) => { setF({ ...f, phone: e.target.value }); if (bad === 'phone') setBad(null) }} {...field('phone')} />
           {bad === 'phone' && <p id="sf-p-err" className="sf-field-err" role="alert">{error}</p>}
+          {needCode && <CodeCheck b={b} channel="whatsapp" value={f.phone} valid={phone10} proof={phoneProof} onProof={(x) => { setPhoneProof(x); if (x && bad === 'phone') setBad(null) }} />}
         </div>
         <div className="sf-gfield">
           <label htmlFor="sf-p-email">{b.pay.email}</label>
           <input id="sf-p-email" type="email" inputMode="email" autoComplete="email" maxLength={120} value={f.email} onChange={(e) => { setF({ ...f, email: e.target.value }); if (bad === 'email') setBad(null) }} {...field('email')} />
           {bad === 'email' ? <p id="sf-p-err" className="sf-field-err" role="alert">{error}</p> : <p id="sf-p-email-hint" className="sf-gfield-hint">{b.pay.emailHint}</p>}
+          {otp.data?.email && email1 && <CodeCheck b={b} channel="email" value={f.email} valid={email1} proof={emailProof} onProof={setEmailProof} optional />}
         </div>
         {!ask && <div className="sf-rules">
           <p className="sf-rules-t">{b.pay.rulesTitle}</p>

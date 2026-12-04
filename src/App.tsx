@@ -123,8 +123,9 @@ const BookingReceipt = lazy(() => import('./site/book/Receipt'))
 const onlineBooking = () => import('./screens/staff/OnlineBooking')
 const OB = { settings: lazy(onlineBooking), list: page(onlineBooking, 'OnlineBookingsList') }
 const importsP = () => import('./screens/staff/Imports')
+const DoorPage = lazy(() => import('./screens/Door'))
 const MA = {
-  book: lazy(memberBook), memberships: page(memberAccount, 'MemberMemberships'), attendance: page(memberAccount, 'MemberAttendance'),
+  book: lazy(memberBook), details: lazy(() => import('./screens/member/Details')), memberships: page(memberAccount, 'MemberMemberships'), attendance: page(memberAccount, 'MemberAttendance'),
   traffic: page(memberAccount, 'MemberTraffic'), refer: page(memberAccount, 'MemberRefer'), coaches: page(memberAccount, 'MemberCoaches'),
   alerts: page(alertsP, 'StaffNotifications'), importBatches: page(importsP, 'ImportBatches'), importPlans: page(importsP, 'ImportPlans'),
 }
@@ -381,7 +382,11 @@ function Gate() {
 
 function SignedOutOnly({ children }: { children: ReactNode }) {
   const { user } = useAuth()
-  return user ? <Navigate to={homeFor(user.role)} replace /> : <>{children}</>
+  if (!user) return <>{children}</>
+  // Signed in from the door QR: back to the door, which opens it.
+  let next: string | null = null
+  try { next = sessionStorage.getItem('sf.next') } catch { /* nothing kept */ }   // the door page clears it
+  return <Navigate to={next && /^\/door\/[A-Za-z0-9]{12,40}$/.test(next) ? next : homeFor(user.role)} replace />
 }
 
 // A new page starts at the top (links to #sections on the same page still scroll to them).
@@ -406,6 +411,7 @@ export default function App() {
       <Route path="/shipping-policy" element={<Delivery />} />
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/set-password/:token" element={<SetPasswordLink />} />
+      <Route path="/door/:code" element={<Suspense fallback={null}><DoorPage /></Suspense>} />
       <Route element={<Gate />}>
         <Route path="/login" element={<SignedOutOnly><Login /></SignedOutOnly>} />
         <Route path="/join" element={<SignedOutOnly><Join /></SignedOutOnly>} />
@@ -439,6 +445,7 @@ export default function App() {
           <Route path="plans" element={<AppPlans />} />
           <Route path="coaches" element={<Lazy c={MA.coaches} />} />
           <Route path="memberships" element={<Lazy c={MA.memberships} />} />
+          <Route path="details" element={<Lazy c={MA.details} />} />
           <Route path="attendance" element={<Lazy c={MA.attendance} />} />
           <Route path="traffic" element={<Lazy c={MA.traffic} />} />
           <Route path="refer" element={<Lazy c={MA.refer} />} />

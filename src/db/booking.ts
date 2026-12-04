@@ -76,7 +76,7 @@ export const bookingReceipt = (token: string) => publicRpc<BookingReceipt | null
 export const bookingCheck = (token: string) => publicRpc<BookingReceipt | null>('booking_check', { p_token: token })
 /** From the receipt: the client chooses their app password (once, within 30 days of paying). Returns the login. */
 export const bookingSetPassword = (token: string, password: string) =>
-  publicRpc<{ email: string }>('booking_set_password', { p: { token, password } })
+  publicRpc<{ email: string; payment_id?: string | null }>('booking_set_password', { p: { token, password } })
 /** The front desk's set-password link: who it is for, and choosing the password. */
 export const loginLinkCheck = (token: string) => publicRpc<{ name: string; mobile: string } | null>('login_link_check', { p_token: token })
 export const loginLinkSetPassword = (token: string, password: string) =>
