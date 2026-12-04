@@ -45,7 +45,7 @@ import Website from './site/Website'
 import { NotFoundPage, SITE_ROUTES, SitePage } from './site/pages'
 import Privacy from './site/Privacy'
 import { Delivery, Refunds, Terms } from './site/Policies'
-import { ForgotPassword, Join, Login, ResetPassword } from './site/Auth'
+import { ForgotPassword, Join, Login, ResetPassword, SetPasswordLink } from './site/Auth'
 import WebsiteSettings from './screens/staff/WebsiteSettings'
 import { BiometricManager, CenterEdit, CenterList, CenterView, CurrencySetting, EmailManager, InvoiceSettings, OtpManager } from './screens/staff/Center'
 import { AppPermissions, CenterSettings, MeasurementSettings } from './screens/staff/CenterSettings'
@@ -405,6 +405,7 @@ export default function App() {
       <Route path="/refund-policy" element={<Refunds />} />
       <Route path="/shipping-policy" element={<Delivery />} />
       <Route path="/reset-password" element={<ResetPassword />} />
+      <Route path="/set-password/:token" element={<SetPasswordLink />} />
       <Route element={<Gate />}>
         <Route path="/login" element={<SignedOutOnly><Login /></SignedOutOnly>} />
         <Route path="/join" element={<SignedOutOnly><Join /></SignedOutOnly>} />

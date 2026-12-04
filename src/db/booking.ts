@@ -53,8 +53,10 @@ export interface BookingReceipt {
   hold_until: string | null; paid_at: string | null; receipt_no: string | null; invoice_no: string | null; member_code: string | null
   payment_ref: string | null; method: string | null; created_at: string
   studio: { name: string; branch: string | null; address: string; phone: string | null; email: string | null; gstin: string | null }
-  /** Who signs the receipt: the team member whose link the client came through, else "Website". */
+  /** Who signs the receipt: the team member whose link the client came through, else "Website Enrolled". */
   signed_by?: string
+  /** The client's app login: none yet, made and waiting for a password, or ready; by mobile number or their own email. */
+  login?: { state: 'none' | 'new' | 'ready'; by: 'mobile' | 'email'; can_set: boolean } | null
   /** The receipt's WhatsApp and email messages (queued, sent, failed…), and whether those channels are connected. */
   sent?: { whatsapp: string | null; email: string | null }
   channels?: { whatsapp: boolean; email: boolean }
@@ -72,6 +74,13 @@ export const bookingConfirm = (p: { token: string; order_id: string; payment_id:
   publicRpc<{ status: 'paid'; token: string }>('booking_confirm', { p })
 export const bookingReceipt = (token: string) => publicRpc<BookingReceipt | null>('booking_receipt', { p_token: token })
 export const bookingCheck = (token: string) => publicRpc<BookingReceipt | null>('booking_check', { p_token: token })
+/** From the receipt: the client chooses their app password (once, within 30 days of paying). Returns the login. */
+export const bookingSetPassword = (token: string, password: string) =>
+  publicRpc<{ email: string }>('booking_set_password', { p: { token, password } })
+/** The front desk's set-password link: who it is for, and choosing the password. */
+export const loginLinkCheck = (token: string) => publicRpc<{ name: string; mobile: string } | null>('login_link_check', { p_token: token })
+export const loginLinkSetPassword = (token: string, password: string) =>
+  publicRpc<{ email: string }>('login_link_set_password', { p: { token, password } })
 
 /** The price of a slot for a plan length: the start time's own price, or the program's. */
 export const slotPrice = (slot: Pick<BookingSlot, 'prices'>, term: BookingTerm) => slot.prices?.[term.code] ?? term.price ?? null
@@ -179,6 +188,13 @@ async function rpc<T>(fn: string, args: Record<string, unknown>) {
   return res.data as T
 }
 export const bookingAdmin = (studioId: string) => rpc<BookingAdmin>('booking_admin', { p_studio: studioId })
+export interface ClientLogin {
+  state: 'none' | 'new' | 'ready'; by: 'mobile' | 'email'; mobile: string | null; can_link: boolean
+  password_set_at: string | null; link_until: string | null
+}
+export const clientLogin = (memberId: string) => rpc<ClientLogin>('client_login', { p_member: memberId })
+export const clientLoginLink = (memberId: string) =>
+  rpc<{ token: string; mobile: string; name: string; password_set: boolean }>('client_login_link', { p_member: memberId })
 export const saveBookingSettings = (studioId: string, p: Partial<BookingSettings>) => rpc<null>('save_booking_settings', { p_studio: studioId, p })
 export const saveOnlineSlots = (studioId: string, slots: unknown[]) => rpc<null>('save_online_slots', { p_studio: studioId, p: slots })
 export const setStudioSecret = (studioId: string, key: 'razorpay_key_secret' | 'razorpay_webhook_secret', value: string) =>

@@ -253,8 +253,8 @@ with sync_playwright() as p:
     page.get_by_role("button", name="I want this plan").first.click()
     expect(page.get_by_text("We’ll call you to start")).to_be_visible()
     shot(page, "member-app-desktop")
-    page.goto(BASE + "/")
-    expect(page.get_by_role("banner").get_by_role("link", name="My Shaan app")).to_be_visible()
+    page.goto(BASE + "/")                 # a signed-in client sees the app, not the website, until they sign out
+    page.wait_for_url("**/app")
     page.goto(BASE + "/dashboard")
     page.wait_for_url("**/app")
     ctx.close()

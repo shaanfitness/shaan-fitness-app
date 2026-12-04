@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { supabase } from '../lib/supabase'
 import { digitsOnly, prettyPhone, telLink, useSite, whatsappLink } from '../db/site'
@@ -9,6 +10,9 @@ import { Icon } from '../components/ui'
 import { LangToggle, Wordmark, useSiteLook } from './chrome'
 import { PRIVACY_VERSION } from './Privacy'
 import { planDuration } from './Website'
+import { loginEmail, mobileDigits } from '../lib/mobileLogin'
+import { loginLinkCheck, loginLinkSetPassword } from '../db/booking'
+import { useAuth } from '../auth'
 
 // Sign in, join and password pages: one for everyone. After signing in, the app sends each
 // person to their own place (members to the app, coaches to their day, staff to the CRM).
@@ -92,7 +96,7 @@ export function Login() {
     setError(null); setUnconfirmed(null); setResent(false)
     if (!email.trim() || !password) return setError(t('auth.enterBoth'))
     setBusy(true)
-    const { error: e } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+    const { error: e } = await supabase.auth.signInWithPassword({ email: loginEmail(email), password })
     setBusy(false)
     if (!e) return
     if (/not confirmed/i.test(e.message)) return setUnconfirmed(email.trim())
@@ -107,7 +111,7 @@ export function Login() {
   return (
     <AuthFrame title={t('auth.loginTitle')} sub={t('auth.loginSub')}>
       <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); submit() }} noValidate>
-        <Field label={t('auth.email')} id="email"><TextInput id="email" type="email" inputMode="email" autoComplete="username" value={email} onChange={setEmail} /></Field>
+        <Field label={t('auth.loginId')} id="email" hint={t('auth.loginIdHint')}><TextInput id="email" type="text" inputMode="email" autoComplete="username" plain value={email} onChange={setEmail} /></Field>
         <Field label={t('auth.password')} id="password"><Password id="password" autoComplete="current-password" value={password} onChange={setPassword} /></Field>
         <Link to="/forgot-password" className="-mt-1 inline-flex min-h-11 items-center self-end text-[13px] font-semibold no-underline">{t('auth.forgot')}</Link>
         {error && <Notice tone="error">{error}</Notice>}
@@ -281,6 +285,7 @@ export function ForgotPassword() {
   const [busy, setBusy] = useState(false)
   const submit = async () => {
     setError(null)
+    if (mobileDigits(email.trim())) return setError(t('auth.forgotMobile'))
     if (!EMAIL_RE.test(email.trim())) return setError(t('auth.errEmail'))
     setBusy(true)
     const { error: e } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${origin()}/reset-password` })
@@ -289,7 +294,7 @@ export function ForgotPassword() {
     setSent(true)
   }
   return (
-    <AuthFrame title={t('auth.forgotTitle')} sub={t('auth.forgotSub')}>
+    <AuthFrame title={t('auth.forgotTitle')} sub={<>{t('auth.forgotSub')} {t('auth.forgotMobile')}</>}>
       {sent ? <Notice tone="success">{t('auth.sent')}</Notice> : (
         <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); submit() }} noValidate>
           <Field label={t('auth.email')} id="femail"><TextInput id="femail" type="email" inputMode="email" autoComplete="email" value={email} onChange={setEmail} /></Field>
@@ -327,6 +332,52 @@ export function ResetPassword() {
         <Field label={t('auth.again')} id="np2"><Password id="np2" autoComplete="new-password" value={again} onChange={setAgain} /></Field>
         {error && <Notice tone="error">{error}</Notice>}
         <button type="submit" className="btn-gold min-h-[54px] text-[15px]" disabled={busy}>{busy ? t('auth.saving') : t('auth.save')}</button>
+      </form>
+    </AuthFrame>
+  )
+}
+
+/** The front desk's set-password link (/set-password/<token>): the client chooses a password, is signed in and the app opens. */
+export function SetPasswordLink() {
+  const { t } = useTranslation()
+  const { token = '' } = useParams()
+  const navigate = useNavigate()
+  const { user } = useAuth()
+  const who = useQuery({ queryKey: ['login-link', token], queryFn: () => loginLinkCheck(token), retry: false, staleTime: Infinity })
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState(false)
+  useEffect(() => { if (done && user) navigate('/app', { replace: true }) }, [done, user, navigate])
+  const submit = async () => {
+    setError(null)
+    if (password.length < 8) return setError(t('auth.errPwd'))
+    setBusy(true)
+    try {
+      const res = await loginLinkSetPassword(token, password)
+      const { error: e } = await supabase.auth.signInWithPassword({ email: res.email, password })
+      if (e) throw new Error(authError(e.message, t))
+      setDone(true)
+    } catch (e) {
+      setError((e as Error).message)
+      setBusy(false)
+    }
+  }
+  if (who.isLoading) return <AuthFrame title={t('auth.linkTitle')}><p className="m-0 text-muted">…</p></AuthFrame>
+  if (!who.data && !done) {
+    return (
+      <AuthFrame title={t('auth.linkTitle')}>
+        <Notice tone="error">{t('auth.linkBad')}</Notice>
+        <Link to="/login" className="inline-flex min-h-11 items-center text-[14px] font-semibold no-underline">← {t('auth.signIn')}</Link>
+      </AuthFrame>
+    )
+  }
+  return (
+    <AuthFrame title={t('auth.linkTitle')} sub={who.data ? t('auth.linkSub', { name: who.data.name, mobile: who.data.mobile }) : undefined}>
+      <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (!busy) void submit() }} noValidate>
+        <Field label={t('auth.password')} id="lp" hint={t('auth.pwdHint')}><Password id="lp" autoComplete="new-password" value={password} onChange={setPassword} /></Field>
+        {error && <Notice tone="error">{error}</Notice>}
+        <button type="submit" className="btn-gold min-h-[54px] text-[15px]" disabled={busy}>{busy ? t('auth.saving') : t('auth.linkSave')}</button>
       </form>
     </AuthFrame>
   )

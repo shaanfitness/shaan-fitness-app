@@ -923,6 +923,28 @@ html.sf-locked { overflow: hidden; }
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
 .sf-bk-glow { position: absolute; z-index: -1; width: 60%; aspect-ratio: 1; right: -18%; bottom: -30%; border-radius: 50%; background: radial-gradient(circle, rgba(232, 40, 59, .32), transparent 65%); filter: blur(20px); pointer-events: none; }
 .sf-bk-flow { position: relative; z-index: 1; height: 100%; display: flex; flex-direction: column; }
+/* After paying: "Create your password", a small glass pop-up like the booking one. */
+.sf-pw { padding: 0; border: 0; margin: auto; background: transparent; color: var(--sf-porcelain); font-family: var(--sf-body); font-size: 16px; line-height: 1.55;
+  width: min(460px, calc(100vw - 24px)); height: fit-content; max-width: none; max-height: calc(100dvh - 24px); overflow: visible; -webkit-font-smoothing: antialiased; }
+.sf-pw[open] { animation: sf-bk-in .45s var(--sf-ease-out) both; }
+.sf-pw::backdrop { background: radial-gradient(60% 50% at 20% 10%, rgba(59, 91, 255, .28), transparent 70%), radial-gradient(50% 50% at 90% 90%, rgba(232, 40, 59, .18), transparent 70%), rgba(3, 5, 18, .62);
+  -webkit-backdrop-filter: blur(12px) saturate(130%); backdrop-filter: blur(12px) saturate(130%); animation: sf-fade .35s ease both; }
+.sf-pw .sf-bk-glass { height: auto; max-height: calc(100dvh - 24px); overflow-y: auto; border-radius: 28px; }
+.sf-pw-body { position: relative; z-index: 4; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 30px 26px 22px; }
+.sf-pw-body, .sf-pw-body * { box-sizing: border-box; }
+.sf-pw-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 16px; background: rgba(232, 40, 59, .18); border: 1px solid rgba(255, 84, 104, .4); color: #FFD3D8; }
+.sf-pw-h { margin: 4px 0 0; font-family: var(--sf-display); font-size: clamp(26px, 7vw, 34px); line-height: 1.02; }
+.sf-pw-sub { margin: 0; font-size: 15.5px; line-height: 1.55; color: var(--sf-mist); }
+.sf-pw-sub b { color: var(--sf-porcelain); }
+.sf-pw-what { margin: 0; font-size: 14px; color: var(--sf-champagne); font-weight: 700; }
+.sf-pw-field { position: relative; }
+.sf-pw-field input { width: 100%; padding-right: 56px; }
+.sf-pw-eye { position: absolute; top: 50%; right: 4px; translate: 0 -50%; display: grid; place-items: center; width: 46px; height: 46px; border: 0; border-radius: 12px; background: transparent; color: var(--sf-mist); cursor: pointer; }
+.sf-pw-eye:hover, .sf-pw-eye[aria-pressed='true'] { color: var(--sf-porcelain); }
+.sf-pw-eye:focus-visible { outline: 2px solid var(--sf-champagne); outline-offset: -2px; }
+.sf-pw-body .sf-btn { width: 100%; justify-content: center; margin-top: 4px; }
+.sf-pw-later { justify-self: center; min-height: 44px; padding: 0 14px; border: 0; background: transparent; color: var(--sf-mist); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: rgba(255, 255, 255, .3); }
+.sf-pw-later:hover { color: var(--sf-porcelain); }
 .sf-bk-head { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; gap: 14px; padding: 16px clamp(16px, 2.4vw, 26px) 10px; }
 .sf-bk-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .18); background: rgba(255, 255, 255, .07); color: var(--sf-porcelain); cursor: pointer; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25); transition: background .2s, border-color .2s; }
 .sf-bk-icon:hover:not(:disabled) { background: rgba(255, 255, 255, .14); border-color: rgba(255, 255, 255, .35); }

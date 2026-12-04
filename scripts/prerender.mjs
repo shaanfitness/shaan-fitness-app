@@ -59,13 +59,17 @@ const introVeil = `<script>(function(){try{${warm3d}}catch(e){}try{var d=documen
 // Every website page is dark: say so before the stylesheet arrives, so the browser never paints a white page first.
 const darkFirst = `<meta name="color-scheme" content="dark" />\n    <style id="sf-dark">html{background:#080C24}</style>`
 
+// A client signed in on this device sees the app, not the website, until they sign out (the mark is kept by
+// src/auth.tsx). Checked before anything draws, so the website never flashes.
+const clientToApp = `<script>try{if(localStorage.getItem('sf.app')==='member')location.replace('/app')}catch(e){}</script>`
+
 let count = 0
 for (const id of ssr.PAGE_IDS) {
   const page = ssr.renderPage(id, site, origin)
   if (!page.html.includes('id="sf-h1"')) throw new Error(`prerender: ${id} rendered without its headline`)
   const html = template
     .replace('<html lang="en">', '<html lang="en" data-prerendered="1">')
-    .replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    ${darkFirst}`)
+    .replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    ${clientToApp}\n    ${darkFirst}`)
     .replace(/<title>[^<]*<\/title>/, '')
     .replace(/<meta name="description"[^>]*>/, '')
     .replace('</head>', `    ${page.head}\n    ${preload}\n    ${id === 'home' ? introVeil : ''}\n  </head>`)

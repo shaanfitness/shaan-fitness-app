@@ -44,7 +44,7 @@ export function TeamBookingLinks({ studioId }: { studioId: string }) {
       <h2 id="team-links-h" className="eyebrow">Team booking links</h2>
       <p className="m-0 text-[13px] leading-relaxed text-ink-soft">
         Each team member's own link and QR. A client who comes through one books and pays online as usual; the receipt is signed with that
-        team member's name and the sale is theirs. Without a link, online receipts are signed "Website".
+        team member's name and the sale is theirs. Without a link, online receipts are signed "Website Enrolled".
       </p>
       {q.isLoading ? <p className="m-0 text-[13px] text-muted">Loading…</p> : !q.data?.length ? <p className="m-0 text-[13px] text-muted">No team members yet.</p> : (
         <div className="overflow-x-auto">

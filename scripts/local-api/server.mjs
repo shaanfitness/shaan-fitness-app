@@ -5,7 +5,7 @@ import path from 'node:path'
 //
 // It runs every request as the "authenticated" role with the caller's user id, the
 // same way Supabase does, so the database's row-level security is what decides
-// what each login sees. Any password is accepted for an existing auth.users email.
+// what each login sees. Any password is accepted for an existing auth.users email without a password of its own.
 //
 // Usage: DATABASE_URL=postgres://... PORT=54321 node scripts/local-api/server.mjs
 import http from 'node:http'
@@ -344,6 +344,11 @@ async function handleAuth(req, url, body) {
       user = rows[0]
       if (!user) throw new ApiError(400, { error: 'invalid_grant', error_description: 'Invalid login credentials', message: 'Invalid login credentials', code: 'invalid_credentials' })
       if (user.email && body?.email && !user.email_confirmed_at) throw new ApiError(400, { message: 'Email not confirmed', code: 'email_not_confirmed' })
+      // Logins made with a real password (the client's app login) check it, as Supabase does; seeded test logins take any.
+      if (user.encrypted_password != null) {
+        const ok = (await pool.query("select $1 <> '' and $1 = extensions.crypt($2, $1) as ok", [user.encrypted_password, body?.password ?? ''])).rows[0]?.ok
+        if (!ok) throw new ApiError(400, { error: 'invalid_grant', error_description: 'Invalid login credentials', message: 'Invalid login credentials', code: 'invalid_credentials' })
+      }
     } else if (grant === 'refresh_token') {
       const claims = verifyJwt(body?.refresh_token)
       if (!claims) throw new ApiError(400, { message: 'Invalid Refresh Token', code: 'refresh_token_not_found' })

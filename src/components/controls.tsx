@@ -31,13 +31,16 @@ export function Select({ id, value, onChange, options, placeholder, small, disab
   )
 }
 
-export function TextInput({ id, value, onChange, type = 'text', placeholder, small, inputMode, autoComplete, onBlur, maxLength, ariaLabel, className = '', disabled }: {
+export function TextInput({ id, value, onChange, type = 'text', placeholder, small, inputMode, autoComplete, onBlur, maxLength, ariaLabel, className = '', disabled, plain }: {
   id?: string; value: string; onChange: (v: string) => void; type?: string; placeholder?: string; small?: boolean
   inputMode?: 'text' | 'numeric' | 'tel' | 'email' | 'decimal'; autoComplete?: string; onBlur?: () => void; maxLength?: number; ariaLabel?: string; className?: string; disabled?: boolean
+  /** No capitals or spelling fixes from the phone's keyboard (logins). */
+  plain?: boolean
 }) {
   return (
     <input id={id} type={type} aria-label={ariaLabel} className={`input ${small ? 'input-sm' : ''} ${className}`} value={value} placeholder={placeholder} disabled={disabled}
-      inputMode={inputMode} autoComplete={autoComplete} maxLength={maxLength} onBlur={onBlur} onChange={(e) => onChange(e.target.value)} />
+      inputMode={inputMode} autoComplete={autoComplete} maxLength={maxLength} onBlur={onBlur} onChange={(e) => onChange(e.target.value)}
+      {...(plain ? { autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false } : {})} />
   )
 }
 

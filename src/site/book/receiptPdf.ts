@@ -11,6 +11,7 @@ export async function downloadReceiptPdf(el: HTMLElement, file: string) {
   holder.style.cssText = `position:fixed;left:-${PAPER * 3}px;top:0;width:${PAPER}px;pointer-events:none;`
   const copy = el.cloneNode(true) as HTMLElement
   copy.classList.add('is-pdf')
+  copy.querySelectorAll('[data-pdf-skip]').forEach((n) => n.remove())
   holder.appendChild(copy)
   ;(el.parentElement ?? document.body).appendChild(holder)
   try {

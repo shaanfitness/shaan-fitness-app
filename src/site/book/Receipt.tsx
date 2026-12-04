@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { bookingCheck, bookingReceipt, type BookingReceipt } from '../../db/booking'
+import { bookingCheck, bookingReceipt, bookingSetPassword, type BookingReceipt } from '../../db/booking'
+import { startAuth, useAuth } from '../../auth'
 import { prettyPhone, useSite, whatsappLink } from '../../db/site'
 import { Ic } from '../art'
 import { fill, PATHS } from '../content'
@@ -10,12 +11,15 @@ import { SiteLayout, useCopy } from '../layout'
 import { BOOK_COPY, type BookCopy } from './copy'
 import { clockOf, fmtDate } from './format'
 import { downloadReceiptPdf } from './receiptPdf'
+import { AccountPopup } from './AccountPopup'
 
 // The receipt link (/booking/receipt/<token>): what the WhatsApp and email receipts point to. While a payment is
 // still being confirmed it asks the database to check with Razorpay every few seconds; once paid, it is the receipt,
 // downloaded as a PDF by itself right after paying, and with a button to download it again. It says whether the
 // receipt has also gone out on WhatsApp and by email, and is signed by the website or the team member whose link the
-// client came through. The link itself is the key, so the mobile number shows only in part.
+// client came through ("Website Enrolled" otherwise). The client's app login was made when they paid: a pop-up asks
+// them to choose its password, signs them in and opens the app on their purchases. The link itself is the key, so the
+// mobile number shows only in part.
 
 export default function ReceiptPage() {
   const { token = '' } = useParams()
@@ -99,6 +103,34 @@ function Paid({ r, b, lang, wa }: { r: BookingReceipt; b: BookCopy; lang: string
   const first = r.name.split(/\s+/)[0]
   const paper = useRef<HTMLElement>(null)
   const [pdf, setPdf] = useState<'idle' | 'making' | 'failed'>('idle')
+  const auth = useAuth()
+  const navigate = useNavigate()
+  const login = r.login ?? null
+  const canSet = !!login && login.can_set && login.state !== 'ready' && login.by === 'mobile'
+  const [pwOpen, setPwOpen] = useState(false)
+  const [signedIn, setSignedIn] = useState(false)
+  const clientSignedIn = !!auth.user && auth.user.roles.every((x) => x.role === 'member')
+  // The pop-up opens once, a moment after the receipt (and its PDF) appear.
+  useEffect(() => {
+    if (!canSet || clientSignedIn) return
+    const t = window.setTimeout(() => setPwOpen(true), 1600)
+    return () => window.clearTimeout(t)
+  }, [r.token, canSet]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Signed in: once the app knows them, open it on their purchases.
+  useEffect(() => {
+    if (!signedIn) return
+    if (clientSignedIn) { navigate('/app/memberships', { replace: true }); return }
+    const t = window.setTimeout(() => navigate('/app', { replace: true }), 8000)
+    return () => window.clearTimeout(t)
+  }, [signedIn, clientSignedIn, navigate])
+  const createAccount = async (password: string) => {
+    const res = await bookingSetPassword(r.token, password)
+    const supabase = await startAuth()
+    const { error } = await supabase.auth.signInWithPassword({ email: res.email, password })
+    if (error) throw new Error(b.receipt.account.failed)
+    setSignedIn(true)
+  }
+  const openApp = () => { if (clientSignedIn) navigate('/app/memberships'); else navigate('/login') }
   const download = async () => {
     if (!paper.current || pdf === 'making') return
     setPdf('making')
@@ -147,6 +179,10 @@ function Paid({ r, b, lang, wa }: { r: BookingReceipt; b: BookCopy; lang: string
           </button>
           <button type="button" className="sf-btn" onClick={() => window.print()}>{b.receipt.save}</button>
           {wa && <a className="sf-btn" href={wa} target="_blank" rel="noreferrer">{Ic.whatsapp(18)}{b.receipt.whatsapp}</a>}
+          {canSet && !clientSignedIn && <button type="button" className="sf-btn" onClick={() => setPwOpen(true)}>{Ic.lock(18)}{b.receipt.account.setUp}</button>}
+          {(login?.state === 'ready' || clientSignedIn) && (
+            <button type="button" className="sf-btn" onClick={openApp}>{Ic.external(18)}{login?.by === 'email' && !clientSignedIn ? b.receipt.account.signInEmail : b.receipt.account.open}</button>
+          )}
         </div>
         {pdf === 'failed' && <p className="sf-form-err" role="alert">{b.receipt.pdfFailed}</p>}
       </div>
@@ -183,10 +219,12 @@ function Paid({ r, b, lang, wa }: { r: BookingReceipt; b: BookCopy; lang: string
         </p>
         {r.founding && <p className="sf-paper-founding">{Ic.star(16)}{b.receipt.founding}</p>}
         <div className="sf-paper-sign">
-          <span className="sf-paper-signname">{r.signed_by ?? 'Website'}</span>
+          <span className="sf-paper-signname">{r.signed_by ?? 'Website Enrolled'}</span>
           <span className="sf-paper-muted">{b.receipt.signedBy}</span>
         </div>
       </article>
+
+      {canSet && <AccountPopup open={pwOpen && !signedIn} b={b} mobile={r.phone} onClose={() => setPwOpen(false)} onCreate={createAccount} />}
 
       <div className="sf-receipt-next sf-noprint">
         <h2 className="sf-h3">{b.receipt.next}</h2>

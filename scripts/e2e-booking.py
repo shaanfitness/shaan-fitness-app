@@ -192,9 +192,18 @@ with sync_playwright() as p:
     pdf.save_as(pdf_path)
     head = pdf_path.read_bytes()
     assert head[:5] == b"%PDF-" and len(head) > 40000, f"the receipt PDF is a real PDF ({len(head)} bytes)"
-    expect(page.locator(".sf-paper-signname")).to_have_text("Website")
+    expect(page.locator(".sf-paper-signname")).to_have_text("Website Enrolled")
     expect(page.get_by_role("button", name="Download receipt (PDF)")).to_be_visible()
     expect(page.locator(".sf-lede")).to_have_text("Payment received. Your receipt is below: download it as a PDF.")   # nothing connected yet: no "sent" claim
+    acct = page.locator("dialog.sf-pw")
+    expect(acct).to_be_visible(timeout=8000)                       # the app login was made when they paid: choose its password
+    expect(acct.get_by_role("heading", name="Create your password")).to_be_visible()
+    expect(acct).to_contain_text("Sign in with your mobile number 97••••••01")
+    page.wait_for_timeout(700)    # the pop-up has settled
+    shot(page, "receipt-account-popup", full=False)
+    acct.get_by_role("button", name="Not now").click()
+    expect(acct).to_be_hidden()
+    expect(page.get_by_role("button", name="Create your app password")).to_be_visible()
     expect(page.locator("dialog.sf-bk[open]")).to_have_count(0)
     assert page.evaluate("window.__rzpOnTop") is True, "Razorpay's checkout opened behind the booking pop-up"
     last = page.evaluate("window.__rzpLast")
@@ -265,6 +274,10 @@ with sync_playwright() as p:
     expect(page.get_by_role("heading", name="You are in, Lakshmi.")).to_be_visible()
     assert psql("select count(*) from online_bookings where phone = '9703155502'") == "1", "paying again used the same booking and order"
     expect(page.locator(".sf-paper")).to_contain_text("3 months · 84 days")
+    expect(page.locator("dialog.sf-pw")).to_be_visible(timeout=8000)
+    page.wait_for_timeout(700)    # the pop-up has settled
+    shot(page, "receipt-phone-account-popup", full=False)
+    page.locator("dialog.sf-pw").get_by_role("button", name="Not now").click()
     fit = page.evaluate("[document.documentElement.scrollWidth, innerWidth, Math.round(document.querySelector('.sf-paper').getBoundingClientRect().right)]")
     assert fit[0] <= fit[1] and fit[2] <= fit[1], f"the receipt fits the phone's screen {fit}"
     page.wait_for_timeout(1500)    # the automatic copy has saved
@@ -308,6 +321,62 @@ with sync_playwright() as p:
         "sunitha|00000000-0000-4000-8000-0000000000d3|00000000-0000-4000-8000-0000000000d3", "the sale is credited to the team member whose link it was"
     assert psql("select status || '|' || amount || '|' || founding::text || '|' || (source->>'utm_campaign') from online_bookings where phone = '9703155577'") == "paid|999.00|false|dayclub-999"
     assert psql("select count(*) from messages m join members x on x.id = m.member_id where x.phone = '9703155577' and m.source = 'bill' and m.scope = 'website'") == "2", "receipt on WhatsApp and by email"
+    suresh_receipt = page.url
+
+    # The client's app: choose a password after paying, and the app opens on their purchases ---------------------------
+    acct = page.locator("dialog.sf-pw")
+    expect(acct).to_be_visible(timeout=8000)
+    acct.locator("#sf-pw-input").fill("short")
+    acct.get_by_role("button", name="Create password and open my app").click()
+    expect(acct.locator(".sf-form-err")).to_have_text("Use at least 8 characters.")
+    acct.locator("#sf-pw-input").fill("Suresh-pass-1")
+    acct.get_by_role("button", name="Show password").click()
+    expect(acct.locator("#sf-pw-input")).to_have_attribute("type", "text")
+    acct.get_by_role("button", name="Create password and open my app").click()
+    page.wait_for_url(re.compile(r"/app/memberships$"), timeout=20000)
+    expect(page.get_by_role("heading", name="My memberships")).to_be_visible()
+    expect(page.locator("main")).to_contain_text("Day Club")
+    shot(page, "app-memberships", full=False)
+    assert psql("select au.email || '|' || (au.encrypted_password like '$2%')::text from members m join auth.users au on au.id = m.user_id where m.phone = '9703155577'") == \
+        "9703155577@mobile.shaanfitness.com|true", "the client's login is their mobile number, with the password they chose"
+    assert page.evaluate("localStorage.getItem('sf.app')") == "member"
+    # Signed in, the website opens the app instead; the receipt link still opens, now with "Open my app".
+    for path in ["/", "/day-club", "/membership-plans"]:
+        page.goto(BASE + path)
+        page.wait_for_url(re.compile(r"/app$"), timeout=15000)
+    page.goto(suresh_receipt)
+    expect(page.get_by_role("heading", name="You are in, Suresh.")).to_be_visible()
+    expect(page.get_by_role("button", name="Open my app")).to_be_visible()
+    expect(page.locator("dialog.sf-pw")).to_have_count(0)
+    # A receipt from the app downloads as a PDF.
+    page.goto(BASE + "/app/memberships")
+    with page.expect_popup() as pop:
+        page.get_by_role("link", name="Receipt").first.click()
+    bill = pop.value
+    expect(bill.get_by_text("Authorised signature")).to_be_visible()
+    expect(bill.locator(".print-page")).to_contain_text("Sunitha Rao")
+    with bill.expect_download(timeout=30000) as dl:
+        bill.get_by_role("button", name="Download PDF").click()
+    assert dl.value.suggested_filename.startswith("Shaan-Fitness-receipt-") and dl.value.suggested_filename.endswith(".pdf"), dl.value.suggested_filename
+    bill.close()
+    # Signing out: the website again.
+    page.goto(BASE + "/app/profile")
+    page.get_by_role("button", name="Sign out").click()
+    page.wait_for_url(re.compile(re.escape(BASE) + r"/$"), timeout=15000)
+    expect(page.locator("#sf-h1")).to_be_visible()
+    assert page.evaluate("localStorage.getItem('sf.app')") is None
+    # Signing in with the mobile number.
+    page.goto(BASE + "/login")
+    page.fill("#email", "+91 97031 55577")
+    page.fill("#password", "wrong-pass-0")
+    page.locator("form button[type=submit]").click()
+    expect(page.get_by_text("That mobile number or email and password don’t match.")).to_be_visible()
+    page.fill("#password", "Suresh-pass-1")
+    page.locator("form button[type=submit]").click()
+    page.wait_for_url(re.compile(r"/app$"), timeout=15000)
+    page.goto(BASE + "/app/profile")
+    page.get_by_role("button", name="Sign out").click()
+    page.wait_for_url(re.compile(re.escape(BASE) + r"/$"), timeout=15000)
     page.goto(BASE + "/day-club")
     dialog.get_by_role("tab", name="Coaching plans").click()
     expect(page.locator(".sf-q-title")).to_be_visible()
@@ -381,10 +450,38 @@ with sync_playwright() as p:
     expect(page.locator(".sf-funnel, [data-funnel]").first).to_be_visible()
     expect(page.locator("[data-funnel]")).to_contain_text("instagram")
     shot(page, "dashboard-bookings")
+    # A client's app login: Lakshmi put the password off; the desk sends her a link.
+    lakshmi = psql("select id from members where phone = '9703155502'")
+    page.goto(BASE + f"/clients/{lakshmi}")
+    card = page.locator("[aria-labelledby='client-login-h']")
+    expect(card.locator("[data-login-status]")).to_have_text("Login: mobile 97031 55502. Waiting for Lakshmi to choose a password.")
+    card.get_by_role("button", name="Password link").click()
+    expect(card.locator("[data-login-link]")).to_contain_text("/set-password/")
+    expect(card.get_by_role("link", name="Send on WhatsApp")).to_have_attribute("href", re.compile(r"^https://wa\.me/919703155502\?text=Hi%20Lakshmi"))
+    card.scroll_into_view_if_needed()
+    shot(page, "dashboard-client-login", full=False)
+    link = card.locator("[data-login-link]").inner_text().replace("http://127.0.0.1:5173", BASE)
+    suresh = psql("select id from members where phone = '9703155577'")
+    page.goto(BASE + f"/clients/{suresh}")
+    expect(page.locator("[aria-labelledby='client-login-h'] [data-login-status]")).to_contain_text("Signs in with mobile 97031 55577. Password chosen")
+    lp = new_page(browser, PHONE)
+    lp.goto(link)
+    expect(lp.get_by_role("heading", name="Create your password")).to_be_visible()
+    expect(lp.get_by_text("For Lakshmi, mobile 97••••••02.", exact=False)).to_be_visible()
+    lp.fill("#lp", "Lakshmi-pass-1")
+    lp.get_by_role("button", name="Save and open my app").click()
+    lp.wait_for_url(re.compile(r"/app$"), timeout=15000)
+    lp.goto(link)
+    expect(lp.get_by_text("This link has expired or was already used.")).to_be_visible()
+    lp.close()
     page.close()
     browser.close()
 
 real = [e for e in errors if "checkout.razorpay.com" not in e]
+# The wrong password tried on purpose (signing in with the mobile number) answers 400 once.
+wrong = [e for e in real if e.startswith("400 POST") and "/auth/v1/token?grant_type=password" in e]
+assert len(wrong) <= 1, wrong
+real = [e for e in real if e not in wrong]
 print(json.dumps({"errors": real}, indent=1))
 print("booking e2e:", "FAILED" if real else "ok", f"({step} screenshots in {OUT})")
 sys.exit(1 if real else 0)

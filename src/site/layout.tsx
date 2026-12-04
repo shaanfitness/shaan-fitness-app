@@ -1,9 +1,9 @@
 import { BookingModal, BookLink } from './book/modal'
 import { captureSource } from './book/track'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, NavLink, useLocation } from 'react-router-dom'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { homeFor, useAuth } from '../auth'
+import { homeFor, isClientOnly, useAuth } from '../auth'
 import { setLanguage } from '../i18n'
 import { prettyPhone, telLink, useSite, whatsappLink } from '../db/site'
 import { Ic } from './art'
@@ -271,8 +271,21 @@ function Dock() {
   )
 }
 
+/** A client signed in on this device sees the app, not the website, until they sign out. Their receipt link and the
+ *  policy pages stay open. (Prerendered pages already did this before drawing: scripts/prerender.mjs.) */
+const OPEN_TO_CLIENTS = /^\/(booking\/|privacy$|terms$|refund-policy$|shipping-policy$)/
+function useClientToApp() {
+  const { user } = useAuth()
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  useEffect(() => {
+    if (isClientOnly(user) && !OPEN_TO_CLIENTS.test(pathname)) navigate('/app', { replace: true })
+  }, [user, pathname, navigate])
+}
+
 export function SiteLayout({ children }: { children: ReactNode }) {
   const { c, lang } = useCopy()
+  useClientToApp()
   usePointerEffects()
   useEffect(() => { captureSource() }, [])
   useEffect(() => {

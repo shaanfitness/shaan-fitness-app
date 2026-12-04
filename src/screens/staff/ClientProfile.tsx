@@ -17,6 +17,7 @@ import { MembershipActionDialog, type ActionKind, type ActionTarget } from '../.
 import { Field, Notice, RadioGroup, Select, TextArea, TextInput, opts } from '../../components/controls'
 import { FollowUpDialog, statusChip, type FollowUpTarget } from '../../components/FollowUp'
 import { useToast } from '../../components/toast'
+import { ClientLoginCard } from '../../components/ClientLogin'
 import { Avatar, Icon, Loading, Sheet } from '../../components/ui'
 
 // YDL member page: profile card, membership actions, biometric operations and the tabs
@@ -300,6 +301,8 @@ function InfoTab({ client: c, subs, loading, medical, billing, onMedical, isDesk
         </div>
         <Detail title="Member Address & Location" rows={[['Address', addr || 'Member Address has not been added.']]} />
       </div>
+
+      {isDesk && <ClientLoginCard memberId={c.id} name={c.full_name} />}
     </div>
   )
 }

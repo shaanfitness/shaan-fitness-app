@@ -1,10 +1,11 @@
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { throwIf, useStudio } from '../db/studio'
 import { amt, getSubscription, subscriptionReceipts, type Receipt } from '../db/billing'
 import { fmtDay } from '../lib/dates'
+import { useAuth } from '../auth'
 
 // Printable invoice (with its receipts) and single receipt, opened in a new tab and printed.
 export default function Print({ kind }: { kind: 'invoice' | 'receipt' }) {
@@ -17,8 +18,14 @@ export default function Print({ kind }: { kind: 'invoice' | 'receipt' }) {
   const subId = kind === 'invoice' ? id : receipt.data?.subscription_id ?? null
   const sub = useQuery({ queryKey: ['print', 'sub', subId], enabled: !!subId, queryFn: () => getSubscription(subId!) })
   const recs = useQuery({ queryKey: ['print', 'recs', subId], enabled: kind === 'invoice' && !!subId, queryFn: () => subscriptionReceipts(subId!) })
-  const ready = !!studio && (kind === 'invoice' ? sub.data && recs.data : receipt.data && (!subId || sub.data))
-  useEffect(() => { if (ready) setTimeout(() => window.print(), 300) }, [ready])
+  // Who signs, asked of the database: a client can't read the team's records, so the names above come back empty for them.
+  const signer = useQuery({ queryKey: ['print', 'signer', kind, id], queryFn: async () => throwIf(await supabase.rpc('bill_signer', { p_kind: kind, p_id: id })) as string | null })
+  const ready = !!studio && !signer.isLoading && (kind === 'invoice' ? sub.data && recs.data : receipt.data && (!subId || sub.data))
+  // The front desk prints straight away; a client in the app gets the page with Download PDF and Print.
+  const client = useAuth().user?.role === 'member'
+  useEffect(() => { if (ready && !client) setTimeout(() => window.print(), 300) }, [ready, client])
+  const page = useRef<HTMLDivElement>(null)
+  const [pdf, setPdf] = useState<'idle' | 'making' | 'failed'>('idle')
 
   if (!ready) return <p style={{ padding: 24 }}>Preparing…</p>
   const s = sub.data
@@ -26,12 +33,22 @@ export default function Print({ kind }: { kind: 'invoice' | 'receipt' }) {
   const rows: Receipt[] = kind === 'invoice' ? (recs.data ?? []).filter((x) => x.status === 'paid') : r ? [r] : []
   const address = [studio!.street1, studio!.street2, studio!.city, studio!.state, studio!.pincode].filter(Boolean).join(', ')
   // Who signs: the team member who made the sale or took the payment at the desk (or whose booking link the client
-  // came through); "Website" when the client booked and paid online on their own.
+  // came through); "Website Enrolled" when the client booked and paid online on their own.
   const online = kind === 'invoice' ? /^Booked online/i.test(s?.note ?? '') : r?.mode === 'RazorPay' || /^Paid online/i.test(r?.note ?? '')
-  const signedBy = (kind === 'invoice' ? s?.bill_rep_name : r?.added_by_name) ?? (online ? 'Website' : null)
+  const signedBy = signer.data ?? (kind === 'invoice' ? s?.bill_rep_name : r?.added_by_name) ?? (online ? 'Website Enrolled' : null)
+  const fileNo = (kind === 'invoice' ? s?.invoice_no : r?.receipt_no) ?? id.slice(0, 8)
+  const download = async () => {
+    if (!page.current || pdf === 'making') return
+    setPdf('making')
+    try {
+      const { downloadReceiptPdf } = await import('../site/book/receiptPdf')
+      await downloadReceiptPdf(page.current, `Shaan-Fitness-${kind}-${fileNo.replace(/[^A-Za-z0-9-]+/g, '-')}.pdf`)
+      setPdf('idle')
+    } catch { setPdf('failed') }
+  }
   const gstNo = studio!.settings.gst?.number
   return (
-    <div className="print-page">
+    <div className="print-page" ref={page}>
       <style>{`
         body { background: #fff !important; color: #111 !important; }
         .print-page { max-width: 760px; margin: 0 auto; padding: 32px; font: 13px/1.5 system-ui, sans-serif; color: #111; }
@@ -84,7 +101,13 @@ export default function Print({ kind }: { kind: 'invoice' | 'receipt' }) {
         </div>
       )}
       <p className="muted" style={{ marginTop: 32 }}>This is a computer generated document. Thank you for training with {studio!.name}.</p>
-      <button type="button" className="noprint" onClick={() => window.print()} style={{ marginTop: 16, padding: '8px 16px' }}>Print</button>
+      <div className="noprint" data-pdf-skip style={{ marginTop: 16, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <button type="button" onClick={() => { void download() }} disabled={pdf === 'making'} style={{ padding: '10px 18px', fontWeight: 700 }}>
+          {pdf === 'making' ? 'Preparing PDF…' : 'Download PDF'}
+        </button>
+        <button type="button" onClick={() => window.print()} style={{ padding: '10px 18px' }}>Print</button>
+        {pdf === 'failed' && <span role="alert" style={{ color: '#B3132A' }}>The PDF couldn't be made here. Use Print and choose "Save as PDF".</span>}
+      </div>
     </div>
   )
 }

@@ -3,6 +3,7 @@ import type { Session, SupabaseClient } from '@supabase/supabase-js'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { getSupabase } from './lib/rest'
 import type { Role, StaffRole } from './db/types'
+import { shownEmail } from './lib/mobileLogin'
 
 // The database client is large, so a visitor reading the website never downloads it. It loads when someone has
 // signed in before on this device (to show their app or dashboard button), or the moment the app itself opens
@@ -64,6 +65,14 @@ const AuthContext = createContext<AuthValue | null>(null)
 
 const readRole = (): Role | null => { try { return localStorage.getItem('sf.role') as Role | null } catch { return null } }
 
+// A client signed in on this device sees the app, not the website, until they sign out. The website's pages check this
+// mark before they draw (scripts/prerender.mjs) and again once the login is known (useClientToApp in site/layout.tsx).
+export const CLIENT_MARK = 'sf.app'
+const setClientMark = (on: boolean) => { try { if (on) localStorage.setItem(CLIENT_MARK, 'member'); else localStorage.removeItem(CLIENT_MARK) } catch { /* this visit only */ } }
+const hasClientMark = () => { try { return localStorage.getItem(CLIENT_MARK) === 'member' } catch { return false } }
+/** Signed in as a client only (no team role). */
+export const isClientOnly = (u: SessionUser | null | undefined) => !!u && u.roles.length > 0 && u.roles.every((r) => r.role === 'member')
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [sessionReady, setSessionReady] = useState(false)
@@ -93,10 +102,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!session || !roles.data?.length) return null
     const pick = roles.data.find((r) => r.role === preferred) ?? roles.data[0]
     return {
-      userId: session.user.id, email: session.user.email ?? null, name: pick.name, role: pick.role,
+      userId: session.user.id, email: shownEmail(session.user.email), name: pick.name, role: pick.role,
       studioId: pick.studioId, staffId: pick.staffId, memberId: pick.memberId, roles: roles.data,
     }
   }, [session, roles.data, preferred])
+
+  useEffect(() => {
+    if (!sessionReady) return
+    if (!session) setClientMark(false)
+    else if (roles.data) setClientMark(roles.data.length > 0 && roles.data.every((r) => r.role === 'member'))
+  }, [sessionReady, session, roles.data])
 
   const value: AuthValue = {
     ready: sessionReady && (!userId || !roles.isLoading),
@@ -106,10 +121,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     noAccess: !!session && roles.isSuccess && roles.data.length === 0,
     switchRole: (role) => { setPreferred(role); try { localStorage.setItem('sf.role', role) } catch { /* this visit only */ } },
     signOut: async () => {
+      const client = hasClientMark()
       await (await startAuth()).auth.signOut()
       qc.clear()
       try { localStorage.removeItem('sf.role') } catch { /* nothing stored */ }
+      setClientMark(false)
       setPreferred(null)
+      // A client goes back to the website, which they see only when signed out.
+      if (client) window.location.assign('/')
     },
   }
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
