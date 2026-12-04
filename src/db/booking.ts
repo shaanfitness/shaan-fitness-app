@@ -6,15 +6,28 @@ import { publicRpc, getSupabase } from '../lib/rest'
 
 export type ProgramCode = 'advanced' | 'elite' | 'vip' | 'club5am' | 'dayclub' | 'evening' | (string & {})
 
+/** On sale; shown as "Not available now"; or left off the website. */
+export type TermSale = 'on' | 'shown' | 'off'
 export interface BookingTerm {
   code: string; label: string; days: number; sessions: number | null; extension_days: number
   price: number | null; general_price: number | null; steam: string | null
+  sale?: TermSale
+  /** Priced by the system from the start time's prices (a day pass, a week, flexible lengths). */
+  auto?: boolean
+  /** A length the client chose: d<days> or m<months>. */
+  flexible?: boolean
 }
+/** Flexible lengths on the website: from min_days up to max_days (the longest length on sale). */
+export interface FlexRange { min_days: number; max_days: number }
 export interface BookingProgram {
   code: ProgramCode; name: string; family: 'coaching' | 'general'; kind: 'gym' | 'pt'; active?: boolean
   format: string | null; summary: string | null; includes: string[]; sale_from: string | null; start_from: string | null
   terms: BookingTerm[]
   window?: { min: string; max: string; open: boolean; opens: string | null }
+  /** Settings: flexible lengths on or off. The website: the range, or null. */
+  flexible?: boolean | FlexRange | null
+  /** A day pass and a week as a share of 1 month (0.22 and 0.45 to start with). */
+  pricing?: { day: number; week: number }
 }
 export interface BookingSlot {
   id: string; program: ProgramCode; label: string; start: string; end: string; note: string | null; capacity: number
@@ -85,6 +98,25 @@ export const loginLinkSetPassword = (token: string, password: string) =>
 /** The price of a slot for a plan length: the start time's own price, or the program's. */
 export const slotPrice = (slot: Pick<BookingSlot, 'prices'>, term: BookingTerm) => slot.prices?.[term.code] ?? term.price ?? null
 
+// Plan lengths ------------------------------------------------------------------------------------------------------------
+export const onSale = (t: BookingTerm) => (t.sale ?? 'on') === 'on'
+export const flexRange = (p: BookingProgram): FlexRange | null => (p.flexible && typeof p.flexible === 'object' ? p.flexible : null)
+/** A flexible length by its code, as the server makes it (app.booking_term): d17 is 17 days, m2 is 2 months (56 days). */
+export function flexTerm(p: BookingProgram, code: string | null | undefined): BookingTerm | null {
+  const f = flexRange(p)
+  const m = code ? /^([dm])(\d{1,3})$/.exec(code) : null
+  if (!f || !m || !code) return null
+  const n = Number(m[2])
+  const days = m[1] === 'd' ? n : n * 28
+  if (n < 1 || days < f.min_days || days > f.max_days) return null
+  return { code, label: m[1] === 'm' ? `${n} month${n === 1 ? '' : 's'}` : `${days} days`, days, sessions: null, extension_days: 0,
+    price: null, general_price: null, steam: null, sale: 'on', auto: true, flexible: true }
+}
+export const termOf = (p: BookingProgram, code: string | null | undefined) => p.terms.find((t) => t.code === code) ?? flexTerm(p, code)
+/** The length to start on: the one asked for if it is on sale, else the first standard length on sale (1 month). */
+export const defaultTerm = (p: BookingProgram, prefer?: string | null): BookingTerm =>
+  p.terms.find((t) => t.code === prefer && onSale(t)) ?? flexTerm(p, prefer) ?? p.terms.find((t) => onSale(t) && !t.auto) ?? p.terms.find(onSale) ?? p.terms[0]
+
 // Razorpay's checkout script, loaded the first time someone is about to pay.
 interface RazorpayResponse { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string }
 interface RazorpayFailure { error?: { description?: string; reason?: string } }
@@ -141,7 +173,11 @@ export async function payWithRazorpay(p: PayPayload, opts: { color: string; onFa
 }
 
 // Dashboard -------------------------------------------------------------------------------------------------------------
-export interface AdminSlot extends BookingSlot { batch_id: string | null; batch_name: string | null; active: boolean; taken: number }
+export interface AdminSlot extends BookingSlot {
+  batch_id: string | null; batch_name: string | null; active: boolean; taken: number
+  /** The system's prices for lengths this start time has no price of its own for (a day pass, a week). */
+  auto_prices?: Record<string, number>
+}
 /** Whether WhatsApp and email are connected, and which messages the app sends. */
 export interface Channels {
   whatsapp: boolean; whatsapp_provider: string; email: boolean; email_from: string | null; scope: 'website' | 'all'; http: boolean; waiting: number

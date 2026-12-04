@@ -121,9 +121,18 @@ function Razorpay({ a, studioId }: { a: BookingAdmin; studioId: string }) {
   )
 }
 
-type TermRow = { code: string; label: string; days: string; sessions: string; extension_days: string; price: string; general_price: string; steam: string }
-type ProgRow = Omit<BookingProgram, 'terms' | 'window' | 'includes' | 'sale_from' | 'start_from'> & { sale_from: string; start_from: string; includes: string; terms: TermRow[] }
+type TermRow = {
+  code: string; label: string; days: string; sessions: string; extension_days: string; price: string; general_price: string; steam: string
+  sale: 'on' | 'shown' | 'off'; auto: boolean
+}
+type ProgRow = Omit<BookingProgram, 'terms' | 'window' | 'includes' | 'sale_from' | 'start_from' | 'flexible' | 'pricing'> & {
+  sale_from: string; start_from: string; includes: string; terms: TermRow[]
+  /** Clients choose their own length; a day pass and a week as a % of 1 month. */
+  flexible: boolean; day: string; week: string
+}
 const str = (v: unknown) => (v == null ? '' : String(v))
+const SALE_OPTIONS = [{ value: 'on', label: 'On sale' }, { value: 'shown', label: 'Shown, not sold' }, { value: 'off', label: 'Hidden' }]
+const sharePct = (v: number | undefined, d: number) => String(Math.round((v ?? d) * 100))
 
 function Programs({ a, studioId }: { a: BookingAdmin; studioId: string }) {
   const toast = useToast()
@@ -135,7 +144,9 @@ function Programs({ a, studioId }: { a: BookingAdmin; studioId: string }) {
   const [found, setFound] = useState({ program: s.founding?.program ?? '', from: s.founding?.from ?? '', to: s.founding?.to ?? '', limit: str(s.founding?.limit ?? '') })
   const [progs, setProgs] = useState<ProgRow[]>(() => s.programs.map((p) => ({
     ...p, active: p.active !== false, sale_from: p.sale_from ?? '', start_from: p.start_from ?? '', includes: (p.includes ?? []).join('\n'),
-    terms: p.terms.map((t) => ({ code: t.code, label: t.label, days: str(t.days), sessions: str(t.sessions), extension_days: str(t.extension_days), price: str(t.price), general_price: str(t.general_price), steam: t.steam ?? '' })),
+    terms: p.terms.map((t) => ({ code: t.code, label: t.label, days: str(t.days), sessions: str(t.sessions), extension_days: str(t.extension_days), price: str(t.price), general_price: str(t.general_price), steam: t.steam ?? '',
+      sale: t.sale ?? 'on', auto: !!t.auto })),
+    flexible: p.flexible === true || (!!p.flexible && typeof p.flexible === 'object'), day: sharePct(p.pricing?.day, 0.22), week: sharePct(p.pricing?.week, 0.45),
   })))
   const setP = (i: number, patch: Partial<ProgRow>) => setProgs((xs) => xs.map((x, j) => (j === i ? { ...x, ...patch } : x)))
   const setT = (i: number, k: number, patch: Partial<TermRow>) => setP(i, { terms: progs[i].terms.map((t, j) => (j === k ? { ...t, ...patch } : t)) })
@@ -143,7 +154,9 @@ function Programs({ a, studioId }: { a: BookingAdmin; studioId: string }) {
     mutationFn: () => saveBookingSettings(studioId, {
       enabled, hold_minutes: Number(hold) || 15, days_ahead: Number(ahead) || 60,
       founding: found.program ? { program: found.program, from: found.from, to: found.to, limit: Number(found.limit) || 0 } : null,
-      programs: progs.map((p) => ({ ...p, includes: p.includes.split('\n').map((x) => x.trim()).filter(Boolean), sale_from: p.sale_from || null, start_from: p.start_from || null, terms: p.terms.map((t) => ({ ...t, days: Number(t.days), sessions: t.sessions ? Number(t.sessions) : null, extension_days: Number(t.extension_days || 0), price: t.price ? Number(t.price) : null, general_price: t.general_price ? Number(t.general_price) : null, steam: t.steam || null })) })) as unknown as BookingProgram[],
+      programs: progs.map(({ day, week, ...p }) => ({ ...p, includes: p.includes.split('\n').map((x) => x.trim()).filter(Boolean), sale_from: p.sale_from || null, start_from: p.start_from || null,
+        pricing: { day: (Number(day) || 22) / 100, week: (Number(week) || 45) / 100 },
+        terms: p.terms.map((t) => ({ ...t, days: Number(t.days), sessions: t.sessions ? Number(t.sessions) : null, extension_days: Number(t.extension_days || 0), price: t.price ? Number(t.price) : null, general_price: t.general_price ? Number(t.general_price) : null, steam: t.steam || null })) })) as unknown as BookingProgram[],
     }),
     onSuccess: () => { toast('Online booking saved'); void qc.invalidateQueries({ queryKey: ['booking-admin'] }) },
     onError: (e: Error) => toast(e.message),
@@ -178,12 +191,13 @@ function Programs({ a, studioId }: { a: BookingAdmin; studioId: string }) {
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] text-[13px]">
-              <thead><tr className="text-left text-muted"><th className="py-1 pr-2">Length</th><th className="pr-2">Days</th><th className="pr-2">Sessions</th><th className="pr-2">Extension days</th>
+              <thead><tr className="text-left text-muted"><th className="py-1 pr-2">Length</th><th className="pr-2">On the website</th><th className="pr-2">Days</th><th className="pr-2">Sessions</th><th className="pr-2">Extension days</th>
                 <th className="pr-2">{p.family === 'coaching' ? 'Price' : 'General price (struck through)'}</th><th>Steam included</th></tr></thead>
               <tbody>
                 {p.terms.map((t, k) => (
-                  <tr key={t.code}>
+                  <tr key={t.code} className={t.sale === 'on' ? '' : 'opacity-60'}>
                     <td className="py-1 pr-2"><TextInput small ariaLabel={`${p.name} length name`} value={t.label} onChange={(v) => setT(i, k, { label: v })} /></td>
+                    <td className="pr-2"><Select small ariaLabel={`${p.name} ${t.label} on the website`} value={t.sale} onChange={(v) => setT(i, k, { sale: v as TermRow['sale'] })} options={SALE_OPTIONS} className="w-40" /></td>
                     <td className="pr-2"><TextInput small ariaLabel={`${t.label} days`} inputMode="numeric" value={t.days} onChange={(v) => setT(i, k, { days: v })} className="w-20" /></td>
                     <td className="pr-2"><TextInput small ariaLabel={`${t.label} sessions`} inputMode="numeric" value={t.sessions} onChange={(v) => setT(i, k, { sessions: v })} placeholder="Daily" className="w-20" /></td>
                     <td className="pr-2"><TextInput small ariaLabel={`${t.label} extension days`} inputMode="numeric" value={t.extension_days} onChange={(v) => setT(i, k, { extension_days: v })} className="w-20" /></td>
@@ -196,7 +210,16 @@ function Programs({ a, studioId }: { a: BookingAdmin; studioId: string }) {
               </tbody>
             </table>
           </div>
-          {p.family === 'general' && <p className="m-0 text-[12px] text-muted">General prices by start time are set under Start times below.</p>}
+          {p.family === 'general' && (
+            <div className="flex flex-col gap-3 rounded-xl border border-line p-3">
+              <Checkbox checked={p.flexible} onChange={(v) => setP(i, { flexible: v })} label="Clients can choose their own length (any number of days, or months), up to the longest length on sale" />
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <Field label="1 day, as a % of 1 month" id={`p-day-${i}`} hint="Used when a start time has no 1 day price"><TextInput id={`p-day-${i}`} inputMode="numeric" value={p.day} onChange={(v) => setP(i, { day: v })} /></Field>
+                <Field label="1 week, as a % of 1 month" id={`p-week-${i}`} hint="Used when a start time has no 1 week price"><TextInput id={`p-week-${i}`} inputMode="numeric" value={p.week} onChange={(v) => setP(i, { week: v })} /></Field>
+              </div>
+              <p className="m-0 text-[12px] text-muted">The system prices every other number of days between the lengths around it, rounded up to end in 9: a longer plan never costs less, and never less a day than the next standard length, so 1 and 3 months stay the best value. Prices by start time are set under Start times below.</p>
+            </div>
+          )}
         </div>
       ))}
       <div><button type="button" className="btn btn-gold" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save what the website sells'}</button></div>
@@ -207,10 +230,12 @@ function Programs({ a, studioId }: { a: BookingAdmin; studioId: string }) {
 type SlotRow = {
   id: string | null; program: string; label: string; start: string; end: string; capacity: string; prices: Record<string, string>; list: Record<string, string>
   note: string; batch_id: string; active: boolean; restricted: boolean; taken: number
+  /** The system's prices (a day pass, a week) where the start time has none of its own. */
+  auto: Record<string, number>
 }
 const toRow = (s: AdminSlot): SlotRow => ({
   id: s.id, program: s.program, label: s.label, start: s.start, end: s.end, capacity: str(s.capacity), note: s.note ?? '', batch_id: s.batch_id ?? '', active: s.active,
-  restricted: !!s.restricted, taken: s.taken,
+  restricted: !!s.restricted, taken: s.taken, auto: s.auto_prices ?? {},
   prices: Object.fromEntries(Object.entries(s.prices ?? {}).map(([k, v]) => [k, str(v)])),
   list: Object.fromEntries(Object.entries(s.list_prices ?? {}).map(([k, v]) => [k, str(v)])),
 })
@@ -235,7 +260,7 @@ function Slots({ a, studioId }: { a: BookingAdmin; studioId: string }) {
   return (
     <Section title="Start times" id="slots">
       <p className="m-0 text-[13px] text-muted">Seats are counted live on the website: paid online bookings, seats held while someone pays, and, when a start time is linked to a batch, members on that batch sold at the desk. Taken shows today (or the first start date).
-        For general programs each length has two prices: <b>Pay</b> (what the member pays) and <b>Actual</b> (shown struck through when it is more). <b>Filled</b> times show on the website with their price and no seats, and can't be booked; untick to open one.</p>
+        For general programs each length has two prices: <b>Pay</b> (what the member pays) and <b>Actual</b> (shown struck through when it is more). Leave 1 day and 1 week empty and the system prices them from 1 month (shown as Auto); type a price to set your own. <b>Filled</b> times show on the website with their price and no seats, and can't be booked; untick to open one.</p>
       {a.settings.programs.map((p) => {
         const list = rows.map((r, i) => ({ r, i })).filter((x) => x.r.program === p.code)
         return (
@@ -244,7 +269,7 @@ function Slots({ a, studioId }: { a: BookingAdmin; studioId: string }) {
             <div className="overflow-x-auto">
               <table className="w-full min-w-[900px] text-[13px]">
                 <thead><tr className="text-left text-muted"><th className="py-1 pr-2">Name</th><th className="pr-2">Starts</th><th className="pr-2">Ends</th><th className="pr-2">Seats</th><th className="pr-2">Taken</th>
-                  {p.family === 'general' && p.terms.map((t) => <th key={t.code} className="pr-2">{t.label}<div className="font-normal">Pay / Actual</div></th>)}
+                  {p.family === 'general' && p.terms.filter((t) => t.sale !== 'off').map((t) => <th key={t.code} className="pr-2">{t.label}<div className="font-normal">{t.sale === 'shown' ? 'Not sold now' : 'Pay / Actual'}</div></th>)}
                   <th className="pr-2">Filled</th><th className="pr-2">Batch</th><th className="pr-2">Note</th><th>On</th></tr></thead>
                 <tbody>
                   {list.map(({ r, i }) => (
@@ -254,10 +279,11 @@ function Slots({ a, studioId }: { a: BookingAdmin; studioId: string }) {
                       <td className="pr-2"><TextInput small ariaLabel="Ends" type="time" value={r.end} onChange={(v) => set(i, { end: v })} /></td>
                       <td className="pr-2"><TextInput small ariaLabel="Seats" inputMode="numeric" value={r.capacity} onChange={(v) => set(i, { capacity: v })} className="w-16" /></td>
                       <td className="pr-2 tabular-nums">{r.id ? `${r.taken}/${r.capacity}` : '—'}</td>
-                      {p.family === 'general' && p.terms.map((t) => (
+                      {p.family === 'general' && p.terms.filter((t) => t.sale !== 'off').map((t) => (
                         <td key={t.code} className="pr-2 align-top">
                           <div className="flex flex-col gap-1">
-                            <TextInput small ariaLabel={`${r.start} ${t.label} price paid`} inputMode="numeric" value={r.prices[t.code] ?? ''} onChange={(v) => set(i, { prices: { ...r.prices, [t.code]: v } })} className="w-24" />
+                            <TextInput small ariaLabel={`${r.start} ${t.label} price paid`} inputMode="numeric" value={r.prices[t.code] ?? ''} onChange={(v) => set(i, { prices: { ...r.prices, [t.code]: v } })}
+                              placeholder={t.auto && r.auto[t.code] != null ? `Auto ${r.auto[t.code]}` : undefined} className="w-24" />
                             <TextInput small ariaLabel={`${r.start} ${t.label} actual price`} inputMode="numeric" value={r.list[t.code] ?? ''} onChange={(v) => set(i, { list: { ...r.list, [t.code]: v } })} placeholder={str(t.general_price)} className="w-24 opacity-80" />
                           </div>
                         </td>
@@ -276,7 +302,7 @@ function Slots({ a, studioId }: { a: BookingAdmin; studioId: string }) {
                 const last = list[list.length - 1]?.r
                 const start = last?.start ? plus(last.start, 30) : '10:00'
                 setRows((xs) => [...xs, { id: null, program: p.code, label: p.code === 'dayclub' ? 'Day Club' : p.name, start, end: plus(start, p.code === 'dayclub' ? 90 : 60),
-                  capacity: last?.capacity ?? '10', prices: { ...(last?.prices ?? {}) }, list: { ...(last?.list ?? {}) }, note: '', batch_id: '', active: true, restricted: false, taken: 0 }])
+                  capacity: last?.capacity ?? '10', prices: { ...(last?.prices ?? {}) }, list: { ...(last?.list ?? {}) }, note: '', batch_id: '', active: true, restricted: false, taken: 0, auto: {} }])
               }}>Add a start time</button>
               {p.family === 'general' && list.length > 1 && (
                 <button type="button" className="btn btn-sm" onClick={() => {

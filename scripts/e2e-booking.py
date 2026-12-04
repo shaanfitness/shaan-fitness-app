@@ -321,6 +321,43 @@ with sync_playwright() as p:
     page.goto(BASE + "/book?program=dayclub")
     expect(page.locator(".sf-show-name")).to_have_text("Day Club")
 
+    # Lengths: 6 and 12 months shown but not sold; a day pass, a week and the client's own length, priced by the system --
+    expect(page.locator(".sf-seg", has_text="6 months")).to_contain_text("Not available now")
+    expect(page.locator(".sf-seg", has_text="6 months").locator("input")).to_be_disabled()
+    expect(page.locator(".sf-seg", has_text="12 months").locator("input")).to_be_disabled()
+    page.locator(".sf-seg", has_text="1 day").click()
+    expect(ticket(page, "4:00 PM")).to_contain_text("₹329")        # 22% of ₹1,499, ending in 9
+    page.locator(".sf-seg", has_text="1 week").click()
+    expect(ticket(page, "4:00 PM")).to_contain_text("₹679")        # 45%
+    page.locator(".sf-seg", has_text="Your own length").click()
+    expect(page.locator(".sf-flex output")).to_have_text("10 days")
+    expect(ticket(page, "4:00 PM")).to_contain_text("₹799")        # between the week and the month
+    page.locator(".sf-flex-range").fill("24")
+    expect(page.locator(".sf-flex output")).to_have_text("24 days")
+    ticket(page, "4:00 PM").click()
+    expect(ticket(page, "4:00 PM")).to_contain_text("₹1,349")
+    upsell = page.locator(".sf-flex-note").get_by_role("button", name="For ₹150 more, take 1 month")
+    expect(upsell).to_be_visible()
+    shot(page, "popup-phone-own-length", full=False)
+    upsell.click()
+    expect(page.locator(".sf-seg", has_text="1 month").locator("input")).to_be_checked()
+    page.locator(".sf-seg", has_text="Your own length").click()
+    expect(page.locator(".sf-flex output")).to_have_text("24 days")   # remembers the last length chosen
+    page.locator(".sf-flex").get_by_role("button", name="Months").click()
+    expect(page.locator(".sf-flex output")).to_have_text("1 month")
+    page.locator(".sf-flex").get_by_role("button", name="More").click()
+    expect(page.locator(".sf-flex output")).to_have_text("2 months")
+    page.locator(".sf-flex").get_by_role("button", name="Days").click()
+    page.locator(".sf-flex-range").fill("10")
+    ticket(page, "4:00 PM").click()
+    dialog.get_by_role("button", name="Continue · ₹799").click()
+    expect(page.locator(".sf-bk-body")).to_contain_text("10 days")
+    expect(page.get_by_role("button", name="Pay ₹799")).to_be_visible()
+    shot(page, "popup-phone-own-length-pay", full=False)
+    page.go_back()                                                  # back to the times; 1 month again for what follows
+    page.locator(".sf-seg", has_text="1 month").click()
+    dialog.get_by_role("button", name="Close").click()
+
     # The Day Club tab: the ad link opens straight on the times; the filled times can't be chosen ------------------------
     # From here the gym's WhatsApp and email are "connected": codes and messages go to a table instead.
     connect_channels(True)

@@ -288,7 +288,9 @@ set role authenticated;
 select set_config('request.jwt.claim.sub', :owner, false);
 select public.save_booking_settings(:studio, jsonb_build_object(
   'founding', jsonb_build_object('program', 'dayclub', 'from', (current_date - 1)::text, 'to', (current_date + 10)::text, 'limit', 1),
-  'programs', (select jsonb_agg(case when p->>'code' = 'dayclub' then p || jsonb_build_object('sale_from', null, 'start_from', null) else p end)
+  'programs', (select jsonb_agg(case when p->>'code' = 'dayclub' then p || jsonb_build_object('sale_from', null, 'start_from', null,
+                 -- (12 months is shown but not sold by default since part 26: on sale here)
+                 'terms', (select jsonb_agg(t || '{"sale": "on"}') from jsonb_array_elements(p->'terms') t)) else p end)
                from jsonb_array_elements(app.default_booking()->'programs') p)));
 reset role;
 set role anon;

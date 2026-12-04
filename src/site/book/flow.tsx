@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  bookingAvailability, bookingCatalog, bookingConfirm, bookingRelease, bookingRequest, bookingStart, payWithRazorpay, slotPrice,
-  type BookingCatalog, type BookingProgram, type BookingTerm, type PayPayload, type SlotAvailability,
+  bookingAvailability, bookingCatalog, bookingConfirm, bookingRelease, bookingRequest, bookingStart, defaultTerm, flexRange, flexTerm, onSale,
+  payWithRazorpay, slotPrice, termOf, type BookingCatalog, type BookingProgram, type BookingTerm, type PayPayload, type SlotAvailability,
 } from '../../db/booking'
 import { useSite, whatsappLink, type SiteInfo } from '../../db/site'
 import { publicRpc } from '../../lib/rest'
@@ -35,7 +35,11 @@ const SIZE: Record<string, number> = { advanced: 8, elite: 2, vip: 1 }
 const load = (): Saved | null => { try { const raw = sessionStorage.getItem(KEY); return raw ? JSON.parse(raw) as Saved : null } catch { return null } }
 const save = (s: Saved) => { try { sessionStorage.setItem(KEY, JSON.stringify(s)) } catch { /* private mode: progress isn't kept */ } }
 const months = (days: number) => Math.round(days / 28)
-const termName = (t: BookingTerm, general: boolean, b: BookCopy) => general ? (months(t.days) === 1 ? b.months.one : fill(b.months.many, { n: months(t.days) })) : t.label
+const termName = (t: BookingTerm, general: boolean, b: BookCopy) => !general ? t.label
+  : t.days >= 28 ? (months(t.days) === 1 ? b.months.one : fill(b.months.many, { n: months(t.days) }))
+  : t.days === 1 ? b.len.day : t.days === 7 && !t.flexible ? b.len.week : fill(b.len.days, { n: t.days })
+/** "1 month · 28 days"; a day pass or a few days needs no second part. */
+const termFull = (t: BookingTerm, general: boolean, b: BookCopy) => general && t.days < 28 ? termName(t, general, b) : `${termName(t, general, b)} · ${fill(b.times.days, { n: t.days })}`
 const joinList = (items: string[], b: BookCopy) => items.length <= 1 ? items.join('') : items.slice(0, -1).join(', ') + b.rec.and + items[items.length - 1]
 
 export interface FlowProps {
@@ -79,7 +83,7 @@ export default function BookingFlow({ step, go, close, plan, program: programPar
 
   const choose = (code: string, term?: string | null, replace = false) => {
     const p = cat?.programs.find((x) => x.code === code)
-    const t = term && p?.terms.some((x) => x.code === term) ? term : p?.terms.find((x) => x.code === rec.term)?.code ?? p?.terms[0]?.code ?? null
+    const t = !p ? null : term && (p.terms.some((x) => x.code === term && onSale(x)) || flexTerm(p, term)) ? term : defaultTerm(p, rec.term)?.code ?? null
     setChoice({ program: code, term: t, start: null, slot: null })
     go('times', replace)
   }
@@ -391,10 +395,13 @@ function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, onChan
   suggested: string | null; onChange: () => void; onNext: () => void
 }) {
   const win = program.window!
-  const term = program.terms.find((t) => t.code === choice.term) ?? program.terms[0]
+  const picked = termOf(program, choice.term)
+  const term = picked && onSale(picked) ? picked : defaultTerm(program)
   const start = choice.start && choice.start >= win.min && choice.start <= win.max ? choice.start : win.min
   const general = program.family === 'general'
   const four = program.terms.find((t) => t.days === 28)
+  const flex = flexRange(program)
+  const [lastFlex, setLastFlex] = useState(() => (term.flexible ? term.code : 'd10'))
   // Before booking opens the board is shown all the same: a time chosen then is a request the front desk confirms.
   const preview = !win.open
   const avail = useQuery({
@@ -410,6 +417,14 @@ function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, onChan
   const open = slots.filter((s) => s.left > 0 && !s.restricted)
   const best = open.length && Math.max(...open.map((s) => s.price)) > Math.min(...open.map((s) => s.price)) ? Math.min(...open.map((s) => s.price)) : null
   const set = (p: Partial<Choice>) => setChoice({ ...choice, program: program.code, term: term.code, start, ...p })
+  const setTerm = (code: string) => { if (flexTerm(program, code)) setLastFlex(code); set({ term: code, slot: null }) }
+  // Priced by the system: the price a day, and when a standard length is only a little more, a nudge towards it.
+  const shown = chosen ? (chosen.left > 0 || chosen.restricted ? chosen : null) : null
+  const nowPrice = shown?.price ?? (open.length ? Math.min(...open.map((s) => s.price)) : null)
+  const next = term.auto ? program.terms.filter((t) => onSale(t) && !t.auto && t.days > term.days).sort((x, y) => x.days - y.days)[0] ?? null : null
+  const catSlot = chosen ? cat.slots.find((s) => s.id === chosen.id) : null
+  const nextPrice = next ? (catSlot ? slotPrice(catSlot, next) : termFrom(program, cat, next)) : null
+  const upsell = next && nowPrice != null && nextPrice != null && nextPrice > nowPrice && nowPrice >= nextPrice * 0.85 ? { term: next, more: nextPrice - nowPrice } : null
   const asks = !!chosen && (chosen.restricted || preview)
   const byGroup: Record<string, SlotAvailability[]> = {}
   for (const s of slots) (byGroup[groupOf(s.start)] ??= []).push(s)
@@ -438,19 +453,36 @@ function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, onChan
 
           <div className="sf-show-terms" role="radiogroup" aria-label={b.times.length}>
             {program.terms.map((t) => {
-              const from = termFrom(program, cat, t)
+              const sold = onSale(t)
+              const from = sold ? termFrom(program, cat, t) : null
               const save = !general && four && t.days > 28 && four.price && t.price ? four.price * (t.days / 28) - t.price : 0
+              const price = from != null ? (general ? fill(b.times.from, { price: rupees(from) }) : rupees(from)) : ''
               return (
-                <label key={t.code} className="sf-seg">
-                  <input type="radio" name="sf-term" checked={t.code === term.code} onChange={() => set({ term: t.code, slot: null })} />
+                <label key={t.code} className={`sf-seg ${sold ? '' : 'is-off'}`}>
+                  <input type="radio" name="sf-term" checked={t.code === term.code} disabled={!sold} onChange={() => setTerm(t.code)} />
                   <b>{termName(t, general, b)}</b>
-                  <span>{fill(b.times.days, { n: t.days })}{from != null ? ` · ${general ? fill(b.times.from, { price: rupees(from) }) : rupees(from)}` : ''}</span>
-                  {save > 0 && <em>{fill(b.times.save, { amount: rupees(save) })}</em>}
-                  {suggested === t.code && <i className="sf-seg-tag">{b.times.suggested}</i>}
+                  <span>{!sold ? b.len.notNow : general && t.days < 28 ? price : `${fill(b.times.days, { n: t.days })}${price ? ` · ${price}` : ''}`}</span>
+                  {sold && save > 0 && <em>{fill(b.times.save, { amount: rupees(save) })}</em>}
+                  {sold && suggested === t.code && <i className="sf-seg-tag">{b.times.suggested}</i>}
                 </label>
               )
             })}
+            {flex && (
+              <label className="sf-seg">
+                <input type="radio" name="sf-term" checked={!!term.flexible} onChange={() => setTerm(flexTerm(program, lastFlex) ? lastFlex : 'd10')} />
+                <b>{b.len.flexible}</b>
+                <span>{b.len.flexNote}</span>
+              </label>
+            )}
           </div>
+          {flex && term.flexible && <FlexPicker b={b} flex={flex} term={term} onPick={setTerm} />}
+          {term.auto && nowPrice != null && (
+            <p className="sf-small sf-flex-note" aria-live="polite">
+              <span>{fill(b.len.perDay, { price: rupees(Math.round(nowPrice / term.days)) })}{!shown ? ` · ${fill(b.times.from, { price: rupees(nowPrice) })}` : ''}</span>
+              {upsell && <> · <button type="button" className="sf-link sf-tap" onClick={() => setTerm(upsell.term.code)}>
+                {fill(b.len.upsell, { amount: rupees(upsell.more), len: termName(upsell.term, general, b) })}</button></>}
+            </p>
+          )}
 
           <div className="sf-show-dates" role="radiogroup" aria-label={b.times.start}>
             {dates.map((d) => (
@@ -507,6 +539,34 @@ function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, onChan
   )
 }
 
+/** Days or months, one step at a time or with the slider. */
+function FlexPicker({ b, flex, term, onPick }: { b: BookCopy; flex: { min_days: number; max_days: number }; term: BookingTerm; onPick: (code: string) => void }) {
+  const unit = term.code.startsWith('m') ? 'm' : 'd'
+  const n = Number(term.code.slice(1))
+  const min = unit === 'm' ? 1 : flex.min_days
+  const max = unit === 'm' ? Math.floor(flex.max_days / 28) : flex.max_days
+  const pick = (u: 'd' | 'm', v: number) => onPick(`${u}${Math.min(Math.max(v, u === 'm' ? 1 : flex.min_days), u === 'm' ? Math.floor(flex.max_days / 28) : flex.max_days)}`)
+  const top = flex.max_days % 28 === 0 ? (flex.max_days / 28 === 1 ? b.months.one : fill(b.months.many, { n: flex.max_days / 28 })) : fill(b.len.days, { n: flex.max_days })
+  return (
+    <div className="sf-flex">
+      <div className="sf-flex-units" role="group" aria-label={b.len.flexNote}>
+        <button type="button" aria-pressed={unit === 'd'} onClick={() => unit !== 'd' && pick('d', term.days)}>{b.len.inDays}</button>
+        {Math.floor(flex.max_days / 28) >= 1 && (
+          <button type="button" aria-pressed={unit === 'm'} onClick={() => unit !== 'm' && pick('m', Math.max(1, Math.round(term.days / 28)))}>{b.len.inMonths}</button>
+        )}
+      </div>
+      <div className="sf-flex-step">
+        <button type="button" aria-label={b.len.fewer} disabled={n <= min} onClick={() => pick(unit, n - 1)}>−</button>
+        <output aria-live="polite">{unit === 'm' ? (n === 1 ? b.months.one : fill(b.months.many, { n })) : fill(b.len.days, { n })}</output>
+        <button type="button" aria-label={b.len.more} disabled={n >= max} onClick={() => pick(unit, n + 1)}>+</button>
+      </div>
+      <input type="range" className="sf-flex-range" min={min} max={max} value={n} aria-label={b.len.flexNote}
+        onChange={(e) => pick(unit, Number(e.target.value))} />
+      <span className="sf-small">{fill(b.len.upTo, { len: top })}</span>
+    </div>
+  )
+}
+
 function Ticket({ b, s, i, general, best, chosen, onPick }: { b: BookCopy; s: SlotAvailability; i: number; general: boolean; best: boolean; chosen: boolean; onPick: () => void }) {
   const tone = seatTone(s.left, s.capacity)
   const struck = general && s.general_price && s.general_price > s.price ? s.general_price : null
@@ -532,10 +592,16 @@ function Pay({ b, lang, cat, program, choice, answers, rec, site }: {
 }) {
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const term = program.terms.find((t) => t.code === choice.term) ?? program.terms[0]
+  const term = termOf(program, choice.term) ?? defaultTerm(program)
   const slot = cat.slots.find((s) => s.id === choice.slot) ?? null
-  const price = slot ? slotPrice(slot, term) : null
-  const actual = slot?.list_prices?.[term.code] ?? term.general_price
+  // A flexible length's price comes from the server (the same answer the start times showed).
+  const live = useQuery({
+    queryKey: ['booking-avail', program.code, term.code, choice.start ?? program.window?.min ?? ''],
+    queryFn: () => bookingAvailability({ program: program.code, term: term.code, start: choice.start ?? program.window?.min ?? '' }),
+    enabled: !!term.flexible, staleTime: 15_000, retry: 2,
+  }).data?.slots.find((s) => s.id === choice.slot)
+  const price = term.flexible ? live?.price ?? null : slot ? slotPrice(slot, term) : null
+  const actual = term.flexible ? live?.general_price ?? null : slot?.list_prices?.[term.code] ?? term.general_price
   const general = program.family === 'general'
   // A by-request time, or a time chosen before booking opens: details only, no payment; the front desk calls.
   const ask: 'restricted' | 'presale' | null = slot?.restricted ? 'restricted' : program.window && !program.window.open ? 'presale' : null
@@ -684,7 +750,7 @@ function Pay({ b, lang, cat, program, choice, answers, rec, site }: {
         <p className="sf-rec-h">{b.pay.summary}</p>
         <p className="sf-summary-name">{program.name}</p>
         <dl>
-          <div><dt>{b.pay.length}</dt><dd>{termName(term, general, b)} · {fill(b.times.days, { n: term.days })}</dd></div>
+          <div><dt>{b.pay.length}</dt><dd>{termFull(term, general, b)}</dd></div>
           <div><dt>{b.pay.time}</dt><dd>{slot.label} · {clockOf(slot.start)}–{clockOf(slot.end)}</dd></div>
           <div><dt>{b.pay.starts}</dt><dd>{fmtDate(start, lang, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' })}</dd></div>
           <div><dt>{b.pay.ends}</dt><dd>{fmtDate(end, lang, { day: 'numeric', month: 'long', year: 'numeric' })}</dd></div>

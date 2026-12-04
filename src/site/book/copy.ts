@@ -216,6 +216,11 @@ const en = {
   proof: '{{n}} people booked in the last 7 days',
   methods: { upi: 'UPI', card: 'Card', netbanking: 'Net banking', wallet: 'Wallet', emi: 'EMI' } as Record<string, string>,
   months: { one: '1 month', many: '{{n}} months' },
+  len: {
+    day: '1 day', week: '1 week', days: '{{n}} days', notNow: 'Not available now', flexible: 'Your own length', flexNote: 'Choose days or months',
+    inDays: 'Days', inMonths: 'Months', fewer: 'Fewer', more: 'More', upTo: 'Up to {{len}}', perDay: '{{price}} a day',
+    upsell: 'For {{amount}} more, take {{len}}', take: 'Take {{len}}',
+  },
 }
 
 export type BookCopy = typeof en
@@ -434,6 +439,11 @@ const te: BookCopy = {
   proof: 'గత 7 రోజుల్లో {{n}} మంది బుక్ చేశారు',
   methods: { upi: 'UPI', card: 'కార్డు', netbanking: 'నెట్ బ్యాంకింగ్', wallet: 'వాలెట్', emi: 'EMI' },
   months: { one: '1 నెల', many: '{{n}} నెలలు' },
+  len: {
+    day: '1 రోజు', week: '1 వారం', days: '{{n}} రోజులు', notNow: 'ప్రస్తుతం అందుబాటులో లేదు', flexible: 'మీకు నచ్చిన వ్యవధి', flexNote: 'రోజులు లేదా నెలలు ఎంచుకోండి',
+    inDays: 'రోజులు', inMonths: 'నెలలు', fewer: 'తగ్గించు', more: 'పెంచు', upTo: '{{len}} వరకు', perDay: 'రోజుకు {{price}}',
+    upsell: 'మరో {{amount}} తో {{len}} తీసుకోండి', take: '{{len}} తీసుకోండి',
+  },
 }
 
 export const BOOK_COPY: Record<Lang, BookCopy> = { en, te }
