@@ -19,7 +19,7 @@ export default function Print({ kind }: { kind: 'invoice' | 'receipt' }) {
   const sub = useQuery({ queryKey: ['print', 'sub', subId], enabled: !!subId, queryFn: () => getSubscription(subId!) })
   const recs = useQuery({ queryKey: ['print', 'recs', subId], enabled: kind === 'invoice' && !!subId, queryFn: () => subscriptionReceipts(subId!) })
   // Who signs, asked of the database: a client can't read the team's records, so the names above come back empty for them.
-  const signer = useQuery({ queryKey: ['print', 'signer', kind, id], queryFn: async () => throwIf(await supabase.rpc('bill_signer', { p_kind: kind, p_id: id })) as string | null })
+  const signer = useQuery({ queryKey: ['print', 'signer', kind, id], retry: false, queryFn: async () => throwIf(await supabase.rpc('bill_signer', { p_kind: kind, p_id: id })) as string | null })
   const ready = !!studio && !signer.isLoading && (kind === 'invoice' ? sub.data && recs.data : receipt.data && (!subId || sub.data))
   // The front desk prints straight away; a client in the app gets the page with Download PDF and Print.
   const client = useAuth().user?.role === 'member'
