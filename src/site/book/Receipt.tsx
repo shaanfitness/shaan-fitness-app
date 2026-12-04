@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { bookingCheck, bookingReceipt, type BookingReceipt } from '../../db/booking'
@@ -9,10 +9,13 @@ import { rupees } from '../data'
 import { SiteLayout, useCopy } from '../layout'
 import { BOOK_COPY, type BookCopy } from './copy'
 import { clockOf, fmtDate } from './format'
+import { downloadReceiptPdf } from './receiptPdf'
 
 // The receipt link (/booking/receipt/<token>): what the WhatsApp and email receipts point to. While a payment is
 // still being confirmed it asks the database to check with Razorpay every few seconds; once paid, it is the receipt,
-// ready to save as a PDF. The link itself is the key, so the mobile number shows only in part.
+// downloaded as a PDF by itself right after paying, and with a button to download it again. It says whether the
+// receipt has also gone out on WhatsApp and by email, and is signed by the website or the team member whose link the
+// client came through. The link itself is the key, so the mobile number shows only in part.
 
 export default function ReceiptPage() {
   const { token = '' } = useParams()
@@ -25,8 +28,12 @@ export default function ReceiptPage() {
     queryFn: () => (tries === 0 ? bookingReceipt(token) : bookingCheck(token)),
     enabled: token.length >= 24,
     refetchInterval: (query) => {
-      const s = (query.state.data as BookingReceipt | null | undefined)?.status
-      return s === 'held' && tries < 40 ? 4000 : false
+      const d = query.state.data as BookingReceipt | null | undefined
+      if (d?.status === 'held') return tries < 40 ? 4000 : false
+      // Paid: look again for a minute while the receipt goes out on WhatsApp and by email.
+      const going = (v?: string | null) => ['queued', 'sending'].includes(v ?? '')
+      const waiting = d?.status === 'paid' && ((d.channels?.whatsapp && going(d.sent?.whatsapp)) || (d.channels?.email && going(d.sent?.email)))
+      return waiting && query.state.dataUpdateCount < 12 ? 5000 : false
     },
   })
   useEffect(() => { if (q.data?.status === 'held') setTries((n) => n + 1) }, [q.dataUpdatedAt, q.data?.status])
@@ -90,6 +97,32 @@ const Tick = () => (
 
 function Paid({ r, b, lang, wa }: { r: BookingReceipt; b: BookCopy; lang: string; wa: string | null }) {
   const first = r.name.split(/\s+/)[0]
+  const paper = useRef<HTMLElement>(null)
+  const [pdf, setPdf] = useState<'idle' | 'making' | 'failed'>('idle')
+  const download = async () => {
+    if (!paper.current || pdf === 'making') return
+    setPdf('making')
+    try {
+      await downloadReceiptPdf(paper.current, `Shaan-Fitness-receipt-${(r.receipt_no ?? r.token.slice(0, 8)).replace(/[^A-Za-z0-9-]+/g, '-')}.pdf`)
+      setPdf('idle')
+    } catch { setPdf('failed') }
+  }
+  // Straight after paying, the PDF downloads by itself once.
+  // The mark is cleared only when the download starts, so a page that mounts twice still saves it (once).
+  useEffect(() => {
+    let wanted = false
+    try { wanted = sessionStorage.getItem('sf-auto-pdf') === r.token } catch { /* private mode: the button is there */ }
+    if (!wanted) return
+    const t = window.setTimeout(() => {
+      try { sessionStorage.removeItem('sf-auto-pdf') } catch { /* ignore */ }
+      void download()
+    }, 900)
+    return () => window.clearTimeout(t)
+  }, [r.token]) // eslint-disable-line react-hooks/exhaustive-deps
+  const delivered = [
+    r.channels?.whatsapp && r.sent?.whatsapp === 'sent' ? b.receipt.sentWa : r.channels?.whatsapp && ['queued', 'sending'].includes(r.sent?.whatsapp ?? '') ? b.receipt.sendingWa : null,
+    r.channels?.email && r.sent?.email === 'sent' ? b.receipt.sentEmail : r.channels?.email && ['queued', 'sending'].includes(r.sent?.email ?? '') ? b.receipt.sendingEmail : null,
+  ].filter(Boolean).join(' ')
   const long = (d: string) => fmtDate(d, lang, { day: 'numeric', month: 'long', year: 'numeric' })
   const paidOn = r.paid_at ? new Intl.DateTimeFormat(lang === 'te' ? 'te-IN' : 'en-IN', { day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(r.paid_at)) : ''
   const general = r.plan.family === 'general'
@@ -107,14 +140,18 @@ function Paid({ r, b, lang, wa }: { r: BookingReceipt; b: BookCopy; lang: string
       <div className="sf-receipt-head sf-noprint">
         <Tick />
         <h1 id="sf-h1" className="sf-h2">{fill(b.receipt.paid, { name: first })}</h1>
-        <p className="sf-lede">{b.receipt.paidSub}</p>
+        <p className="sf-lede">{b.receipt.paidSub}{delivered ? ` ${delivered}` : ''}</p>
         <div className="sf-ctas">
-          <button type="button" className="sf-btn sf-btn-red" onClick={() => window.print()}>{b.receipt.save}</button>
+          <button type="button" className="sf-btn sf-btn-red" onClick={download} disabled={pdf === 'making'} aria-busy={pdf === 'making'}>
+            {Ic.download(18)}{pdf === 'making' ? b.receipt.downloading : b.receipt.download}
+          </button>
+          <button type="button" className="sf-btn" onClick={() => window.print()}>{b.receipt.save}</button>
           {wa && <a className="sf-btn" href={wa} target="_blank" rel="noreferrer">{Ic.whatsapp(18)}{b.receipt.whatsapp}</a>}
         </div>
+        {pdf === 'failed' && <p className="sf-form-err" role="alert">{b.receipt.pdfFailed}</p>}
       </div>
 
-      <article className="sf-paper" aria-label={b.receipt.receipt}>
+      <article ref={paper} className="sf-paper" aria-label={b.receipt.receipt}>
         <header className="sf-paper-head">
           <div>
             <img src="/icon-192.png" alt="" width={48} height={48} />
@@ -145,6 +182,10 @@ function Paid({ r, b, lang, wa }: { r: BookingReceipt; b: BookCopy; lang: string
           {b.receipt.method}: Razorpay{r.method ? ` (${b.methods[r.method] ?? r.method})` : ''} · {b.receipt.ref} {r.payment_ref}. {b.receipt.taxNote}
         </p>
         {r.founding && <p className="sf-paper-founding">{Ic.star(16)}{b.receipt.founding}</p>}
+        <div className="sf-paper-sign">
+          <span className="sf-paper-signname">{r.signed_by ?? 'Website'}</span>
+          <span className="sf-paper-muted">{b.receipt.signedBy}</span>
+        </div>
       </article>
 
       <div className="sf-receipt-next sf-noprint">

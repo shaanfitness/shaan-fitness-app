@@ -5,8 +5,10 @@ import { publicRpc } from '../../lib/rest'
 
 const SRC = 'sf-src'
 const SID = 'sf-sid'
+const STAFF = 'sf-staff'
+const STAFF_DAYS = 30
 const KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'gclid', 'fbclid'] as const
-export type Source = Partial<Record<(typeof KEYS)[number] | 'ref' | 'landing', string>>
+export type Source = Partial<Record<(typeof KEYS)[number] | 'ref' | 'landing' | 'staff', string>>
 
 /** Called once per page load: keeps the first source a visitor came with, replaced by a newer campaign or ad click. */
 export function captureSource() {
@@ -19,11 +21,20 @@ export function captureSource() {
     if (Object.keys(tagged).length || !localStorage.getItem(SRC)) {
       localStorage.setItem(SRC, JSON.stringify({ ...tagged, ...(ref ? { ref } : {}), landing: window.location.pathname.slice(0, 80) }))
     }
+    // A team member's own link or QR (…?ref=<their code>): their name signs the receipt for the next 30 days.
+    const staff = (q.get('ref') ?? '').toLowerCase()
+    if (/^[a-z0-9-]{2,24}$/.test(staff)) localStorage.setItem(STAFF, JSON.stringify({ code: staff, at: Date.now() }))
   } catch { /* storage off: no source */ }
 }
 
 export function source(): Source | null {
-  try { const s = localStorage.getItem(SRC); return s ? JSON.parse(s) as Source : null } catch { return null }
+  try {
+    const s = localStorage.getItem(SRC)
+    const src = s ? JSON.parse(s) as Source : null
+    const t = JSON.parse(localStorage.getItem(STAFF) ?? 'null') as { code?: string; at?: number } | null
+    if (t?.code && t.at && Date.now() - t.at < STAFF_DAYS * 86400000) return { ...(src ?? {}), staff: t.code }
+    return src
+  } catch { return null }
 }
 
 export function session(): string {

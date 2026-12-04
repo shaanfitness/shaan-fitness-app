@@ -53,6 +53,11 @@ export interface BookingReceipt {
   hold_until: string | null; paid_at: string | null; receipt_no: string | null; invoice_no: string | null; member_code: string | null
   payment_ref: string | null; method: string | null; created_at: string
   studio: { name: string; branch: string | null; address: string; phone: string | null; email: string | null; gstin: string | null }
+  /** Who signs the receipt: the team member whose link the client came through, else "Website". */
+  signed_by?: string
+  /** The receipt's WhatsApp and email messages (queued, sent, failed…), and whether those channels are connected. */
+  sent?: { whatsapp: string | null; email: string | null }
+  channels?: { whatsapp: boolean; email: boolean }
 }
 
 export const bookingCatalog = () => publicRpc<BookingCatalog | null>('booking_catalog', { p_slug: null })
@@ -184,3 +189,8 @@ export interface RazorpayCheck { ok: boolean; status: number | null; message: st
 export const razorpayCheck = (studioId: string) => rpc<RazorpayCheck>('razorpay_check', { p_studio: studioId })
 export const websiteEnquiries = (studioId: string, days = 30) => rpc<WebsiteEnquiry[]>('online_enquiry_list', { p_studio: studioId, p_days: days })
 export const messageChannels = (studioId: string) => rpc<Channels>('message_channels', { p_studio: studioId })
+
+/** A team member's booking-link code (…?ref=<code>): sales through it are signed and credited to them. */
+export interface StaffLink { id: string; name: string; role: string; code: string; me: boolean }
+/** The signed-in team member's own link, or (owner and front desk) every active team member's. */
+export const staffBookingLinks = (studioId: string) => rpc<StaffLink[]>('staff_booking_links', { p_studio: studioId })

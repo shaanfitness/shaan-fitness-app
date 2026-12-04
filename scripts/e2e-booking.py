@@ -99,6 +99,8 @@ with sync_playwright() as p:
     browser = p.chromium.launch()
     # Day Club on sale now, for this run (on the real site it opens on its date).
     psql("update studios set settings = jsonb_set(settings, '{booking,programs}', (select jsonb_agg(case when p->>'code' = 'dayclub' then p || '{\"sale_from\": null}'::jsonb else p end) from jsonb_array_elements(app.booking_settings(id)->'programs') p)) where slug = 'shaan-fitness'")
+    # The studio's clock reads 4 AM for this run, so no time has started yet today, whatever hour the test runs at.
+    psql("create or replace function app.now_time(p_studio uuid) returns time language sql stable security definer set search_path = '' as $$ select time '04:00' $$")
 
     # Desktop, from a page of the website: the button opens the pop-up there ----------------------------------------
     page = new_page(browser, DESKTOP)
@@ -180,9 +182,19 @@ with sync_playwright() as p:
     expect(page.locator("#sf-p-err")).to_have_text("Please read and accept the membership rules.")
     shot(page, "popup-pay", full=False)
     page.locator("#sf-p-agree").check()
-    page.get_by_role("button", name="Pay ₹7,999").click()
-    page.wait_for_url(re.compile(r"/booking/receipt/[0-9a-f]{32}$"))
-    expect(page.get_by_role("heading", name="You are in, Ravi.")).to_be_visible()
+    with page.expect_download(timeout=30000) as auto:
+        page.get_by_role("button", name="Pay ₹7,999").click()
+        page.wait_for_url(re.compile(r"/booking/receipt/[0-9a-f]{32}$"))
+        expect(page.get_by_role("heading", name="You are in, Ravi.")).to_be_visible()
+    pdf = auto.value
+    assert re.fullmatch(r"Shaan-Fitness-receipt-SFG-R-\d{5}-\d{2}-\d{2}\.pdf", pdf.suggested_filename), pdf.suggested_filename
+    pdf_path = OUT / "receipt-desktop.pdf"
+    pdf.save_as(pdf_path)
+    head = pdf_path.read_bytes()
+    assert head[:5] == b"%PDF-" and len(head) > 40000, f"the receipt PDF is a real PDF ({len(head)} bytes)"
+    expect(page.locator(".sf-paper-signname")).to_have_text("Website")
+    expect(page.get_by_role("button", name="Download receipt (PDF)")).to_be_visible()
+    expect(page.locator(".sf-lede")).to_have_text("Payment received. Your receipt is below: download it as a PDF.")   # nothing connected yet: no "sent" claim
     expect(page.locator("dialog.sf-bk[open]")).to_have_count(0)
     assert page.evaluate("window.__rzpOnTop") is True, "Razorpay's checkout opened behind the booking pop-up"
     last = page.evaluate("window.__rzpLast")
@@ -253,6 +265,12 @@ with sync_playwright() as p:
     expect(page.get_by_role("heading", name="You are in, Lakshmi.")).to_be_visible()
     assert psql("select count(*) from online_bookings where phone = '9703155502'") == "1", "paying again used the same booking and order"
     expect(page.locator(".sf-paper")).to_contain_text("3 months · 84 days")
+    fit = page.evaluate("[document.documentElement.scrollWidth, innerWidth, Math.round(document.querySelector('.sf-paper').getBoundingClientRect().right)]")
+    assert fit[0] <= fit[1] and fit[2] <= fit[1], f"the receipt fits the phone's screen {fit}"
+    page.wait_for_timeout(1500)    # the automatic copy has saved
+    with page.expect_download(timeout=30000) as dl:
+        page.get_by_role("button", name="Download receipt (PDF)").click()
+    assert dl.value.suggested_filename.endswith(".pdf")
     shot(page, "receipt-phone")
 
     # Closing the pop-up returns to the page; a program from a card opens straight at its times ------------------------
@@ -266,7 +284,7 @@ with sync_playwright() as p:
     expect(page.locator(".sf-show-name")).to_have_text("Day Club")
 
     # The Day Club tab: the ad link opens straight on the times; the filled times can't be chosen ------------------------
-    page.goto(BASE + "/day-club?utm_source=instagram&utm_campaign=dayclub-999")
+    page.goto(BASE + "/day-club?utm_source=instagram&utm_campaign=dayclub-999&ref=sunitha")
     expect(dialog).to_be_visible()
     expect(page.locator(".sf-show-name")).to_have_text("Day Club")
     expect(page.locator(".sf-bk-tabs [aria-selected='true']")).to_have_text("Day Club")
@@ -285,6 +303,9 @@ with sync_playwright() as p:
     page.wait_for_url(re.compile(r"/booking/receipt/[0-9a-f]{32}$"))
     expect(page.get_by_role("heading", name="You are in, Suresh.")).to_be_visible()
     expect(page.locator(".sf-paper-founding")).to_have_count(0)
+    expect(page.locator(".sf-paper-signname")).to_have_text("Sunitha Rao")
+    assert psql("select st.ref_code || '|' || s.bill_rep_id::text || '|' || p.added_by::text from online_bookings b join staff st on st.id = b.staff_id join subscriptions s on s.id = b.subscription_id join payments p on p.id = b.payment_id where b.phone = '9703155577'") == \
+        "sunitha|00000000-0000-4000-8000-0000000000d3|00000000-0000-4000-8000-0000000000d3", "the sale is credited to the team member whose link it was"
     assert psql("select status || '|' || amount || '|' || founding::text || '|' || (source->>'utm_campaign') from online_bookings where phone = '9703155577'") == "paid|999.00|false|dayclub-999"
     assert psql("select count(*) from messages m join members x on x.id = m.member_id where x.phone = '9703155577' and m.source = 'bill' and m.scope = 'website'") == "2", "receipt on WhatsApp and by email"
     page.goto(BASE + "/day-club")
@@ -335,6 +356,14 @@ with sync_playwright() as p:
     expect(page.get_by_text("Start times saved")).to_be_visible()
     assert psql("select capacity from online_slots where program = 'vip' and start_time = '19:30'") == "3"
     expect(page.locator("[data-golive]")).to_contain_text("Razorpay live Key Id")
+    links = page.get_by_role("table", name="Team booking links")
+    expect(links).to_contain_text("Sunitha Rao")
+    expect(links).to_contain_text(BASE + "/book?ref=sunitha")
+    with page.expect_download() as qr:
+        page.get_by_role("button", name="Download Sunitha Rao's QR").click()
+    assert qr.value.suggested_filename == "shaan-fitness-booking-sunitha.png", qr.value.suggested_filename
+    links.scroll_into_view_if_needed()
+    shot(page, "dashboard-team-links", full=False)
     day = page.locator(".card", has_text="Day Club").last
     row = day.locator("tr:has(input[aria-label='Starts'][value='19:30'])")
     row.get_by_label("19:30 filled").uncheck()

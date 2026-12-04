@@ -7,6 +7,7 @@ import { setLanguage } from '../i18n'
 import { GROUP_LABEL, THEMES, groupOf, useTheme, type ThemeGroup, type ThemeId } from '../theme'
 import { useToast } from '../components/toast'
 import { Avatar, Icon, PageHeader, Section } from '../components/ui'
+import { MyBookingLink } from '../components/BookingLinks'
 
 // Profile and settings: language, look, the studio's default looks and rules, sign out.
 export default function More() {
@@ -51,6 +52,12 @@ export default function More() {
           </div>
         )}
       </Section>
+
+      {!isMember && me.studioId && (
+        <Section>
+          <MyBookingLink studioId={me.studioId} />
+        </Section>
+      )}
 
       {isMember && (
         <Section>

@@ -10,6 +10,7 @@
 @font-face { font-family: 'Garet'; src: url('/fonts/sf-rupee.woff2') format('woff2'); font-weight: 100 500; font-style: normal; font-display: swap; unicode-range: U+20B9; }
 @font-face { font-family: 'Garet'; src: url('/fonts/sf-rupee.woff2') format('woff2'); font-weight: 600 900; font-style: normal; font-display: swap; unicode-range: U+20B9; }
 @font-face { font-family: 'Lovelo'; src: url('/fonts/sf-rupee.woff2') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; unicode-range: U+20B9; }
+@font-face { font-family: 'SF Sign'; src: url('/fonts/dancing-script-600.woff2') format('woff2'); font-weight: 400 700; font-style: normal; font-display: swap; }
 
 .sf {
   --sf-night: #0C1233;
@@ -1175,28 +1176,55 @@ html.sf-locked { overflow: hidden; }
 
 /* The receipt */
 .sf-receipt-page { min-height: 70dvh; }
-.sf-receipt { display: grid; gap: clamp(26px, 4vw, 44px); }
+.sf-receipt { display: grid; gap: clamp(26px, 4vw, 44px); min-width: 0; }
+.sf-receipt > * { min-width: 0; }
 .sf-receipt-head { display: grid; gap: 16px; justify-items: start; max-width: 760px; }
 .sf-tick { width: 64px; height: 64px; }
 .sf-tick .sf-draw { stroke-dasharray: 120; stroke-dashoffset: 120; animation: sf-draw .9s .15s var(--sf-ease) forwards; }
 .sf-spinner { width: 44px; height: 44px; border-radius: 50%; border: 3px solid var(--sf-line-strong); border-top-color: var(--sf-crimson); animation: sf-spin 1s linear infinite; }
 @keyframes sf-spin { to { rotate: 360deg; } }
-.sf-paper { max-width: 760px; padding: clamp(22px, 3.4vw, 40px); border-radius: 18px; background: #fff; color: #141938; box-shadow: 0 40px 80px -40px rgba(0, 0, 0, .9); display: grid; gap: 22px; font-size: 15px; }
+.sf-paper { width: 100%; max-width: 760px; min-width: 0; box-sizing: border-box; padding: clamp(18px, 3.4vw, 40px); border-radius: 18px; background: #fff; color: #141938; box-shadow: 0 40px 80px -40px rgba(0, 0, 0, .9); display: grid; gap: 22px; font-size: 15px; overflow-wrap: anywhere; }
 .sf-paper-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 18px; padding-bottom: 18px; border-bottom: 2px solid #141938; }
-.sf-paper-head > div:first-child { flex: 1 1 360px; display: flex; gap: 14px; align-items: flex-start; }
+.sf-paper-head > div:first-child { flex: 1 1 300px; min-width: 0; display: flex; gap: 14px; align-items: flex-start; }
+.sf-paper-head > div:first-child > div { min-width: 0; }
 .sf-paper-head img { border-radius: 12px; flex: none; }
 .sf-paper-studio { font-weight: 800; font-size: 18px; }
 .sf-paper-muted { color: #5A6080; font-size: 13px; line-height: 1.5; }
 .sf-paper-no { margin-left: auto; text-align: right; font-size: 14px; display: grid; gap: 2px; align-content: start; }
 .sf-paper-kind { font-family: var(--sf-display); font-size: 22px; color: var(--sf-crimson); }
 .sf-paper-to, .sf-paper-rows { margin: 0; display: grid; }
-.sf-paper-to > div, .sf-paper-rows > div { display: grid; grid-template-columns: 120px 1fr; gap: 14px; padding: 9px 0; border-bottom: 1px solid #E4E6F0; }
+.sf-paper-to > div, .sf-paper-rows > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 14px; padding: 9px 0; border-bottom: 1px solid #E4E6F0; }
 .sf-paper dt { color: #5A6080; }
 .sf-paper dd { margin: 0; font-weight: 500; }
 .sf-paper-total { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 14px 0; border-top: 2px solid #141938; font-weight: 800; }
 .sf-paper-total > span:last-child { display: inline-flex; gap: 12px; align-items: baseline; }
 .sf-paper-total s { color: #8A90AE; font-weight: 500; }
 .sf-paper-total b { font-size: 28px; font-variant-numeric: tabular-nums; }
+/* Who authorised the receipt: the website, or the team member whose link the client came through. */
+.sf-paper-sign { justify-self: end; display: grid; justify-items: end; gap: 4px; min-width: 200px; padding-top: 10px; }
+.sf-paper-signname { font-family: 'SF Sign', 'Segoe Script', cursive; font-weight: 600; font-size: 28px; line-height: 1.2; color: #1F3A8A; padding: 0 6px 4px; border-bottom: 1.5px solid #141938; min-width: 200px; text-align: center; }
+/* On a phone the paper stacks: studio, then the receipt's numbers, labels above their values. */
+@media (max-width: 560px) {
+  .sf-paper { font-size: 14px; gap: 18px; border-radius: 14px; }
+  .sf-paper-head { display: grid; gap: 14px; }
+  .sf-paper-head img { width: 40px; height: 40px; }
+  .sf-paper-studio { font-size: 16px; }
+  .sf-paper-no { margin-left: 0; text-align: left; }
+  .sf-paper-kind { font-size: 20px; }
+  .sf-paper-to > div, .sf-paper-rows > div { grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 8px 0; }
+  .sf-paper-total b { font-size: 24px; }
+  .sf-paper-sign { justify-self: stretch; justify-items: center; }
+}
+/* The copy the PDF is made from: always the paper's own width and layout, whatever the screen. */
+.sf-paper.is-pdf { width: 760px; max-width: none; padding: 40px; border-radius: 0; box-shadow: none; font-size: 15px; gap: 22px; }
+.sf-paper.is-pdf .sf-paper-head { display: flex; }
+.sf-paper.is-pdf .sf-paper-head img { width: 48px; height: 48px; }
+.sf-paper.is-pdf .sf-paper-studio { font-size: 18px; }
+.sf-paper.is-pdf .sf-paper-no { margin-left: auto; text-align: right; }
+.sf-paper.is-pdf .sf-paper-kind { font-size: 22px; }
+.sf-paper.is-pdf .sf-paper-to > div, .sf-paper.is-pdf .sf-paper-rows > div { grid-template-columns: 120px minmax(0, 1fr); gap: 14px; padding: 9px 0; }
+.sf-paper.is-pdf .sf-paper-total b { font-size: 28px; }
+.sf-paper.is-pdf .sf-paper-sign { justify-self: end; justify-items: end; }
 .sf-paper-founding { display: flex; gap: 8px; align-items: center; padding: 10px 14px; border-radius: 12px; background: #FBF4E4; color: #6B4A00; font-weight: 600; font-size: 14px; }
 .sf-receipt-next { max-width: 760px; display: grid; gap: 14px; }
 .sf-receipt-next ol { display: grid; gap: 10px; counter-reset: n; }

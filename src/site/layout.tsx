@@ -258,8 +258,10 @@ function Dock() {
   const { c } = useCopy()
   const { data: site } = useSite()
   const { y } = useScrolled()
+  const { pathname } = useLocation()
   const phone = site?.studio.mobile
   const wa = whatsappLink(site?.website.whatsapp || phone, c.lead.waText)
+  if (pathname.startsWith('/booking/')) return null    // a receipt page: the client has booked, and the bar would cover it
   return (
     <nav className={`sf-dock ${y > 420 ? 'is-up' : ''}`} aria-label={c.nav.trial}>
       {phone ? <a href={telLink(phone) ?? undefined}>{Ic.phone(18)}{c.nav.call}</a> : <span />}

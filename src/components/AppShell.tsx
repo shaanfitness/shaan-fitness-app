@@ -10,6 +10,7 @@ import { containsPath, navFor, nodeKey, type NavNode } from '../nav'
 import { useAccess } from '../access'
 import type { Role } from '../db/types'
 import { Avatar, BrandMark, Icon } from './ui'
+import { staffBookingLinks } from '../db/booking'
 
 interface BarItem { to: string; label: string; icon: string }
 
@@ -154,6 +155,11 @@ export function AppShell() {
   const { t } = useTranslation()
   const items = barFor(me.role, t)
   const staff = me.role !== 'member' && me.role !== 'doctor'
+  // The website, opened from the dashboard with this team member's own booking link: a client booked from here is
+  // signed and credited to them.
+  const links = useQuery({ queryKey: ['staff-links', me.studioId], queryFn: () => staffBookingLinks(me.studioId), enabled: staff && !!me.studioId, staleTime: 300_000 })
+  const myCode = links.data?.find((x) => x.me)?.code
+  const websiteHref = myCode ? `/?ref=${encodeURIComponent(myCode)}` : '/'
   return (
     <div className="min-h-dvh lg:flex">
       <aside className="sticky top-0 hidden h-dvh w-[260px] flex-none flex-col border-r border-line bg-nav lg:flex">
@@ -173,7 +179,7 @@ export function AppShell() {
         <div className="flex flex-col gap-3 border-t border-line p-4">
           <RoleSwitch />
           {(me.role === 'owner' || me.role === 'front_desk') && <AlertsLink />}
-          <a href="/" target="_blank" rel="noreferrer" className="flex items-center justify-between rounded-xl px-1 text-[12px] font-semibold text-muted no-underline hover:text-ink">
+          <a href={websiteHref} target="_blank" rel="noreferrer" className="flex items-center justify-between rounded-xl px-1 text-[12px] font-semibold text-muted no-underline hover:text-ink">
             Open the website <Icon name="chevronRight" size={14} />
           </a>
           <NavLink to="/more" className="flex items-center gap-3 rounded-2xl border border-line p-3 no-underline hover:border-gold">

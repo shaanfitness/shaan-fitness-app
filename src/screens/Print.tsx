@@ -25,6 +25,10 @@ export default function Print({ kind }: { kind: 'invoice' | 'receipt' }) {
   const r = receipt.data
   const rows: Receipt[] = kind === 'invoice' ? (recs.data ?? []).filter((x) => x.status === 'paid') : r ? [r] : []
   const address = [studio!.street1, studio!.street2, studio!.city, studio!.state, studio!.pincode].filter(Boolean).join(', ')
+  // Who signs: the team member who made the sale or took the payment at the desk (or whose booking link the client
+  // came through); "Website" when the client booked and paid online on their own.
+  const online = kind === 'invoice' ? /^Booked online/i.test(s?.note ?? '') : r?.mode === 'RazorPay' || /^Paid online/i.test(r?.note ?? '')
+  const signedBy = (kind === 'invoice' ? s?.bill_rep_name : r?.added_by_name) ?? (online ? 'Website' : null)
   const gstNo = studio!.settings.gst?.number
   return (
     <div className="print-page">
@@ -72,6 +76,13 @@ export default function Print({ kind }: { kind: 'invoice' | 'receipt' }) {
         </tbody>
       </table>
       {s && <p className="r" style={{ marginTop: 12 }}>Paid {amt(s.paid_amount)} · Balance {amt(s.balance_amount)}{s.balance_due_date && s.balance_amount > 0 ? ` (due ${fmtDay(s.balance_due_date, 'dd-MM-yyyy')})` : ''}</p>}
+      {signedBy && (
+        <div style={{ marginTop: 36, marginLeft: 'auto', width: 240, textAlign: 'center' }}>
+          <style>{"@font-face { font-family: 'SF Sign'; src: url('/fonts/dancing-script-600.woff2') format('woff2'); font-weight: 400 700; font-display: block; }"}</style>
+          <div style={{ fontFamily: "'SF Sign', 'Segoe Script', cursive", fontWeight: 600, fontSize: 26, color: '#1F3A8A', borderBottom: '1.5px solid #111', paddingBottom: 4 }}>{signedBy}</div>
+          <div className="muted" style={{ marginTop: 4 }}>Authorised signature</div>
+        </div>
+      )}
       <p className="muted" style={{ marginTop: 32 }}>This is a computer generated document. Thank you for training with {studio!.name}.</p>
       <button type="button" className="noprint" onClick={() => window.print()} style={{ marginTop: 16, padding: '8px 16px' }}>Print</button>
     </div>

@@ -611,7 +611,7 @@ function Pay({ b, lang, cat, program, choice, answers, rec, site }: {
     }
     setState('confirming'); setError(null)
     try { await bookingConfirm({ token: p.token, order_id: paid.razorpay_order_id, payment_id: paid.razorpay_payment_id, signature: paid.razorpay_signature }) } catch { /* the receipt page keeps checking with Razorpay */ }
-    try { sessionStorage.removeItem(KEY) } catch { /* nothing kept */ }
+    try { sessionStorage.removeItem(KEY); sessionStorage.setItem('sf-auto-pdf', p.token) } catch { /* nothing kept */ }
     navigate(`/booking/receipt/${p.token}`)
   }
 
