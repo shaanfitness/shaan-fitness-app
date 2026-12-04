@@ -298,7 +298,7 @@ export function ForgotPassword() {
     try {
       // Until the database has the code reset (update.sql), an email gets Supabase's own link as before.
       const r = await passwordResetStart(login.trim()).catch((e: Error) => {
-        if (/could not find the function|schema cache/i.test(e.message)) return { sent: false, email_link: EMAIL_RE.test(login.trim()) }
+        if (/could not find the function|schema cache/i.test(e.message)) return { sent: false, token: undefined, to: undefined, email_link: EMAIL_RE.test(login.trim()) }
         throw e
       })
       if (r.sent && r.token) { setSent({ token: r.token, to: (r.to ?? []).join(', ') }); setStep('code'); return }
