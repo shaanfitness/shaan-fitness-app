@@ -56,6 +56,11 @@ const preload = ['/fonts/lovelo-black.woff2', '/fonts/garet-book.woff2', '/fonts
 const emblemFile = assetFiles.find((f) => /^emblem-.*\.js$/.test(f))
 const warm3d = emblemFile ? `var l=document.createElement('link');l.rel='modulepreload';l.fetchPriority='low';l.href='/assets/${emblemFile}';document.head.appendChild(l)` : ''
 const introVeil = `<script>(function(){try{${warm3d}}catch(e){}try{var d=document.documentElement;if(sessionStorage.getItem('sf.intro'))return;d.setAttribute('data-intro','1');setTimeout(function(){d.removeAttribute('data-intro')},9000)}catch(e){}})()</script>`
+// The Meta Pixel's base code (dataset 1841105727172656), in every website page's head as Meta asks; not in the app shell.
+// Later page views and ViewContent: src/site/pixel.ts. Purchases and leads go from the database (Conversions API).
+const META_PIXEL_ID = '1841105727172656'
+const metaPixel = `<script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init','${META_PIXEL_ID}');fbq('track','PageView');</script>`
+const metaNoscript = `<noscript><img height="1" width="1" style="display:none" alt="" src="https://www.facebook.com/tr?id=${META_PIXEL_ID}&ev=PageView&noscript=1" /></noscript>`
 // Every website page is dark: say so before the stylesheet arrives, so the browser never paints a white page first.
 const darkFirst = `<meta name="color-scheme" content="dark" />\n    <style id="sf-dark">html{background:#080C24}</style>`
 
@@ -72,7 +77,8 @@ for (const id of ssr.PAGE_IDS) {
     .replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    ${clientToApp}\n    ${darkFirst}`)
     .replace(/<title>[^<]*<\/title>/, '')
     .replace(/<meta name="description"[^>]*>/, '')
-    .replace('</head>', `    ${page.head}\n    ${preload}\n    ${id === 'home' ? introVeil : ''}\n  </head>`)
+    .replace('</head>', `    ${page.head}\n    ${preload}\n    ${id === 'home' ? introVeil : ''}\n    ${metaPixel}\n  </head>`)
+    .replace('<body>', `<body>\n    ${metaNoscript}`)
     // The app's theme fonts load without holding up the page.
     .replace(/<link rel="stylesheet" href="(https:\/\/fonts\.googleapis\.com[^"]+)" \/>/, '<link rel="stylesheet" href="$1" media="print" onload="this.media=\'all\'" />')
     .replace('<div id="root"></div>', `<div id="root">${page.html}</div>\n    <script>window.__SITE__ = ${json(ssr.normalizeSite(site))}</script>`)

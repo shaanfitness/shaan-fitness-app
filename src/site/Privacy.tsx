@@ -19,7 +19,7 @@ export default function Privacy() {
     <SiteLayout>
       <article className="sf-wrap sf-prose" lang="en">
         <header>
-          <p className="sf-small">Last updated 24 October 2026</p>
+          <p className="sf-small">Last updated 5 December 2026</p>
           <h1 className="sf-h1">Privacy notice</h1>
           {i18n.language === 'te' && <p className="sf-small" lang="te">ఈ నోటీసు ప్రస్తుతం ఇంగ్లీష్‌లో మాత్రమే ఉంది. సందేహాలుంటే ఫ్రంట్ డెస్క్‌ను అడగండి.</p>}
           <p>
@@ -52,12 +52,14 @@ export default function Privacy() {
             <li>Health details are seen only by your own care team: your coach and, where your plan includes one, your doctor.</li>
             <li>Services that run the system for us: secure cloud hosting for the database and website and, when we turn them on, the services that send SMS, WhatsApp, email and online payments. They handle your data only to provide that service.</li>
             <li>Before-and-after photos or stories appear on this website only if you agree, and you can ask us to remove them at any time.</li>
+            <li>Meta (Facebook and Instagram), to measure our ads: when you start a payment, pay, ask for a start time or send an enquiry on this website, we tell Meta which one, with your email, mobile number and name scrambled (hashed) so they can't be read, your device's IP address and browser, and the value of the plan. Meta uses it to show which ads bring people to us.</li>
           </ul>
         </Part>
 
         <Part title="On your device">
           <p>
-            The website and app remember your login and your chosen language on your device. We use no advertising or tracking cookies.
+            The website and app remember your login and your chosen language on your device. The website's pages use the Meta Pixel, which sets
+            Meta's cookies to count visits from our ads and the pages seen; the app (after you sign in) doesn't.
             The app loads some fonts from Google Fonts, the map on the contact page loads from Google Maps only when you choose to show it, and event galleries show our posts embedded from Instagram, which loads when you reach them.
           </p>
         </Part>

@@ -233,7 +233,7 @@ export const clientLoginLink = (memberId: string) =>
   rpc<{ token: string; mobile: string; name: string; password_set: boolean }>('client_login_link', { p_member: memberId })
 export const saveBookingSettings = (studioId: string, p: Partial<BookingSettings>) => rpc<null>('save_booking_settings', { p_studio: studioId, p })
 export const saveOnlineSlots = (studioId: string, slots: unknown[]) => rpc<null>('save_online_slots', { p_studio: studioId, p: slots })
-export const setStudioSecret = (studioId: string, key: 'razorpay_key_secret' | 'razorpay_webhook_secret', value: string) =>
+export const setStudioSecret = (studioId: string, key: 'razorpay_key_secret' | 'razorpay_webhook_secret' | 'meta_capi_token', value: string) =>
   rpc<null>('set_studio_secret', { p_studio: studioId, p_key: key, p_value: value })
 export const onlineBookings = (studioId: string, status?: string | null) => rpc<OnlineBooking[]>('online_booking_list', { p_studio: studioId, p_status: status ?? null, p_limit: 300 })
 export const recheckBooking = (id: string) => rpc<string>('booking_recheck', { p_id: id })

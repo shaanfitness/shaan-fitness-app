@@ -1,5 +1,6 @@
 import { BookingModal, BookLink } from './book/modal'
 import { captureSource } from './book/track'
+import { pixelPageView } from './pixel'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -288,6 +289,10 @@ export function SiteLayout({ children }: { children: ReactNode }) {
   useClientToApp()
   usePointerEffects()
   useEffect(() => { captureSource() }, [])
+  // The page's own base code counted the first view; each move to another page (no reload) is one more.
+  const { pathname } = useLocation()
+  const first = useRef(true)
+  useEffect(() => { if (first.current) { first.current = false; return } pixelPageView() }, [pathname])
   useEffect(() => {
     const html = document.documentElement
     html.lang = lang === 'te' ? 'te' : 'en'
