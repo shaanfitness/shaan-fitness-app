@@ -146,7 +146,8 @@ export function DoorQrCard({ studioId, owner, gym }: { studioId: string; owner: 
           </div>
           {owner && (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <BlurField id="door-secs" label="Door opens for (seconds)" value={String(d.open_seconds)} min={1} max={30} onSave={(n) => save.mutate({ open_seconds: n })} />
+              <BlurField id="door-secs" label="Door opens for (seconds)" value={String(d.open_seconds)} min={1} max={30} onSave={(n) => save.mutate({ open_seconds: n })}
+                hint={/^\s*AC_UNLOCK\s*$/i.test(d.command ?? '') ? 'With AC_UNLOCK, the device’s own Door Lock Delay decides this (on the device: Access Control).' : undefined} />
               <Field label="Device for the door" id="door-dev">
                 <Select id="door-dev" value={d.device_id ?? ''} onChange={(v) => save.mutate({ device_id: v || null })} placeholder="The one seen most recently"
                   options={d.devices.map((x) => ({ value: x.id, label: `${x.name} (${x.serial})` }))} />
