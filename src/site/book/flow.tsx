@@ -110,10 +110,18 @@ export default function BookingFlow({ step, go, close, plan, program: programPar
     el?.scrollTo({ top: 0 })
     el?.querySelector<HTMLElement>('[data-focus]')?.focus({ preventScroll: true })
     if (step === 'plan') track('consult', rec.pick)
-    if (step === 'times' && program) track('times', program.code)
-    if (step === 'pay' && program) track('details', program.code)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step])
+  // The times and details steps count once the program is known: a link straight to a program's times (the Day Club
+  // page, ads) opens before the catalog has loaded.
+  const counted = useRef('')
+  useEffect(() => {
+    if (!program || (step !== 'times' && step !== 'pay')) return
+    const key = `${step}:${program.code}`
+    if (counted.current === key) return
+    counted.current = key
+    track(step === 'times' ? 'times' : 'details', program.code)
+  }, [step, program?.code])   // eslint-disable-line react-hooks/exhaustive-deps
 
   const qIndex = step.startsWith('q') ? Number(step.slice(1)) : -1
   const back = () => {
