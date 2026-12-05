@@ -59,7 +59,7 @@ function MetaForm({ m, studioId }: { m: MetaAdmin; studioId: string }) {
       </div>
       <Checkbox checked={capi} onChange={setCapi} label="Send checkouts, purchases, requests and enquiries to Meta (Conversions API)" />
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" className="btn btn-gold" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save Meta ads'}</button>
+        <button type="button" className="btn-gold" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save Meta ads'}</button>
         <button type="button" className="btn" disabled={test.isPending || !m.token_saved_at} onClick={() => test.mutate()}>{test.isPending ? 'Sending…' : 'Send a test event'}</button>
         <span className="text-[13px] text-muted">Last 30 days: {m.counts.sent} received, {m.counts.failed} not taken{m.counts.queued ? `, ${m.counts.queued} waiting` : ''}</span>
       </div>

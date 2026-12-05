@@ -156,6 +156,9 @@
   .btn-gold { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 18px; border-radius: 14px; border: 0; background: var(--color-gold); color: var(--color-on-gold); font-weight: 700; font-size: 14px; cursor: pointer; text-decoration: none; }
   .btn-gold:hover { background: var(--color-gold-hover); color: var(--color-on-gold); }
   .btn-gold:disabled, .btn:disabled { opacity: .5; cursor: not-allowed; }
+  /* A button given both classes stays gold in every look (each look restyles .btn, which used to win). */
+  :root .btn.btn-gold, :root[data-theme] .btn.btn-gold { background: var(--color-gold); color: var(--color-on-gold); border-color: transparent; }
+  :root .btn.btn-gold:hover, :root[data-theme] .btn.btn-gold:hover { background: var(--color-gold-hover); }
   .field { display: flex; flex-direction: column; gap: 6px; }
   .field label { font-size: 12px; font-weight: 600; color: var(--color-muted); }
   .input { height: 48px; border-radius: 12px; border: 1px solid var(--color-line-strong); background: var(--color-field); color: var(--color-ink); padding: 0 14px; font-size: 15px; font-weight: 500; width: 100%; }

@@ -111,7 +111,7 @@ function Razorpay({ a, studioId }: { a: BookingAdmin; studioId: string }) {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" className="btn btn-gold" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save Razorpay'}</button>
+          <button type="button" className="btn-gold" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save Razorpay'}</button>
           <button type="button" className="btn" disabled={check.isPending || save.isPending} onClick={() => check.mutate()}>{check.isPending ? 'Checking…' : 'Check Razorpay'}</button>
         </div>
         {check.data || check.error ? (
@@ -231,7 +231,7 @@ function Programs({ a, studioId }: { a: BookingAdmin; studioId: string }) {
       ))}
       <div className={`sticky bottom-3 z-20 flex flex-col gap-2 ${dirty ? 'rounded-2xl border border-gold/50 bg-surface/95 p-3 shadow-lg backdrop-blur' : ''}`}>
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" className="btn btn-gold" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save what the website sells'}</button>
+          <button type="button" className="btn-gold" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save what the website sells'}</button>
           {dirty && !save.isPending && <span className="text-[13px] font-semibold text-gold" role="status">Changes not saved yet</span>}
         </div>
         {/* The reason stays on screen until the next try (a toast is easy to miss). */}
@@ -333,7 +333,7 @@ function Slots({ a, studioId }: { a: BookingAdmin; studioId: string }) {
       })}
       <div className={`sticky bottom-3 z-20 flex flex-col gap-2 ${dirty ? 'rounded-2xl border border-gold/50 bg-surface/95 p-3 shadow-lg backdrop-blur' : ''}`}>
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" className="btn btn-gold" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save start times'}</button>
+          <button type="button" className="btn-gold" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save start times'}</button>
           {dirty && !save.isPending && <span className="text-[13px] font-semibold text-gold" role="status">Changes not saved yet</span>}
         </div>
         {/* The reason stays on screen until the next try (a toast is easy to miss). */}
