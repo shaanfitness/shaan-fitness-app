@@ -59,9 +59,10 @@ const introVeil = `<script>(function(){try{${warm3d}}catch(e){}try{var d=documen
 // The Meta Pixel's base code (dataset 1841105727172656), in every website page's head as Meta asks; not in the app shell.
 // Later page views and ViewContent: src/site/pixel.ts. Purchases and leads go from the database (Conversions API).
 // disablePushState: the pixel doesn't count address changes itself (each booking step changes ?booking=…); the site
-// counts a page view only when the page itself changes.
+// counts a page view only when the page itself changes. autoConfig off: no automatic button-click or page-text
+// events (only the events we send), so nothing from the dashboard or forms is picked up.
 const META_PIXEL_ID = '1841105727172656'
-const metaPixel = `<script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq.disablePushState=true;fbq('init','${META_PIXEL_ID}');fbq('track','PageView');</script>`
+const metaPixel = `<script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq.disablePushState=true;fbq('set','autoConfig',false,'${META_PIXEL_ID}');fbq('init','${META_PIXEL_ID}');fbq('track','PageView');</script>`
 const metaNoscript = `<noscript><img height="1" width="1" style="display:none" alt="" src="https://www.facebook.com/tr?id=${META_PIXEL_ID}&ev=PageView&noscript=1" /></noscript>`
 // Every website page is dark: say so before the stylesheet arrives, so the browser never paints a white page first.
 const darkFirst = `<meta name="color-scheme" content="dark" />\n    <style id="sf-dark">html{background:#080C24}</style>`

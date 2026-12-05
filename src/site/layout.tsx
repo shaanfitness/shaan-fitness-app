@@ -1,6 +1,6 @@
 import { BookingModal, BookLink } from './book/modal'
 import { captureSource } from './book/track'
-import { pixelPageView } from './pixel'
+import { pixelConsent, pixelPageView } from './pixel'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -293,6 +293,8 @@ export function SiteLayout({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
   const first = useRef(true)
   useEffect(() => { if (first.current) { first.current = false; return } pixelPageView() }, [pathname])
+  // Leaving the website for the dashboard or the app (no reload): the pixel stops until the website is back.
+  useEffect(() => { pixelConsent(true); return () => pixelConsent(false) }, [])
   useEffect(() => {
     const html = document.documentElement
     html.lang = lang === 'te' ? 'te' : 'en'

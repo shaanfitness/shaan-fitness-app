@@ -12,6 +12,12 @@ const fbq = (): Fbq | null => {
   return w && typeof w.fbq === 'function' ? w.fbq : null
 }
 
+/** On while the website is on screen; off in the dashboard and the app (moving there doesn't reload the page, so the
+ *  pixel would otherwise keep running, and Meta's tools would show up there). */
+export function pixelConsent(on: boolean) {
+  try { fbq()?.('consent', on ? 'grant' : 'revoke') } catch { /* blocked or not loaded */ }
+}
+
 export function pixelPageView() {
   try { fbq()?.('track', 'PageView') } catch { /* blocked or not loaded */ }
 }
