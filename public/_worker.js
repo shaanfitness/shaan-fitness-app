@@ -261,6 +261,13 @@ export default {
     if (url.pathname.startsWith('/razorpay/api/')) return razorpayRelay(request, url)
     if (url.pathname === '/mail/send') return mailRelay(request, env)
     if (url.pathname === '/wa/relay') return waRelay(request)
+    // The door QR asks which network a phone is on (country and provider, as Cloudflare sees it), to tell a member on a
+    // VPN why their location can't be checked. Only for that answer; nothing is kept.
+    if (url.pathname === '/net') {
+      const cf = request.cf || {}
+      return new Response(JSON.stringify({ country: cf.country || null, org: cf.asOrganization || null }),
+        { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
+    }
     const short = SHORT[url.pathname.replace(/\/+$/, '').toLowerCase()]
     if (short) {
       const to = new URL(short, url.origin)

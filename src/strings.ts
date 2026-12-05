@@ -152,6 +152,42 @@ const en = {
     scan: 'Scan the door QR', scanSub: 'Point the camera at the QR at the entrance.', scanning: 'Looking for the QR…', noCamera: 'The camera couldn’t be opened. Allow camera access, or scan the QR with your phone’s camera app.',
     myCode: 'My member code', locating: 'Checking you’re at the gym…',
     session: 'Session ends at {{time}}', left: '{{n}} min left', ended: 'Your session time is over', inGym: 'You’re checked in',
+
+    far: 'You need to be at the gym to open the door.', located: 'Your location is needed',
+    // Pop-ups when the door is only for phones at the gym (Door QR › Only phones at the gym).
+    loc: {
+      askTitle: 'Allow your location', askSub: 'The door opens only for phones at the gym. We check your location once, when you scan, and don’t keep it.',
+      askPick: 'On the next pop-up, choose:', allow: 'Allow location', done: 'Done, try again',
+      askPhone: {
+        android: '“Allow while visiting the site”, so you aren’t asked again, or “Allow this time”.', iphoneSafari: '“Allow”.', iphoneChrome: '“Allow”.', iphoneApp: '“Allow”.',
+        desktop: '“Allow while visiting the site”, or “Allow this time”.',
+      },
+      blockedTitle: 'Location is blocked', blockedSub: 'This phone blocked location for www.shaanfitness.com, so the door can’t open. Turn it back on:',
+      offTitle: 'Turn on your phone’s location', offSub: 'We couldn’t get your location. Turn it on, step near the entrance and try again:',
+      preciseTitle: 'Turn on precise location', preciseSub: 'Your phone shared only an approximate location, so we can’t tell you’re at the gym:',
+      vpnTitle: 'Turn off your VPN', vpnSub: 'Your phone is using a VPN, so its location can’t be checked and the door can’t open:',
+      blocked: {
+        android: ['Open Chrome’s ⋮ menu › Settings › Site settings › Location.', 'Under Blocked, tap www.shaanfitness.com and choose Allow.',
+          'Still blocked? Phone Settings › Apps › Chrome › Permissions › Location › Allow only while using the app.', 'Another browser? Its settings have the same Site settings › Location.'],
+        iphoneSafari: ['Tap aA (or ⋯) next to the web address › Website Settings › Location › Allow.',
+          'Still blocked? iPhone Settings › Privacy & Security › Location Services: On, then Safari Websites › While Using the App.'],
+        iphoneChrome: ['iPhone Settings › Chrome (under Apps) › Location › While Using the App.', 'Location Services must be on: Settings › Privacy & Security › Location Services.'],
+        iphoneApp: ['iPhone Settings › Privacy & Security › Location Services: On.', 'Then Safari Websites › While Using the App, with Precise Location on.'],
+        desktop: ['Click the icon to the left of the web address › Site settings.', 'Set Location to Allow, then reload this page.'],
+      },
+      off: {
+        android: ['Swipe down from the top of the screen and tap Location to turn it on.', 'Step near the entrance or a window, so the phone can find you.', 'Using a VPN? Turn it off.'],
+        iphone: ['iPhone Settings › Privacy & Security › Location Services: On.', 'Step near the entrance or a window, so the phone can find you.', 'Using a VPN? Turn it off.'],
+        desktop: ['Turn on location in your computer’s settings, or check in with your phone.'],
+      },
+      precise: {
+        android: ['Phone Settings › Apps › Chrome › Permissions › Location.', 'Turn on Use precise location.', 'Using a VPN? Turn it off.'],
+        iphone: ['iPhone Settings › Privacy & Security › Location Services › Safari Websites.', 'Turn on Precise Location.', 'Using a VPN? Turn it off.'],
+        iphoneChrome: ['iPhone Settings › Privacy & Security › Location Services › Chrome.', 'Turn on Precise Location.', 'Using a VPN? Turn it off.'],
+        desktop: ['A computer’s location isn’t exact enough. Check in with your phone.'],
+      },
+      vpn: ['Turn the VPN off in its app, or in Settings › VPN.', 'Tap “Done, try again”. You can turn the VPN back on once you’re in.'],
+    },
   },
   details: {
     title: 'Your details', sub: 'For everyone’s safety, the gym needs these before you use it: your photo, date of birth, address and someone to call in an emergency.',
@@ -408,6 +444,41 @@ const te: typeof en = {
     scan: 'డోర్ QR స్కాన్ చేయండి', scanSub: 'ఎంట్రన్స్ వద్ద ఉన్న QR వైపు కెమెరా చూపించండి.', scanning: 'QR కోసం చూస్తోంది…', noCamera: 'కెమెరా తెరవలేకపోయాం. కెమెరా అనుమతి ఇవ్వండి, లేదా ఫోన్ కెమెరా యాప్‌తో QR స్కాన్ చేయండి.',
     myCode: 'నా మెంబర్ కోడ్', locating: 'మీరు జిమ్ వద్ద ఉన్నారో చూస్తోంది…',
     session: 'సెషన్ {{time}} కు ముగుస్తుంది', left: '{{n}} నిమిషాలు మిగిలాయి', ended: 'మీ సెషన్ సమయం ముగిసింది', inGym: 'మీరు చెక్ ఇన్ అయ్యారు',
+
+    far: 'డోర్ తెరవడానికి మీరు జిమ్ వద్ద ఉండాలి.', located: 'మీ లొకేషన్ అవసరం',
+    loc: {
+      askTitle: 'మీ లొకేషన్‌కు అనుమతి ఇవ్వండి', askSub: 'జిమ్ వద్ద ఉన్న ఫోన్లకే డోర్ తెరుచుకుంటుంది. మీరు స్కాన్ చేసినప్పుడు ఒక్కసారి మాత్రమే మీ లొకేషన్ చూస్తాం, దాన్ని దాచుకోము.',
+      askPick: 'తర్వాత వచ్చే పాప్-అప్‌లో ఇది ఎంచుకోండి:', allow: 'లొకేషన్‌కు అనుమతి ఇవ్వండి', done: 'అయింది, మళ్ళీ ప్రయత్నించండి',
+      askPhone: {
+        android: '“Allow while visiting the site” (మళ్ళీ అడగదు) లేదా “Allow this time”.', iphoneSafari: '“Allow”.', iphoneChrome: '“Allow”.', iphoneApp: '“Allow”.',
+        desktop: '“Allow while visiting the site” లేదా “Allow this time”.',
+      },
+      blockedTitle: 'లొకేషన్ బ్లాక్ అయింది', blockedSub: 'ఈ ఫోన్ www.shaanfitness.com కు లొకేషన్ బ్లాక్ చేసింది, అందుకే డోర్ తెరుచుకోదు. మళ్ళీ ఆన్ చేయండి:',
+      offTitle: 'మీ ఫోన్ లొకేషన్ ఆన్ చేయండి', offSub: 'మీ లొకేషన్ దొరకలేదు. లొకేషన్ ఆన్ చేసి, ఎంట్రన్స్ దగ్గరికి వచ్చి మళ్ళీ ప్రయత్నించండి:',
+      preciseTitle: 'ఖచ్చితమైన లొకేషన్ ఆన్ చేయండి', preciseSub: 'మీ ఫోన్ సుమారు లొకేషన్ మాత్రమే ఇచ్చింది, అందుకే మీరు జిమ్ వద్ద ఉన్నారో తెలియడం లేదు:',
+      vpnTitle: 'మీ VPN ఆఫ్ చేయండి', vpnSub: 'మీ ఫోన్ VPN వాడుతోంది, అందుకే మీ లొకేషన్ చూడలేకపోతున్నాం, డోర్ తెరుచుకోదు:',
+      blocked: {
+        android: ['Chrome ⋮ మెనూ › Settings › Site settings › Location తెరవండి.', 'Blocked కింద www.shaanfitness.com నొక్కి Allow ఎంచుకోండి.',
+          'ఇంకా బ్లాక్ అయితే: ఫోన్ Settings › Apps › Chrome › Permissions › Location › Allow only while using the app.', 'వేరే బ్రౌజర్ అయితే: దాని సెట్టింగ్స్‌లో కూడా Site settings › Location ఉంటుంది.'],
+        iphoneSafari: ['వెబ్ అడ్రస్ పక్కన aA (లేదా ⋯) నొక్కండి › Website Settings › Location › Allow.',
+          'ఇంకా బ్లాక్ అయితే: iPhone Settings › Privacy & Security › Location Services ఆన్ చేసి, Safari Websites › While Using the App ఎంచుకోండి.'],
+        iphoneChrome: ['iPhone Settings › Chrome (Apps కింద) › Location › While Using the App.', 'Location Services ఆన్‌లో ఉండాలి: Settings › Privacy & Security › Location Services.'],
+        iphoneApp: ['iPhone Settings › Privacy & Security › Location Services ఆన్ చేయండి.', 'తర్వాత Safari Websites › While Using the App, Precise Location ఆన్‌లో ఉంచండి.'],
+        desktop: ['వెబ్ అడ్రస్ ఎడమ వైపు ఉన్న ఐకాన్ నొక్కండి › Site settings.', 'Location ని Allow చేసి, ఈ పేజీని రీలోడ్ చేయండి.'],
+      },
+      off: {
+        android: ['స్క్రీన్ పై నుంచి కిందికి స్వైప్ చేసి Location నొక్కి ఆన్ చేయండి.', 'ఫోన్ మిమ్మల్ని కనుక్కునేలా ఎంట్రన్స్ లేదా కిటికీ దగ్గరికి రండి.', 'VPN వాడుతుంటే ఆఫ్ చేయండి.'],
+        iphone: ['iPhone Settings › Privacy & Security › Location Services ఆన్ చేయండి.', 'ఫోన్ మిమ్మల్ని కనుక్కునేలా ఎంట్రన్స్ లేదా కిటికీ దగ్గరికి రండి.', 'VPN వాడుతుంటే ఆఫ్ చేయండి.'],
+        desktop: ['కంప్యూటర్ సెట్టింగ్స్‌లో లొకేషన్ ఆన్ చేయండి, లేదా మీ ఫోన్‌తో చెక్ ఇన్ చేయండి.'],
+      },
+      precise: {
+        android: ['ఫోన్ Settings › Apps › Chrome › Permissions › Location తెరవండి.', 'Use precise location ఆన్ చేయండి.', 'VPN వాడుతుంటే ఆఫ్ చేయండి.'],
+        iphone: ['iPhone Settings › Privacy & Security › Location Services › Safari Websites తెరవండి.', 'Precise Location ఆన్ చేయండి.', 'VPN వాడుతుంటే ఆఫ్ చేయండి.'],
+        iphoneChrome: ['iPhone Settings › Privacy & Security › Location Services › Chrome తెరవండి.', 'Precise Location ఆన్ చేయండి.', 'VPN వాడుతుంటే ఆఫ్ చేయండి.'],
+        desktop: ['కంప్యూటర్ లొకేషన్ అంత ఖచ్చితంగా ఉండదు. మీ ఫోన్‌తో చెక్ ఇన్ చేయండి.'],
+      },
+      vpn: ['VPN ని దాని యాప్‌లో గానీ, Settings › VPN లో గానీ ఆఫ్ చేయండి.', '“అయింది, మళ్ళీ ప్రయత్నించండి” నొక్కండి. లోపలికి వచ్చాక VPN మళ్ళీ ఆన్ చేసుకోవచ్చు.'],
+    },
   },
   details: {
     title: 'మీ వివరాలు', sub: 'అందరి భద్రత కోసం, జిమ్ వాడే ముందు ఇవి అవసరం: మీ ఫోటో, పుట్టిన తేదీ, చిరునామా, అత్యవసరంలో కాల్ చేయాల్సిన వ్యక్తి.',

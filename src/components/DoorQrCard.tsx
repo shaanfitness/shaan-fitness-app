@@ -23,6 +23,28 @@ h1{font-size:44px;letter-spacing:.06em;margin:10mm 0 4mm}p{font-size:18px;margin
   w.document.close()
 }
 
+/** A device's own location is good enough for the gym's place only within this (a phone's GPS at the gym easily is). */
+const PLACE_METRES = 150
+
+/** The gym's place from what Google Maps gives: "16.98765, 82.24567", or a full Maps link with the place in it. */
+export function parsePlace(text: string): { lat: number; lng: number } | null {
+  let s = text.trim()
+  try { s = decodeURIComponent(s) } catch { /* as typed */ }
+  const pats = [
+    /!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/,                                     // the place's own pin in a Maps link
+    /[?&](?:q|query|ll|center|destination)=(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/,
+    /@(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/,                                     // where the map was centred
+    /^(-?\d{1,2}\.\d+)\s*[,\s]\s*(-?\d{1,3}\.\d+)$/,                              // the numbers on their own
+  ]
+  for (const re of pats) {
+    const m = re.exec(s)
+    if (!m) continue
+    const lat = Number(m[1]), lng = Number(m[2])
+    if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat !== 0 || lng !== 0)) return { lat, lng }
+  }
+  return null
+}
+
 /** A setting typed in a box, saved when the box is left. */
 function BlurField({ id, label, hint, value, min, max, text, onSave }: {
   id: string; label: string; hint?: string; value: string; min?: number; max?: number; text?: boolean; onSave: (v: string | number) => void
@@ -65,10 +87,33 @@ export function DoorQrCard({ studioId, owner, gym }: { studioId: string; owner: 
     onSuccess: () => { toast('Asked the device to open the door'); void qc.invalidateQueries({ queryKey: ['door-admin', studioId] }) },
     onError: (e: Error) => toast(e.message),
   })
+  // The gym's place: this device's location when it is exact enough (a phone at the gym), or pasted from Google Maps.
+  const [placeOpen, setPlaceOpen] = useState(false)
+  const [placeNote, setPlaceNote] = useState<string | null>(null)
+  const [pasted, setPasted] = useState('')
+  const savePlace = (lat: number, lng: number) => {
+    setPlaceNote(null)
+    save.mutate({ near_meters: d?.near_meters ?? 150, lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6 }, { onSuccess: () => setPasted('') })
+  }
   const here = () => {
-    if (!navigator.geolocation) return toast('This browser can’t share its location')
-    navigator.geolocation.getCurrentPosition((p) => save.mutate({ near_meters: d?.near_meters ?? 150, lat: p.coords.latitude, lng: p.coords.longitude }),
-      () => toast('Allow location to save the gym’s place'), { enableHighAccuracy: true, timeout: 10000 })
+    setPlaceOpen(true)
+    if (!navigator.geolocation) return setPlaceNote('This browser can’t share its location. Paste the gym’s place from Google Maps below.')
+    setPlaceNote('Finding this device’s location…')
+    navigator.geolocation.getCurrentPosition((p) => {
+      if (p.coords.accuracy > PLACE_METRES) {
+        return setPlaceNote(`This device knows its place only to about ${Math.round(p.coords.accuracy).toLocaleString('en-IN')} m, too rough for the door. `
+          + 'Open this page on your phone while you are at the gym, or paste the gym’s place from Google Maps below.')
+      }
+      savePlace(p.coords.latitude, p.coords.longitude)
+    }, (e) => setPlaceNote(e.code === 1 ? 'Allow location for this site to use this device’s place, or paste the gym’s place from Google Maps below.'
+      : 'This device couldn’t find its location. Paste the gym’s place from Google Maps below.'), { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 })
+  }
+  const paste = () => {
+    const at = parsePlace(pasted)
+    if (at) return savePlace(at.lat, at.lng)
+    setPlaceNote(/goo\.gl|maps\.app/i.test(pasted)
+      ? 'A short share link doesn’t include the place. In Google Maps, right-click the gym’s entrance (on a phone, press and hold it) and copy the numbers shown, like 16.98765, 82.24567.'
+      : 'Paste the numbers Google Maps shows for the gym’s entrance, like 16.98765, 82.24567, or a full Google Maps link.')
   }
   const file = `shaan-fitness-door-qr.png`
   return (
@@ -109,12 +154,38 @@ export function DoorQrCard({ studioId, owner, gym }: { studioId: string; owner: 
               <BlurField id="door-rem" label="Session reminder (minutes before the end)" value={String(d.reminder_minutes)} min={2} max={30} onSave={(n) => save.mutate({ reminder_minutes: n })} />
               <Checkbox label="Remind clients on WhatsApp and in the app when their session is about to end" checked={d.session_reminder} onChange={(v) => save.mutate({ session_reminder: v })} />
               <BlurField id="door-len" label="Usual session length (minutes, when the plan has no time slot)" value={String(d.session_minutes)} min={30} max={240} onSave={(n) => save.mutate({ session_minutes: n })} />
-              <div className="flex flex-col gap-2">
-                <Checkbox label="Only phones at the gym (uses the phone’s location)" checked={d.near_meters != null}
-                  onChange={(v) => { if (v) here(); else save.mutate({ near_meters: null }) }} />
-                {d.near_meters != null && <button type="button" className="btn btn-sm self-start" onClick={here}>Use this phone’s location as the gym</button>}
-              </div>
               <BlurField id="door-cmd" label="Device command (advanced)" hint="Leave empty for the usual “CONTROL DEVICE 010101<seconds>”." value={d.command ?? ''} text onSave={(v) => save.mutate({ command: v })} />
+              <div className="flex flex-col gap-3 sm:col-span-3" data-door-place>
+                <Checkbox label="Only phones at the gym (uses the phone’s location)" checked={d.near_meters != null}
+                  onChange={(v) => { if (v) here(); else { setPlaceOpen(false); setPlaceNote(null); save.mutate({ near_meters: null }) } }} />
+                {(d.near_meters != null || placeOpen) && (
+                  <div className="flex flex-col gap-3 rounded-xl border border-line p-4">
+                    {d.near_meters != null && d.lat != null && d.lng != null ? (
+                      <p className="m-0 text-[13px]">
+                        On. The door opens for phones within <strong>{d.near_meters} m</strong> of the gym’s place, <strong data-door-at>{d.lat}, {d.lng}</strong>
+                        {' '}(<a href={`https://www.google.com/maps?q=${d.lat},${d.lng}`} target="_blank" rel="noopener noreferrer">see it on Google Maps</a>).
+                        Members are asked to allow their location when they scan; if it’s blocked, off or on a VPN, they are shown how to fix it.
+                      </p>
+                    ) : <p className="m-0 text-[13px]">Save the gym’s place to turn this on.</p>}
+                    {placeNote && <Notice tone={placeNote.startsWith('Finding') ? undefined : 'warn'}>{placeNote}</Notice>}
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      <div className="flex flex-col gap-2 sm:col-span-2">
+                        <Field label="Gym’s place from Google Maps" id="door-place" hint="Right-click the gym’s entrance in Google Maps (on a phone, press and hold) and copy the numbers, or paste a full Maps link.">
+                          <TextInput id="door-place" value={pasted} onChange={setPasted} placeholder="16.98765, 82.24567" autoComplete="off" />
+                        </Field>
+                        <div className="flex flex-wrap gap-2">
+                          <button type="button" className="btn-gold btn-sm" disabled={!pasted.trim() || save.isPending} onClick={paste}>Save this place</button>
+                          <button type="button" className="btn btn-sm" onClick={here}><Icon name="pin" size={14} />Use this device’s location</button>
+                        </div>
+                      </div>
+                      {d.near_meters != null && d.lat != null && d.lng != null && (
+                        <BlurField id="door-near" label="Distance allowed (metres)" hint="50 to 2,000. 150 suits most gyms." value={String(d.near_meters)} min={50} max={2000}
+                          onSave={(n) => save.mutate({ near_meters: n, lat: d.lat, lng: d.lng })} />
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           )}
           <div className="flex flex-col gap-1.5">

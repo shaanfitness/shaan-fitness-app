@@ -12,6 +12,8 @@ i18n.use(initReactI18next).init({
   fallbackLng: 'en',
   interpolation: { escapeValue: false },
 })
+// The page's language follows the saved choice from the start (Telugu letters and headings need it).
+if (saved === 'te' && typeof document !== 'undefined') document.documentElement.lang = 'te'
 
 export function setLanguage(lang: 'en' | 'te') {
   i18n.changeLanguage(lang)

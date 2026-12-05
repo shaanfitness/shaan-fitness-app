@@ -246,6 +246,10 @@
   /* Look C · Clinic light: rounded pills, sentence-case labels, soft blue tiles. */
   :root[data-theme="clinic"] .title { font-weight: 600; letter-spacing: -.01em; }
   :root[data-theme="clinic"] .headline { font-weight: 600; letter-spacing: -.02em; line-height: 1.08; }
+  /* Telugu headings: the display face has no Telugu letters, and slanted capitals break them apart (not the wordmark). */
+  :root:lang(te) .title, :root:lang(te) .headline:not(.wordmark), :root[data-theme]:lang(te) .title, :root[data-theme]:lang(te) .headline:not(.wordmark) {
+    font-family: "Noto Sans Telugu", var(--font-sans); font-style: normal; text-transform: none; letter-spacing: 0; line-height: 1.3; font-weight: 700;
+  }
   :root[data-theme="clinic"] .wordmark { font-size: 19px; letter-spacing: 0; text-transform: none; }
   :root[data-theme="clinic"] .card { border-radius: 20px; }
   :root[data-theme="clinic"] .eyebrow { font-size: 14px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--color-muted); }
