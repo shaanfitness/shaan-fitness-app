@@ -223,7 +223,11 @@ function Programs({ a, studioId }: { a: BookingAdmin; studioId: string }) {
           )}
         </div>
       ))}
-      <div><button type="button" className="btn btn-gold" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save what the website sells'}</button></div>
+      <div className="flex flex-col gap-2">
+        <div><button type="button" className="btn btn-gold" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save what the website sells'}</button></div>
+        {/* The reason stays on screen until the next try (a toast is easy to miss). */}
+        {save.isError && <Notice tone="error">Not saved: {(save.error as Error).message}</Notice>}
+      </div>
     </Section>
   )
 }
@@ -315,7 +319,11 @@ function Slots({ a, studioId }: { a: BookingAdmin; studioId: string }) {
           </div>
         )
       })}
-      <div><button type="button" className="btn btn-gold" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save start times'}</button></div>
+      <div className="flex flex-col gap-2">
+        <div><button type="button" className="btn btn-gold" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save start times'}</button></div>
+        {/* The reason stays on screen until the next try (a toast is easy to miss). */}
+        {save.isError && <Notice tone="error">Not saved: {(save.error as Error).message}</Notice>}
+      </div>
     </Section>
   )
 }
