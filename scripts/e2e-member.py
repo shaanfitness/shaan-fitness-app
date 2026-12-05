@@ -77,6 +77,14 @@ def run(p):
     login("member@example.com", "/app")
     expect(page.get_by_role("region", name="Gym right now")).to_be_visible()
 
+    # Scan from the middle of the tab bar: the check-in sheet (door QR or member code) -------------------------------------
+    page.get_by_role("button", name="Scan the door QR to check in").click()
+    expect(page.get_by_role("tab", name="Scan the door QR")).to_be_visible()
+    page.get_by_role("tab", name="My member code").click()
+    expect(page.locator("[aria-label^='Your member code']")).to_be_visible()
+    page.get_by_role("dialog").get_by_role("button", name="Close").click()
+    expect(page.get_by_role("dialog")).to_have_count(0)
+
     # Book a class tomorrow, see it in My bookings, cancel it -----------------------------------------------------------------
     page.get_by_role("link", name="Book").last.click()
     page.wait_for_url("**/app/book")

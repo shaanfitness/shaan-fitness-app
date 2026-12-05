@@ -3,7 +3,7 @@ import i18n from './i18n'
 // Member-facing words in each language. Telugu is a first draft:
 // have a native speaker check it before launch.
 const en = {
-  nav: { home: 'Home', book: 'Book', plan: 'Plan', chat: 'Chat', profile: 'Profile', today: 'Today', slots: 'Slots', followUps: 'Follow-ups', members: 'Members', more: 'More', dashboard: 'Dashboard', mySlots: 'My slots', consults: 'Consults' },
+  nav: { home: 'Home', book: 'Book', scan: 'Scan', scanLabel: 'Scan the door QR to check in', plan: 'Plan', chat: 'Chat', profile: 'Profile', today: 'Today', slots: 'Slots', followUps: 'Follow-ups', members: 'Members', more: 'More', dashboard: 'Dashboard', mySlots: 'My slots', consults: 'Consults' },
   login: { tagline: 'Your trusted health partner', intro: 'Members, coaches and staff use this one app. After you log in, it opens your own space.', mobile: 'Mobile number', send: 'Send code', codeNote: 'We send a one-time code by SMS or WhatsApp. Staff accounts also need their password.', demo: 'Demo · open the app as', demoNote: 'This preview uses sample data. Real logins start once the database is connected.' },
   member: {
     hi: 'Hi {{name}}', thisCycle: 'This cycle', daysLeft_one: '{{count}} day left', daysLeft_other: '{{count}} days left', endsToday: 'Ends today', ended: 'Cycle ended',
@@ -259,7 +259,7 @@ const en = {
 }
 
 const te: typeof en = {
-  nav: { home: 'హోమ్', book: 'బుక్', plan: 'ప్లాన్', chat: 'చాట్', profile: 'ప్రొఫైల్', today: 'ఈరోజు', slots: 'స్లాట్లు', followUps: 'ఫాలో-అప్‌లు', members: 'సభ్యులు', more: 'మరిన్ని', dashboard: 'డాష్‌బోర్డ్', mySlots: 'నా స్లాట్లు', consults: 'సంప్రదింపులు' },
+  nav: { home: 'హోమ్', book: 'బుక్', scan: 'స్కాన్', scanLabel: 'చెక్ ఇన్ కోసం డోర్ QR స్కాన్ చేయండి', plan: 'ప్లాన్', chat: 'చాట్', profile: 'ప్రొఫైల్', today: 'ఈరోజు', slots: 'స్లాట్లు', followUps: 'ఫాలో-అప్‌లు', members: 'సభ్యులు', more: 'మరిన్ని', dashboard: 'డాష్‌బోర్డ్', mySlots: 'నా స్లాట్లు', consults: 'సంప్రదింపులు' },
   login: { tagline: 'మీ నమ్మకమైన ఆరోగ్య భాగస్వామి', intro: 'సభ్యులు, కోచ్‌లు, సిబ్బంది అందరూ ఈ ఒక్క యాప్‌నే వాడతారు. లాగిన్ అయిన తర్వాత మీ స్వంత పేజీ తెరుచుకుంటుంది.', mobile: 'మొబైల్ నంబర్', send: 'కోడ్ పంపండి', codeNote: 'SMS లేదా WhatsApp ద్వారా ఒకసారి వాడే కోడ్ పంపుతాం. సిబ్బందికి పాస్‌వర్డ్ కూడా అవసరం.', demo: 'డెమో · ఇలా తెరవండి', demoNote: 'ఈ ప్రివ్యూలో నమూనా డేటా ఉంది. డేటాబేస్ కనెక్ట్ అయిన తర్వాత అసలు లాగిన్‌లు మొదలవుతాయి.' },
   member: {
     hi: 'నమస్తే {{name}}', thisCycle: 'ఈ సైకిల్', daysLeft_one: 'ఇంకా {{count}} రోజు', daysLeft_other: 'ఇంకా {{count}} రోజులు', endsToday: 'ఈరోజే ముగుస్తుంది', ended: 'సైకిల్ ముగిసింది',

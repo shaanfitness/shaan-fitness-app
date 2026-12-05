@@ -1,3 +1,4 @@
+import { lazy, Suspense, useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { myDetails } from '../db/access'
@@ -5,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { useStudio } from '../db/studio'
 import { setCurrency } from '../lib/format'
 import { useMe } from '../auth'
-import { Avatar, BrandMark, Icon } from './ui'
+import { Avatar, BrandMark, Icon, Loading, Sheet } from './ui'
 import { NotificationBell } from '../screens/member/Notifications'
 
 // The member app (/app): phone-first with tabs along the bottom; on a computer the same
@@ -13,6 +14,8 @@ import { NotificationBell } from '../screens/member/Notifications'
 // A client with a plan but without their details (photo, date of birth, address, emergency contact) is taken to
 // "Your details" first;
 // their receipts, profile and notices stay open meanwhile.
+// Scan the door QR (or show the member code), from the middle of the tab bar on any page.
+const CheckInSheet = lazy(() => import('./CheckInSheet').then((m) => ({ default: m.CheckInSheet })))
 const OPEN_WITHOUT_DETAILS = /^\/app\/(details|memberships|profile|notifications|notices|rules|contact|feedback)(\/|$)/
 export function MemberShell() {
   const me = useMe()
@@ -21,6 +24,7 @@ export function MemberShell() {
   const { data: studio } = useStudio()
   setCurrency(studio?.currency)
   const { t } = useTranslation()
+  const [scan, setScan] = useState(false)
   const items = [
     { to: '/app', label: t('nav.home'), icon: 'home', end: true },
     { to: '/app/book', label: t('nav.book'), icon: 'calendar' },
@@ -45,6 +49,7 @@ export function MemberShell() {
             ))}
           </nav>
           <div className="flex items-center gap-4">
+            <button type="button" className="btn btn-sm" onClick={() => setScan(true)} aria-label={t('nav.scanLabel')}><Icon name="qr" size={16} />{t('nav.scan')}</button>
             <NotificationBell />
             <Link to="/" className="text-[13px] font-semibold text-muted no-underline hover:text-ink">{t('app.website')}</Link>
             <Link to="/app/profile" aria-label={t('nav.profile')} className="no-underline"><Avatar name={me.name} size={36} gold /></Link>
@@ -54,14 +59,23 @@ export function MemberShell() {
       <main className="mx-auto max-w-[1100px] pb-28 lg:pb-14">
         <Outlet />
       </main>
-      <nav aria-label="App" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-nav/95 px-2 pt-2 pb-[calc(10px+env(safe-area-inset-bottom))] backdrop-blur lg:hidden">
-        {items.map((it) => (
-          <NavLink key={it.to} to={it.to} end={it.end}
-            className={({ isActive }) => `tab ${isActive ? 'active' : ''}`}>
-            <span className="tab-icon"><Icon name={it.icon} /></span>{it.label}
-          </NavLink>
+      <nav aria-label="App" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-line bg-nav/95 px-1 pt-2 pb-[calc(10px+env(safe-area-inset-bottom))] backdrop-blur lg:hidden">
+        {items.map((it, i) => (
+          <span key={it.to} className="contents">
+            {i === 2 && (
+              <button type="button" className="tab tab-scan" onClick={() => setScan(true)} aria-label={t('nav.scanLabel')} aria-haspopup="dialog">
+                <span className="tab-scan-disc"><Icon name="qr" size={24} stroke={2} /></span>{t('nav.scan')}
+              </button>
+            )}
+            <NavLink to={it.to} end={it.end} className={({ isActive }) => `tab ${isActive ? 'active' : ''}`}>
+              <span className="tab-icon"><Icon name={it.icon} /></span>{it.label}
+            </NavLink>
+          </span>
         ))}
       </nav>
+      <Sheet open={scan} onClose={() => setScan(false)} title={t('member.checkIn')}>
+        {scan && <Suspense fallback={<Loading />}><CheckInSheet onDone={() => setScan(false)} /></Suspense>}
+      </Sheet>
     </div>
   )
 }
