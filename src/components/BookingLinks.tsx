@@ -95,13 +95,13 @@ export function ShareLinks({ studioId }: { studioId: string }) {
     const data = await QRCode.toDataURL(url, { margin: 2, width: 1024 })
     const a = document.createElement('a'); a.href = data; a.download = `shaan-fitness-${file}.png`; a.click()
   }
-  const rows: { key: string; name: string; sub?: boolean; url: string; file: string }[] = [
+  const rows: { key: string; name: string; sub?: boolean; off?: boolean; url: string; file: string }[] = [
     { key: 'coaching', name: 'Booking pop-up · coaching questions', url: shareLink(null, null, ref), file: 'booking' },
   ]
   for (const p of cat.data?.programs ?? []) {
     rows.push({ key: p.code, name: p.code === 'dayclub' ? `${p.name} · start times (all lengths)` : p.name, url: shareLink(p.code, null, ref), file: p.code })
-    if (p.family !== 'general') continue
-    for (const t of p.terms.filter(onSale)) rows.push({ key: `${p.code}-${t.code}`, name: `${p.name} · ${t.label}`, sub: true, url: shareLink(p.code, t.code, ref), file: `${p.code}-${t.code}` })
+    // Every length the website shows. One shown but not sold opens the program on its first length on sale, until it's on sale.
+    for (const t of p.terms) rows.push({ key: `${p.code}-${t.code}`, name: `${p.name} · ${t.label}`, sub: true, off: !onSale(t), url: shareLink(p.code, t.code, ref), file: `${p.code}-${t.code}` })
     if (p.flexible && typeof p.flexible === 'object') rows.push({ key: `${p.code}-own`, name: `${p.name} · your own length (days or months)`, sub: true, url: shareLink(p.code, 'own', ref), file: `${p.code}-own-length` })
   }
   const who = team.data?.find((x) => x.code === ref)
@@ -110,7 +110,7 @@ export function ShareLinks({ studioId }: { studioId: string }) {
       <h2 id="share-links-h" className="eyebrow">Links to share and for ads</h2>
       <p className="m-0 text-[13px] leading-relaxed text-ink-soft">
         Each link opens the booking pop-up straight on that program, or that plan length. Use them as the Website URL in Meta ads, on WhatsApp
-        and Instagram, or as a QR on a poster. Lengths that aren't on sale have no link.
+        and Instagram, or as a QR on a poster. Hidden lengths have no link.
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Select ariaLabel="Receipt signed by" value={ref} onChange={setRef}
@@ -124,7 +124,8 @@ export function ShareLinks({ studioId }: { studioId: string }) {
             <tbody>
               {rows.map((r) => (
                 <tr key={r.key} className="border-t border-line">
-                  <td className={`py-2 pr-3 ${r.sub ? 'pl-4 text-ink-soft' : 'font-semibold text-ink'}`}>{r.name}</td>
+                  <td className={`py-2 pr-3 ${r.sub ? 'pl-4 text-ink-soft' : 'font-semibold text-ink'}`}>{r.name}
+                    {r.off && <div className="text-[12px] text-muted">Not on sale now: opens on the first length on sale until you put it on sale</div>}</td>
                   <td className="py-2 pr-3"><code className="break-all text-[12px]">{r.url}</code></td>
                   <td className="py-2">
                     <div className="flex flex-wrap justify-end gap-2">

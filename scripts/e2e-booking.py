@@ -567,7 +567,9 @@ with sync_playwright() as p:
     share = page.get_by_role("table", name="Links to share")
     expect(share).to_contain_text("/day-club?length=1m")
     expect(share).to_contain_text("/day-club?length=own")
-    expect(share).not_to_contain_text("length=6m")                         # shown, not sold: no link
+    expect(share).to_contain_text("/day-club?length=6m")                    # shown, not sold: a link, marked
+    expect(share.locator("tr", has_text="Day Club · 6 months")).to_contain_text("Not on sale now")
+    expect(share).to_contain_text("/book?program=advanced&length=12w")      # coaching lengths too
     expect(share).to_contain_text("/book?program=advanced")
     links = page.get_by_role("table", name="Team booking links")
     expect(links).to_contain_text("Sunitha Rao")
