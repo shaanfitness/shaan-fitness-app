@@ -150,6 +150,10 @@ function Programs({ a, studioId }: { a: BookingAdmin; studioId: string }) {
     flexible: p.flexible === true || (!!p.flexible && typeof p.flexible === 'object'), day: sharePct(p.pricing?.day, 0.22), week: sharePct(p.pricing?.week, 0.45),
   })))
   const setP = (i: number, patch: Partial<ProgRow>) => setProgs((xs) => xs.map((x, j) => (j === i ? { ...x, ...patch } : x)))
+  // Unsaved changes: the save bar stays in view (at the bottom of the screen) while this section is on screen.
+  const snapshot = JSON.stringify({ enabled, hold, ahead, found, progs })
+  const [saved] = useState(snapshot)
+  const dirty = snapshot !== saved
   const setT = (i: number, k: number, patch: Partial<TermRow>) => setP(i, { terms: progs[i].terms.map((t, j) => (j === k ? { ...t, ...patch } : t)) })
   const save = useMutation({
     mutationFn: () => saveBookingSettings(studioId, {
@@ -223,8 +227,11 @@ function Programs({ a, studioId }: { a: BookingAdmin; studioId: string }) {
           )}
         </div>
       ))}
-      <div className="flex flex-col gap-2">
-        <div><button type="button" className="btn btn-gold" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save what the website sells'}</button></div>
+      <div className={`sticky bottom-3 z-20 flex flex-col gap-2 ${dirty ? 'rounded-2xl border border-gold/50 bg-surface/95 p-3 shadow-lg backdrop-blur' : ''}`}>
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" className="btn btn-gold" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save what the website sells'}</button>
+          {dirty && !save.isPending && <span className="text-[13px] font-semibold text-gold" role="status">Changes not saved yet</span>}
+        </div>
         {/* The reason stays on screen until the next try (a toast is easy to miss). */}
         {save.isError && <Notice tone="error">Not saved: {(save.error as Error).message}</Notice>}
       </div>
@@ -253,6 +260,9 @@ function Slots({ a, studioId }: { a: BookingAdmin; studioId: string }) {
   const qc = useQueryClient()
   const [rows, setRows] = useState<SlotRow[]>(() => a.slots.map(toRow))
   const set = (i: number, patch: Partial<SlotRow>) => setRows((xs) => xs.map((x, j) => (j === i ? { ...x, ...patch } : x)))
+  const snapshot = JSON.stringify(rows)
+  const [saved] = useState(snapshot)
+  const dirty = snapshot !== saved
   const save = useMutation({
     mutationFn: () => saveOnlineSlots(studioId, rows.map((r) => ({
       id: r.id, program: r.program, label: r.label, start: r.start, end: r.end, capacity: Number(r.capacity), note: r.note || null, batch_id: r.batch_id || null, active: r.active,
@@ -319,8 +329,11 @@ function Slots({ a, studioId }: { a: BookingAdmin; studioId: string }) {
           </div>
         )
       })}
-      <div className="flex flex-col gap-2">
-        <div><button type="button" className="btn btn-gold" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save start times'}</button></div>
+      <div className={`sticky bottom-3 z-20 flex flex-col gap-2 ${dirty ? 'rounded-2xl border border-gold/50 bg-surface/95 p-3 shadow-lg backdrop-blur' : ''}`}>
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" className="btn btn-gold" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save start times'}</button>
+          {dirty && !save.isPending && <span className="text-[13px] font-semibold text-gold" role="status">Changes not saved yet</span>}
+        </div>
         {/* The reason stays on screen until the next try (a toast is easy to miss). */}
         {save.isError && <Notice tone="error">Not saved: {(save.error as Error).message}</Notice>}
       </div>
