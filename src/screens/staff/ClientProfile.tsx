@@ -96,6 +96,7 @@ export default function ClientProfile() {
               <dt className="text-muted">Interested In</dt><dd className="m-0">{interested || '—'}</dd>
               <dt className="text-muted">Assigned Trainer</dt><dd className="m-0">{c.trainer_name ?? '—'}</dd>
               <dt className="text-muted">Biometric Code</dt><dd className="m-0">{deviceCode(c.biometric_code, c.phone) || '—'}</dd>
+              <dt className="text-muted">RFID Card</dt><dd className="m-0">{c.rfid || '—'}</dd>
             </dl>
             {isDesk && (
               <div className="flex flex-wrap gap-2">
@@ -603,12 +604,23 @@ function DeviceDialog({ command, onClose, memberId, name, code, rfid }: { comman
     mutationFn: async () => {
       const next = bcode.trim()
       if (!/^[0-9A-Za-z]{1,24}$/.test(next)) throw new Error('The biometric code is the number the device knows the client by: digits or letters, up to 24.')
+      // Card numbers as the device keeps them: digits, no leading zeros.
+      const cardNo = card.replace(/\D/g, '').replace(/^0+/, '')
+      if (card.trim() && !cardNo) throw new Error('The card number is the digits printed on the card.')
+      if (cardNo.length > 20) throw new Error('A card number has at most 20 digits.')
+      if (method === 'rfid' && !cardNo && (command === 'add' || command === 're_add')) throw new Error('Enter the card number, or choose Finger or Face.')
+      // A new card, or the card taken off, is saved on the client first (one card, one client).
+      if ((command === 'add' || command === 're_add') && cardNo !== rfid.replace(/\D/g, '').replace(/^0+/, '')) {
+        const r = await supabase.from('members').update({ rfid: cardNo || null }).eq('id', memberId)
+        if (r.error) throw new Error(r.error.message)
+      }
       // A different code is saved on the client first, so the device's punches with it check this client in.
       if (next !== code) {
         const r = await supabase.from('members').update({ biometric_code: next }).eq('id', memberId)
         if (r.error) throw new Error(r.error.message)
       }
-      await queueDeviceCommand({ studio_id: me.studioId, device_id: deviceId, member_id: memberId, command: command!, method, biometric_code: next, rfid: card || null })
+      await queueDeviceCommand({ studio_id: me.studioId, device_id: deviceId, member_id: memberId, command: command!, method, biometric_code: next,
+        rfid: card.replace(/\D/g, '').replace(/^0+/, '') || null })
     },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['clients', 'profile', memberId] }); toast('Sent to the device'); onClose() },
     onError: (e: Error) => setError(e.message),
@@ -620,7 +632,9 @@ function DeviceDialog({ command, onClose, memberId, name, code, rfid }: { comman
         {!isLoading && !devices.length && <Notice tone="warn">No biometric device is set up yet. The owner adds it in Fitness Center › Fitness Center Biometric Manager.</Notice>}
         <Field label="Biometric Code" id="bcode" hint="The code the device knows the client by. Their mobile number unless you change it."><TextInput id="bcode" value={bcode} onChange={setBcode} inputMode="numeric" /></Field>
         {(command === 'add' || command === 're_add') && <>
-          <Field label="RFID Card" id="brfid"><TextInput id="brfid" value={card} onChange={setCard} /></Field>
+          <Field label="RFID Card" id="brfid" hint="The number printed on the card (the first, longer number). Or swipe the card on the device (User Mgt › the client › Card): it comes here by itself. Clear it to take the card away.">
+            <TextInput id="brfid" value={card} onChange={setCard} inputMode="numeric" placeholder="e.g. 0004567890" />
+          </Field>
           <RadioGroup name="bmethod" legend="Biometric Type" value={method} onChange={setMethod} options={[{ value: 'finger', label: 'Finger' }, { value: 'face', label: 'Face' }, { value: 'rfid', label: 'RFID Card' }]} />
         </>}
         <Field label="Select Device" required id="bdev"><Select id="bdev" value={deviceId} onChange={setDeviceId} placeholder="Select Devices" options={devices.map((d) => ({ value: d.id, label: `${d.serial} : ${d.name}` }))} /></Field>

@@ -451,8 +451,10 @@ interface Device {
   id: string; serial: string; name: string; device_type: string; storage_types: string[]; scan_type: string; expiry_rule: boolean; server: string; active: boolean; created_at: string
   last_seen_at?: string | null; push_version?: string | null
 }
-interface DeviceCount { device_id: string; users: number; with_fingers: number; blocked: number; punches_today: number; waiting: number }
-interface Punch { id: number; device_id: string; pin: string; punched_at: string; result: string; member_id: string | null; member_name: string | null; client_code: string | null; staff_name: string | null }
+interface DeviceCount { device_id: string; users: number; with_fingers: number; with_cards?: number; blocked: number; punches_today: number; waiting: number }
+interface Punch { id: number; device_id: string; pin: string; punched_at: string; result: string; member_id: string | null; member_name: string | null; client_code: string | null; staff_name: string | null; method?: string | null }
+// How the punch was made (the device's verify type).
+const HOW: Record<string, string> = { finger: 'Finger', card: 'RFID card', face: 'Face', password: 'Password', palm: 'Palm' }
 interface DeviceCmd { id: string; command: string; biometric_code: string | null; status: string; result: string | null; created_at: string; member_id: string | null; member_name: string | null; staff_name: string | null }
 interface UnknownDevice { serial: string; last_seen_at: string; hits: number }
 const PUNCH: Record<string, [string, string]> = {
@@ -561,7 +563,7 @@ export function BiometricManager({ extended }: { extended?: boolean }) {
                 <dl className="m-0 grid grid-cols-2 gap-2 text-[13px]">
                   {d.last_seen_at && <>
                     <Info label="Punches today">{String(countOf(d.id)?.punches_today ?? 0)}</Info>
-                    <Info label="On the device">{people(countOf(d.id)?.users ?? 0)}{`, ${countOf(d.id)?.with_fingers ?? 0} with fingerprints kept here`}</Info>
+                    <Info label="On the device">{people(countOf(d.id)?.users ?? 0)}{`, ${countOf(d.id)?.with_fingers ?? 0} with fingerprints kept here`}{countOf(d.id)?.with_cards ? `, ${countOf(d.id)?.with_cards} with RFID cards` : ''}</Info>
                     <Info label="Blocked">{String(countOf(d.id)?.blocked ?? 0)}</Info>
                     <Info label="Commands waiting">{String(countOf(d.id)?.waiting ?? 0)}</Info>
                   </>}
@@ -583,10 +585,11 @@ export function BiometricManager({ extended }: { extended?: boolean }) {
           columns={[
             { key: 'at', header: 'Date & Time', cell: (p) => fmtDateTime(p.punched_at) },
             { key: 'code', header: 'Code', cell: (p) => p.pin },
+            { key: 'how', header: 'How', cell: (p) => (p.method && HOW[p.method]) || '—' },
             { key: 'who', header: 'Name', cell: (p) => p.member_id ? <Link className="font-semibold" to={`/clients/${p.member_id}`}>{p.member_name}{p.client_code ? ` (${p.client_code})` : ''}</Link> : p.staff_name ?? '—' },
             { key: 'result', header: 'Result', cell: (p) => <span className={`chip ${PUNCH[p.result]?.[1] ?? 'chip-muted'}`}>{PUNCH[p.result]?.[0] ?? p.result}</span> },
           ]}
-          card={(p) => <div className="flex items-center justify-between gap-3"><div className="flex flex-col gap-0.5"><strong>{p.member_name ?? p.staff_name ?? p.pin}</strong><span className="text-[12px] text-muted">{fmtDateTime(p.punched_at)}{p.member_name ?? p.staff_name ? ` · code ${p.pin}` : ''}</span></div><span className={`chip ${PUNCH[p.result]?.[1] ?? 'chip-muted'}`}>{PUNCH[p.result]?.[0] ?? p.result}</span></div>} />
+          card={(p) => <div className="flex items-center justify-between gap-3"><div className="flex flex-col gap-0.5"><strong>{p.member_name ?? p.staff_name ?? p.pin}</strong><span className="text-[12px] text-muted">{fmtDateTime(p.punched_at)}{p.member_name ?? p.staff_name ? ` · code ${p.pin}` : ''}{p.method && HOW[p.method] ? ` · ${HOW[p.method]}` : ''}</span></div><span className={`chip ${PUNCH[p.result]?.[1] ?? 'chip-muted'}`}>{PUNCH[p.result]?.[0] ?? p.result}</span></div>} />
         {(punches.data ?? []).some((p) => p.result === 'unknown') && <p className="m-0 text-[13px] text-muted">Code not found: the code on the device isn't any client's mobile number or biometric code. Open the client's profile, choose Add User and enter that code as the Biometric Code; their next punch checks them in.</p>}
         <h2 className="eyebrow pt-2">Device commands</h2>
         <DataTable<DeviceCmd> loading={cmds.isLoading} rows={cmds.data ?? []} rowKey={(c) => c.id} caption="Commands sent to the device" empty="No commands yet."

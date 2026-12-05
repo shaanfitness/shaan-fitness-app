@@ -165,6 +165,7 @@ with sync_playwright() as p:
         expect(page.locator('.chip:text-is("Checked in"):visible').first).to_be_visible()
         expect(page.locator('.chip:text-is("Code not found"):visible').first).to_be_visible()
         expect(page.locator('text=UNKNOWN8787 >> visible=true').first).to_be_visible()
+        expect(page.get_by_text("Finger").first).to_be_visible()                    # how each punch was made
         page.screenshot(path=str(OUT / f"biometric-{name}.png"), full_page=True)
         if name == "desktop":
             # The client's profile shows the device code; Add User can change it.
@@ -172,12 +173,18 @@ with sync_playwright() as p:
             expect(page.locator(f'text={phone} >> visible=true').first).to_be_visible(timeout=10000)
             page.get_by_role("button", name="Add User", exact=True).click()
             page.fill("#bcode", "55501")
+            page.fill("#brfid", "0004 567890")                                       # an RFID card, as printed
             page.locator("#bdev").select_option(label=f"{SN} : {DEVICE}")
             page.get_by_role("button", name="Send to Device").click()
             expect(page.get_by_text("Sent to the device").first).to_be_visible(timeout=8000)
             check(sql(f"select biometric_code from public.members where id = '{member}'") == "55501", "Add User with a new code saves it on the client")
             check(sql(f"select biometric_code from public.device_commands where member_id = '{member}' order by created_at desc limit 1") == "55501",
                   "… and sends that code to the device")
+            check(sql(f"select rfid from public.members where id = '{member}'") == "4567890", "the RFID card is kept on the client (no leading zeros)")
+            check(sql(f"select rfid from public.device_commands where member_id = '{member}' order by created_at desc limit 1") == "4567890",
+                  "… and sent to the device")
+            page.reload()
+            expect(page.locator("dd", has_text="4567890").first).to_be_visible(timeout=10000)
             page.screenshot(path=str(OUT / "profile-code.png"), full_page=True)
         ctx.close()
     browser.close()
