@@ -7,6 +7,7 @@
 reset role;
 select set_config('request.jwt.claim.sub', '', false);
 \ir ../migrations/20261205000041_meta_conversions.sql
+\ir ../migrations/20261205000042_meta_test_recorded.sql
 
 -- Meta's answers, without the internet: every call is kept here.
 create table if not exists test.meta_calls (id serial, url text, body jsonb);
@@ -115,6 +116,8 @@ set role authenticated;
 select test.eq((public.meta_test(:studio)->>'ok')::boolean, true, 'test event received');
 reset role;
 select test.eq((select body->'data'->0->>'event_name' from test.meta_calls order by id desc limit 1), 'PageView', 'a page view');
+select test.eq((select status || ' ' || result from public.meta_events where studio_id = :studio and event_id like 'test-%' order by id desc limit 1),
+  'sent Received by Meta (test)', 'the test shows in the list');
 
 -- Only the owner.
 select set_config('request.jwt.claim.sub', '', false);
