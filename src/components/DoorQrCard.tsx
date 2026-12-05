@@ -125,7 +125,7 @@ export function DoorQrCard({ studioId, owner, gym }: { studioId: string; owner: 
                   <li key={i} className="flex flex-wrap justify-between gap-2 border-b border-line-soft py-1.5 last:border-b-0">
                     <span><strong>{r.name ?? '—'}</strong>{r.kind === 'staff' ? ' (team)' : ''} · {fmtDateTime(r.at)}</span>
                     <span className={r.status === 'done' ? 'text-green' : r.status === 'failed' ? 'text-red' : 'text-muted'}>
-                      {r.status === 'done' ? 'Opened' : r.status === 'failed' ? (r.result ?? 'Failed') : r.status === 'sent' ? 'Sent to the device' : 'Waiting for the device'}
+                      {r.status === 'done' ? 'Device said OK' : r.status === 'failed' ? (r.result ?? 'Device refused') : r.status === 'sent' ? 'Sent to the device' : 'Waiting for the device'}
                     </span>
                   </li>
                 ))}
