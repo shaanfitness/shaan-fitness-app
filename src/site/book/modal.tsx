@@ -89,13 +89,13 @@ export function BookingModal() {
   const go = (to: FlowStep, replace = false) => {
     const next = new URLSearchParams(params)
     next.set(BOOKING, to)
-    next.delete('program')
+    next.delete('program'); next.delete('length')
     setParams(next, { replace, preventScrollReset: true })
   }
   const close = () => {
     if (depth.current > 0) { const n = depth.current; depth.current = 0; navigate(-n); return }
     const next = new URLSearchParams(params)
-    for (const k of [BOOKING, 'plan', 'program']) next.delete(k)
+    for (const k of [BOOKING, 'plan', 'program', 'length']) next.delete(k)
     setParams(next, { replace: true, preventScrollReset: true })
   }
 
@@ -107,7 +107,7 @@ export function BookingModal() {
         <span className="sf-bk-glow" aria-hidden="true" />
         {step && (
           <Suspense fallback={<p className="sf-bk-wait" role="status"><span className="sf-spinner" aria-hidden="true" />{BOOK_COPY[lang].loading}</p>}>
-            <Flow step={step} go={go} close={close} plan={params.get('plan')} program={params.get('program')} />
+            <Flow step={step} go={go} close={close} plan={params.get('plan')} program={params.get('program')} length={params.get('length')} />
           </Suspense>
         )}
       </div>

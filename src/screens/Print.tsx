@@ -60,15 +60,30 @@ export function BillDoc({ kind, id, embedded }: { kind: 'invoice' | 'receipt'; i
         .print-page h1 { font-size: 22px; margin: 0; } .print-page table { width: 100%; border-collapse: collapse; margin-top: 16px; }
         .print-page th, .print-page td { border: 1px solid #ccc; padding: 6px 8px; text-align: left; } .print-page .r { text-align: right; }
         .print-page .muted { color: #555; } @media print { .noprint { display: none; } }
+        /* On a phone (or in the app's pop-up) the bill stacks: heading under heading, each table row as a card.
+           By the bill's own width, so the PDF (made at paper width) keeps the paper layout. */
+        .print-page { container-type: inline-size; width: 100%; box-sizing: border-box; min-width: 0; }
+        @container (max-width: 600px) {
+          .print-page .bill-head { flex-direction: column; }
+          .print-page .bill-head > .bill-no { text-align: left !important; }
+          .print-page h1 { font-size: 19px; }
+          .print-page table.stack, .print-page table.stack tbody, .print-page table.stack tr { display: block; width: 100%; }
+          .print-page table.stack thead { display: none; }
+          .print-page table.stack tr { border: 1px solid #ccc; border-radius: 10px; padding: 6px 12px; margin-top: 10px; }
+          .print-page table.stack td { display: flex; justify-content: space-between; gap: 12px; border: 0; padding: 4px 0; text-align: right; overflow-wrap: anywhere; }
+          .print-page table.stack td::before { content: attr(data-label); color: #555; font-weight: 600; text-align: left; flex: none; }
+          .print-page table.stack td:empty { display: none; }
+          .print-page .bill-sign { width: 200px !important; }
+        }
       `}</style>
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, alignItems: 'flex-start' }}>
+      <div className="bill-head" style={{ display: 'flex', justifyContent: 'space-between', gap: 16, alignItems: 'flex-start' }}>
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
           <img src="/icon-192.png" alt="" width={56} height={56} style={{ borderRadius: 12 }} />
           <div><h1>{studio!.name}{studio!.branch_name ? ` (${studio!.branch_name})` : ''}</h1>
             <div className="muted">{address}</div><div className="muted">{[studio!.mobile, studio!.email].filter(Boolean).join(' · ')}</div>
             {gstNo && <div className="muted">GSTIN: {gstNo}</div>}</div>
         </div>
-        <div style={{ textAlign: 'right' }}>
+        <div className="bill-no" style={{ textAlign: 'right' }}>
           <strong style={{ fontSize: 16 }}>{kind === 'invoice' ? (gstNo ? 'TAX INVOICE' : 'INVOICE') : 'RECEIPT'}</strong>
           {kind === 'invoice' && s && <><div>Invoice No: {s.invoice_no ?? '—'}</div><div>Invoice Date: {fmtDay(s.invoice_date, 'dd-MM-yyyy')}</div></>}
           {kind === 'receipt' && r && <><div>Receipt No: {r.receipt_no ?? '—'}</div><div>Date: {fmtDay(r.receipt_date, 'dd-MM-yyyy')}</div></>}
@@ -78,28 +93,28 @@ export function BillDoc({ kind, id, embedded }: { kind: 'invoice' | 'receipt'; i
         <>
           <p style={{ marginTop: 20 }}><strong>Bill to:</strong> {s.member_name} ({s.client_code})<br />
             <span className="muted">{s.member_phone ? `${s.member_country_code} ${s.member_phone}` : ''} {s.member_email ?? ''} {s.customer_address ?? ''}</span></p>
-          <table>
+          <table className="stack">
             <thead><tr><th>Membership</th><th>Period</th><th className="r">Plan Price</th><th className="r">Sign Up Fee</th><th className="r">Discount</th><th className="r">Taxes</th><th className="r">Total</th></tr></thead>
             <tbody><tr>
-              <td>{s.plan_name}{s.trainer_name ? ` · Trainer: ${s.trainer_name}` : ''}</td>
-              <td>{fmtDay(s.start_date, 'dd-MM-yyyy')} to {fmtDay(s.end_date, 'dd-MM-yyyy')}</td>
-              <td className="r">{amt(s.selling_price)}</td><td className="r">{amt(s.sign_up_fee)}</td><td className="r">{amt(s.coupon_discount)}</td>
-              <td className="r">{s.igst ? `IGST ${s.gst_rate}%` : `CGST ${s.gst_rate / 2}% + SGST ${s.gst_rate / 2}%`}<br />{amt(s.gst_amount)}</td>
-              <td className="r"><strong>{amt(s.total_amount)}</strong></td>
+              <td data-label="Membership">{s.plan_name}{s.trainer_name ? ` · Trainer: ${s.trainer_name}` : ''}</td>
+              <td data-label="Period">{fmtDay(s.start_date, 'dd-MM-yyyy')} to {fmtDay(s.end_date, 'dd-MM-yyyy')}</td>
+              <td data-label="Plan Price" className="r">{amt(s.selling_price)}</td><td data-label="Sign Up Fee" className="r">{amt(s.sign_up_fee)}</td><td data-label="Discount" className="r">{amt(s.coupon_discount)}</td>
+              <td data-label="Taxes" className="r"><span>{s.igst ? `IGST ${s.gst_rate}%` : `CGST ${s.gst_rate / 2}% + SGST ${s.gst_rate / 2}%`}<br />{amt(s.gst_amount)}</span></td>
+              <td data-label="Total" className="r"><strong>{amt(s.total_amount)}</strong></td>
             </tr></tbody>
           </table>
         </>
       )}
-      <table>
+      <table className="stack">
         <thead><tr><th>Receipt No</th><th>Date</th><th>Method</th><th>Notes</th><th className="r">Amount</th></tr></thead>
         <tbody>
-          {rows.map((x) => <tr key={x.id}><td>{x.receipt_no}</td><td>{fmtDay(x.receipt_date, 'dd-MM-yyyy')}</td><td>{x.kind === 'write_off' ? 'Write Off' : x.mode}</td><td>{x.reference ?? ''}</td><td className="r">{amt(x.amount)}</td></tr>)}
+          {rows.map((x) => <tr key={x.id}><td data-label="Receipt No">{x.receipt_no}</td><td data-label="Date">{fmtDay(x.receipt_date, 'dd-MM-yyyy')}</td><td data-label="Method">{x.kind === 'write_off' ? 'Write Off' : x.mode}</td><td data-label="Notes">{x.reference ?? ''}</td><td data-label="Amount" className="r">{amt(x.amount)}</td></tr>)}
           {!rows.length && <tr><td colSpan={5} className="muted">No receipts.</td></tr>}
         </tbody>
       </table>
       {s && <p className="r" style={{ marginTop: 12 }}>Paid {amt(s.paid_amount)} · Balance {amt(s.balance_amount)}{s.balance_due_date && s.balance_amount > 0 ? ` (due ${fmtDay(s.balance_due_date, 'dd-MM-yyyy')})` : ''}</p>}
       {signedBy && (
-        <div style={{ marginTop: 36, marginLeft: 'auto', width: 240, textAlign: 'center' }}>
+        <div className="bill-sign" style={{ marginTop: 36, marginLeft: 'auto', width: 240, textAlign: 'center' }}>
           <style>{"@font-face { font-family: 'SF Sign'; src: url('/fonts/dancing-script-600.woff2') format('woff2'); font-weight: 400 700; font-display: block; }"}</style>
           <div style={{ fontFamily: "'SF Sign', 'Segoe Script', cursive", fontWeight: 600, fontSize: 26, color: '#1F3A8A', borderBottom: '1.5px solid #111', paddingBottom: 4 }}>{signedBy}</div>
           <div className="muted" style={{ marginTop: 4 }}>Authorised signature</div>
@@ -107,10 +122,11 @@ export function BillDoc({ kind, id, embedded }: { kind: 'invoice' | 'receipt'; i
       )}
       <p className="muted" style={{ marginTop: 32 }}>This is a computer generated document. Thank you for training with {studio!.name}.</p>
       <div className="noprint" data-pdf-skip style={{ marginTop: 16, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <button type="button" onClick={() => { void download() }} disabled={pdf === 'making'} style={{ padding: '10px 18px', fontWeight: 700 }}>
+        <button type="button" onClick={() => { void download() }} disabled={pdf === 'making'}
+          style={{ padding: '10px 18px', fontWeight: 700, background: '#111', color: '#fff', border: '1px solid #111', borderRadius: 10, cursor: 'pointer' }}>
           {pdf === 'making' ? 'Preparing PDF…' : 'Download PDF'}
         </button>
-        <button type="button" onClick={() => { if (embedded) window.open(`/print/${kind}/${id}`, '_blank'); else window.print() }} style={{ padding: '10px 18px' }}>Print</button>
+        <button type="button" onClick={() => { if (embedded) window.open(`/print/${kind}/${id}`, '_blank'); else window.print() }} style={{ padding: '10px 18px', background: '#fff', color: '#111', border: '1px solid #bbb', borderRadius: 10, cursor: 'pointer' }}>Print</button>
         {pdf === 'failed' && <span role="alert" style={{ color: '#B3132A' }}>The PDF couldn't be made here. Use Print and choose "Save as PDF".</span>}
       </div>
     </div>

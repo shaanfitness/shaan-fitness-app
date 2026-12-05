@@ -1,4 +1,4 @@
-import { TeamBookingLinks } from '../../components/BookingLinks'
+import { ShareLinks, TeamBookingLinks } from '../../components/BookingLinks'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -38,6 +38,7 @@ function Forms({ a, studioId }: { a: BookingAdmin; studioId: string }) {
     <div className="flex flex-col gap-2 pb-12">
       <Status a={a} />
       <Razorpay a={a} studioId={studioId} />
+      <Section><ShareLinks studioId={studioId} /></Section>
       <Section><TeamBookingLinks studioId={studioId} /></Section>
       <Programs a={a} studioId={studioId} />
       <Slots a={a} studioId={studioId} />

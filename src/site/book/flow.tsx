@@ -48,12 +48,14 @@ export interface FlowProps {
   close: () => void
   plan: string | null
   program: string | null
+  /** A plan length from a shared link (?length=1m, 1d, 1w, 3m, own, d10, m2). */
+  length?: string | null
 }
 
 // Server and network errors a customer can't act on: they get the plain "couldn't book" message instead.
 const TECHNICAL = /HTTP|fetch|SSL|curl|errno|socket|statement|timeout|extension|function|relation|syntax|violates|permission/i
 
-export default function BookingFlow({ step, go, close, plan, program: programParam }: FlowProps) {
+export default function BookingFlow({ step, go, close, plan, program: programParam, length: lengthParam }: FlowProps) {
   const { lang } = useCopy()
   const b = BOOK_COPY[lang]
   const site = useSite().data ?? null
@@ -91,7 +93,12 @@ export default function BookingFlow({ step, go, close, plan, program: programPar
   // A program picked straight from the website ("go to times"), or a step that needs earlier choices.
   useEffect(() => {
     if (!ready || !cat) return
-    if (programParam && cat.programs.some((p) => p.code === programParam) && choice.program !== programParam) { choose(programParam, null, true); return }
+    const linked = programParam ? cat.programs.find((p) => p.code === programParam) : undefined
+    if (linked && (choice.program !== programParam || lengthParam)) {
+      // "own" opens the client's own length at 10 days (or 1 month where a program has no days).
+      const len = lengthParam === 'own' ? (flexTerm(linked, 'd10') ? 'd10' : flexTerm(linked, 'm1') ? 'm1' : null) : lengthParam ?? null
+      choose(linked.code, len, true); return
+    }
     if ((step === 'times' || step === 'pay') && !program) go('q0', true)
     else if (step === 'pay' && !choice.slot) go('times', true)
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -358,6 +358,16 @@ with sync_playwright() as p:
     page.locator(".sf-seg", has_text="1 month").click()
     dialog.get_by_role("button", name="Close").click()
 
+    # Shared links open straight on a length (the dashboard's "Links to share and for ads") ---------------------------
+    page.goto(BASE + "/day-club?length=1w")
+    expect(page.locator(".sf-seg", has_text="1 week").locator("input")).to_be_checked()
+    page.goto(BASE + "/book?program=dayclub&length=own")
+    expect(page.locator(".sf-flex output")).to_have_text("10 days")
+    page.goto(BASE + "/book?program=dayclub&length=1m")
+    expect(page.locator(".sf-seg", has_text="1 month").locator("input")).to_be_checked()
+    expect(page).not_to_have_url(re.compile(r"length="))                # the link's length is used once, not kept
+    dialog.get_by_role("button", name="Close").click()
+
     # The Day Club tab: the ad link opens straight on the times; the filled times can't be chosen ------------------------
     # From here the gym's WhatsApp and email are "connected": codes and messages go to a table instead.
     connect_channels(True)
@@ -554,6 +564,11 @@ with sync_playwright() as p:
     expect(page.get_by_text("Start times saved")).to_be_visible()
     assert psql("select capacity from online_slots where program = 'vip' and start_time = '19:30'") == "3"
     expect(page.locator("[data-golive]")).to_contain_text("Razorpay live Key Id")
+    share = page.get_by_role("table", name="Links to share")
+    expect(share).to_contain_text("/day-club?length=1m")
+    expect(share).to_contain_text("/day-club?length=own")
+    expect(share).not_to_contain_text("length=6m")                         # shown, not sold: no link
+    expect(share).to_contain_text("/book?program=advanced")
     links = page.get_by_role("table", name="Team booking links")
     expect(links).to_contain_text("Sunitha Rao")
     expect(links).to_contain_text(BASE + "/book?ref=sunitha")
