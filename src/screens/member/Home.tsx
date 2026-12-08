@@ -18,6 +18,7 @@ import { useStudio } from '../../db/studio'
 import { useTheme } from '../../theme'
 import type { Batch, SubscriptionOverview } from '../../db/types'
 import { HomeExtras } from './AppPages'
+import { TodayRings } from './TodayRings'
 import { NotificationBell } from './Notifications'
 
 const TrafficCard = lazy(() => import('./Account').then((m) => ({ default: m.TrafficCard })))
@@ -79,6 +80,7 @@ export default function MemberHome() {
         </div>
       </header>
       {look === 'club' ? <ClubHome {...props} /> : look === 'clinic' ? <ClinicHome {...props} /> : <NoirHome {...props} />}
+      {c && <TodayRings />}
       {c && (studio?.settings.app as Record<string, unknown> | undefined)?.live_gym_traffic !== false && (
         <div className="px-5 pt-3"><Link to="/app/traffic" className="block text-ink no-underline"><Suspense fallback={null}><TrafficCard compact /></Suspense></Link></div>
       )}

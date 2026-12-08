@@ -144,6 +144,8 @@ const en = {
     cancelledToast: 'Booking cancelled', liveNow: 'Live', everyDay: 'Every day', join: 'Join now',
     blocked: { gender: 'Not for your group', no_membership: 'Your membership doesn’t include this class', frozen: 'Your membership is frozen that day' },
   },
+  today: { score: 'Day score', move: 'Move', fuel: 'Fuel', recover: 'Recover', steps: 'steps', trained: 'Trained', protein: 'protein', sleep: 'sleep',
+    week: 'This week', great: 'Strong day. Keep it going.', good: 'On track. A little more.', low: 'Let’s get going today.' },
   haptics: { title: 'Touch', label: 'Haptics', note: 'A light tick under your finger when you tap, and a double tap when something is saved.' },
   // Member app: their start time, and moving to another with the same price.
   times: {
@@ -454,6 +456,8 @@ const te: typeof en = {
     cancelledToast: 'బుకింగ్ రద్దయింది', liveNow: 'లైవ్', everyDay: 'ప్రతిరోజు', join: 'ఇప్పుడు చేరండి',
     blocked: { gender: 'మీ గ్రూప్‌కు కాదు', no_membership: 'మీ మెంబర్‌షిప్‌లో ఈ క్లాస్ లేదు', frozen: 'ఆ రోజు మీ మెంబర్‌షిప్ ఫ్రీజ్‌లో ఉంది' },
   },
+  today: { score: 'డే స్కోర్', move: 'కదలిక', fuel: 'ఆహారం', recover: 'విశ్రాంతి', steps: 'అడుగులు', trained: 'ట్రైన్ చేశారు', protein: 'ప్రోటీన్', sleep: 'నిద్ర',
+    week: 'ఈ వారం', great: 'మంచి రోజు. ఇలాగే కొనసాగించండి.', good: 'సరైన దారిలో ఉన్నారు. ఇంకొంచెం.', low: 'ఈ రోజు మొదలుపెడదాం.' },
   haptics: { title: 'టచ్', label: 'హాప్టిక్స్', note: 'మీరు నొక్కినప్పుడు వేలికింద చిన్న టిక్, ఏదైనా సేవ్ అయినప్పుడు రెండు టిక్‌లు.' },
   times: {
     title: 'మీ ప్రారంభ సమయం', change: 'మార్చండి', sheet: 'మీ ప్రారంభ సమయం మార్చండి',
