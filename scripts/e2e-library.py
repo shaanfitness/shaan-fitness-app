@@ -1,0 +1,212 @@
+"""The exercise library, Train now and packaged foods, against the local test stack: browse and filter the library, open an
+exercise's how-to; make a no-equipment workout, play it set by set and save it; make an own plan from a home kit (its
+exercises keep their library figure); scan a packaged food that Open Food Facts knows and one it doesn't (added from the
+label), and log both. Open Food Facts is answered by a stand-in here.
+Usage: python3 scripts/e2e-library.py <base-url> <out-dir>"""
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:5173"
+OUT = Path(sys.argv[2] if len(sys.argv) > 2 else "shots-library")
+OUT.mkdir(parents=True, exist_ok=True)
+errors: list[str] = []
+step = 0
+ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+LIB = {e["id"]: e for e in json.loads((Path(__file__).resolve().parent.parent / "src/data/exercises.json").read_text())}
+
+
+def sql(q: str) -> str:
+    return subprocess.check_output(["psql", "-h", "127.0.0.1", "-p", "54329", "-U", "postgres", "-d", "postgres", "-Atc", q]).decode().strip()
+
+
+def ean(body: str) -> str:
+    d = [int(x) for x in body][::-1]
+    return body + str((10 - sum(x * (3 if i % 2 == 0 else 1) for i, x in enumerate(d)) % 10) % 10)
+
+
+KNOWN, UNKNOWN = ean("890123400001"), ean("890123400002")
+OFF = {"found": True, "code": KNOWN, "name": "Rolled Oats", "brand": "Test Mills", "pack": "1 kg", "serving_label": "40 g", "serving_qty": 40, "unit": "g",
+       "per100": {"calories": 389, "protein": 13.2, "carbs": 66, "fats": 7, "fibre": 10, "sugar": 1}, "image": None, "veg": True, "source": "Open Food Facts"}
+
+
+def type_mode(dlg):
+    # The test browser has no camera: the scanner falls back to typing (or we switch to it).
+    try:
+        dlg.get_by_label("Barcode numbers").wait_for(timeout=3000)
+    except Exception:
+        dlg.get_by_role("button", name="Type the numbers instead").click()
+
+
+def shot(page, name, full=False):
+    global step
+    step += 1
+    page.screenshot(path=str(OUT / f"{step:02d}-{name}.png"), full_page=full)
+
+
+def watch(pg):
+    pg.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
+    pg.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and errors.append(f"console: {m.text[:200]}"))
+    pg.on("response", lambda r: r.status >= 400 and "/auth/v1/token" not in r.url and errors.append(f"{r.status} {r.request.method} {r.url[:160]}"))
+
+
+ROHIT = sql("select id from members where email = 'member@example.com'")
+sql(f"delete from workout_sessions where member_id = '{ROHIT}'")
+sql(f"delete from workout_plans where owner_member_id = '{ROHIT}'")
+sql(f"delete from food_logs where member_id = '{ROHIT}' and name ilike any (array['%oats%', '%protein crunch%'])")
+sql(f"delete from foods where barcode in ('{KNOWN}', '{UNKNOWN}')")
+
+with sync_playwright() as p:
+    browser = p.chromium.launch()
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, user_agent=ANDROID, is_mobile=True, has_touch=True)
+    ctx.route("**/food/barcode/**", lambda route: route.fulfill(status=200, content_type="application/json",
+              body=json.dumps(OFF if route.request.url.endswith(KNOWN) else {"found": False, "code": UNKNOWN})))
+    page = ctx.new_page()
+    watch(page)
+    page.goto(BASE + "/login")
+    page.fill("#email", "member@example.com")
+    page.fill("#password", "local-test")
+    page.get_by_role("button", name="Sign in").click()
+    page.wait_for_url("**/app")
+    page.evaluate("localStorage.removeItem('sf.kit'); localStorage.removeItem('sf.train')")
+
+    # The library: every exercise, filters, a how-to.
+    page.goto(BASE + "/app/library")
+    expect(page.get_by_text(f"{len(LIB)} exercises")).to_be_visible()
+    expect(page.locator("[data-library] li").first.locator("svg g line").first).to_be_attached()
+    page.get_by_role("button", name="Cardio & HIIT").click()
+    n_cardio = sum(1 for e in LIB.values() if e["type"] in ("cardio", "hiit", "plyometric"))
+    expect(page.get_by_text(f"{n_cardio} exercises")).to_be_visible()
+    page.get_by_role("button", name="All", exact=True).click()
+    page.get_by_role("textbox", name="Search exercises or muscles").fill("goblet")
+    page.locator("[data-ex='goblet-squat']").click()
+    sheet = page.locator("dialog[open]")
+    expect(sheet.locator("[data-exercise='goblet-squat']")).to_be_visible()
+    expect(sheet.get_by_role("heading", name="How to do it")).to_be_visible()
+    expect(sheet.locator("ol li")).to_have_count(len(LIB["goblet-squat"]["steps"]))
+    expect(sheet).to_contain_text("Quads")
+    sheet.get_by_role("button", name="Slow motion").click()
+    expect(sheet.get_by_role("button", name="Normal speed")).to_be_visible()
+    shot(page, "how-to")
+    page.keyboard.press("Escape")
+    page.get_by_role("textbox", name="Search exercises or muscles").fill("")
+    page.get_by_role("button", name="My equipment").click()
+    page.locator("dialog[open]").get_by_role("button", name=re.compile("^No equipment")).click()
+    page.locator("dialog[open]").get_by_role("button", name="Show my exercises").click()
+    n_none = sum(1 for e in LIB.values() if not e["equip"])
+    expect(page.get_by_text(f"{n_none} exercises")).to_be_visible()
+    expect(page.locator("[data-ex='barbell-bench-press']")).to_have_count(0)
+    shot(page, "library-no-equipment")
+
+    # Train now: lower body, 10 minutes, no equipment.
+    page.goto(BASE + "/app/train")
+    page.get_by_role("button", name=re.compile("^Lower body")).click()
+    page.get_by_role("button", name="10 min").click()
+    page.get_by_role("button", name=re.compile("^No equipment")).click()
+    page.locator("[data-make-session]").click()
+    items = page.locator("[data-session-item]")
+    expect(items.first).to_be_visible()
+    ids = items.evaluate_all("els => els.map(e => e.dataset.sessionItem)")
+    assert ids and all(not LIB[i]["equip"] for i in ids), f"no-equipment workout: {ids}"
+    assert any(LIB[i]["part"] in ("Quadriceps", "Glutes", "Hamstrings", "Calves") for i in ids), "a lower-body workout"
+    shot(page, "train-plan", full=True)
+    items.nth(2).get_by_role("button", name=re.compile("^Swap")).click()
+    page.locator("[data-start]").click()
+    expect(page.locator("[data-player]")).to_be_visible()
+    shot(page, "player")
+    for _ in range(60):
+        if page.locator("[data-train-done]").count():
+            break
+        if page.locator("[data-skip-rest]").count():
+            page.locator("[data-skip-rest]").click()
+        elif page.locator("[data-done-set]").count():
+            page.locator("[data-done-set]").click()
+    expect(page.locator("[data-train-done]")).to_be_visible()
+    shot(page, "train-done")
+    page.locator("[data-save-session]").click()
+    expect(page.get_by_text("Saved. It counts in your week.")).to_be_visible()
+    assert sql(f"select count(*) from workout_sessions where member_id = '{ROHIT}'") == "1"
+    assert int(sql(f"select jsonb_array_length(items) from workout_sessions where member_id = '{ROHIT}'")) >= 3
+
+    # Own plan from a home kit: library exercises with figures and how-to.
+    page.goto(BASE + "/app/plan?tab=workout")
+    page.locator("[data-own-cta='workout']").get_by_role("button", name=re.compile("^(Make your own|My) workout plan")).click()
+    b = page.locator("[data-workout-builder]")
+    b.get_by_role("button", name="Build muscle").click()
+    b.get_by_role("button", name=re.compile("^Home kit")).click()
+    b.locator("[data-make-plan]").click()
+    expect(b.locator("[data-own-item]").first).to_be_visible()
+    first = b.locator("[data-own-item]").first
+    expect(first.locator("svg.mv")).to_be_attached()
+    first.get_by_role("button", name=re.compile("^How to do")).click()
+    expect(page.locator("dialog[open] [data-exercise]")).to_be_visible()
+    shot(page, "plan-builder-howto")
+    page.keyboard.press("Escape")
+    expect(page.locator("dialog[open] [data-exercise]")).to_have_count(0)
+    expect(b).to_be_visible()
+    b.locator("[data-save-plan]").click()
+    expect(page.get_by_text("Your workout plan is saved.")).to_be_visible()
+    keys = sql(f"select string_agg(coalesce(i.library_key, '-'), ',') from workout_plan_items i join workout_plans p on p.id = i.plan_id where p.owner_member_id = '{ROHIT}'").split(",")
+    assert keys and all(k in LIB for k in keys), f"plan items keep their library exercise: {keys}"
+    home = {"dumbbell", "band", "bench", "box", "jump_rope"}
+    assert all(set(LIB[k]["equip"]) <= home for k in keys), "only home kit"
+    expect(page.locator("main").locator("button[aria-label^='How to do']").first).to_be_visible()
+    shot(page, "plan-with-figures", full=True)
+
+    # Packaged foods: a known product (Open Food Facts), then one added from its label.
+    page.goto(BASE + "/app/track")
+    page.get_by_role("button", name="Add food").first.click()
+    dlg = page.locator("dialog[open]")
+    dlg.locator("[data-scan-food]").click()
+    type_mode(dlg)
+    dlg.get_by_label("Barcode numbers").fill(KNOWN[:-1] + str((int(KNOWN[-1]) + 1) % 10))
+    dlg.get_by_role("button", name="Find this product").click()
+    expect(dlg.get_by_text("Those numbers aren’t a full barcode")).to_be_visible()
+    dlg.get_by_label("Barcode numbers").fill(KNOWN)
+    dlg.get_by_role("button", name="Find this product").click()
+    expect(dlg.locator("[data-off-product]")).to_contain_text("Test Mills Rolled Oats")
+    shot(page, "scan-known")
+    dlg.locator("[data-add-off]").click()
+    expect(dlg.get_by_text("Test Mills Rolled Oats")).to_be_visible()
+    expect(dlg.get_by_label(re.compile("^Amount"))).to_have_value("40")
+    dlg.get_by_role("button", name="Add", exact=True).click()
+    expect(page.get_by_text(re.compile("Added to"))).to_be_visible()
+    row = sql(f"select round(l.calories)::int || '|' || f.source from food_logs l join foods f on f.id = l.food_id where l.member_id = '{ROHIT}' and f.barcode = '{KNOWN}'")
+    assert row == "156|off", row
+    page.get_by_role("button", name="Add food").first.click()
+    dlg = page.locator("dialog[open]")
+    dlg.locator("[data-scan-food]").click()
+    type_mode(dlg)
+    dlg.get_by_label("Barcode numbers").fill(UNKNOWN)
+    dlg.get_by_role("button", name="Find this product").click()
+    form = dlg.locator("[data-label-form]")
+    expect(form).to_contain_text(UNKNOWN)
+    form.get_by_label("Product name").fill("Protein Crunch")
+    form.get_by_label("Brand").fill("Test Bars")
+    form.get_by_role("button", name="Per serving").click()
+    form.get_by_label(re.compile("^One serving")).fill("50")
+    form.get_by_label("Calories (kcal)").fill("200")
+    form.get_by_label("Protein (g)").fill("20")
+    shot(page, "scan-label")
+    form.locator("[data-add-label]").click()
+    expect(dlg.get_by_text("Test Bars Protein Crunch")).to_be_visible()
+    dlg.get_by_role("button", name="Add", exact=True).click()
+    expect(page.get_by_text(re.compile("Added to"))).to_be_visible()
+    f = sql(f"select calories::int || '|' || protein::int || '|' || quantity::int || '|' || serving_qty::int || '|' || source || '|' || is_verified from foods where barcode = '{UNKNOWN}'")
+    assert f == "400|40|100|50|member|false", f
+    shot(page, "food-logged", full=True)
+
+    # Telugu.
+    page.evaluate("localStorage.setItem('sf.lang', 'te')")
+    page.goto(BASE + "/app/train")
+    expect(page.get_by_role("heading", name="ఇప్పుడు ట్రైన్ అవ్వండి")).to_be_visible()
+    shot(page, "telugu")
+    browser.close()
+
+errors = [e for e in errors if "favicon" not in e]
+print("\n".join(errors) if errors else "no errors")
+print("library e2e: ok")

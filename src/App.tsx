@@ -113,6 +113,8 @@ const memberBook = () => import('./screens/member/Times')
 const memberAccount = () => import('./screens/member/Account')
 const memberHealth = () => import('./screens/member/Health')
 const memberTools = () => import('./screens/member/Tools')
+const ExerciseLibraryPage = lazy(() => import('./screens/member/Library'))
+const TrainNowPage = lazy(() => import('./screens/member/Train'))
 const HL = {
   track: page(memberHealth, 'MemberTrack'), diary: page(memberHealth, 'MemberDiary'), parq: page(memberHealth, 'MemberHealthForm'),
   tools: page(memberTools, 'MemberTools'), recipes: page(memberTools, 'MemberRecipes'), recipe: page(memberTools, 'MemberRecipe'),
@@ -456,6 +458,8 @@ export default function App() {
           <Route path="diary" element={<Lazy c={HL.diary} />} />
           <Route path="health-form" element={<Lazy c={HL.parq} />} />
           <Route path="tools" element={<Lazy c={HL.tools} />} />
+          <Route path="library" element={<Lazy c={ExerciseLibraryPage} />} />
+          <Route path="train" element={<Lazy c={TrainNowPage} />} />
           <Route path="recipes" element={<Lazy c={HL.recipes} />} />
           <Route path="recipes/:id" element={<Lazy c={HL.recipe} />} />
           <Route path="free-plans" element={<Lazy c={HL.freePlans} />} />

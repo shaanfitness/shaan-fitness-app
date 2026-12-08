@@ -1,0 +1,277 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
+import type { LibExercise } from '../../data/exercises'
+import { MoveFigure } from '../../components/MoveFigure'
+import { ExerciseSheet, HowToButton } from '../../components/ExerciseSheet'
+import { KitPicker } from '../../components/KitPicker'
+import { Notice } from '../../components/controls'
+import { Icon, Loading } from '../../components/ui'
+import { useToast } from '../../components/toast'
+import { canDo, kitTags, makeSession, poolFor, saveKit, savedKit, sessionMinutes, useLibrary, type Focus, type GoalCode, type KitId, type LevelCode, type SessionItem } from '../../lib/library'
+import { saveMySession } from '../../db/ownPlans'
+import { haptic } from '../../lib/haptics'
+import { MemberPage } from './Health'
+
+// Member app › Train now: a workout made on the spot from the focus, the time, the goal and what they have (nothing at all
+// works), then played set by set with a rest timer, and saved so it counts in their week.
+
+const FOCI: Focus[] = ['full', 'upper', 'lower', 'core', 'hiit', 'mobility']
+const MINUTES = [10, 20, 30, 45, 60]
+const GOALS: GoalCode[] = ['fat', 'muscle', 'strength', 'endurance', 'general']
+const LEVELS: LevelCode[] = ['Beginner', 'Intermediate', 'Advanced']
+const KEY = 'sf.train'
+type Setup = { focus: Focus; minutes: number; goal: GoalCode; level: LevelCode }
+const loadSetup = (): Setup => {
+  try { const v = JSON.parse(localStorage.getItem(KEY) ?? 'null'); if (v?.focus) return v } catch { /* private mode */ }
+  return { focus: 'full', minutes: 30, goal: 'general', level: 'Beginner' }
+}
+
+function Pills<T extends string | number>({ items, value, onChange, label }: { items: { v: T; label: string }[]; value: T; onChange: (v: T) => void; label: string }) {
+  return (
+    <div role="group" aria-label={label} className="flex flex-wrap gap-1.5">
+      {items.map((it) => (
+        <button key={String(it.v)} type="button" aria-pressed={value === it.v} onClick={() => { haptic('select'); onChange(it.v) }}
+          className={`rounded-full border px-3.5 py-1.5 text-[13px] font-semibold ${value === it.v ? 'border-gold bg-gold text-on-gold' : 'border-line bg-surface'}`}>{it.label}</button>
+      ))}
+    </div>
+  )
+}
+
+export default function TrainNow() {
+  const { t } = useTranslation()
+  const lib = useLibrary()
+  const [setup, setSetup] = useState<Setup>(loadSetup)
+  const [kit, setKit] = useState<KitId[]>(savedKit)
+  const [items, setItems] = useState<SessionItem[] | null>(null)
+  const [playing, setPlaying] = useState(false)
+  const [how, setHow] = useState<LibExercise | null>(null)
+  const set = <K extends keyof Setup>(k: K, v: Setup[K]) => setSetup((s) => { const n = { ...s, [k]: v }; try { localStorage.setItem(KEY, JSON.stringify(n)) } catch { /* private mode */ } return n })
+  const make = () => {
+    if (!lib.data) return
+    haptic('success')
+    setItems(makeSession(lib.data, { ...setup, tags: kitTags(kit) }))
+  }
+  const swap = (idx: number) => setItems((xs) => {
+    if (!xs || !lib.data) return xs
+    const cur = xs[idx]
+    const tags = kitTags(kit)
+    const used = new Set(xs.map((x) => x.ex.id))
+    const pool = cur.warm || setup.focus === 'hiit' || setup.focus === 'mobility'
+      ? lib.data.filter((e) => e.type === cur.ex.type && canDo(e, tags) && !used.has(e.id))
+      : poolFor(lib.data, cur.ex.part, tags, setup.level, used, Math.random)
+    if (!pool.length) return xs
+    const ex = pool[Math.floor(Math.random() * Math.min(pool.length, 4))]
+    haptic('select')
+    return xs.map((x, i) => (i === idx ? { ...x, ex, reps: ex.dose.secs ? null : x.reps ?? 12, secs: ex.dose.secs ? (x.secs ?? Math.min(ex.dose.secs, 60)) : null } : x))
+  })
+  if (lib.isLoading) return <MemberPage title={t('train.title')}><Loading /></MemberPage>
+  if (playing && items) return <Player items={items} setup={setup} kit={kit} onExit={() => setPlaying(false)} />
+  return (
+    <MemberPage title={t('train.title')} back="/app/plan">
+      <p className="-mt-2 m-0 text-[14px] text-muted">{t('train.sub')}</p>
+      {!items ? (
+        <div className="flex flex-col gap-5" data-train-setup>
+          <section className="flex flex-col gap-2">
+            <h2 className="m-0 text-[14px] font-bold">{t('train.focusQ')}</h2>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label={t('train.focusQ')}>
+              {FOCI.map((f) => (
+                <button key={f} type="button" aria-pressed={setup.focus === f} onClick={() => { haptic('select'); set('focus', f) }}
+                  className={`flex flex-col items-start gap-0.5 rounded-2xl border px-3.5 py-3 text-left ${setup.focus === f ? 'border-gold bg-accent-tint' : 'border-line bg-surface'}`}>
+                  <span className="text-[15px] font-bold">{t(`train.focus.${f}`)}</span>
+                  <span className="text-[12px] leading-tight text-muted">{t(`train.focusSub.${f}`)}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+          <section className="flex flex-col gap-2">
+            <h2 className="m-0 text-[14px] font-bold">{t('train.timeQ')}</h2>
+            <Pills items={MINUTES.map((m) => ({ v: m, label: t('train.min', { n: m }) }))} value={setup.minutes} onChange={(v) => set('minutes', v)} label={t('train.timeQ')} />
+          </section>
+          <section className="flex flex-col gap-2">
+            <h2 className="m-0 text-[14px] font-bold">{t('own.goalQ')}</h2>
+            <Pills items={GOALS.map((g) => ({ v: g, label: t(`own.goal.${g}`) }))} value={setup.goal} onChange={(v) => set('goal', v)} label={t('own.goalQ')} />
+          </section>
+          <section className="flex flex-col gap-2">
+            <h2 className="m-0 text-[14px] font-bold">{t('own.levelQ')}</h2>
+            <Pills items={LEVELS.map((l) => ({ v: l, label: t(`own.level.${l}`) }))} value={setup.level} onChange={(v) => set('level', v)} label={t('own.levelQ')} />
+          </section>
+          <section className="flex flex-col gap-2">
+            <h2 className="m-0 text-[14px] font-bold">{t('kit.title')}</h2>
+            <KitPicker value={kit} onChange={(v) => { setKit(v); saveKit(v) }} />
+          </section>
+          <button type="button" className="btn-gold min-h-[54px] text-[15px]" onClick={make} data-make-session><Icon name="bolt" size={18} />{t('train.make')}</button>
+          <Link to="/app/library" className="link-btn self-start text-[13px]">{t('lib.browse')}</Link>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-4" data-train-plan>
+          <div className="card flex items-center justify-between gap-3 p-4">
+            <div className="min-w-0">
+              <div className="text-[17px] font-bold">{t(`train.focus.${setup.focus}`)} · {t('train.min', { n: sessionMinutes(items) })}</div>
+              <div className="text-[13px] text-muted">{t('train.exercises', { count: items.length })} · {kit.length ? t('train.withKit') : t('kit.preset.none')}</div>
+            </div>
+            <button type="button" className="btn btn-sm shrink-0" onClick={make} aria-label={t('train.again')}><Icon name="shuffle" size={15} />{t('train.again')}</button>
+          </div>
+          <ol className="m-0 flex list-none flex-col gap-2 p-0">
+            {items.map((it, i) => (
+              <li key={`${it.ex.id}-${i}`} className="card flex items-center gap-3 p-2.5 pr-3" data-session-item={it.ex.id}>
+                <div className="w-[86px] shrink-0 rounded-xl bg-surface-2"><MoveFigure anim={it.ex.anim} primary={it.ex.primary} secondary={it.ex.secondary} crop label={it.ex.name} /></div>
+                <div className="min-w-0 flex-1">
+                  {it.warm && <div className="text-[11px] font-semibold text-gold">{t('train.warm')}</div>}
+                  <div className="text-[15px] leading-snug font-semibold">{it.ex.name}</div>
+                  <div className="text-[12px] text-muted">{doseText(it, t)}</div>
+                </div>
+                <div className="flex shrink-0 flex-col gap-1">
+                  <HowToButton ex={it.ex} onOpen={setHow} compact />
+                  <button type="button" className="icon-btn" aria-label={t('train.swap', { name: it.ex.name })} onClick={() => swap(i)}><Icon name="shuffle" size={16} /></button>
+                </div>
+              </li>
+            ))}
+          </ol>
+          <button type="button" className="btn-gold min-h-[54px] text-[15px]" onClick={() => { haptic('success'); setPlaying(true) }} data-start><Icon name="play" size={18} />{t('train.start')}</button>
+          <button type="button" className="link-btn self-start text-[13px]" onClick={() => setItems(null)}>{t('train.change')}</button>
+        </div>
+      )}
+      <ExerciseSheet ex={how} onClose={() => setHow(null)} />
+    </MemberPage>
+  )
+}
+
+const doseText = (it: SessionItem, t: (k: string, o?: Record<string, unknown>) => string) =>
+  `${it.sets > 1 ? `${it.sets} × ` : ''}${it.secs ? t('train.secs', { n: it.secs }) : t('train.reps', { n: it.reps ?? 10 })} · ${t('train.rest', { n: it.rest })}`
+
+// The player ------------------------------------------------------------------------------------------------------------------
+type Step = { i: number; set: number }
+function Player({ items, setup, kit, onExit }: { items: SessionItem[]; setup: Setup; kit: KitId[]; onExit: () => void }) {
+  const { t } = useTranslation()
+  const qc = useQueryClient()
+  const toast = useToast()
+  const steps = useMemo<Step[]>(() => items.flatMap((it, i) => Array.from({ length: it.sets }, (_, s) => ({ i, set: s + 1 }))), [items])
+  const [k, setK] = useState(0)
+  const [phase, setPhase] = useState<'work' | 'rest' | 'done'>('work')
+  const [left, setLeft] = useState<number | null>(null)
+  const [paused, setPaused] = useState(false)
+  const [doneSets, setDoneSets] = useState<number[]>(() => items.map(() => 0))
+  const [how, setHow] = useState<LibExercise | null>(null)
+  const started = useRef(Date.now())
+  const step = steps[Math.min(k, steps.length - 1)]
+  const it = items[step.i]
+  const next = steps[k + 1] ? items[steps[k + 1].i] : null
+  // Timers: a timed exercise counts down while it is worked; every rest counts down.
+  useEffect(() => {
+    if (phase === 'work') setLeft(it.secs ?? null)
+    if (phase === 'rest') setLeft(it.rest)
+    setPaused(false)
+  }, [phase, k, it.secs, it.rest])
+  useEffect(() => {
+    if (left === null || paused || phase === 'done') return
+    if (left <= 0) {
+      haptic(phase === 'rest' ? 'success' : 'warning')
+      if (phase === 'work') finishSet()
+      else advance()
+      return
+    }
+    if (left <= 3) haptic('tap')
+    const id = setTimeout(() => setLeft((x) => (x === null ? x : x - 1)), 1000)
+    return () => clearTimeout(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [left, paused, phase])
+  const advance = () => {
+    if (k + 1 >= steps.length) { setPhase('done'); haptic('success'); return }
+    setK(k + 1); setPhase('work')
+  }
+  const finishSet = () => {
+    setDoneSets((d) => d.map((n, i) => (i === step.i ? Math.max(n, step.set) : n)))
+    if (k + 1 >= steps.length) { setPhase('done'); haptic('success'); return }
+    setPhase('rest')
+  }
+  const minutes = Math.max(1, Math.round((Date.now() - started.current) / 60000))
+  const save = useMutation({
+    mutationFn: () => saveMySession({
+      title: t(`train.focus.${setup.focus}`), focus: setup.focus, goal: setup.goal, equipment: kit, minutes,
+      items: items.map((x, i) => ({ key: x.ex.id, name: x.ex.name, part: x.ex.part, sets: doneSets[i], reps: x.reps, secs: x.secs })).filter((x) => x.sets > 0),
+    }),
+    onSuccess: async () => {
+      haptic('success'); toast(t('train.saved'))
+      await Promise.all([qc.invalidateQueries({ queryKey: ['muscle-week'] }), qc.invalidateQueries({ queryKey: ['today-rings'] })])
+      onExit()
+    },
+    onError: (e: Error) => toast(e.message),
+  })
+  const total = steps.length
+  if (phase === 'done') {
+    const worked = items.filter((_, i) => doneSets[i] > 0)
+    const parts = [...new Set(worked.filter((x) => !x.warm).map((x) => x.ex.part))]
+    return (
+      <div className="flex flex-col gap-5 px-5 pt-8 pb-8 lg:mx-auto lg:max-w-[640px]" data-train-done>
+        <h1 className="title text-[38px]">{t('train.doneTitle')}</h1>
+        <div className="grid grid-cols-3 gap-2">
+          {[[minutes, t('train.minutes')], [worked.length, t('train.moves')], [doneSets.reduce((a, b) => a + b, 0), t('train.sets')]].map(([v, l]) => (
+            <div key={String(l)} className="card flex flex-col items-start gap-0.5 p-4"><span className="text-[28px] leading-none font-bold tabular-nums">{v}</span><span className="text-[12px] text-muted">{l}</span></div>
+          ))}
+        </div>
+        {parts.length > 0 && <p className="m-0 text-[14px]">{t('train.worked')} <span className="font-semibold">{parts.map((p) => t(`part.${p}`, { defaultValue: p })).join(', ')}</span></p>}
+        {worked.length === 0 && <Notice>{t('train.nothing')}</Notice>}
+        <button type="button" className="btn-gold min-h-[54px]" disabled={save.isPending || worked.length === 0} onClick={() => save.mutate()} data-save-session>{save.isPending ? t('own.saving') : t('train.save')}</button>
+        <button type="button" className="link-btn self-start text-[13px]" onClick={onExit}>{t('train.notSave')}</button>
+      </div>
+    )
+  }
+  return (
+    <div className="flex min-h-[calc(100dvh-80px)] flex-col gap-4 px-5 pt-5 pb-8 lg:mx-auto lg:max-w-[640px]" data-player>
+      <div className="flex items-center gap-3">
+        <button type="button" className="icon-btn" aria-label={t('train.end')} onClick={() => setPhase('done')}><Icon name="close" size={18} /></button>
+        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-3" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={k} aria-label={t('train.progress')}>
+          <div className="h-full rounded-full bg-gold" style={{ width: `${(k / total) * 100}%`, transition: 'width .4s ease' }} />
+        </div>
+        <span className="text-[12px] tabular-nums text-muted">{k + 1}/{total}</span>
+      </div>
+      {phase === 'rest' ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center" data-rest>
+          <span className="text-[14px] font-semibold text-muted">{t('train.restNow')}</span>
+          <span className="text-[88px] leading-none font-bold tabular-nums">{left ?? 0}</span>
+          <div className="flex gap-2">
+            <button type="button" className="btn btn-sm" onClick={() => setLeft((x) => (x ?? 0) + 15)}>+15 s</button>
+            <button type="button" className="btn-gold btn-sm" onClick={advance} data-skip-rest>{t('train.skip')}</button>
+          </div>
+          {next && (
+            <div className="card mt-4 flex w-full items-center gap-3 p-3 text-left">
+              <div className="w-[72px] shrink-0"><MoveFigure anim={next.ex.anim} primary={next.ex.primary} secondary={next.ex.secondary} crop label={next.ex.name} /></div>
+              <div className="min-w-0"><div className="text-[12px] text-muted">{t('train.next')}</div><div className="font-semibold">{next.ex.name}</div><div className="text-[12px] text-muted">{doseText(next, t)}</div></div>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="flex flex-1 flex-col gap-3" data-work>
+          <div className="rounded-[22px] border border-line bg-surface-2 px-3 pt-2"><MoveFigure anim={it.ex.anim} primary={it.ex.primary} secondary={it.ex.secondary} label={it.ex.name} /></div>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h1 className="m-0 text-[24px] leading-tight font-bold">{it.ex.name}</h1>
+              <p className="m-0 text-[14px] text-muted">{it.sets > 1 ? t('train.setOf', { n: step.set, of: it.sets }) : it.warm ? t('train.warm') : ''}</p>
+            </div>
+            <HowToButton ex={it.ex} onOpen={setHow} />
+          </div>
+          <div className="flex flex-1 flex-col items-center justify-center gap-2 py-2">
+            {it.secs ? (
+              <>
+                <span className="text-[80px] leading-none font-bold tabular-nums" aria-live="polite">{left ?? it.secs}</span>
+                <span className="text-[13px] text-muted">{t('train.seconds')}</span>
+              </>
+            ) : (
+              <>
+                <span className="text-[80px] leading-none font-bold tabular-nums">{it.reps ?? 10}</span>
+                <span className="text-[13px] text-muted">{t('train.repsLabel')}</span>
+              </>
+            )}
+          </div>
+          <div className="flex gap-2">
+            {it.secs ? <button type="button" className="btn flex-1" onClick={() => setPaused((p) => !p)}><Icon name={paused ? 'play' : 'pause'} size={16} />{paused ? t('train.resume') : t('train.pause')}</button> : null}
+            <button type="button" className="btn-gold min-h-[54px] flex-[2] text-[15px]" onClick={finishSet} data-done-set><Icon name="check" size={18} />{t('train.doneSet')}</button>
+          </div>
+        </div>
+      )}
+      <ExerciseSheet ex={how} onClose={() => setHow(null)} />
+    </div>
+  )
+}

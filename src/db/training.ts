@@ -17,11 +17,13 @@ export type TimeUnit = 'secs' | 'mins' | 'hours'
 export interface WorkoutItem {
   id: string; plan_id: string; day: number; seq: number; exercise_id: string | null; exercise_name: string; exercise_type: string | null
   body_part: string | null; sets: number | null; reps: number | null; time: number | null; time_unit: TimeUnit; weight_kg: number | null
-  rest_secs: number | null; notes: string | null
+  rest_secs: number | null; notes: string | null; library_key?: string | null
 }
 export interface Food {
   id: string; studio_id: string | null; name: string; quantity: number; unit: string; calories: number; protein: number; fats: number
   carbs: number; fibre: number; is_veg: boolean; is_verified: boolean; active: boolean; created_at: string
+  /** Packaged foods: the barcode, brand, where the numbers came from, the pack photo and one serving. */
+  barcode?: string | null; brand?: string | null; source?: 'gym' | 'member' | 'off'; image_url?: string | null; serving_qty?: number | null; serving_label?: string | null
 }
 export interface Recipe {
   id: string; studio_id: string; name: string; quantity: number; unit: string; calories: number; protein: number; fats: number; carbs: number; fibre: number

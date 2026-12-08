@@ -96,6 +96,44 @@ export async function addMyRecipe(studioId: string, memberId: string, v: Partial
 }
 export async function deleteMyRecipe(id: string) { throwIf(await supabase.from('recipes').delete().eq('id', id).select('id')) }
 /** Foods to pick from: the general list and the gym's own. */
+// Packaged foods by barcode -----------------------------------------------------------------------------------------------------
+/** GS1 check digit: EAN-8, UPC-A, EAN-13, GTIN-14. */
+export function barcodeOk(code: string) {
+  if (!/^\d+$/.test(code) || ![8, 12, 13, 14].includes(code.length)) return false
+  const d = code.split('').map(Number), check = d.pop()!
+  const sum = d.reverse().reduce((s, x, i) => s + x * (i % 2 === 0 ? 3 : 1), 0)
+  return (10 - (sum % 10)) % 10 === check
+}
+/** A food on the gym's list (or the general list) with this barcode. */
+export async function foodByBarcode(studioId: string, code: string) {
+  const rows = throwIf(await supabase.from('foods').select('*').eq('barcode', code).or(`studio_id.is.null,studio_id.eq.${studioId}`).limit(1)) as Food[]
+  return rows[0] ?? null
+}
+export async function foodById(id: string) { return throwIf(await supabase.from('foods').select('*').eq('id', id).single()) as Food }
+export interface OffProduct {
+  found: boolean; code: string; name?: string; brand?: string; pack?: string | null; serving_label?: string | null; serving_qty?: number | null; unit?: 'g' | 'ml'
+  per100?: { calories: number | null; protein: number | null; carbs: number | null; fats: number | null; fibre: number | null; sugar: number | null }
+  image?: string | null; veg?: boolean | null; error?: string
+}
+/** The product from Open Food Facts (through the website's /food/barcode). */
+export async function lookupBarcode(code: string): Promise<OffProduct> {
+  try {
+    const res = await fetch(`/food/barcode/${code}`)
+    if (!res.ok) return { found: false, code, error: 'source' }
+    return (await res.json()) as OffProduct
+  } catch { return { found: false, code, error: 'offline' } }
+}
+export interface PackagedFood {
+  barcode: string; name: string; brand?: string; unit: 'g' | 'ml' | 'piece'; basis: '100' | 'serving'; serving_qty?: number | null; serving_label?: string | null
+  calories: number; protein?: number; carbs?: number; fats?: number; fibre?: number; is_veg: boolean; source: 'member' | 'off'; image_url?: string | null
+}
+/** Adds a packaged food to the gym's list (only with its barcode); returns the food. */
+export async function addPackagedFood(p: PackagedFood) {
+  const res = await supabase.rpc('food_add_packaged', { p })
+  if (res.error) throw new Error(res.error.message)
+  return foodById(res.data as string)
+}
+
 export async function pickFoods(studioId: string) {
   return throwIf(await supabase.from('foods').select('*').or(`studio_id.is.null,studio_id.eq.${studioId}`).eq('active', true).order('name').limit(5000)) as Food[]
 }

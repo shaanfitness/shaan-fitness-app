@@ -45,6 +45,12 @@ const paths: Record<string, ReactNode> = {
   image: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 16l5-5 4 4 3-3 6 6" /><circle cx="15.5" cy="9.5" r="1.5" /></>,
   pin: <><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.5" /></>,
   trophy: <><path d="M8 4h8v5a4 4 0 0 1-8 0z" /><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M9 20h6M10 17h4" /></>,
+  play: <path d="M8 5.5v13l10.5-6.5z" />,
+  pause: <><path d="M8 5v14" /><path d="M16 5v14" /></>,
+  alert: <><path d="M12 3.5 2.5 20h19z" /><path d="M12 10v4.5" /><path d="M12 17.2v.3" /></>,
+  barcode: <><path d="M4 6v12M7 6v12M10.5 6v12M13 6v12M16.5 6v12M20 6v12" /><path d="M2 4v3M2 17v3M22 4v3M22 17v3" /></>,
+  shuffle: <><path d="M3 7h3.5c4 0 6.5 10 10.5 10H21" /><path d="M3 17h3.5c1.6 0 2.9-1.6 4-3.6M13.5 9.6c1-1.6 2.2-2.6 3.5-2.6H21" /><path d="m18 4 3 3-3 3M18 14l3 3-3 3" /></>,
+  bolt: <path d="M13 2.5 4.5 13.5H12l-1 8 8.5-11H12z" />,
 }
 
 export function Icon({ name, size = 22, stroke = 1.6, className, color }: { name: keyof typeof paths | string; size?: number; stroke?: number; className?: string; color?: string }) {
@@ -158,7 +164,7 @@ export function Sheet({ open, onClose, title, children, wide }: { open: boolean;
     if (!open && d.open) d.close()
   }, [open])
   return (
-    <dialog ref={ref} onClose={onClose} aria-label={title}
+    <dialog ref={ref} onClose={(e) => { if (e.target === e.currentTarget) onClose() }} aria-label={title}
       className={`m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-y-auto rounded-t-[22px] border border-line bg-surface p-0 text-ink backdrop:bg-black/70 sm:m-auto sm:rounded-[22px] ${wide ? 'sm:max-w-[680px]' : 'sm:max-w-[440px]'}`}>
       <div className="flex items-center justify-between gap-3 px-5 pt-5">
         <h2 className="title text-[26px]">{title}</h2>

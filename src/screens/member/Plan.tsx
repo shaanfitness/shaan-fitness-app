@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../../auth'
@@ -18,6 +18,10 @@ import { FoodList, ProgressBar, useAppFlag } from './Health'
 import { LatestValues, MeasurementForm, MeasurementHistory, ProgressPhotos, useMeasurements, WeightChart } from '../staff/training/progress'
 import { followPlan, myOwnPlans } from '../../db/ownPlans'
 import { DietBuilder, MuscleWeek, WorkoutBuilder } from './OwnPlans'
+import { findExercise, useLibrary } from '../../lib/library'
+import type { LibExercise } from '../../data/exercises'
+import { MoveFigure } from '../../components/MoveFigure'
+import { ExerciseSheet } from '../../components/ExerciseSheet'
 
 // Member app › Plan: today's workout (tick each exercise off), the diet for each day of the week,
 // and progress (measurements, weight chart, photos). App Settings › On/Off Permission decide what shows.
@@ -85,6 +89,16 @@ export default function MemberPlan() {
         <>
           {tab === 'workout' && (
             <>
+              <div className="grid grid-cols-2 gap-2" data-train-links>
+                <Link to="/app/train" className="card flex flex-col gap-0.5 border-gold/40 bg-accent-tint p-3.5 no-underline">
+                  <span className="flex items-center gap-1.5 text-[15px] font-bold text-ink"><Icon name="bolt" size={16} className="text-gold" />{t('train.title')}</span>
+                  <span className="text-[12px] leading-snug text-muted">{t('train.cardSub')}</span>
+                </Link>
+                <Link to="/app/library" className="card flex flex-col gap-0.5 p-3.5 no-underline">
+                  <span className="flex items-center gap-1.5 text-[15px] font-bold text-ink"><Icon name="play" size={15} className="text-gold" />{t('lib.title')}</span>
+                  <span className="text-[12px] leading-snug text-muted">{t('lib.cardSub')}</span>
+                </Link>
+              </div>
               {w ? <WorkoutToday key={w.plan_id} memberId={memberId} planId={w.plan_id} weekdays={w.weekdays} pdf={app.show_workout_pdf === true} /> : <Empty text={t('plan.noWorkout')} />}
               <OwnCta title={o?.workout ? t('own.editWorkout') : t('own.makeWorkout')} sub={o?.workout ? o.workout.name : t('own.workoutSub')} action={o?.workout ? t('own.edit') : t('own.start')}
                 onOpen={() => setBuild('workout')} strong={!w} kind="workout"
@@ -139,6 +153,8 @@ function WorkoutToday({ memberId, planId, weekdays, pdf }: { memberId: string; p
   const logs = useQuery({ queryKey: ['workout-logs', memberId, today, 'today'], queryFn: () => workoutLogs(memberId, today, today) })
   const todayDay = q.data ? planDayFor(today, weekdays, q.data.plan.days_per_week) : null
   const [day, setDay] = useState<number | null>(null)
+  const lib = useLibrary()
+  const [how, setHow] = useState<LibExercise | null>(null)
   // A tick shows at once; it is undone if saving fails.
   const [optimistic, setOptimistic] = useState<Record<string, boolean>>({})
   const settle = (id: string) => setOptimistic((o) => { const n = { ...o }; delete n[id]; return n })
@@ -175,12 +191,16 @@ function WorkoutToday({ memberId, planId, weekdays, pdf }: { memberId: string; p
             const on = done(i)
             const what = [i.sets ? t('plan.sets', { n: i.sets }) : '', i.reps ? t('plan.reps', { n: i.reps }) : '', i.time ? `${Number(i.time)} ${i.time_unit}` : '', i.weight_kg ? `${Number(i.weight_kg)} kg` : ''].filter(Boolean).join(' × ')
             return (
-              <li key={i.id} className={`card flex items-start gap-3 p-4 ${on ? 'opacity-70' : ''}`}>
-                <input type="checkbox" className="check mt-0.5" aria-label={`${t('plan.markDone')}: ${i.exercise_name}`} checked={on} disabled={!isToday || i.id in optimistic}
+              <li key={i.id} className={`card flex items-center gap-3 p-3 ${on ? 'opacity-70' : ''}`}>
+                <input type="checkbox" className="check shrink-0" aria-label={`${t('plan.markDone')}: ${i.exercise_name}`} checked={on} disabled={!isToday || i.id in optimistic}
                   onChange={(e) => tick.mutate({ item: i, done: e.target.checked })} />
+                {(() => { const ex = findExercise(lib.data, i.library_key, i.exercise_name); return ex ? (
+                  <button type="button" className="w-14 shrink-0 rounded-xl bg-surface-2" onClick={() => setHow(ex)} aria-label={t('lib.howFor', { name: ex.name })}>
+                    <MoveFigure anim={ex.anim} primary={ex.primary} secondary={ex.secondary} crop label={ex.name} />
+                  </button>) : null })()}
                 <div className="min-w-0 flex-1">
                   <div className={`font-semibold ${on ? 'line-through' : ''}`}>{i.exercise_name}</div>
-                  <div className="text-[13px] text-muted">{what}{i.body_part ? ` · ${i.body_part}` : ''}</div>
+                  <div className="text-[13px] text-muted">{what}{i.body_part ? ` · ${t(`part.${i.body_part}`, { defaultValue: i.body_part })}` : ''}</div>
                   {i.notes && <div className="text-[12px] text-muted">{i.notes}</div>}
                 </div>
               </li>
@@ -189,6 +209,7 @@ function WorkoutToday({ memberId, planId, weekdays, pdf }: { memberId: string; p
         </ul>
       )}
       <MuscleWeek items={items} />
+      <ExerciseSheet ex={how} onClose={() => setHow(null)} />
     </div>
   )
 }

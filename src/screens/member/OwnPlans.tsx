@@ -2,12 +2,18 @@ import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../../auth'
-import { listExercises, type Exercise, type Food } from '../../db/training'
+import type { Food } from '../../db/training'
+import type { LibExercise } from '../../data/exercises'
 import { pickFoods, myGoals } from '../../db/health'
 import {
-  DOSE, GOAL_NAME, MEAL_TIME, exerciseItem, goalCode, makeWorkout, myMuscleWeek, plannedSets, r1, saveMyDiet, saveMyWorkout, spreadDays,
+  GOAL_NAME, MEAL_TIME, goalCode, myMuscleWeek, r1, saveMyDiet, saveMyWorkout,
   type GoalCode, type LevelCode, type OwnDiet, type OwnDietItem, type OwnWorkout, type OwnWorkoutItem,
 } from '../../db/ownPlans'
+import { DOSE, canDo, findExercise, kitTags, makeWeek, planItem, plannedSets, saveKit, savedKit, spreadDays, useLibrary, type KitId } from '../../lib/library'
+import { MoveFigure } from '../../components/MoveFigure'
+import { ExerciseSheet } from '../../components/ExerciseSheet'
+import { KitPicker } from '../../components/KitPicker'
+import { BarcodeAdd } from '../../components/BarcodeFood'
 import { Notice, TextInput } from '../../components/controls'
 import { Icon, Loading } from '../../components/ui'
 import { haptic } from '../../lib/haptics'
@@ -72,29 +78,33 @@ export function MuscleWeek({ items }: { items: { body_part: string | null; sets:
 }
 
 // Workout --------------------------------------------------------------------------------------------------------------------
-function ExercisePicker({ library, onPick, onClose }: { library: Exercise[]; onPick: (e: Exercise) => void; onClose: () => void }) {
+function ExercisePicker({ library, kit, onPick, onClose }: { library: LibExercise[]; kit: KitId[]; onPick: (e: LibExercise) => void; onClose: () => void }) {
   const { t } = useTranslation()
-  const parts = useMemo(() => [...new Set(library.map((e) => e.body_part))].sort(), [library])
+  const parts = useMemo(() => [...new Set(library.map((e) => e.part))].sort(), [library])
   const [part, setPart] = useState<string>('')
   const [q, setQ] = useState('')
-  const list = library.filter((e) => (!part || e.body_part === part) && (!q || e.name.toLowerCase().includes(q.toLowerCase()))).slice(0, 60)
+  const [mine, setMine] = useState(true)
+  const tags = useMemo(() => kitTags(kit), [kit])
+  const list = library.filter((e) => (!part || e.part === part) && (!mine || canDo(e, tags)) && (!q || e.name.toLowerCase().includes(q.toLowerCase()))).slice(0, 80)
   return (
     <div className="flex flex-col gap-3 rounded-2xl border border-line bg-surface-2 p-3" data-exercise-picker>
       <div className="flex items-center gap-2">
         <TextInput small value={q} onChange={setQ} placeholder={t('own.searchExercise')} ariaLabel={t('own.searchExercise')} />
         <button type="button" className="btn btn-sm" onClick={onClose}>{t('own.done')}</button>
       </div>
+      <label className="flex items-center gap-2 text-[13px] font-semibold"><input type="checkbox" className="check" checked={mine} onChange={(e) => setMine(e.target.checked)} />{t('lib.onlyMine')}</label>
       <div className="flex gap-1.5 overflow-x-auto pb-1">
         {['', ...parts].map((p) => (
           <button key={p || 'all'} type="button" aria-pressed={part === p} onClick={() => setPart(p)}
-            className={`shrink-0 rounded-full border px-3 py-1 text-[12px] font-semibold ${part === p ? 'border-gold bg-gold text-on-gold' : 'border-line bg-surface'}`}>{p || t('own.allMuscles')}</button>
+            className={`shrink-0 rounded-full border px-3 py-1 text-[12px] font-semibold ${part === p ? 'border-gold bg-gold text-on-gold' : 'border-line bg-surface'}`}>{p ? t(`part.${p}`, { defaultValue: p }) : t('own.allMuscles')}</button>
         ))}
       </div>
-      <ul className="m-0 flex max-h-72 list-none flex-col overflow-y-auto p-0">
+      <ul className="m-0 flex max-h-80 list-none flex-col overflow-y-auto p-0">
         {list.map((e) => (
           <li key={e.id}>
-            <button type="button" className="flex w-full items-center justify-between gap-3 border-b border-line-soft px-1 py-2.5 text-left" onClick={() => { haptic('tap'); onPick(e) }}>
-              <span className="min-w-0"><span className="block text-[14px] font-semibold">{e.name}</span><span className="text-[12px] text-muted">{e.body_part} · {e.exercise_type}</span></span>
+            <button type="button" className="flex w-full items-center gap-3 border-b border-line-soft px-1 py-2 text-left" onClick={() => { haptic('tap'); onPick(e) }}>
+              <span className="w-12 shrink-0"><MoveFigure anim={e.anim} primary={e.primary} secondary={e.secondary} at={0.5} crop label={e.name} /></span>
+              <span className="min-w-0 flex-1"><span className="block text-[14px] font-semibold">{e.name}</span><span className="text-[12px] text-muted">{t(`part.${e.part}`, { defaultValue: e.part })} · {e.equip.length ? e.equip.map((x) => t(`equip.${x}`)).join(', ') : t('equip.none')}</span></span>
               <Icon name="plus" size={18} />
             </button>
           </li>
@@ -106,10 +116,11 @@ function ExercisePicker({ library, onPick, onClose }: { library: Exercise[]; onP
 
 export function WorkoutBuilder({ initial, onDone }: { initial: OwnWorkout | null; onDone: () => void }) {
   const { t } = useTranslation()
-  const me = useMe()
   const qc = useQueryClient()
-  const lib = useQuery({ queryKey: ['exercises-pick', me.studioId], queryFn: () => listExercises(me.studioId), staleTime: 10 * 60_000 })
-  const library = useMemo(() => (lib.data ?? []).filter((e) => !e.hidden && e.active !== false), [lib.data])
+  const lib = useLibrary()
+  const library = lib.data ?? []
+  const [kit, setKit] = useState<KitId[]>(savedKit)
+  const [how, setHow] = useState<LibExercise | null>(null)
   const [goal, setGoal] = useState<GoalCode>(goalCode(initial?.goal))
   const [level, setLevel] = useState<LevelCode>((initial?.level as LevelCode) || 'Intermediate')
   const [days, setDays] = useState<number[]>(initial?.weekdays?.length ? initial.weekdays : [1, 3, 5])
@@ -129,7 +140,7 @@ export function WorkoutBuilder({ initial, onDone }: { initial: OwnWorkout | null
     onError: (e: Error) => { haptic('error'); setErr(e.message) },
   })
   const make = () => {
-    const made = makeWorkout(library, goal, level, n)
+    const made = makeWeek(library, goal, level, n, kitTags(kit))
     setItems(made); setDay(1); haptic('success')
   }
   const toggleDay = (d: number) => setDays((x) => (x.includes(d) ? (x.length > 1 ? x.filter((y) => y !== d) : x) : x.length >= 6 ? x : [...x, d].sort()))
@@ -160,6 +171,10 @@ export function WorkoutBuilder({ initial, onDone }: { initial: OwnWorkout | null
         <Pills items={[2, 3, 4, 5, 6].map((c) => ({ v: c, label: t('own.perWeek', { count: c }) }))} value={n} onChange={setCount} label={t('own.daysQ')} />
         <Pills items={WD.map((k, i) => ({ v: i + 1, label: t(`plan.${k}`) }))} value={days} onChange={toggleDay} label={t('own.whichDays')} />
       </section>
+      <section className="flex flex-col gap-2">
+        <h3 className="m-0 text-[14px] font-bold">{t('kit.title')}</h3>
+        <KitPicker value={kit} onChange={(v) => { setKit(v); saveKit(v) }} />
+      </section>
       <button type="button" className="btn-gold" onClick={make} disabled={library.length === 0} data-make-plan>
         <Icon name="sparkle" size={18} />{items.length ? t('own.remake') : t('own.make')}
       </button>
@@ -181,9 +196,10 @@ export function WorkoutBuilder({ initial, onDone }: { initial: OwnWorkout | null
             {list.map(({ it, idx }, k) => (
               <li key={idx} className="card flex flex-col gap-2.5 p-3.5" data-own-item>
                 <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
+                  {(() => { const ex = findExercise(library, it.library_key, it.exercise_name); return ex ? <button type="button" className="w-14 shrink-0" onClick={() => setHow(ex)} aria-label={t('lib.howFor', { name: ex.name })}><MoveFigure anim={ex.anim} primary={ex.primary} secondary={ex.secondary} at={0.5} crop label={ex.name} /></button> : null })()}
+                  <div className="min-w-0 flex-1">
                     <div className="text-[15px] font-semibold">{it.exercise_name}</div>
-                    <div className="text-[12px] text-muted">{it.body_part}</div>
+                    <div className="text-[12px] text-muted">{it.body_part ? t(`part.${it.body_part}`, { defaultValue: it.body_part }) : ''}</div>
                   </div>
                   <div className="flex shrink-0 gap-1">
                     <button type="button" className="icon-btn" aria-label={t('own.up')} disabled={k === 0} onClick={() => move(idx, -1)}><Icon name="chevronLeft" size={16} className="rotate-90" /></button>
@@ -206,7 +222,7 @@ export function WorkoutBuilder({ initial, onDone }: { initial: OwnWorkout | null
               </li>
             ))}
           </ul>
-          {picking ? <ExercisePicker library={library} onClose={() => setPicking(false)} onPick={(e) => setItems((xs) => [...xs, exerciseItem(e, day, goal, level)])} />
+          {picking ? <ExercisePicker library={library} kit={kit} onClose={() => setPicking(false)} onPick={(e) => setItems((xs) => [...xs, planItem(e, day, goal, level)])} />
             : <button type="button" className="btn self-start" onClick={() => setPicking(true)}><Icon name="plus" size={18} />{t('own.addExercise')}</button>}
         </section>
       )}
@@ -221,6 +237,7 @@ export function WorkoutBuilder({ initial, onDone }: { initial: OwnWorkout | null
           <p className="m-0 text-[12px] text-muted">{t('own.saveNote')}</p>
         </section>
       )}
+      <ExerciseSheet ex={how} onClose={() => setHow(null)} />
     </div>
   )
 }
@@ -249,6 +266,7 @@ export function DietBuilder({ initial, onDone }: { initial: OwnDiet | null; onDo
   const [meal, setMeal] = useState('Breakfast')
   const [q, setQ] = useState('')
   const [veg, setVeg] = useState(false)
+  const [scanning, setScanning] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const kcal = num(target) ?? goals.data?.calories ?? 2000
   const meals = lists.meals
@@ -266,7 +284,8 @@ export function DietBuilder({ initial, onDone }: { initial: OwnDiet | null; onDo
   })
   const add = (f: Food) => {
     haptic('tap')
-    setRows((xs) => [...xs, { meal, meal_time: MEAL_TIME[meal] ?? null, food_id: f.id, item_name: f.name, quantity: Number(f.quantity), unit: f.unit, ...scaled(f, Number(f.quantity)), base: f }])
+    const q0 = Number(f.serving_qty ?? f.quantity)   // a packaged food starts at one serving
+    setRows((xs) => [...xs, { meal, meal_time: MEAL_TIME[meal] ?? null, food_id: f.id, item_name: f.name, quantity: q0, unit: f.unit, ...scaled(f, q0), base: f }])
   }
   const setQty = (idx: number, v: string) => setRows((xs) => xs.map((r, i) => {
     if (i !== idx) return r
@@ -310,7 +329,9 @@ export function DietBuilder({ initial, onDone }: { initial: OwnDiet | null; onDo
         <div className="flex items-center gap-2">
           <TextInput value={q} onChange={setQ} placeholder={t('own.searchFood')} ariaLabel={t('own.searchFood')} />
           <button type="button" aria-pressed={veg} onClick={() => setVeg((v) => !v)} className={`shrink-0 rounded-full border px-3 py-2 text-[12px] font-semibold ${veg ? 'border-green bg-green text-white' : 'border-line bg-surface'}`}>{t('own.veg')}</button>
+          <button type="button" className="icon-btn shrink-0" aria-label={t('scan.title')} onClick={() => setScanning((v) => !v)} data-scan-food><Icon name="barcode" size={18} /></button>
         </div>
+        {scanning && <div className="rounded-2xl border border-line bg-surface-2 p-3"><BarcodeAdd onFood={(food) => { setScanning(false); add(food) }} /></div>}
         {found.length > 0 && (
           <ul className="m-0 flex max-h-64 list-none flex-col overflow-y-auto rounded-2xl border border-line bg-surface-2 p-0" data-food-results>
             {found.map((f) => (

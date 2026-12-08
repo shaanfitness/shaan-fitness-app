@@ -134,6 +134,27 @@
 }
 
 @layer components {
+  /* The exercise figure (src/lib/moves): body in the text colour, the far side dimmed, working muscles in gold. */
+  .mv { display: block; width: 100%; height: auto; overflow: visible; }
+  .mv .mv-body { stroke: var(--color-ink); }
+  .mv .mv-fill { fill: var(--color-ink); }
+  .mv .mv-dim { opacity: .36; }
+  .mv .mv-hot { stroke: var(--color-gold); }
+  .mv .mv-warm { stroke: color-mix(in oklab, var(--color-gold) 55%, var(--color-ink)); }
+  .mv .mv-spot { fill: var(--color-gold); }
+  .mv .mv-soft { opacity: .6; }
+  .mv .mv-ground { stroke: var(--color-line); }
+  .mv .mv-prop { stroke: var(--color-muted); fill: none; }
+  .mv .mv-prop-d { fill: var(--color-muted); stroke: none; }
+  .mv .mv-plate { fill: var(--color-surface-3); stroke: var(--color-muted); stroke-width: 3.5; }
+  .mv .mv-band { stroke: color-mix(in oklab, var(--color-gold) 40%, var(--color-muted)); fill: none; }
+  .mv .mv-machine { fill: color-mix(in oklab, var(--color-muted) 30%, transparent); stroke: none; }
+  .mv .mv-machine-l { stroke: color-mix(in oklab, var(--color-muted) 45%, transparent); }
+  .mv .mv-machine-o { stroke: color-mix(in oklab, var(--color-muted) 45%, transparent); stroke-width: 3; fill: none; }
+  .mv .mv-ball { fill: color-mix(in oklab, var(--color-muted) 22%, transparent); stroke: color-mix(in oklab, var(--color-muted) 50%, transparent); stroke-width: 2; }
+  .mv .mv-faint { opacity: .5; }
+  /* The barcode viewfinder's sweeping line. */
+  .scan-line { animation: scan-sweep 1.8s ease-in-out infinite; }
   .card { background: var(--color-surface); border: 1px solid var(--color-line); border-radius: 18px; }
   .eyebrow { margin: 0; font-size: 11px; letter-spacing: .18em; text-transform: uppercase; font-weight: 700; color: var(--color-gold); }
   .brand { font-size: 11px; letter-spacing: .22em; text-transform: uppercase; font-weight: 700; color: var(--color-gold); }
@@ -279,3 +300,5 @@
 /* A row that scrolls sideways on phones (dashboard shortcuts) without a visible scrollbar. */
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+
+@keyframes scan-sweep { 0%, 100% { transform: translateY(-44px); opacity: .5; } 50% { transform: translateY(44px); opacity: 1; } }

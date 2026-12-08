@@ -35,6 +35,8 @@ export default function More() {
     ...(on('allow_recipes') ? [['/app/recipes', t('recipes.title'), 'plate']] : []),
     ...(on('show_diary') ? [['/app/diary', t('diary.title'), 'edit']] : []),
     ...(on('can_view_parq_form') ? [['/app/health-form', t('parq.title'), 'doc']] : []),
+    ['/app/train', t('train.title'), 'bolt'],
+    ['/app/library', t('lib.title'), 'play'],
     ['/app/tools', t('tools.title'), 'sparkle'],
   ] as [string, string, string][])
 

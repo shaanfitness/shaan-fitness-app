@@ -253,14 +253,53 @@ const SHORT = {
   '/dayclub': '/day-club',
 }
 
+// A packaged food by its barcode, from Open Food Facts (open data, ODbL): name, brand, pack and serving size, and the label's
+// numbers per 100 g or ml. Kept a week at Cloudflare. The app shows the source and adds the food to the gym's list.
+async function foodBarcode(request, url, ctx) {
+  const code = url.pathname.slice('/food/barcode/'.length).replace(/\D/g, '')
+  const json = (body, status = 200, cache = 'public, max-age=604800') =>
+    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': cache, 'Access-Control-Allow-Origin': '*' } })
+  if (!/^\d{8,14}$/.test(code)) return json({ found: false, error: 'barcode' }, 400, 'no-store')
+  const cache = caches.default
+  const key = new Request(`https://food-cache.shaanfitness.com/${code}`)
+  const hit = await cache.match(key)
+  if (hit) return hit
+  const fields = 'product_name,product_name_en,brands,quantity,serving_size,serving_quantity,nutriments,image_front_small_url,labels_tags,ingredients_analysis_tags'
+  let res
+  try {
+    res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=${fields}`, { headers: { 'User-Agent': 'ShaanFitness/1.0 (www.shaanfitness.com)' } })
+  } catch { return json({ found: false, error: 'offline' }, 502, 'no-store') }
+  if (res.status === 404) { const out = json({ found: false, code }, 200, 'public, max-age=86400'); ctx?.waitUntil?.(cache.put(key, out.clone())); return out }
+  if (!res.ok) return json({ found: false, error: 'source' }, 502, 'no-store')
+  const data = await res.json()
+  const p = data.product
+  if (data.status !== 1 || !p) { const out = json({ found: false, code }, 200, 'public, max-age=86400'); ctx?.waitUntil?.(cache.put(key, out.clone())); return out }
+  const n = p.nutriments || {}
+  const num = (v) => (v === undefined || v === null || v === '' || Number.isNaN(Number(v)) ? null : Math.round(Number(v) * 10) / 10)
+  const kcal = num(n['energy-kcal_100g']) ?? (num(n.energy_100g) !== null ? Math.round(num(n.energy_100g) / 4.184) : null)
+  const ml = /\bml\b|\bl\b|litre|liter/i.test(`${p.quantity || ''} ${p.serving_size || ''}`) && !/\bg\b/i.test(p.quantity || '')
+  const labels = [...(p.labels_tags || []), ...(p.ingredients_analysis_tags || [])]
+  const veg = labels.includes('en:non-vegetarian') ? false : labels.some((x) => x === 'en:vegetarian' || x === 'en:vegan') ? true : null
+  const out = json({
+    found: true, code, name: (p.product_name_en || p.product_name || '').trim(), brand: String(p.brands || '').split(',')[0].trim(),
+    pack: p.quantity || null, serving_label: p.serving_size || null, serving_qty: num(p.serving_quantity), unit: ml ? 'ml' : 'g',
+    per100: { calories: kcal, protein: num(n.proteins_100g), carbs: num(n.carbohydrates_100g), fats: num(n.fat_100g), fibre: num(n.fiber_100g), sugar: num(n.sugars_100g) },
+    image: typeof p.image_front_small_url === 'string' && p.image_front_small_url.startsWith('https://images.openfoodfacts.org/') ? p.image_front_small_url : null,
+    veg, source: 'Open Food Facts',
+  })
+  ctx?.waitUntil?.(cache.put(key, out.clone()))
+  return out
+}
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url)
     if (/^\/iclock(\/|$)/i.test(url.pathname)) return iclock(request, env, url)
     if (url.pathname === '/razorpay/webhook') return razorpayWebhook(request, env)
     if (url.pathname.startsWith('/razorpay/api/')) return razorpayRelay(request, url)
     if (url.pathname === '/mail/send') return mailRelay(request, env)
     if (url.pathname === '/wa/relay') return waRelay(request)
+    if (url.pathname.startsWith('/food/barcode/')) return foodBarcode(request, url, ctx)
     // The door QR asks which network a phone is on (country and provider, as Cloudflare sees it), to tell a member on a
     // VPN why their location can't be checked. Only for that answer; nothing is kept.
     if (url.pathname === '/net') {

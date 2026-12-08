@@ -1,4 +1,4 @@
--- Shaan Fitness · database update (up to 20261208000045_own_plans)
+-- Shaan Fitness · database update (up to 20261209000047_more_foods)
 -- Paste everything into Supabase → SQL Editor → New query, then click Run.
 -- Safe to run more than once: parts the database already has are skipped.
 begin;
@@ -1336,6 +1336,402 @@ grant execute on function public.my_muscle_week() to authenticated;
 $u20261208000045$;
   insert into app.schema_migrations (version) values ('20261208000045_own_plans');
 end $bu20261208000045$;
+
+-- ===== 20261209000046_library_barcodes =====
+do $bu20261209000046$ begin
+  if exists (select 1 from app.schema_migrations where version = '20261209000046_library_barcodes') then raise notice 'already has 20261209000046_library_barcodes'; return; end if;
+  execute $u20261209000046$
+-- Shaan Fitness · part 32: the exercise library in plans, training yourself with what you have, packaged foods by barcode,
+-- and the fitness tools on for every client who signs in.
+--
+-- * A plan's exercise can point at the app's exercise library (library_key), for its moving figure and how-to.
+-- * Workouts a client does on their own (a quick workout made from their goal, time and equipment) are saved as sessions:
+--   they count in the week's sets by muscle and as a day trained.
+-- * Packaged foods: a barcode on the gym's food list. A client adds a product only by scanning its barcode (the check digit
+--   must be right); the app fills it from Open Food Facts when it knows the product, otherwise from the label.
+-- * Adding food, goals, plans and workout tracking are on for every client.
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- 1. Plans and the exercise library
+-- ---------------------------------------------------------------------------------------------------------------------
+alter table public.workout_plan_items add column if not exists library_key text;
+
+create or replace function public.my_workout_save(p jsonb)
+returns uuid language plpgsql volatile security definer set search_path = '' as $$
+declare m public.members := app.my_member_row(); v_id uuid := nullif(p->>'id', '')::uuid; v_days smallint[]; i jsonb; v_n int := 0;
+begin
+  if m.id is null then raise exception 'Sign in as a member to make your plan'; end if;
+  if nullif(trim(coalesce(p->>'name', '')), '') is null then raise exception 'Give your plan a name'; end if;
+  select coalesce(array_agg(distinct x::smallint order by x::smallint), '{}') into v_days from jsonb_array_elements_text(coalesce(p->'weekdays', '[]')) x where x ~ '^[1-7]$';
+  if cardinality(v_days) = 0 then raise exception 'Choose your training days'; end if;
+  if jsonb_array_length(coalesce(p->'items', '[]')) = 0 then raise exception 'Add at least one exercise'; end if;
+  if jsonb_array_length(p->'items') > 120 then raise exception 'At most 120 exercises in a plan'; end if;
+  if v_id is not null and not exists (select 1 from public.workout_plans w where w.id = v_id and w.owner_member_id = m.id) then raise exception 'Plan not found'; end if;
+  if v_id is null then
+    insert into public.workout_plans (studio_id, name, goal, level, days_per_week, owner_member_id, is_public, instructions)
+    values (m.studio_id, left(trim(p->>'name'), 80), coalesce(nullif(p->>'goal', ''), 'General Fitness'), coalesce(nullif(p->>'level', ''), 'General'), cardinality(v_days), m.id, false, null)
+    returning id into v_id;
+  else
+    update public.workout_plans set name = left(trim(p->>'name'), 80), goal = coalesce(nullif(p->>'goal', ''), goal), level = coalesce(nullif(p->>'level', ''), level),
+      days_per_week = cardinality(v_days), updated_at = now() where id = v_id;
+    delete from public.workout_plan_items where plan_id = v_id;
+  end if;
+  for i in select * from jsonb_array_elements(p->'items') loop
+    v_n := v_n + 1;
+    insert into public.workout_plan_items (studio_id, plan_id, day, seq, exercise_id, exercise_name, exercise_type, body_part, sets, reps, time, time_unit, weight_kg, rest_secs, notes, library_key)
+    values (m.studio_id, v_id, least(greatest(coalesce((i->>'day')::int, 1), 1), cardinality(v_days)), v_n,
+      (select e.id from public.exercises e where e.id = nullif(i->>'exercise_id', '')::uuid and (e.studio_id is null or e.studio_id = m.studio_id)),
+      left(coalesce(nullif(trim(i->>'exercise_name'), ''), 'Exercise'), 120), nullif(i->>'exercise_type', ''), nullif(i->>'body_part', ''),
+      app.clamp_num(nullif(i->>'sets', '')::numeric, 0, 100)::int, app.clamp_num(nullif(i->>'reps', '')::numeric, 0, 1000)::int,
+      app.clamp_num(nullif(i->>'time', '')::numeric, 0, 9999), case when i->>'time_unit' in ('secs', 'mins', 'hours') then i->>'time_unit' else 'secs' end,
+      app.clamp_num(nullif(i->>'weight_kg', '')::numeric, 0, 9999), app.clamp_num(nullif(i->>'rest_secs', '')::numeric, 0, 3600)::int, left(nullif(i->>'notes', ''), 300),
+      left(nullif(i->>'library_key', ''), 60));
+  end loop;
+  -- One plan to follow at a time: theirs now. A coach's plan is kept, and they can go back to it (my_plan_follow).
+  update public.member_workouts set active = false, end_date = app.today(m.studio_id) where member_id = m.id and active and plan_id <> v_id;
+  if exists (select 1 from public.member_workouts w where w.member_id = m.id and w.plan_id = v_id) then
+    update public.member_workouts set active = true, end_date = null, weekdays = v_days, goal = coalesce(nullif(p->>'goal', ''), goal) where member_id = m.id and plan_id = v_id;
+  else
+    insert into public.member_workouts (studio_id, member_id, plan_id, weekdays, start_date, goal, level, assigned_by)
+    values (m.studio_id, m.id, v_id, v_days, app.today(m.studio_id), nullif(p->>'goal', ''), nullif(p->>'level', ''), null);
+  end if;
+  return v_id;
+end $$;
+
+revoke all on function public.my_workout_save(jsonb) from public, anon;
+grant execute on function public.my_workout_save(jsonb) to authenticated;
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- 2. Workouts done on your own
+-- ---------------------------------------------------------------------------------------------------------------------
+create table if not exists public.workout_sessions (
+  id uuid primary key default gen_random_uuid(),
+  studio_id uuid not null references public.studios(id) on delete cascade,
+  member_id uuid not null references public.members(id) on delete cascade,
+  date date not null,
+  title text not null check (length(trim(title)) > 0),
+  focus text,
+  goal text,
+  equipment text[] not null default '{}',
+  minutes int check (minutes is null or minutes between 1 and 300),
+  items jsonb not null default '[]'::jsonb,     -- [{key, name, part, sets, reps, secs, kg}]
+  created_at timestamptz not null default now()
+);
+create index if not exists workout_sessions_member_idx on public.workout_sessions (member_id, date desc);
+alter table public.workout_sessions enable row level security;
+drop policy if exists workout_sessions_read on public.workout_sessions;
+create policy workout_sessions_read on public.workout_sessions for select to authenticated using (app.sees_member(member_id) or app.is_self(member_id));
+grant select on public.workout_sessions to authenticated;
+
+-- Save a finished workout: {title, focus, goal, equipment: [], minutes, items: [{key, name, part, sets, reps, secs, kg}]}.
+create or replace function public.my_session_save(p jsonb)
+returns uuid language plpgsql volatile security definer set search_path = '' as $$
+declare m public.members := app.my_member_row(); v_id uuid; v_items jsonb;
+begin
+  if m.id is null then raise exception 'Sign in as a member to save your workout'; end if;
+  if jsonb_typeof(p->'items') is distinct from 'array' or jsonb_array_length(p->'items') = 0 then raise exception 'Do at least one exercise'; end if;
+  if jsonb_array_length(p->'items') > 60 then raise exception 'At most 60 exercises in a workout'; end if;
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'key', left(i->>'key', 60), 'name', left(coalesce(nullif(trim(i->>'name'), ''), 'Exercise'), 120), 'part', left(i->>'part', 40),
+      'sets', app.clamp_num(nullif(i->>'sets', '')::numeric, 0, 50)::int, 'reps', app.clamp_num(nullif(i->>'reps', '')::numeric, 0, 1000)::int,
+      'secs', app.clamp_num(nullif(i->>'secs', '')::numeric, 0, 7200)::int, 'kg', app.clamp_num(nullif(i->>'kg', '')::numeric, 0, 999))), '[]'::jsonb)
+  into v_items from jsonb_array_elements(p->'items') i;
+  insert into public.workout_sessions (studio_id, member_id, date, title, focus, goal, equipment, minutes, items)
+  values (m.studio_id, m.id, app.today(m.studio_id), left(coalesce(nullif(trim(p->>'title'), ''), 'Workout'), 80), left(p->>'focus', 40), left(p->>'goal', 40),
+    coalesce((select array_agg(left(x, 30)) from jsonb_array_elements_text(coalesce(p->'equipment', '[]')) x), '{}'),
+    app.clamp_num(nullif(p->>'minutes', '')::numeric, 1, 300)::int, v_items)
+  returning id into v_id;
+  return v_id;
+end $$;
+revoke all on function public.my_session_save(jsonb) from public, anon;
+grant execute on function public.my_session_save(jsonb) to authenticated;
+
+-- Sets this week by muscle: exercises ticked off in plans, and workouts done on your own.
+create or replace function public.my_muscle_week()
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare m public.members := app.my_member_row(); v_from date;
+begin
+  if m.id is null then return '[]'::jsonb; end if;
+  v_from := date_trunc('week', app.today(m.studio_id))::date;
+  return coalesce((select jsonb_agg(jsonb_build_object('part', x.part, 'sets', x.sets) order by x.sets desc, x.part) from (
+    select part, sum(sets)::int as sets from (
+      select coalesce(nullif(trim(i.body_part), ''), nullif(trim(e.body_part), ''), 'Other') as part, coalesce(l.sets_done, i.sets, 1) as sets
+      from public.workout_logs l
+      join public.workout_plan_items i on i.id = l.item_id
+      left join public.exercises e on e.id = i.exercise_id
+      where l.member_id = m.id and l.date >= v_from
+      union all
+      select coalesce(nullif(trim(it->>'part'), ''), 'Other'), coalesce(nullif(it->>'sets', '')::int, 1)
+      from public.workout_sessions s, jsonb_array_elements(s.items) it
+      where s.member_id = m.id and s.date >= v_from) y
+    group by part) x), '[]'::jsonb);
+end $$;
+revoke all on function public.my_muscle_week() from public, anon;
+grant execute on function public.my_muscle_week() to authenticated;
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- 3. Packaged foods by barcode
+-- ---------------------------------------------------------------------------------------------------------------------
+alter table public.foods add column if not exists barcode text;
+alter table public.foods add column if not exists brand text;
+alter table public.foods add column if not exists source text not null default 'gym';
+alter table public.foods add column if not exists image_url text;
+alter table public.foods add column if not exists serving_qty numeric(8,2);
+alter table public.foods add column if not exists serving_label text;
+alter table public.foods add column if not exists added_by_member uuid references public.members(id) on delete set null;
+do $$ begin
+  alter table public.foods add constraint foods_source_check check (source in ('gym', 'member', 'off'));
+exception when duplicate_object then null; end $$;
+create unique index if not exists foods_barcode_uq on public.foods (coalesce(studio_id, '00000000-0000-0000-0000-000000000000'::uuid), barcode) where barcode is not null;
+
+-- EAN-8, UPC-A (12), EAN-13 and GTIN-14: digits only, and the last digit is the GS1 check digit.
+create or replace function app.barcode_ok(p text)
+returns boolean language plpgsql immutable set search_path = '' as $$
+declare v int := 0; n int; d int;
+begin
+  if p is null or p !~ '^[0-9]+$' or length(p) not in (8, 12, 13, 14) then return false; end if;
+  n := length(p);
+  for i in 1 .. n - 1 loop
+    d := substr(p, n - i, 1)::int;
+    v := v + case when i % 2 = 1 then d * 3 else d end;
+  end loop;
+  return (10 - v % 10) % 10 = substr(p, n, 1)::int;
+end $$;
+
+-- Add a packaged food (only with its barcode): {barcode, name, brand, unit: g|ml|piece, basis: 100|serving, serving_qty,
+-- serving_label, calories, protein, carbs, fats, fibre, is_veg, source: member|off, image_url}. Returns the food's id (the one
+-- already on the list, if the barcode is there).
+create or replace function public.food_add_packaged(p jsonb)
+returns uuid language plpgsql volatile security definer set search_path = '' as $$
+declare
+  v_studio uuid; v_member uuid; v_code text := regexp_replace(coalesce(p->>'barcode', ''), '\s', '', 'g'); v_id uuid; v_name text;
+  v_unit text := case when p->>'unit' in ('g', 'ml', 'piece') then p->>'unit' else 'g' end;
+  v_serv numeric := nullif(p->>'serving_qty', '')::numeric; v_k numeric; v_qty numeric;
+begin
+  select m.studio_id, m.id into v_studio, v_member from public.members m where m.user_id = (select auth.uid()) and m.deleted_at is null order by m.created_at limit 1;
+  if v_studio is null then
+    select s.studio_id into v_studio from public.staff s where s.user_id = (select auth.uid()) and s.active order by s.created_at limit 1;
+  end if;
+  if v_studio is null then raise exception 'Sign in to add a food'; end if;
+  if not app.barcode_ok(v_code) then raise exception 'Scan the product''s barcode to add it'; end if;
+  select f.id into v_id from public.foods f where f.barcode = v_code and (f.studio_id = v_studio or f.studio_id is null) order by f.studio_id nulls last limit 1;
+  if v_id is not null then return v_id; end if;
+  v_name := left(trim(concat_ws(' ', nullif(trim(p->>'brand'), ''), nullif(trim(p->>'name'), ''))), 110);
+  if coalesce(nullif(trim(p->>'name'), ''), '') = '' then raise exception 'Type the product''s name'; end if;
+  if nullif(p->>'calories', '') is null then raise exception 'Type the calories from the label'; end if;
+  -- Kept per 100 g/ml (per 1 piece for pieces); a label read per serving is worked back.
+  if v_unit = 'piece' then v_qty := 1; v_k := 1;
+  else
+    v_qty := 100;
+    v_k := case when p->>'basis' = 'serving' then (case when coalesce(v_serv, 0) > 0 then 100 / v_serv else null end) else 1 end;
+    if v_k is null then raise exception 'Type the serving size in % to use the label''s per-serving numbers', v_unit; end if;
+  end if;
+  if exists (select 1 from public.foods f where coalesce(f.studio_id, '00000000-0000-0000-0000-000000000000'::uuid) = v_studio and lower(f.name) = lower(v_name)) then
+    v_name := left(v_name, 100) || ' · ' || right(v_code, 4);
+  end if;
+  insert into public.foods (studio_id, name, quantity, unit, calories, protein, fats, carbs, fibre, is_veg, is_verified, active, barcode, brand, source, image_url,
+    serving_qty, serving_label, added_by_member)
+  values (v_studio, v_name, v_qty, v_unit,
+    round(app.clamp_num((p->>'calories')::numeric * v_k, 0, 9999), 1), round(app.clamp_num(coalesce(nullif(p->>'protein', '')::numeric, 0) * v_k, 0, 999), 1),
+    round(app.clamp_num(coalesce(nullif(p->>'fats', '')::numeric, 0) * v_k, 0, 999), 1), round(app.clamp_num(coalesce(nullif(p->>'carbs', '')::numeric, 0) * v_k, 0, 999), 1),
+    round(app.clamp_num(coalesce(nullif(p->>'fibre', '')::numeric, 0) * v_k, 0, 999), 1),
+    coalesce((p->>'is_veg')::boolean, true), false, true, v_code, nullif(left(trim(p->>'brand'), 60), ''),
+    case when p->>'source' = 'off' then 'off' else 'member' end,
+    case when p->>'image_url' ~ '^https://images\.openfoodfacts\.org/' then left(p->>'image_url', 300) end,
+    case when v_unit <> 'piece' and coalesce(v_serv, 0) > 0 then v_serv end, nullif(left(trim(p->>'serving_label'), 40), ''), v_member)
+  returning id into v_id;
+  return v_id;
+end $$;
+revoke all on function public.food_add_packaged(jsonb) from public, anon;
+grant execute on function public.food_add_packaged(jsonb) to authenticated;
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- 4. The fitness tools for every client who signs in
+-- ---------------------------------------------------------------------------------------------------------------------
+update public.studios s set settings = jsonb_set(coalesce(s.settings, '{}'::jsonb), '{app}', coalesce(s.settings->'app', '{}'::jsonb)
+  || '{"can_add_food": true, "can_set_goal": true, "is_woplan_allowed": true, "allow_workout": true, "show_diary": true}'::jsonb);
+$u20261209000046$;
+  insert into app.schema_migrations (version) values ('20261209000046_library_barcodes');
+end $bu20261209000046$;
+
+-- ===== 20261209000047_more_foods =====
+do $bu20261209000047$ begin
+  if exists (select 1 from app.schema_migrations where version = '20261209000047_more_foods') then raise notice 'already has 20261209000047_more_foods'; return; end if;
+  execute $u20261209000047$
+-- Shaan Fitness · part 33: 165 more everyday foods for the general food list (written by scripts/make-foods.py).
+-- Andhra and South Indian meals, North Indian dishes, snacks, sweets, drinks, fruit, nuts and eating out, in usual servings.
+insert into public.foods (studio_id, name, quantity, unit, calories, protein, fats, carbs, fibre, is_veg, is_verified, source)
+select null, x.name, x.q, x.u, x.kcal, x.p, x.f, x.c, x.fi, x.veg, true, 'gym' from (values
+  ('Pesarattu', 1, 'piece', 140, 7, 3.5, 20, 3, true),
+  ('Masala dosa', 1, 'piece', 300, 6, 12, 42, 3, true),
+  ('Rava dosa', 1, 'piece', 180, 4, 7, 26, 1, true),
+  ('Onion uttapam', 1, 'piece', 200, 5, 6, 31, 2, true),
+  ('Set dosa', 1, 'piece', 120, 3, 3, 21, 1, true),
+  ('Ragi dosa', 1, 'piece', 110, 3, 3, 18, 2, true),
+  ('Medu vada', 1, 'piece', 135, 4, 8, 12, 2, true),
+  ('Mysore bonda', 1, 'piece', 110, 2.5, 6, 12, 0.5, true),
+  ('Punugulu (5 pieces)', 5, 'piece', 180, 4, 9, 21, 1, true),
+  ('Ven pongal', 1, 'cup', 300, 8, 10, 44, 2, true),
+  ('Rava idli', 1, 'piece', 90, 2.5, 3, 13, 0.5, true),
+  ('Semiya upma', 1, 'cup', 230, 5, 7, 37, 1.5, true),
+  ('Lemon rice', 1, 'cup', 290, 5, 9, 46, 1.5, true),
+  ('Pulihora (tamarind rice)', 1, 'cup', 320, 5, 11, 50, 2, true),
+  ('Curd rice', 1, 'cup', 230, 7, 6, 36, 0.5, true),
+  ('Coconut chutney', 30, 'g', 70, 1, 6, 3, 1.5, true),
+  ('Peanut chutney', 30, 'g', 95, 4, 7, 4, 1.5, true),
+  ('Tomato chutney', 30, 'g', 40, 0.7, 2.5, 4, 0.8, true),
+  ('Gongura pachadi', 15, 'g', 45, 0.5, 4, 2, 1, true),
+  ('Avakaya (mango pickle)', 15, 'g', 50, 0.3, 5, 1.5, 0.5, true),
+  ('Sambar', 1, 'cup', 130, 6, 4, 18, 4, true),
+  ('Rasam', 1, 'cup', 60, 2, 2, 8, 1, true),
+  ('Pappu (dal tadka)', 1, 'cup', 200, 10, 6, 26, 5, true),
+  ('Tomato pappu', 1, 'cup', 190, 9, 6, 25, 4, true),
+  ('Palakura pappu (spinach dal)', 1, 'cup', 180, 10, 5, 23, 5, true),
+  ('Majjiga pulusu', 1, 'cup', 110, 3, 6, 10, 1, true),
+  ('Gutti vankaya curry', 150, 'g', 210, 4, 15, 15, 5, true),
+  ('Bendakaya fry (okra)', 100, 'g', 140, 2, 10, 10, 3, true),
+  ('Dondakaya fry (ivy gourd)', 100, 'g', 130, 2, 9, 10, 3, true),
+  ('Aloo fry', 100, 'g', 170, 2, 9, 21, 2, true),
+  ('Cabbage poriyal', 100, 'g', 90, 2, 6, 8, 3, true),
+  ('Mixed vegetable curry', 150, 'g', 160, 4, 9, 16, 5, true),
+  ('Chana masala', 1, 'cup', 280, 12, 10, 36, 10, true),
+  ('Rajma masala', 1, 'cup', 260, 12, 8, 34, 10, true),
+  ('Palak paneer', 1, 'cup', 290, 14, 22, 10, 4, true),
+  ('Paneer butter masala', 1, 'cup', 380, 14, 30, 14, 2, true),
+  ('Kadai paneer', 1, 'cup', 330, 15, 25, 12, 3, true),
+  ('Paneer bhurji', 100, 'g', 270, 15, 20, 6, 1, true),
+  ('Dal makhani', 1, 'cup', 300, 11, 16, 28, 8, true),
+  ('Aloo gobi', 150, 'g', 160, 4, 8, 18, 4, true),
+  ('Soya chunks curry', 1, 'cup', 210, 18, 8, 15, 5, true),
+  ('Sprouts salad', 100, 'g', 110, 7, 1.5, 18, 4, true),
+  ('Tofu', 100, 'g', 76, 8, 4.8, 1.9, 0.3, true),
+  ('Egg curry (2 eggs)', 1, 'serving', 280, 15, 20, 9, 2, false),
+  ('Egg bhurji (2 eggs)', 1, 'serving', 220, 13, 17, 4, 1, false),
+  ('Omelette (2 eggs)', 1, 'serving', 190, 13, 14, 2, 0.5, false),
+  ('Egg white omelette (4 whites)', 1, 'serving', 75, 15, 0.5, 1.5, 0, false),
+  ('Chicken curry', 1, 'cup', 320, 28, 20, 8, 2, false),
+  ('Andhra chicken fry', 100, 'g', 260, 24, 16, 5, 1, false),
+  ('Chicken 65', 100, 'g', 290, 20, 18, 12, 1, false),
+  ('Tandoori chicken (leg piece)', 1, 'piece', 260, 32, 13, 4, 0.5, false),
+  ('Chicken thigh (cooked)', 100, 'g', 210, 26, 11, 0, 0, false),
+  ('Chicken liver (cooked)', 100, 'g', 170, 25, 6.5, 1, 0, false),
+  ('Mutton curry', 1, 'cup', 360, 28, 24, 7, 1.5, false),
+  ('Keema', 1, 'cup', 340, 24, 24, 7, 2, false),
+  ('Fish curry (Andhra style)', 1, 'cup', 260, 24, 15, 7, 2, false),
+  ('Fish fry', 100, 'g', 230, 22, 13, 6, 0.5, false),
+  ('Rohu fish (cooked)', 100, 'g', 130, 20, 5, 0, 0, false),
+  ('Salmon (cooked)', 100, 'g', 206, 22, 12, 0, 0, false),
+  ('Tuna, canned in water', 100, 'g', 116, 26, 1, 0, 0, false),
+  ('Prawn curry', 1, 'cup', 250, 24, 14, 7, 1.5, false),
+  ('Crab curry', 1, 'cup', 220, 22, 12, 6, 1, false),
+  ('Chicken biryani', 1, 'plate', 520, 24, 18, 64, 2, false),
+  ('Mutton biryani', 1, 'plate', 600, 26, 26, 64, 2, false),
+  ('Egg biryani', 1, 'plate', 480, 18, 16, 64, 2, false),
+  ('Veg biryani', 1, 'plate', 420, 9, 14, 64, 4, true),
+  ('Bagara rice', 1, 'cup', 300, 5, 9, 50, 1, true),
+  ('Jeera rice', 1, 'cup', 260, 5, 6, 46, 1, true),
+  ('Veg pulao', 1, 'cup', 260, 6, 7, 43, 3, true),
+  ('Quinoa (cooked)', 100, 'g', 120, 4.4, 1.9, 21, 2.8, true),
+  ('Foxtail millet (cooked)', 100, 'g', 120, 3.5, 1, 23, 2, true),
+  ('Ragi mudde (ragi ball)', 1, 'piece', 200, 4.5, 1, 43, 5, true),
+  ('Paratha, plain', 1, 'piece', 260, 5, 13, 32, 3, true),
+  ('Aloo paratha', 1, 'piece', 300, 6, 14, 38, 3.5, true),
+  ('Puri', 1, 'piece', 100, 1.8, 6, 10, 0.5, true),
+  ('Naan', 1, 'piece', 260, 8, 5, 45, 2, true),
+  ('Butter naan', 1, 'piece', 310, 8, 10, 46, 2, true),
+  ('Jowar roti', 1, 'piece', 110, 3.5, 1, 22, 3, true),
+  ('Bajra roti', 1, 'piece', 120, 3.5, 2, 22, 3, true),
+  ('Multigrain bread', 1, 'slice', 75, 3.5, 1, 13, 2, true),
+  ('Pav', 1, 'piece', 110, 3.5, 1.5, 20, 1, true),
+  ('Samosa', 1, 'piece', 260, 4, 17, 24, 2.5, true),
+  ('Mirchi bajji', 1, 'piece', 140, 3, 9, 13, 2, true),
+  ('Onion pakoda', 100, 'g', 320, 7, 20, 30, 3, true),
+  ('Pani puri (6 pieces)', 6, 'piece', 220, 4, 8, 34, 3, true),
+  ('Bhel puri', 1, 'plate', 280, 6, 10, 42, 4, true),
+  ('Pav bhaji', 1, 'plate', 480, 11, 20, 64, 8, true),
+  ('Vada pav', 1, 'piece', 300, 6, 14, 38, 3, true),
+  ('Dhokla (2 pieces)', 2, 'piece', 130, 5, 3.5, 20, 1.5, true),
+  ('Murukku', 30, 'g', 150, 3, 8, 17, 1, true),
+  ('Banana chips', 30, 'g', 160, 0.7, 10, 17, 2, true),
+  ('Marie biscuit', 1, 'piece', 30, 0.5, 0.8, 5.3, 0.1, true),
+  ('Digestive biscuit', 1, 'piece', 70, 1, 3, 10, 0.5, true),
+  ('Popcorn, plain', 1, 'cup', 30, 1, 0.4, 6, 1.2, true),
+  ('Makhana, roasted', 30, 'g', 110, 3, 1, 22, 3, true),
+  ('Peanut chikki', 1, 'piece', 120, 4, 6, 13, 1, true),
+  ('Instant noodles', 1, 'pack', 320, 7, 13, 44, 2, true),
+  ('Protein bar (check your brand)', 1, 'piece', 220, 20, 8, 22, 5, true),
+  ('Pizza, cheese', 1, 'slice', 270, 11, 10, 33, 2, true),
+  ('Veg burger', 1, 'piece', 350, 9, 14, 46, 3, true),
+  ('Chicken burger', 1, 'piece', 420, 20, 18, 42, 2, false),
+  ('French fries (medium)', 1, 'serving', 365, 4, 17, 48, 4.4, true),
+  ('Veg momos (6 pieces)', 6, 'piece', 220, 6, 5, 36, 2, true),
+  ('Chicken momos (6 pieces)', 6, 'piece', 260, 15, 8, 32, 1, false),
+  ('Veg fried rice', 1, 'plate', 400, 8, 14, 60, 3, true),
+  ('Chicken fried rice', 1, 'plate', 470, 18, 16, 62, 2, false),
+  ('Veg hakka noodles', 1, 'plate', 420, 9, 15, 62, 3, true),
+  ('Chicken shawarma', 1, 'piece', 450, 26, 20, 40, 3, false),
+  ('Veg grilled sandwich', 1, 'piece', 250, 8, 9, 34, 3, true),
+  ('Pootharekulu', 1, 'piece', 120, 1, 5, 18, 0.3, true),
+  ('Bobbatlu (puran poli)', 1, 'piece', 280, 6, 9, 46, 3, true),
+  ('Ariselu', 1, 'piece', 150, 1.5, 6, 23, 0.5, true),
+  ('Gulab jamun', 1, 'piece', 150, 2, 6, 22, 0.3, true),
+  ('Rasgulla', 1, 'piece', 120, 2, 2, 24, 0, true),
+  ('Besan laddu', 1, 'piece', 180, 3.5, 10, 20, 1, true),
+  ('Kaju katli', 1, 'piece', 60, 1, 3, 7, 0.2, true),
+  ('Jalebi', 50, 'g', 200, 1, 8, 31, 0.3, true),
+  ('Payasam / kheer', 1, 'cup', 250, 6, 8, 38, 0.5, true),
+  ('Suji halwa', 100, 'g', 330, 4, 15, 45, 1, true),
+  ('Mysore pak', 1, 'piece', 190, 2, 14, 15, 0.5, true),
+  ('Ice cream, vanilla', 1, 'scoop', 140, 2.5, 7, 17, 0.4, true),
+  ('Dark chocolate 70%', 20, 'g', 120, 1.6, 8.5, 9, 2.2, true),
+  ('Milk chocolate', 20, 'g', 108, 1.5, 6, 12, 0.5, true),
+  ('Filter coffee with milk and sugar', 1, 'cup', 90, 3, 3, 13, 0, true),
+  ('Sweet lassi', 1, 'glass', 220, 8, 7, 32, 0, true),
+  ('Badam milk', 1, 'glass', 230, 8, 8, 32, 1, true),
+  ('Sugarcane juice', 1, 'glass', 180, 0.5, 0.2, 45, 0, true),
+  ('Orange juice, fresh', 1, 'glass', 110, 1.7, 0.5, 26, 0.5, true),
+  ('Cola / soft drink', 1, 'can', 140, 0, 0, 35, 0, true),
+  ('Lemon water with sugar', 1, 'glass', 60, 0, 0, 15, 0, true),
+  ('Green tea', 1, 'cup', 2, 0, 0, 0, 0, true),
+  ('Protein shake with toned milk', 1, 'glass', 250, 32, 6, 16, 0, true),
+  ('Beer', 330, 'ml', 150, 1.6, 0, 13, 0, true),
+  ('Skimmed milk', 250, 'ml', 85, 8.5, 0.5, 12, 0, true),
+  ('Soy milk, unsweetened', 250, 'ml', 80, 7, 4, 4, 1, true),
+  ('Almond milk, unsweetened', 250, 'ml', 35, 1, 2.5, 1.5, 0.5, true),
+  ('Hung curd', 100, 'g', 110, 9, 5, 6, 0, true),
+  ('Cheese slice', 1, 'slice', 60, 3.6, 4.8, 0.8, 0, true),
+  ('Mozzarella', 30, 'g', 85, 6, 6, 1, 0, true),
+  ('Khoya', 30, 'g', 125, 6, 9, 5, 0, true),
+  ('Condensed milk', 20, 'g', 65, 1.6, 1.7, 11, 0, true),
+  ('Mayonnaise', 15, 'g', 100, 0.1, 11, 0.1, 0, true),
+  ('Tomato ketchup', 15, 'g', 17, 0.2, 0, 4, 0.1, true),
+  ('Cornflakes', 30, 'g', 115, 2, 0.3, 26, 1, true),
+  ('Muesli', 40, 'g', 150, 4, 3, 27, 3, true),
+  ('Sapota (chikoo)', 100, 'g', 83, 0.4, 1.1, 20, 5.3, true),
+  ('Custard apple', 100, 'g', 94, 2, 0.3, 24, 4.4, true),
+  ('Jackfruit', 100, 'g', 95, 1.7, 0.6, 23, 1.5, true),
+  ('Muskmelon', 100, 'g', 34, 0.8, 0.2, 8, 0.9, true),
+  ('Pear', 1, 'piece', 100, 0.6, 0.3, 27, 5.5, true),
+  ('Kiwi', 1, 'piece', 42, 0.8, 0.4, 10, 2, true),
+  ('Strawberries', 100, 'g', 32, 0.7, 0.3, 7.7, 2, true),
+  ('Raisins', 30, 'g', 90, 1, 0.1, 24, 1.1, true),
+  ('Dried figs (anjeer)', 2, 'piece', 50, 0.7, 0.2, 13, 2, true),
+  ('Coconut, fresh', 30, 'g', 106, 1, 10, 4.6, 2.7, true),
+  ('Avocado', 100, 'g', 160, 2, 15, 9, 7, true),
+  ('Pistachios', 30, 'g', 170, 6, 13.5, 8, 3, true),
+  ('Sunflower seeds', 30, 'g', 175, 6, 15, 6, 2.6, true),
+  ('Sesame seeds', 9, 'g', 52, 1.6, 4.5, 2, 1, true),
+  ('Mixed salad', 150, 'g', 40, 2, 0.3, 8, 3, true),
+  ('Brinjal', 100, 'g', 25, 1, 0.2, 6, 3, true),
+  ('Drumstick (moringa pods)', 100, 'g', 37, 2.1, 0.2, 8.5, 3.2, true),
+  ('Capsicum', 100, 'g', 20, 0.9, 0.2, 4.6, 1.7, true),
+  ('Bitter gourd', 100, 'g', 17, 1, 0.2, 3.7, 2.8, true),
+  ('Ridge gourd', 100, 'g', 20, 1.2, 0.2, 4.4, 1.1, true)
+) as x(name, q, u, kcal, p, f, c, fi, veg)
+on conflict do nothing;
+$u20261209000047$;
+  insert into app.schema_migrations (version) values ('20261209000047_more_foods');
+end $bu20261209000047$;
 
 commit;
 

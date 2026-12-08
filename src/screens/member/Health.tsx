@@ -14,6 +14,7 @@ import { fmtDay, plusDays, studioToday } from '../../lib/dates'
 import { Field, Notice, Select, TextArea, TextInput, opts } from '../../components/controls'
 import { useToast } from '../../components/toast'
 import { Icon, Loading, Sheet } from '../../components/ui'
+import { BarcodeAdd } from '../../components/BarcodeFood'
 import { useTrainingLists } from '../staff/training/common'
 
 // Member app health tracking (YDL customer app): the Track page (water, steps, sleep, mood, food, workout, goals),
@@ -388,6 +389,7 @@ export function FoodForm({ memberId, date, preset, onDone }: { memberId: string;
   const [pick, setPick] = useState<Pick | null>(preset ?? null)
   const [amount, setAmount] = useState(preset ? String(Number(preset.item.quantity)) : '')
   const [manual, setManual] = useState(false)
+  const [scanning, setScanning] = useState(false)
   const [m, setM] = useState({ name: '', calories: '', protein: '', carbs: '', fats: '' })
   const [error, setError] = useState<string | null>(null)
   const matches = useMemo(() => {
@@ -433,8 +435,14 @@ export function FoodForm({ memberId, date, preset, onDone }: { memberId: string;
               <Field label={`${t('food.amount')} (${pick.item.unit})`} id="fd-amount"><TextInput id="fd-amount" inputMode="decimal" value={amount} onChange={setAmount} /></Field>
               {preview && <p className="m-0 text-[13px] font-semibold">{t('plan.macros', { kcal: kcal(preview.calories), p: preview.protein, c: preview.carbs, f: preview.fats })}</p>}
             </div>
+          ) : scanning ? (
+            <div className="flex flex-col gap-2">
+              <BarcodeAdd onFood={(f) => { setScanning(false); setPick({ kind: 'food', item: f }); setAmount(String(Number(f.serving_qty ?? f.quantity))) }} />
+              <button type="button" className="link-btn self-start text-[13px]" onClick={() => setScanning(false)}>{t('scan.back')}</button>
+            </div>
           ) : (
             <div className="flex flex-col gap-2">
+              <button type="button" className="btn flex items-center justify-center gap-2" onClick={() => setScanning(true)} data-scan-food><Icon name="barcode" size={18} />{t('scan.title')}</button>
               <Field label={t('food.search')} id="fd-q"><TextInput id="fd-q" type="search" value={q} onChange={setQ} autoComplete="off" /></Field>
               {q.trim() && (matches.length ? (
                 <ul className="m-0 flex list-none flex-col p-0" aria-label={t('food.results')}>
@@ -442,7 +450,8 @@ export function FoodForm({ memberId, date, preset, onDone }: { memberId: string;
                     <li key={`${p.kind}${p.item.id}`}>
                       <button type="button" className="flex w-full items-center justify-between gap-3 border-0 border-b border-line-soft bg-transparent px-1 py-2.5 text-left text-ink"
                         onClick={() => { setPick(p); setAmount(String(Number(p.item.quantity))) }}>
-                        <span className="min-w-0"><span className="font-semibold">{p.item.name}</span>{p.kind === 'recipe' && <span className="chip chip-muted ml-2">{t('food.recipe')}</span>}</span>
+                        <span className="min-w-0"><span className="font-semibold">{p.item.name}</span>{p.kind === 'recipe' && <span className="chip chip-muted ml-2">{t('food.recipe')}</span>}
+                          {p.kind === 'food' && (p.item as Food).barcode && <span className="chip chip-muted ml-2">{t('scan.packaged')}</span>}</span>
                         <span className="shrink-0 text-[12px] text-muted">{kcal(p.item.calories)} kcal · {Number(p.item.quantity)} {p.item.unit}</span>
                       </button>
                     </li>
