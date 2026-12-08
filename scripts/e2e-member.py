@@ -86,7 +86,8 @@ def run(p):
     expect(page.get_by_role("dialog")).to_have_count(0)
 
     # Book a class tomorrow, see it in My bookings, cancel it -----------------------------------------------------------------
-    page.get_by_role("link", name="Book").last.click()
+    page.goto(BASE + "/app/profile")   # Book is in the profile list now (Community took its tab)
+    page.get_by_role("navigation", name="More").get_by_role("link", name="Book").click()
     page.wait_for_url("**/app/book")
     page.get_by_role("tablist", name="Days").get_by_role("tab").nth(AHEAD).click()
     bookable = page.get_by_role("button", name=re.compile(r"^Book "))

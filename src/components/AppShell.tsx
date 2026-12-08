@@ -43,7 +43,7 @@ function barFor(role: Role, t: (k: string) => string): BarItem[] {
     case 'member':
       return [
         { to: '/app', label: t('nav.home'), icon: 'home' },
-        { to: '/app/book', label: t('nav.book'), icon: 'calendar' },
+        { to: '/app/community', label: t('nav.community'), icon: 'people' },
         { to: '/app/plan', label: t('nav.plan'), icon: 'dumbbell' },
         { to: '/app/chat', label: t('nav.chat'), icon: 'chat' },
         { to: '/app/profile', label: t('nav.profile'), icon: 'person' },

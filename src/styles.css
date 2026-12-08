@@ -151,6 +151,15 @@
   .chip-muted { background: var(--color-chip); color: var(--color-muted); }
   .icon-btn { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--color-line-strong); background: var(--color-surface-2); color: var(--color-ink); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex: none; text-decoration: none; }
   .icon-btn:hover { border-color: var(--color-gold); color: var(--color-ink); }
+  /* Community: the story ring, the heart on a double tap, a story's progress bar. */
+  .story-ring { background: conic-gradient(from 210deg, var(--color-gold), #e8434f, #f5a524, var(--color-gold)); }
+  .heart-burst { animation: heart-burst 900ms cubic-bezier(.2,.8,.2,1) forwards; filter: drop-shadow(0 6px 18px rgba(0,0,0,.45)); }
+  .heart-burst svg { fill: currentColor; }
+  @keyframes heart-burst { 0% { opacity: 0; transform: scale(.3); } 18% { opacity: 1; transform: scale(1.15); } 32% { transform: scale(.95); } 46% { transform: scale(1.02); } 80% { opacity: 1; } 100% { opacity: 0; transform: scale(1); } }
+  .story-bar { width: 0; animation-name: story-fill; animation-timing-function: linear; animation-fill-mode: forwards; }
+  @keyframes story-fill { from { width: 0; } to { width: 100%; } }
+  [data-like][aria-pressed="true"] svg { fill: currentColor; animation: like-pop 360ms cubic-bezier(.2,.8,.2,1); }
+  @keyframes like-pop { 0% { transform: scale(1); } 40% { transform: scale(1.25); } 100% { transform: scale(1); } }
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 16px; border-radius: 14px; border: 1px solid var(--color-line-strong); background: var(--color-surface-2); color: var(--color-ink); font-weight: 600; font-size: 14px; cursor: pointer; text-decoration: none; }
   .btn:hover { border-color: var(--color-gold); color: var(--color-ink); }
   .btn-gold { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 18px; border-radius: 14px; border: 0; background: var(--color-gold); color: var(--color-on-gold); font-weight: 700; font-size: 14px; cursor: pointer; text-decoration: none; }

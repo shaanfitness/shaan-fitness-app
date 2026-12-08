@@ -27,7 +27,7 @@ export function MemberShell() {
   const [scan, setScan] = useState(false)
   const items = [
     { to: '/app', label: t('nav.home'), icon: 'home', end: true },
-    { to: '/app/book', label: t('nav.book'), icon: 'calendar' },
+    { to: '/app/community', label: t('nav.community'), icon: 'people' },
     { to: '/app/plan', label: t('nav.plan'), icon: 'dumbbell' },
     { to: '/app/chat', label: t('nav.chat'), icon: 'chat' },
     { to: '/app/profile', label: t('nav.profile'), icon: 'person' },

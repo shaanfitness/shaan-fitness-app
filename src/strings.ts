@@ -3,7 +3,7 @@ import i18n from './i18n'
 // Member-facing words in each language. Telugu is a first draft:
 // have a native speaker check it before launch.
 const en = {
-  nav: { home: 'Home', book: 'Book', scan: 'Scan', scanLabel: 'Scan the door QR to check in', plan: 'Plan', chat: 'Chat', profile: 'Profile', today: 'Today', slots: 'Slots', followUps: 'Follow-ups', members: 'Members', more: 'More', dashboard: 'Dashboard', mySlots: 'My slots', consults: 'Consults' },
+  nav: { home: 'Home', community: 'Community', book: 'Book', scan: 'Scan', scanLabel: 'Scan the door QR to check in', plan: 'Plan', chat: 'Chat', profile: 'Profile', today: 'Today', slots: 'Slots', followUps: 'Follow-ups', members: 'Members', more: 'More', dashboard: 'Dashboard', mySlots: 'My slots', consults: 'Consults' },
   login: { tagline: 'Your trusted health partner', intro: 'Members, coaches and staff use this one app. After you log in, it opens your own space.', mobile: 'Mobile number', send: 'Send code', codeNote: 'We send a one-time code by SMS or WhatsApp. Staff accounts also need their password.', demo: 'Demo · open the app as', demoNote: 'This preview uses sample data. Real logins start once the database is connected.' },
   member: {
     hi: 'Hi {{name}}', thisCycle: 'This cycle', daysLeft_one: '{{count}} day left', daysLeft_other: '{{count}} days left', endsToday: 'Ends today', ended: 'Cycle ended',
@@ -143,6 +143,19 @@ const en = {
     confirmCancel: 'Cancel this booking?', started: 'Started', bookedToast: 'Booked. See you there!', waitingToast: 'You’re on the waiting list. We’ll tell you if a spot opens.',
     cancelledToast: 'Booking cancelled', liveNow: 'Live', everyDay: 'Every day', join: 'Join now',
     blocked: { gender: 'Not for your group', no_membership: 'Your membership doesn’t include this class', frozen: 'Your membership is frozen that day' },
+  },
+  social: {
+    now: 'now', m: '{{n}}m', h: '{{n}}h', d: '{{n}}d', stories: 'Stories', yourStory: 'Your story', story: 'Story', storyOf: '{{name}}’s story', close: 'Close',
+    views_one: '1 view', views_other: '{{count}} views', waiting: 'Waiting for approval', declined: 'Not approved', addStory: 'Add', delete: 'Delete',
+    deleteStory: 'Delete this story?', coach: 'Coach', more: 'More', like: 'Like', comment: 'Comment', likes_one: '1 like', likes_other: '{{count}} likes',
+    moreText: 'more', viewComments_one: 'View 1 comment', viewComments_other: 'View all {{count}} comments', photos_one: '1 photo', photos_other: '{{count}} photos',
+    post: 'Post', postBy: 'Post by {{name}}', deleted: 'Post deleted', reported: 'Thanks. The gym will take a look.', report: 'Report this post',
+    confirmDelete: 'Delete your post?', viewProfile: 'View profile', comments: 'Comments', noComments: 'No comments yet. Start the conversation.',
+    addComment: 'Add a comment…', send: 'Send', newPost: 'New post', newStory: 'New story', choosePhotos: 'Choose photos (up to 10)', choosePhoto: 'Choose a photo',
+    change: 'Change photos', storyPlaceholder: 'Add a line (optional)', share: 'Share', sharing: 'Sharing…', posted: 'Posted', storyShared: 'Your story is up for 24 hours',
+    sentForApproval: 'Sent. The gym checks it before others see it.', myProfile: 'My profile', back: 'Back', noProfile: 'This profile isn’t available.',
+    statPosts: 'Posts', statLikes: 'Likes', statDays: 'Days this month', statChallenges: 'Challenges', editProfile: 'Edit profile', noPosts: 'No posts yet.',
+    profileSaved: 'Profile saved', changePhoto: 'Change profile photo', bio: 'About you', bioPlaceholder: 'Your goal, your sport, what keeps you going', save: 'Save',
   },
   today: { score: 'Day score', move: 'Move', fuel: 'Fuel', recover: 'Recover', steps: 'steps', trained: 'Trained', protein: 'protein', sleep: 'sleep',
     week: 'This week', great: 'Strong day. Keep it going.', good: 'On track. A little more.', low: 'Let’s get going today.' },
@@ -315,7 +328,7 @@ const en = {
 }
 
 const te: typeof en = {
-  nav: { home: 'హోమ్', book: 'బుక్', scan: 'స్కాన్', scanLabel: 'చెక్ ఇన్ కోసం డోర్ QR స్కాన్ చేయండి', plan: 'ప్లాన్', chat: 'చాట్', profile: 'ప్రొఫైల్', today: 'ఈరోజు', slots: 'స్లాట్లు', followUps: 'ఫాలో-అప్‌లు', members: 'సభ్యులు', more: 'మరిన్ని', dashboard: 'డాష్‌బోర్డ్', mySlots: 'నా స్లాట్లు', consults: 'సంప్రదింపులు' },
+  nav: { home: 'హోమ్', community: 'కమ్యూనిటీ', book: 'బుక్', scan: 'స్కాన్', scanLabel: 'చెక్ ఇన్ కోసం డోర్ QR స్కాన్ చేయండి', plan: 'ప్లాన్', chat: 'చాట్', profile: 'ప్రొఫైల్', today: 'ఈరోజు', slots: 'స్లాట్లు', followUps: 'ఫాలో-అప్‌లు', members: 'సభ్యులు', more: 'మరిన్ని', dashboard: 'డాష్‌బోర్డ్', mySlots: 'నా స్లాట్లు', consults: 'సంప్రదింపులు' },
   login: { tagline: 'మీ నమ్మకమైన ఆరోగ్య భాగస్వామి', intro: 'సభ్యులు, కోచ్‌లు, సిబ్బంది అందరూ ఈ ఒక్క యాప్‌నే వాడతారు. లాగిన్ అయిన తర్వాత మీ స్వంత పేజీ తెరుచుకుంటుంది.', mobile: 'మొబైల్ నంబర్', send: 'కోడ్ పంపండి', codeNote: 'SMS లేదా WhatsApp ద్వారా ఒకసారి వాడే కోడ్ పంపుతాం. సిబ్బందికి పాస్‌వర్డ్ కూడా అవసరం.', demo: 'డెమో · ఇలా తెరవండి', demoNote: 'ఈ ప్రివ్యూలో నమూనా డేటా ఉంది. డేటాబేస్ కనెక్ట్ అయిన తర్వాత అసలు లాగిన్‌లు మొదలవుతాయి.' },
   member: {
     hi: 'నమస్తే {{name}}', thisCycle: 'ఈ సైకిల్', daysLeft_one: 'ఇంకా {{count}} రోజు', daysLeft_other: 'ఇంకా {{count}} రోజులు', endsToday: 'ఈరోజే ముగుస్తుంది', ended: 'సైకిల్ ముగిసింది',
@@ -455,6 +468,19 @@ const te: typeof en = {
     confirmCancel: 'ఈ బుకింగ్ రద్దు చేయాలా?', started: 'మొదలైంది', bookedToast: 'బుక్ అయింది. అక్కడ కలుద్దాం!', waitingToast: 'మీరు వెయిటింగ్ లిస్ట్‌లో ఉన్నారు. స్థలం దొరికితే చెబుతాం.',
     cancelledToast: 'బుకింగ్ రద్దయింది', liveNow: 'లైవ్', everyDay: 'ప్రతిరోజు', join: 'ఇప్పుడు చేరండి',
     blocked: { gender: 'మీ గ్రూప్‌కు కాదు', no_membership: 'మీ మెంబర్‌షిప్‌లో ఈ క్లాస్ లేదు', frozen: 'ఆ రోజు మీ మెంబర్‌షిప్ ఫ్రీజ్‌లో ఉంది' },
+  },
+  social: {
+    now: 'ఇప్పుడే', m: '{{n}}ని', h: '{{n}}గం', d: '{{n}}రో', stories: 'స్టోరీలు', yourStory: 'మీ స్టోరీ', story: 'స్టోరీ', storyOf: '{{name}} స్టోరీ', close: 'మూసివేయండి',
+    views_one: '1 వీక్షణ', views_other: '{{count}} వీక్షణలు', waiting: 'అనుమతి కోసం వేచి ఉంది', declined: 'అనుమతించలేదు', addStory: 'జోడించండి', delete: 'తొలగించండి',
+    deleteStory: 'ఈ స్టోరీని తొలగించాలా?', coach: 'కోచ్', more: 'మరిన్ని', like: 'లైక్', comment: 'కామెంట్', likes_one: '1 లైక్', likes_other: '{{count}} లైక్‌లు',
+    moreText: 'మరింత', viewComments_one: '1 కామెంట్ చూడండి', viewComments_other: 'మొత్తం {{count}} కామెంట్లు చూడండి', photos_one: '1 ఫోటో', photos_other: '{{count}} ఫోటోలు',
+    post: 'పోస్ట్', postBy: '{{name}} పోస్ట్', deleted: 'పోస్ట్ తొలగించబడింది', reported: 'ధన్యవాదాలు. జిమ్ దీన్ని చూస్తుంది.', report: 'ఈ పోస్ట్‌ను రిపోర్ట్ చేయండి',
+    confirmDelete: 'మీ పోస్ట్‌ను తొలగించాలా?', viewProfile: 'ప్రొఫైల్ చూడండి', comments: 'కామెంట్లు', noComments: 'ఇంకా కామెంట్లు లేవు. మీరే మొదలుపెట్టండి.',
+    addComment: 'కామెంట్ రాయండి…', send: 'పంపండి', newPost: 'కొత్త పోస్ట్', newStory: 'కొత్త స్టోరీ', choosePhotos: 'ఫోటోలు ఎంచుకోండి (10 వరకు)', choosePhoto: 'ఒక ఫోటో ఎంచుకోండి',
+    change: 'ఫోటోలు మార్చండి', storyPlaceholder: 'ఒక లైన్ రాయండి (ఐచ్ఛికం)', share: 'షేర్ చేయండి', sharing: 'షేర్ అవుతోంది…', posted: 'పోస్ట్ అయింది', storyShared: 'మీ స్టోరీ 24 గంటలు ఉంటుంది',
+    sentForApproval: 'పంపబడింది. ఇతరులు చూసే ముందు జిమ్ తనిఖీ చేస్తుంది.', myProfile: 'నా ప్రొఫైల్', back: 'వెనక్కి', noProfile: 'ఈ ప్రొఫైల్ అందుబాటులో లేదు.',
+    statPosts: 'పోస్ట్‌లు', statLikes: 'లైక్‌లు', statDays: 'ఈ నెల రోజులు', statChallenges: 'ఛాలెంజ్‌లు', editProfile: 'ప్రొఫైల్ మార్చండి', noPosts: 'ఇంకా పోస్ట్‌లు లేవు.',
+    profileSaved: 'ప్రొఫైల్ సేవ్ అయింది', changePhoto: 'ప్రొఫైల్ ఫోటో మార్చండి', bio: 'మీ గురించి', bioPlaceholder: 'మీ లక్ష్యం, మీ ఆట, మిమ్మల్ని నడిపించేది', save: 'సేవ్ చేయండి',
   },
   today: { score: 'డే స్కోర్', move: 'కదలిక', fuel: 'ఆహారం', recover: 'విశ్రాంతి', steps: 'అడుగులు', trained: 'ట్రైన్ చేశారు', protein: 'ప్రోటీన్', sleep: 'నిద్ర',
     week: 'ఈ వారం', great: 'మంచి రోజు. ఇలాగే కొనసాగించండి.', good: 'సరైన దారిలో ఉన్నారు. ఇంకొంచెం.', low: 'ఈ రోజు మొదలుపెడదాం.' },
