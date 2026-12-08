@@ -9,6 +9,7 @@ import { AuthProvider } from './auth'
 import { ThemeProvider } from './theme'
 import { ToastProvider } from './components/toast'
 import { registerServiceWorker } from './lib/install'
+import { installHaptics } from './lib/haptics'
 import { normalizeSite, type SiteInfo } from './db/site'
 
 const queryClient = new QueryClient({
@@ -21,6 +22,7 @@ const seed = (window as { __SITE__?: SiteInfo | null }).__SITE__
 if (seed !== undefined) queryClient.setQueryData(['site'], normalizeSite(seed), { updatedAt: 0 })
 
 registerServiceWorker()
+installHaptics()
 
 const tree = (
   <StrictMode>

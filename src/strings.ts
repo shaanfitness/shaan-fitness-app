@@ -144,6 +144,7 @@ const en = {
     cancelledToast: 'Booking cancelled', liveNow: 'Live', everyDay: 'Every day', join: 'Join now',
     blocked: { gender: 'Not for your group', no_membership: 'Your membership doesn’t include this class', frozen: 'Your membership is frozen that day' },
   },
+  haptics: { title: 'Touch', label: 'Haptics', note: 'A light tick under your finger when you tap, and a double tap when something is saved.' },
   // Member app: their start time, and moving to another with the same price.
   times: {
     title: 'Your start time', change: 'Change', sheet: 'Change your start time',
@@ -453,6 +454,7 @@ const te: typeof en = {
     cancelledToast: 'బుకింగ్ రద్దయింది', liveNow: 'లైవ్', everyDay: 'ప్రతిరోజు', join: 'ఇప్పుడు చేరండి',
     blocked: { gender: 'మీ గ్రూప్‌కు కాదు', no_membership: 'మీ మెంబర్‌షిప్‌లో ఈ క్లాస్ లేదు', frozen: 'ఆ రోజు మీ మెంబర్‌షిప్ ఫ్రీజ్‌లో ఉంది' },
   },
+  haptics: { title: 'టచ్', label: 'హాప్టిక్స్', note: 'మీరు నొక్కినప్పుడు వేలికింద చిన్న టిక్, ఏదైనా సేవ్ అయినప్పుడు రెండు టిక్‌లు.' },
   times: {
     title: 'మీ ప్రారంభ సమయం', change: 'మార్చండి', sheet: 'మీ ప్రారంభ సమయం మార్చండి',
     sub: 'మీరు ప్లాన్ కొన్నప్పుడు ఈ సమయాల ధర మీ సమయం ధరతో సమానం, కాబట్టి సీట్లు ఉన్నంత వరకు వీటిలో దేనికైనా మారవచ్చు. ఇతర సమయాలకు ఫ్రంట్ డెస్క్‌ను అడగండి: ఆ సమయం ధర వర్తిస్తుంది.',

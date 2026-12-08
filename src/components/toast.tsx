@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react'
+import { haptic } from '../lib/haptics'
 
 // One short confirmation at a time ("Follow-up saved"), announced to screen readers.
 const ToastContext = createContext<(msg: string) => void>(() => {})
@@ -8,6 +9,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const timer = useRef<number | undefined>(undefined)
   const show = useCallback((m: string) => {
     setMsg(m)
+    haptic(/couldn|can.t|failed|error|not |wrong|invalid/i.test(m) ? 'warning' : 'success')
     window.clearTimeout(timer.current)
     timer.current = window.setTimeout(() => setMsg(null), 2800)
   }, [])

@@ -10,6 +10,7 @@ import { useToast } from '../components/toast'
 import { Avatar, Icon, PageHeader, Section, Sheet } from '../components/ui'
 import { DoorScanner } from '../components/DoorScanner'
 import { MyBookingLink } from '../components/BookingLinks'
+import { haptic, hapticsOn, setHaptics } from '../lib/haptics'
 
 // Profile and settings: language, look, the studio's default looks and rules, sign out.
 export default function More() {
@@ -22,6 +23,7 @@ export default function More() {
   const { data: studio } = useStudio()
   const { data: plans } = usePlans()
   const { theme, personal, defaults, setPersonal, setDefault } = useTheme()
+  const [buzz, setBuzz] = useState(hapticsOn)
   const s = studio?.settings
   const save = (p: Promise<void>, msg: string) => p.then(() => toast(msg)).catch((e: Error) => toast(e.message))
   // Member menu entries the gym's App Settings › On/Off Permission switch on.
@@ -115,6 +117,17 @@ export default function More() {
             Use the studio's default ({THEMES[defaults[groupOf(me.role)]].name})
           </button>
         )}
+      </Section>
+
+      <Section title={t('haptics.title')} id="haptics-h">
+        <label className="flex max-w-[560px] items-center justify-between gap-4 rounded-2xl border border-line p-4">
+          <span className="flex flex-col gap-0.5">
+            <span className="text-[15px] font-semibold">{t('haptics.label')}</span>
+            <span className="text-[13px] text-muted">{t('haptics.note')}</span>
+          </span>
+          <input type="checkbox" role="switch" className="h-6 w-6 flex-none accent-[var(--color-gold)]" checked={buzz} data-haptic="off"
+            onChange={(e) => { setHaptics(e.target.checked); setBuzz(e.target.checked); if (e.target.checked) haptic('success') }} />
+        </label>
       </Section>
 
       {me.role === 'owner' && (

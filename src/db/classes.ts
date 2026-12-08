@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { useMe } from '../auth'
 import { fmtClock } from '../lib/dates'
 import { throwIf } from './studio'
+import { packImage } from '../lib/image'
 
 // Batches & Classes, appointments, programs and attendance reports (YDL "Batches & Classes",
 // "Daily Booking Appointment", "Attendance Reports"). The rules live in the database
@@ -148,9 +149,9 @@ export const checkinLeaderboard = (studioId: string, from: string, to: string) =
 
 /** Batch banner pictures go to the public "studio-media" bucket. */
 export async function uploadStudioMedia(studioId: string, folder: string, file: File) {
-  const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '')
-  const path = `${studioId}/${folder}/${crypto.randomUUID()}.${ext}`
-  const up = await supabase.storage.from('studio-media').upload(path, file, { contentType: file.type, upsert: false })
+  const img = await packImage(file, 'banner')
+  const path = `${studioId}/${folder}/${crypto.randomUUID()}.${img.ext}`
+  const up = await supabase.storage.from('studio-media').upload(path, img.blob, { contentType: img.type, upsert: false, cacheControl: '31536000' })
   if (up.error) throw new Error(`The picture couldn't be uploaded: ${up.error.message}`)
   return supabase.storage.from('studio-media').getPublicUrl(path).data.publicUrl
 }

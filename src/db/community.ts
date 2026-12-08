@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase'
 import { throwIf } from './studio'
+import { packImage } from '../lib/image'
 
 // Community posts and challenges (supabase/migrations/20261012000016_community.sql).
 
@@ -44,9 +45,9 @@ export const decidePosts = (studioId: string, ids: string[], action: 'active' | 
   rpc<number>('decide_posts', { p_studio: studioId, p_ids: ids, p_action: action })
 
 export async function uploadCommunityMedia(studioId: string, file: File) {
-  const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '')
-  const path = `${studioId}/${crypto.randomUUID()}.${ext}`
-  const up = await supabase.storage.from('community-media').upload(path, file, { contentType: file.type || 'image/jpeg', upsert: false })
+  const img = await packImage(file, 'photo')
+  const path = `${studioId}/${crypto.randomUUID()}.${img.ext}`
+  const up = await supabase.storage.from('community-media').upload(path, img.blob, { contentType: img.type || 'image/jpeg', upsert: false, cacheControl: '31536000' })
   if (up.error) throw new Error(`The picture couldn't be uploaded: ${up.error.message}`)
   return path
 }

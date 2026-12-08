@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase'
 import { throwIf } from './studio'
+import { packImage } from '../lib/image'
 
 // Workouts, diet, exercises, foods, recipes and body measurements
 // (supabase/migrations/20261011000014_training.sql).
@@ -271,9 +272,9 @@ export async function deleteMeasurement(id: string) {
   throwIf(await supabase.from('measurements').delete().eq('id', id).select('id'))
 }
 export async function uploadProgressPhoto(studioId: string, memberId: string, file: File) {
-  const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '')
-  const path = `${studioId}/${memberId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
-  const up = await supabase.storage.from('progress-photos').upload(path, file, { contentType: file.type || 'image/jpeg', upsert: false })
+  const img = await packImage(file, 'photo')
+  const path = `${studioId}/${memberId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${img.ext}`
+  const up = await supabase.storage.from('progress-photos').upload(path, img.blob, { contentType: img.type || 'image/jpeg', upsert: false, cacheControl: '31536000' })
   if (up.error) throw new Error(up.error.message)
   return path
 }

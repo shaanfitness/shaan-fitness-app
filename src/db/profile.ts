@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase'
 import { throwIf } from './studio'
+import { packImage } from '../lib/image'
 import type { MemberBilling, MemberOverview } from './types'
 
 // Everything the client profile (YDL member page) shows besides subscriptions.
@@ -44,9 +45,10 @@ export const memberDocuments = async (memberId: string) =>
   throwIf(await supabase.from('member_documents').select('*').eq('member_id', memberId).order('created_at', { ascending: false })) as DocumentRow[]
 
 export async function uploadDocument(studioId: string, memberId: string, docType: string, file: File) {
-  const safe = file.name.replace(/[^\w.-]+/g, '_').slice(-80)
+  const img = await packImage(file, 'document')   // a photo of a document gets smaller; PDFs stay as they are
+  const safe = file.name.replace(/[^\w.-]+/g, '_').slice(-80).replace(/\.(jpe?g|png|heic|heif|webp|bmp|avif)$/i, img.blob === file ? '.$1' : `.${img.ext}`)
   const path = `${studioId}/${memberId}/${crypto.randomUUID()}-${safe}`
-  const up = await supabase.storage.from('member-files').upload(path, file, { contentType: file.type, upsert: false })
+  const up = await supabase.storage.from('member-files').upload(path, img.blob, { contentType: img.type || file.type, upsert: false })
   if (up.error) throw new Error(up.error.message)
   throwIf(await supabase.from('member_documents').insert({ studio_id: studioId, member_id: memberId, doc_type: docType, file_name: file.name, path }).select('id'))
 }
@@ -63,8 +65,9 @@ export async function deleteDocument(doc: DocumentRow) {
 }
 
 export async function uploadPhoto(studioId: string, memberId: string, file: Blob) {
-  const path = `${studioId}/${memberId}/photo-${Date.now()}.jpg`
-  const up = await supabase.storage.from('member-files').upload(path, file, { contentType: 'image/jpeg', upsert: true })
+  const img = await packImage(file.type ? file : new Blob([file], { type: 'image/jpeg' }), 'avatar')
+  const path = `${studioId}/${memberId}/photo-${Date.now()}.${img.ext}`
+  const up = await supabase.storage.from('member-files').upload(path, img.blob, { contentType: img.type || 'image/jpeg', upsert: true })
   if (up.error) throw new Error(up.error.message)
   throwIf(await supabase.from('members').update({ photo_url: path }).eq('id', memberId).select('id'))
 }

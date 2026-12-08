@@ -1,4 +1,5 @@
 import { getSupabase, publicRpc } from '../lib/rest'
+import { packImage } from '../lib/image'
 
 // Client access: codes (OTP) for bookings and passwords, the client's details, the door QR and the session timer,
 // the desk's password setting and the gym's WhatsApp link. Website pages use the light public calls; the app and
@@ -40,8 +41,9 @@ export const myDetails = () => rpc<MyDetails | null>('my_details')
 export const saveMyDetails = (p: Record<string, unknown>) => rpc<{ missing: string[] }>('save_my_details', { p })
 /** The client's own photo, into their private folder. Returns the path to save with the details. */
 export async function uploadSelfie(studioId: string, memberId: string, file: Blob) {
-  const path = `${studioId}/${memberId}/selfie-${Date.now()}.jpg`
-  const up = await (await getSupabase()).storage.from('member-files').upload(path, file, { contentType: 'image/jpeg', upsert: false })
+  const img = await packImage(file, 'avatar')
+  const path = `${studioId}/${memberId}/selfie-${Date.now()}.${img.ext}`
+  const up = await (await getSupabase()).storage.from('member-files').upload(path, img.blob, { contentType: img.type || 'image/jpeg', upsert: false })
   if (up.error) throw new Error(up.error.message)
   return path
 }
