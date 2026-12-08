@@ -41,8 +41,9 @@ export const myDetails = () => rpc<MyDetails | null>('my_details')
 export const saveMyDetails = (p: Record<string, unknown>) => rpc<{ missing: string[] }>('save_my_details', { p })
 /** The client's own photo, into their private folder. Returns the path to save with the details. */
 export async function uploadSelfie(studioId: string, memberId: string, file: Blob) {
-  const img = await packImage(file, 'avatar')
-  const path = `${studioId}/${memberId}/selfie-${Date.now()}.${img.ext}`
+  // The door photo is always a .jpg (the server and the storage rules accept only that name).
+  const img = await packImage(file, 'avatar', { jpeg: true })
+  const path = `${studioId}/${memberId}/selfie-${Date.now()}.jpg`
   const up = await (await getSupabase()).storage.from('member-files').upload(path, img.blob, { contentType: img.type || 'image/jpeg', upsert: false })
   if (up.error) throw new Error(up.error.message)
   return path

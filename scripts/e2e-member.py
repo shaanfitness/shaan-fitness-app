@@ -85,23 +85,12 @@ def run(p):
     page.get_by_role("dialog").get_by_role("button", name="Close").click()
     expect(page.get_by_role("dialog")).to_have_count(0)
 
-    # Book a class tomorrow, see it in My bookings, cancel it -----------------------------------------------------------------
-    page.goto(BASE + "/app/profile")   # Book is in the profile list now (Community took its tab)
-    page.get_by_role("navigation", name="More").get_by_role("link", name="Book").click()
+    # Book is now the client's start time (only the times at their price; no class list) ------------------------------------
+    page.goto(BASE + "/app/profile")
+    page.get_by_role("navigation", name="More").get_by_role("link", name="Your start time").click()
     page.wait_for_url("**/app/book")
-    page.get_by_role("tablist", name="Days").get_by_role("tab").nth(AHEAD).click()
-    bookable = page.get_by_role("button", name=re.compile(r"^Book "))
-    expect(bookable.first).to_be_visible()
-    label = bookable.first.get_attribute("aria-label")
-    bookable.first.click()
-    toast("Booked. See you there!")
-    assert sql(f"select count(*) from class_bookings where member_id = '{ROHIT}' and class_date = '{TOMORROW}' and cancelled_at is null and source = 'app'") == "1"
-    page.get_by_role("tab", name="My bookings (1)").click()
-    expect(page.get_by_text("Booked", exact=True)).to_be_visible()
-    shot("my-bookings")
-    page.get_by_role("button", name="Cancel booking").click()
-    toast("Booking cancelled")
-    assert sql(f"select count(*) from class_bookings where member_id = '{ROHIT}' and cancelled_at is not null") == "1", label
+    expect(page.get_by_role("heading", name="Your start time")).to_be_visible()
+    expect(page.get_by_role("tab", name="Classes")).to_have_count(0)
 
     # Memberships: the invoice, and a freeze request ------------------------------------------------------------------------------
     page.goto(BASE + "/app/memberships")

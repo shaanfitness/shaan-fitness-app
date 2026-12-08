@@ -1,0 +1,202 @@
+"""The owner's checks of 8 Dec, against the local test stack: the app's Book page is now the client's start time, with only
+the open times at their price; the app lists only the plans on sale; a client makes their own workout plan (goal, days →
+a week by muscle, then edits it) and diet plan (foods with calories and protein), switches back to their coach's plan,
+and sees sets by muscle this week.
+Usage: python3 scripts/e2e-own.py <base-url> <out-dir>"""
+import re
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from playwright.sync_api import expect, sync_playwright
+
+BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:5173"
+OUT = Path(sys.argv[2] if len(sys.argv) > 2 else "shots-own")
+OUT.mkdir(parents=True, exist_ok=True)
+errors: list[str] = []
+step = 0
+STUDIO = "00000000-0000-4000-8000-000000000001"
+ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+
+
+def sql(q: str) -> str:
+    return subprocess.check_output(["psql", "-h", "127.0.0.1", "-p", "54329", "-U", "postgres", "-d", "postgres", "-Atc", q]).decode().strip()
+
+
+def shot(page, name, full=False):
+    global step
+    step += 1
+    page.screenshot(path=str(OUT / f"{step:02d}-{name}.png"), full_page=full)
+
+
+def watch(pg):
+    pg.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
+    pg.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and errors.append(f"console: {m.text[:200]}"))
+    pg.on("response", lambda r: r.status >= 400 and "/auth/v1/token" not in r.url and errors.append(f"{r.status} {r.request.method} {r.url[:160]}"))
+
+
+def login(page, email, home):
+    page.goto(BASE + "/login")
+    page.fill("#email", email)
+    page.fill("#password", "local-test")
+    page.get_by_role("button", name="Sign in").click()
+    page.wait_for_url("**" + home)
+
+
+ROHIT = sql("select id from members where email = 'member@example.com'")
+SUB = sql(f"select id from subscriptions where member_id = '{ROHIT}' and app.subscription_state(subscriptions) = 'active' order by end_date desc limit 1")
+sql(f"update members set photo_url = coalesce(photo_url, studio_id || '/' || id || '/selfie-1.jpg'), date_of_birth = coalesce(date_of_birth, date '1992-06-01'), "
+    f"gender = coalesce(gender, 'male'), street1 = coalesce(street1, '5 Temple Street'), city = coalesce(city, 'Kakinada'), pincode = coalesce(pincode, '533001'), "
+    f"emergency_first_name = coalesce(emergency_first_name, 'Anil'), emergency_phone = coalesce(emergency_phone, '9848000111'), "
+    f"emergency_relationship = coalesce(emergency_relationship, 'Brother') where id = '{ROHIT}'")
+# Rohit on Day Club at 11:30 AM; sold at ₹999, so 12 noon and 2 PM cost the same. 2 PM is filled for now.
+SLOTS = dict(r.split("|") for r in sql(f"select to_char(start_time, 'HH24:MI'), app.slot_batch(id) || ',' || id from online_slots "
+                                        f"where studio_id = '{STUDIO}' and program = 'dayclub' and start_time in ('11:30', '12:00', '14:00') order by 1").splitlines())
+OPTS = ",".join(v.split(",")[1] for v in SLOTS.values())
+sql(f"update subscriptions set start_date = app.today('{STUDIO}'), base_end_date = app.today('{STUDIO}') + 27, batch_id = '{SLOTS['11:30'].split(',')[0]}', "
+    f"time_options = '{{{OPTS}}}' where id = '{SUB}'")
+sql(f"update online_slots set restricted = true where id = '{SLOTS['14:00'].split(',')[1]}'")
+# Only Day Club and coaching on sale (as the 8 Dec update does on the live site).
+sql(f"update studios st set settings = jsonb_set(coalesce(st.settings, '{{}}'::jsonb), '{{booking}}', coalesce(st.settings->'booking', '{{}}'::jsonb) "
+    f"|| jsonb_build_object('programs', (select jsonb_agg(case when p->>'code' in ('club5am', 'evening') then p || '{{\"active\": false}}'::jsonb else p end order by o) "
+    f"from jsonb_array_elements(app.booking_settings(st.id)->'programs') with ordinality x(p, o)))) where id = '{STUDIO}'")
+# A coach's workout plan he follows now.
+sql(f"update member_workouts set active = false where member_id = '{ROHIT}'")
+sql(f"insert into workout_plans (studio_id, name, goal, days_per_week) select '{STUDIO}', 'Coach Varun’s 3-day plan', 'Fat Loss', 3 "
+    "where not exists (select 1 from workout_plans where name = 'Coach Varun’s 3-day plan')")
+COACH_PLAN = sql("select id from workout_plans where name = 'Coach Varun’s 3-day plan'")
+sql(f"insert into workout_plan_items (studio_id, plan_id, day, seq, exercise_name, body_part, sets, reps) select '{STUDIO}', '{COACH_PLAN}', d, 1, 'Goblet squat', 'Quadriceps', 3, 12 "
+    f"from generate_series(1, 3) d where not exists (select 1 from workout_plan_items where plan_id = '{COACH_PLAN}')")
+sql(f"insert into member_workouts (studio_id, member_id, plan_id, weekdays, assigned_by) values ('{STUDIO}', '{ROHIT}', '{COACH_PLAN}', '{{1,3,5}}', "
+    f"(select id from staff where studio_id = '{STUDIO}' and role = 'coach' order by created_at limit 1))")
+sql(f"delete from workout_logs where member_id = '{ROHIT}'")
+sql(f"delete from workout_plans where owner_member_id = '{ROHIT}'")
+sql(f"delete from diet_plans where owner_member_id = '{ROHIT}'")
+sql(f"delete from member_diets where member_id = '{ROHIT}'")
+TODAY = datetime.now(ZoneInfo("Asia/Kolkata")).isoweekday()
+
+with sync_playwright() as p:
+    browser = p.chromium.launch()
+    phone = browser.new_context(viewport={"width": 390, "height": 844}, user_agent=ANDROID, is_mobile=True, has_touch=True)
+    page = phone.new_page()
+    watch(page)
+    login(page, "member@example.com", "/app")
+
+    # 3. Book is now "Your start time": only the open times at his price.
+    page.goto(BASE + "/app/profile")
+    page.get_by_role("link", name="Your start time").click()
+    page.wait_for_url("**/app/book")
+    times = page.locator("[data-times-page]")
+    expect(times.get_by_role("heading", name="Your start time")).to_be_visible()
+    expect(times.locator("[data-time]")).to_have_count(2)
+    expect(times.locator("[data-time^='11:30']")).to_contain_text("Your time")
+    expect(times.locator("[data-time^='12:00']")).to_contain_text("seats left")
+    expect(times.locator("[data-time^='14:00']")).to_have_count(0)
+    expect(times).not_to_contain_text("Classes")
+    shot(page, "book-is-start-time")
+
+    # 4. Plans: Day Club and the coaching plans on sale; no 5AM Club, no old plans.
+    page.goto(BASE + "/app/plans")
+    plans = page.locator("[data-sale-plans]")
+    expect(plans.locator("[data-plan]")).to_have_count(4)
+    for code in ("dayclub", "advanced", "elite", "vip"):
+        expect(plans.locator(f"[data-plan='{code}']")).to_be_visible()
+    expect(plans.locator("[data-plan='club5am']")).to_have_count(0)
+    expect(plans.locator("[data-plan='dayclub']")).to_contain_text("from ₹")
+    expect(page.get_by_text("Signature")).to_have_count(0)
+    shot(page, "plans-on-sale")
+    plans.locator("[data-plan='elite']").get_by_role("button", name="I want this plan").click()
+    expect(page.get_by_text("We’ll call you to start Elite Coaching").or_(page.get_by_text("We already have your request"))).to_be_visible()
+
+    # 5. His own workout plan.
+    page.goto(BASE + "/app/plan?tab=workout")
+    expect(page.get_by_role("heading", name="Coach Varun’s 3-day plan")).to_be_visible()
+    cta = page.locator("[data-own-cta='workout']")
+    expect(cta).to_contain_text("Make your own workout plan")
+    cta.get_by_role("button").click()
+    b = page.locator("[data-workout-builder]")
+    expect(b).to_be_visible()
+    b.get_by_role("button", name="Build muscle").click()
+    expect(b).to_contain_text("4 sets of 10")
+    b.get_by_role("button", name="4 days").click()
+    days = {1: "Mon", 2: "Tue", 3: "Wed", 4: "Thu", 5: "Fri", 6: "Sat", 7: "Sun"}
+    if TODAY not in (1, 2, 4, 5):
+        b.get_by_role("group", name="Which days").get_by_role("button", name=days[TODAY]).click()
+    b.locator("[data-make-plan]").click()
+    items = b.locator("[data-own-item]")
+    expect(items.first).to_be_visible()
+    n_first = items.count()
+    assert n_first >= 5, f"a day has its exercises ({n_first})"
+    shot(page, "workout-made")
+    # Change it: fewer sets on the first exercise, add an exercise from the library, remove one.
+    first = items.first
+    first.get_by_role("textbox").first.fill("3")
+    b.get_by_role("button", name="Add an exercise").click()
+    picker = b.locator("[data-exercise-picker]")
+    picker.get_by_role("button", name="Biceps", exact=True).click()
+    picker.locator("li button").first.click()
+    picker.get_by_role("button", name="Done").click()
+    expect(items).to_have_count(n_first + 1)
+    items.nth(1).get_by_role("button", name="Remove").click()
+    expect(items).to_have_count(n_first)
+    b.get_by_role("textbox", name="Plan name").fill("Rohit’s muscle plan")
+    shot(page, "workout-edited", full=True)
+    b.locator("[data-save-plan]").click()
+    expect(page.get_by_text("Your workout plan is saved.")).to_be_visible()
+    expect(page.get_by_role("heading", name="Rohit’s muscle plan")).to_be_visible()
+    assert sql(f"select count(*) from member_workouts where member_id = '{ROHIT}' and active") == "1", "one plan to follow"
+    assert sql(f"select p.name from member_workouts w join workout_plans p on p.id = w.plan_id where w.member_id = '{ROHIT}' and w.active") == "Rohit’s muscle plan"
+    assert sql(f"select sets from workout_plan_items i join workout_plans p on p.id = i.plan_id where p.owner_member_id = '{ROHIT}' and i.day = 1 order by i.seq limit 1") == "3"
+    # Today is a training day: tick the first exercise; sets by muscle this week.
+    page.locator("main input[type=checkbox]").first.check()
+    mw = page.locator("[data-muscle-week]")
+    expect(mw).to_be_visible()
+    expect(mw).to_contain_text(re.compile(r"[1-9]\d*/\d+"))
+    shot(page, "workout-today-muscles", full=True)
+    # Back to his coach's plan, and to his own again.
+    page.get_by_role("button", name="Back to my coach’s plan").click()
+    expect(page.get_by_role("heading", name="Coach Varun’s 3-day plan")).to_be_visible()
+    page.get_by_role("button", name="Follow my own plan instead").click()
+    expect(page.get_by_role("heading", name="Rohit’s muscle plan")).to_be_visible()
+
+    # 5. His own diet plan.
+    page.get_by_role("tab", name="Diet").click()
+    dcta = page.locator("[data-own-cta='diet']")
+    expect(dcta).to_contain_text("Make your own diet plan")
+    dcta.get_by_role("button").click()
+    d = page.locator("[data-diet-builder]")
+    d.get_by_role("button", name="Build muscle").click()
+    d.get_by_role("textbox", name="Calories a day").fill("2400")
+    d.get_by_role("button", name="Breakfast").click()
+    d.get_by_role("textbox", name="Search foods (idli, paneer, egg…)").fill("idli")
+    d.locator("[data-food-results] button").first.click()
+    d.get_by_role("button", name="Lunch").click()
+    d.get_by_role("textbox", name="Search foods (idli, paneer, egg…)").fill("rajma")
+    d.locator("[data-food-results] button").first.click()
+    lunch = d.locator("[data-own-meal='Lunch']")
+    kcal_before = lunch.inner_text()
+    lunch.get_by_role("textbox").first.fill("200")
+    expect(lunch).not_to_have_text(kcal_before)
+    expect(d.locator("[data-diet-totals]")).to_contain_text("/ 2400")
+    shot(page, "diet-builder", full=True)
+    d.get_by_role("button", name="Follow this diet").click()
+    expect(page.get_by_text("Your diet plan is saved.")).to_be_visible()
+    expect(page.get_by_role("heading", name="My muscle diet")).to_be_visible()
+    expect(page.locator("main")).to_contain_text("Rajma")
+    assert sql(f"select calories from member_goals where member_id = '{ROHIT}'") == "2400"
+    assert sql(f"select quantity::int from diet_plan_items i join diet_plans p on p.id = i.plan_id where p.owner_member_id = '{ROHIT}' and i.meal = 'Lunch'") == "200"
+    shot(page, "diet-week", full=True)
+
+    # Telugu.
+    page.evaluate("localStorage.setItem('sf.lang', 'te')")
+    page.goto(BASE + "/app/plan?tab=workout")
+    expect(page.locator("[data-own-cta='workout']")).to_contain_text("నా వర్కౌట్ ప్లాన్")
+    shot(page, "telugu")
+    browser.close()
+
+sql(f"update online_slots set restricted = false where id = '{SLOTS['14:00'].split(',')[1]}'")
+errors = [e for e in errors if "favicon" not in e]
+print("\n".join(errors) if errors else "no errors")
+print("own plans e2e: ok")

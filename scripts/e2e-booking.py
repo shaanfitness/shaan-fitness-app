@@ -603,7 +603,12 @@ with sync_playwright() as p:
     expect(card.locator("[data-login-status]")).to_have_text("Login: mobile 97031 55502. Waiting for Lakshmi to choose a password.")
     card.get_by_role("button", name="Password link").click()
     expect(card.locator("[data-login-link]")).to_contain_text("/set-password/")
-    expect(card.get_by_role("link", name="Send on WhatsApp")).to_have_attribute("href", re.compile(r"^https://wa\.me/919703155502\?text=Hi%20Lakshmi"))
+    # Sent through the gym's WhatsApp; here it isn't connected, so WhatsApp on this device opens with the message (nothing queued).
+    page.evaluate("window.open = (u) => { window.__opened = u; return null }")
+    card.get_by_role("button", name="Send on WhatsApp").click()
+    expect(page.get_by_text("The gym’s WhatsApp isn’t connected")).to_be_visible()
+    assert re.match(r"^https://wa\.me/919703155502\?text=Hi%20Lakshmi", page.evaluate("window.__opened") or ""), "opens WhatsApp with the message"
+    assert psql(f"select count(*) from messages where member_id = '{lakshmi}' and channel = 'whatsapp' and body like '%/set-password/%'") == "0", "not queued twice"
     card.scroll_into_view_if_needed()
     shot(page, "dashboard-client-login", full=False)
     link = card.locator("[data-login-link]").inner_text().replace("http://127.0.0.1:5173", BASE)

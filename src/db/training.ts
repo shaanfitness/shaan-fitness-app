@@ -82,7 +82,7 @@ export async function setExerciseHidden(studioId: string, ids: string[], hidden:
 
 // Workout plans --------------------------------------------------------------------------------
 export async function listWorkoutPlans(studioId: string) {
-  return throwIf(await supabase.from('workout_plans').select('*').eq('studio_id', studioId).order('created_at', { ascending: false }).limit(2000)) as WorkoutPlan[]
+  return throwIf(await supabase.from('workout_plans').select('*').eq('studio_id', studioId).is('owner_member_id', null).order('created_at', { ascending: false }).limit(2000)) as WorkoutPlan[]
 }
 export async function getWorkoutPlan(id: string) {
   const [p, items] = await Promise.all([
@@ -112,7 +112,7 @@ export const duplicatePlan = (kind: 'workout' | 'diet', plan: string, name?: str
 
 // Diet plans -----------------------------------------------------------------------------------
 export async function listDietPlans(studioId: string) {
-  return throwIf(await supabase.from('diet_plans').select('*').eq('studio_id', studioId).order('created_at', { ascending: false }).limit(2000)) as DietPlan[]
+  return throwIf(await supabase.from('diet_plans').select('*').eq('studio_id', studioId).is('owner_member_id', null).order('created_at', { ascending: false }).limit(2000)) as DietPlan[]
 }
 export async function getDietPlan(id: string) {
   const [p, items] = await Promise.all([

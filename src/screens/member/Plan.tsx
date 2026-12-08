@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -16,6 +16,8 @@ import { n1, useTrainingLists } from '../staff/training/common'
 import { foodLogs, logFood, untickPlanItem } from '../../db/health'
 import { FoodList, ProgressBar, useAppFlag } from './Health'
 import { LatestValues, MeasurementForm, MeasurementHistory, ProgressPhotos, useMeasurements, WeightChart } from '../staff/training/progress'
+import { followPlan, myOwnPlans } from '../../db/ownPlans'
+import { DietBuilder, MuscleWeek, WorkoutBuilder } from './OwnPlans'
 
 // Member app › Plan: today's workout (tick each exercise off), the diet for each day of the week,
 // and progress (measurements, weight chart, photos). App Settings › On/Off Permission decide what shows.
@@ -42,6 +44,7 @@ function Chips<T extends string | number>({ items, value, onChange, label, mark,
 
 export default function MemberPlan() {
   const { t } = useTranslation()
+  const toastOwn = useToast()
   const me = useMe()
   const { data: studio } = useStudio()
   const app = ((studio?.settings as unknown as { app?: Record<string, unknown> })?.app ?? {}) as Record<string, unknown>
@@ -51,6 +54,15 @@ export default function MemberPlan() {
   const [tab, setTab] = useState<Tab>(asked && ['workout', 'diet', 'progress'].includes(asked) ? asked : workoutOn ? 'workout' : dietOn ? 'diet' : 'progress')
   const memberId = me.memberId ?? ''
   const plans = useQuery({ queryKey: ['member-plans', memberId], queryFn: () => memberPlans(memberId), enabled: !!memberId })
+  const own = useQuery({ queryKey: ['my-own-plans'], queryFn: myOwnPlans, enabled: !!memberId })
+  const [build, setBuild] = useState<'workout' | 'diet' | null>(null)
+  const qc = useQueryClient()
+  // One plan to follow at a time: their own, or back to their coach's.
+  const follow = useMutation({
+    mutationFn: (v: { kind: 'workout' | 'diet'; plan: string }) => followPlan(v.kind, v.plan),
+    onSuccess: async () => { await Promise.all([qc.invalidateQueries({ queryKey: ['member-plans'] }), qc.invalidateQueries({ queryKey: ['my-own-plans'] })]); toastOwn(t('own.switched')) },
+    onError: (e: Error) => toastOwn(e.message),
+  })
   if (!memberId) return <div className="px-5 pt-6"><Notice>{t('plan.noMember')}</Notice></div>
   const tabs: { v: Tab; label: string }[] = [
     ...(workoutOn ? [{ v: 'workout' as const, label: t('plan.workout') }] : []),
@@ -59,18 +71,59 @@ export default function MemberPlan() {
   ]
   const w = plans.data?.workouts.find((x) => x.active)
   const d = plans.data?.diets.find((x) => x.active)
+  const o = own.data
+  // The other plan they could follow instead of today's: their own, or their coach's last one.
+  const altW = o?.workout && !o.workout.active ? { plan: o.workout.id!, label: t('own.followMine') }
+    : o?.coach_workout && !o.coach_workout.active ? { plan: o.coach_workout.plan_id, label: t('own.backToCoach') } : null
+  const altD = o?.diet && !o.diet.active ? { plan: o.diet.id!, label: t('own.followMine') }
+    : o?.coach_diet && !o.coach_diet.active ? { plan: o.coach_diet.plan_id, label: t('own.backToCoach') } : null
   return (
     <div className="flex flex-col gap-4 px-5 pt-6 pb-6 lg:mx-auto lg:max-w-[720px]">
       <h1 className="title text-[36px]">{t('nav.plan')}</h1>
       <Chips items={tabs} value={tab} onChange={setTab} label={t('nav.plan')} />
       {plans.isLoading ? <Loading /> : plans.error ? <Notice tone="error">{(plans.error as Error).message}</Notice> : (
         <>
-          {tab === 'workout' && (w ? <WorkoutToday memberId={memberId} planId={w.plan_id} weekdays={w.weekdays} pdf={app.show_workout_pdf === true} /> : <Empty text={t('plan.noWorkout')} />)}
-          {tab === 'diet' && (d ? <DietWeek memberId={memberId} planId={d.plan_id} macros={app.show_calories_breakdown !== false} pdf={app.show_diet_pdf === true} />
-            : <><Empty text={t('plan.noDiet')} /><TodayOtherFood memberId={memberId} title={t('food.today')} /></>)}
+          {tab === 'workout' && (
+            <>
+              {w ? <WorkoutToday key={w.plan_id} memberId={memberId} planId={w.plan_id} weekdays={w.weekdays} pdf={app.show_workout_pdf === true} /> : <Empty text={t('plan.noWorkout')} />}
+              <OwnCta title={o?.workout ? t('own.editWorkout') : t('own.makeWorkout')} sub={o?.workout ? o.workout.name : t('own.workoutSub')} action={o?.workout ? t('own.edit') : t('own.start')}
+                onOpen={() => setBuild('workout')} strong={!w} kind="workout"
+                alt={altW && <button type="button" className="link-btn text-[13px]" disabled={follow.isPending} onClick={() => follow.mutate({ kind: 'workout', plan: altW.plan })}>{altW.label}</button>} />
+            </>
+          )}
+          {tab === 'diet' && (
+            <>
+              {d ? <DietWeek key={d.plan_id} memberId={memberId} planId={d.plan_id} macros={app.show_calories_breakdown !== false} pdf={app.show_diet_pdf === true} />
+                : <><Empty text={t('plan.noDiet')} /><TodayOtherFood memberId={memberId} title={t('food.today')} /></>}
+              <OwnCta title={o?.diet ? t('own.editDiet') : t('own.makeDiet')} sub={o?.diet ? o.diet.name : t('own.dietSub')} action={o?.diet ? t('own.edit') : t('own.start')}
+                onOpen={() => setBuild('diet')} strong={!d} kind="diet"
+                alt={altD && <button type="button" className="link-btn text-[13px]" disabled={follow.isPending} onClick={() => follow.mutate({ kind: 'diet', plan: altD.plan })}>{altD.label}</button>} />
+            </>
+          )}
           {tab === 'progress' && <Progress memberId={memberId} />}
         </>
       )}
+      <Sheet wide open={build !== null} onClose={() => setBuild(null)} title={build === 'diet' ? t('own.dietTitle') : t('own.workoutTitle')}>
+        {build === 'workout' && <WorkoutBuilder initial={o?.workout ?? null} onDone={() => { setBuild(null); toastOwn(t('own.saved')) }} />}
+        {build === 'diet' && <DietBuilder initial={o?.diet ?? null} onDone={() => { setBuild(null); toastOwn(t('own.savedDiet')) }} />}
+      </Sheet>
+    </div>
+  )
+}
+
+function OwnCta({ title, sub, action, onOpen, strong, kind, alt }: {
+  title: string; sub: string; action: string; onOpen: () => void; strong: boolean; kind: 'workout' | 'diet'; alt?: ReactNode
+}) {
+  return (
+    <div className={`card flex items-center justify-between gap-3 p-4 ${strong ? 'border-gold bg-accent-tint' : ''}`} data-own-cta={kind}>
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <div className="text-[15px] font-bold">{title}</div>
+        <div className="text-[13px] leading-snug text-muted">{sub}</div>
+        {alt && <div className="mt-1">{alt}</div>}
+      </div>
+      <button type="button" className={strong ? 'btn-gold btn-sm shrink-0' : 'btn btn-sm shrink-0'} onClick={onOpen} aria-label={title}>
+        <Icon name={kind === 'workout' ? 'dumbbell' : 'plate'} size={16} />{action}
+      </button>
     </div>
   )
 }
@@ -92,7 +145,7 @@ function WorkoutToday({ memberId, planId, weekdays, pdf }: { memberId: string; p
   const tick = useMutation({
     mutationFn: ({ item, done }: { item: WorkoutItem; done: boolean }) => tickExercise(memberId, item.id, today, done, item.sets),
     onMutate: ({ item, done }) => setOptimistic((o) => ({ ...o, [item.id]: done })),
-    onSuccess: async (_, { item }) => { await qc.invalidateQueries({ queryKey: ['workout-logs', memberId] }); settle(item.id) },
+    onSuccess: async (_, { item }) => { await qc.invalidateQueries({ queryKey: ['workout-logs', memberId] }); void qc.invalidateQueries({ queryKey: ['muscle-week'] }); settle(item.id) },
     onError: (e: Error, { item }) => { settle(item.id); toast(e.message) },
   })
   if (q.isLoading) return <Loading />
@@ -135,6 +188,7 @@ function WorkoutToday({ memberId, planId, weekdays, pdf }: { memberId: string; p
           })}
         </ul>
       )}
+      <MuscleWeek items={items} />
     </div>
   )
 }

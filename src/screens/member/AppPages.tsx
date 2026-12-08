@@ -8,7 +8,8 @@ import { throwIf, useStudio } from '../../db/studio'
 import { iconFor, LIVE_LINKS, sendFeedback } from '../../db/center'
 import { addressLines, mapsLink, prettyPhone, requestCallback, siteHours, telLink, useSite, whatsappLink } from '../../db/site'
 import { fmtDateTime } from '../../lib/dates'
-import { HoursList, PlanCard } from '../../site/Website'
+import { HoursList } from '../../site/Website'
+import { SalePlans } from './Plans'
 import { Notice, TextArea } from '../../components/controls'
 import { Avatar, Icon, Loading } from '../../components/ui'
 
@@ -193,24 +194,18 @@ export function AppPlans() {
   const me = useMe()
   const { t } = useTranslation()
   const app = useAppSettings()
-  const { data: site, isLoading } = useSite()
   const [msg, setMsg] = useState<string | null>(null)
   const ask = useMutation({
     mutationFn: (plan: string) => requestCallback(me.memberId!, 'plan', plan),
     onSuccess: (r, plan) => setMsg(r === 'already' ? t('app.already') : t('app.sentPlan', { plan })),
     onError: (e: Error) => setMsg(e.message),
   })
-  if (isLoading || !site) return <Loading />
   const show = app.show_membership_plans !== false
   return (
     <Page title={t('app.plans')}>
       {msg && <Notice tone="success">{msg}</Notice>}
-      {!show ? <div className="card p-5 text-[14px] text-muted">{t('app.soon')}</div> : (
-        <div className="grid gap-3 sm:grid-cols-2">
-          {site.plans.map((p) => <PlanCard key={p.id} p={p} hidePrice={app.show_membership_plans_prices === false}
-            action={<button type="button" className="btn w-full" disabled={ask.isPending} onClick={() => ask.mutate(p.name)}>{t('app.want')}</button>} />)}
-        </div>
-      )}
+      {!show ? <div className="card p-5 text-[14px] text-muted">{t('app.soon')}</div>
+        : <SalePlans busy={ask.isPending} hidePrice={app.show_membership_plans_prices === false} onWant={(name) => ask.mutate(name)} />}
     </Page>
   )
 }

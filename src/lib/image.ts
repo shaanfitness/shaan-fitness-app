@@ -45,7 +45,8 @@ function encode(c: HTMLCanvasElement, type: string, q: number) {
 }
 
 /** The picture, made small for storage. Returns the original for files that aren't pictures (or can't be read). */
-export async function packImage(file: Blob, use: ImageUse = 'photo'): Promise<Packed> {
+/** jpeg: always JPEG (the client's door photo must be a .jpg, as the server checks). */
+export async function packImage(file: Blob, use: ImageUse = 'photo', opts: { jpeg?: boolean } = {}): Promise<Packed> {
   const fallbackExt = file instanceof File ? (file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') : 'bin'
   if (typeof document === 'undefined' || !isImage(file) || /gif|svg/i.test(file.type)) return { blob: file, type: file.type, ext: fallbackExt }
   const img = await decode(file)
@@ -65,7 +66,7 @@ export async function packImage(file: Blob, use: ImageUse = 'photo'): Promise<Pa
   const out = canvas(w, h)
   if (file.type !== 'image/png') { out.ctx.fillStyle = '#fff'; out.ctx.fillRect(0, 0, w, h) }   // photos have no see-through parts
   out.ctx.drawImage(src, 0, 0, w, h)
-  let blob = await encode(out.c, 'image/webp', QUALITY.webp)
+  let blob = opts.jpeg ? null : await encode(out.c, 'image/webp', QUALITY.webp)
   let type = 'image/webp', ext: Packed['ext'] = 'webp'
   if (!blob || blob.type !== 'image/webp') {   // Safari writes PNG when asked for WebP
     const flat = canvas(w, h)   // JPEG has no see-through parts: on white

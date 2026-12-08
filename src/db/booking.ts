@@ -229,6 +229,9 @@ export interface ClientLogin {
   password_set_at: string | null; link_until: string | null
 }
 export const clientLogin = (memberId: string) => rpc<ClientLogin>('client_login', { p_member: memberId })
+/** Sends the password link through the gym's connected WhatsApp (queued like every other message). */
+export const sendClientLoginLink = (memberId: string, token: string) =>
+  rpc<{ queued: boolean; connected: boolean }>('client_login_link_send', { p_member: memberId, p_token: token, p_site: typeof window !== 'undefined' ? window.location.origin : null })
 export const clientLoginLink = (memberId: string) =>
   rpc<{ token: string; mobile: string; name: string; password_set: boolean }>('client_login_link', { p_member: memberId })
 export const saveBookingSettings = (studioId: string, p: Partial<BookingSettings>) => rpc<null>('save_booking_settings', { p_studio: studioId, p })

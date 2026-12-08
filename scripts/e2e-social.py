@@ -149,13 +149,16 @@ with sync_playwright() as p:
     # The profile.
     page.goto(BASE + "/app/community/me")
     prof = page.locator("[data-profile]")
-    expect(prof.locator("[data-stat='posts']")).to_contain_text("1")
-    expect(prof.locator("[data-stat='likes']")).to_contain_text("1")
+    me = sql("select id from members where email = 'member@example.com'")
+    posts = sql(f"select count(*) from community_posts where author_member_id = '{me}' and status = 'active' and deleted_at is null and challenge_id is null")
+    likes = sql(f"select count(*) from post_claps c join community_posts p on p.id = c.post_id where p.author_member_id = '{me}' and p.deleted_at is null")
+    expect(prof.locator("[data-stat='posts']")).to_contain_text(posts)   # the demo data has one of his posts too
+    expect(prof.locator("[data-stat='likes']")).to_contain_text(likes)
     prof.get_by_role("button", name="Edit profile").click()
     page.get_by_placeholder("Your goal, your sport, what keeps you going").fill("Training for my first 10K")
     page.get_by_role("button", name="Save").click()
     expect(prof).to_contain_text("Training for my first 10K", timeout=10000)
-    expect(prof.locator("[data-grid] button")).to_have_count(1)
+    expect(prof.locator("[data-grid] button")).to_have_count(int(posts))
     shot(page, "profile")
     browser.close()
 

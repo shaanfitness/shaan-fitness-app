@@ -1,18 +1,19 @@
 import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { addDays, format, parseISO } from 'date-fns'
 import { useMe } from '../../auth'
 import { memberHome } from '../../db/care'
 import { mapsLink, prettyPhone, requestCallback, telLink, useSite, whatsappLink } from '../../db/site'
 import { fmtClock, fmtDay, fmtTime, studioToday } from '../../lib/dates'
-import { changeMyTime, myTimes, mySession, type MyTimes } from '../../db/access'
+import { myTimes, mySession } from '../../db/access'
+import { TimesPanel } from './Times'
 import { CheckInSheet } from '../../components/CheckInSheet'
 import { initials, isoWeekday, money } from '../../lib/format'
 import { BrandMark, Icon, Loading, Sheet } from '../../components/ui'
 import { Notice } from '../../components/controls'
-import { PlanCard } from '../../site/Website'
+import { SalePlans } from './Plans'
 import { LangToggle } from '../../site/chrome'
 import { useStudio } from '../../db/studio'
 import { useTheme } from '../../theme'
@@ -356,22 +357,11 @@ function SessionCard() {
 // the reminders follow it). Opens by itself from the door's "Change my start time" (/app?times=1).
 function TimeCard() {
   const { t } = useTranslation()
-  const qc = useQueryClient()
   const [params, setParams] = useSearchParams()
   const q = useQuery({ queryKey: ['my-times'], queryFn: myTimes, retry: false })
   const [open, setOpen] = useState(() => params.get('times') === '1')
-  const [msg, setMsg] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
-  const move = useMutation({
-    mutationFn: changeMyTime,
-    onSuccess: (d: MyTimes) => {
-      qc.setQueryData(['my-times'], d)
-      void qc.invalidateQueries({ queryKey: ['memberHome'] })
-      setMsg({ tone: 'success', text: t('times.moved', { time: fmtClock(d.start) }) })
-    },
-    onError: (e: Error) => setMsg({ tone: 'error', text: e.message }),
-  })
   const close = () => {
-    setOpen(false); setMsg(null)
+    setOpen(false)
     if (params.get('times')) { const next = new URLSearchParams(params); next.delete('times'); setParams(next, { replace: true }) }
   }
   const d = q.data
@@ -387,29 +377,7 @@ function TimeCard() {
         {others.length > 0 && <button type="button" className="btn btn-sm" onClick={() => setOpen(true)}>{t('times.change')}</button>}
       </div>
       <Sheet open={open} onClose={close} title={t('times.sheet')}>
-        <div className="flex flex-col gap-3" data-times-sheet>
-          <p className="m-0 text-[14px] leading-relaxed text-muted">{t('times.sub')}</p>
-          {d.trained_today && <Notice>{t('times.trained')}</Notice>}
-          {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
-          {others.length === 0 && <Notice>{t('times.none')}</Notice>}
-          <ul className="m-0 flex list-none flex-col gap-2 p-0">
-            {d.options.map((o) => {
-              const full = !o.current && (o.left ?? 0) <= 0
-              return (
-                <li key={o.id} className={`card flex items-center justify-between gap-3 p-3.5 ${o.current ? 'border-gold' : ''}`} data-time={o.start}>
-                  <div className="min-w-0">
-                    <div className="text-[16px] font-bold">{fmtClock(o.start)} – {fmtClock(o.end)}</div>
-                    <div className="text-[13px] text-muted">{o.current ? t('times.current') : full ? t('times.full') : t('times.left', { count: o.left ?? 0 })}</div>
-                  </div>
-                  {!o.current && (
-                    <button type="button" className="btn-gold btn-sm" disabled={full || d.trained_today || move.isPending}
-                      onClick={() => { setMsg(null); move.mutate(o.id) }}>{t('times.move', { time: fmtClock(o.start) })}</button>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-        </div>
+        <TimesPanel d={d} />
       </Sheet>
     </div>
   )
@@ -443,16 +411,10 @@ function Welcome({ memberId }: { memberId: string }) {
           {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
         </div>
       </section>
-      {site && site.plans.length > 0 && app.show_membership_plans !== false && (
+      {app.show_membership_plans !== false && (
         <section aria-labelledby="plans-h" className="flex flex-col gap-3 px-5 pt-6">
           <h2 id="plans-h" className="eyebrow">{t('app.plans')}</h2>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {site.plans.map((p) => (
-              <PlanCard key={p.id} p={p} hidePrice={app.show_membership_plans_prices === false} action={
-                <button type="button" className="btn w-full" disabled={ask.isPending} onClick={() => ask.mutate({ what: 'plan', plan: p.name })}>{t('app.want')}</button>
-              } />
-            ))}
-          </div>
+          <SalePlans busy={ask.isPending} hidePrice={app.show_membership_plans_prices === false} onWant={(plan) => ask.mutate({ what: 'plan', plan })} />
         </section>
       )}
       {s && phone && (

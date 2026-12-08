@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { clientLogin, clientLoginLink } from '../db/booking'
+import { clientLogin, clientLoginLink, sendClientLoginLink } from '../db/booking'
 import { clientSetPassword } from '../db/access'
 import { fmtDateTime } from '../lib/dates'
 import { waLink } from '../lib/format'
@@ -19,7 +19,7 @@ export function ClientLoginCard({ memberId, name }: { memberId: string; name: st
   const qc = useQueryClient()
   const toast = useToast()
   const q = useQuery({ queryKey: ['client-login', memberId], queryFn: () => clientLogin(memberId) })
-  const [link, setLink] = useState<{ url: string; mobile: string; first: string } | null>(null)
+  const [link, setLink] = useState<{ url: string; mobile: string; first: string; token: string } | null>(null)
   const [pw, setPw] = useState<string | null>(null)
   const setPassword = useMutation({
     mutationFn: () => clientSetPassword(memberId, pw ?? ''),
@@ -28,7 +28,7 @@ export function ClientLoginCard({ memberId, name }: { memberId: string; name: st
   const make = useMutation({
     mutationFn: () => clientLoginLink(memberId),
     onSuccess: (r) => {
-      setLink({ url: `${window.location.origin}/set-password/${r.token}`, mobile: r.mobile, first: r.name })
+      setLink({ url: `${window.location.origin}/set-password/${r.token}`, mobile: r.mobile, first: r.name, token: r.token })
       void qc.invalidateQueries({ queryKey: ['client-login', memberId] })
     },
   })
@@ -38,6 +38,14 @@ export function ClientLoginCard({ memberId, name }: { memberId: string; name: st
     : l.state === 'new' ? `Login: mobile ${pretty(l.mobile)}. Waiting for ${name.split(' ')[0]} to choose a password.`
     : `Signs in with mobile ${pretty(l.mobile)}${l.password_set_at ? `. Password chosen ${fmtDateTime(l.password_set_at)}` : ''}.`
   const message = link ? `Hi ${link.first}, here is your Shaan Fitness app link. Open it, choose your password, and sign in with your mobile number. It works once, for 3 days: ${link.url}` : ''
+  // Through the gym's connected WhatsApp; without one, WhatsApp on this device opens with the message ready.
+  const send = useMutation({
+    mutationFn: () => sendClientLoginLink(memberId, link!.token),
+    onSuccess: (r) => {
+      if (r.connected) toast(r.queued ? 'Sent on the gym’s WhatsApp' : 'Already sent on the gym’s WhatsApp')
+      else { toast('The gym’s WhatsApp isn’t connected (WhatsApp › QR Manager). Opening WhatsApp on this device.'); window.open(waLink(link!.mobile, message), '_blank', 'noopener') }
+    },
+  })
   const copy = () => { if (link) { void navigator.clipboard?.writeText(link.url); toast('Password link copied') } }
 
   return (
@@ -69,12 +77,13 @@ export function ClientLoginCard({ memberId, name }: { memberId: string; name: st
       )}
       {setPassword.error && <Notice tone="error">{(setPassword.error as Error).message}</Notice>}
       {make.error && <Notice tone="error">{(make.error as Error).message}</Notice>}
+      {send.error && <Notice tone="error">{(send.error as Error).message}</Notice>}
       {link && (
         <div className="flex flex-col gap-2 rounded-xl border border-line bg-surface-2 p-3">
           <code className="text-[12px] break-all" data-login-link>{link.url}</code>
           <p className="m-0 text-[12px] text-muted">Works once, for 3 days. Send it to the client; it opens their app with the password they choose.</p>
           <div className="flex flex-wrap gap-2">
-            <a className="btn btn-sm no-underline" href={waLink(link.mobile, message)} target="_blank" rel="noreferrer"><Icon name="whatsapp" size={14} />Send on WhatsApp</a>
+            <button type="button" className="btn btn-sm" onClick={() => send.mutate()} disabled={send.isPending} data-send-link><Icon name="whatsapp" size={14} />{send.isPending ? 'Sending…' : 'Send on WhatsApp'}</button>
             <button type="button" className="btn btn-sm" onClick={copy}><Icon name="copy" size={14} />Copy link</button>
           </div>
         </div>
