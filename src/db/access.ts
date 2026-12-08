@@ -48,15 +48,23 @@ export async function uploadSelfie(studioId: string, memberId: string, file: Blo
 
 // The door QR --------------------------------------------------------------------------------------------------------------
 export interface DoorResult {
-  ok: boolean; reason?: 'signin' | 'code' | 'location' | 'far' | 'unknown' | 'details' | 'membership'; message?: string
+  ok: boolean; reason?: 'signin' | 'code' | 'location' | 'far' | 'unknown' | 'details' | 'membership' | 'time'; message?: string
   name?: string; kind?: 'member' | 'staff'; checked_in_at?: string; op?: string | null; door?: boolean; missing?: string[]
+  /** reason 'time': their start time today (or their usual one), when the door opens for them, and the request the desk sees. */
+  start?: string; from?: string; to?: string; today?: boolean; request?: string; can_change?: boolean
 }
 export const doorInfo = (code: string) => publicRpc<{ studio: string; near: boolean } | null>('door_info', { p_code: code })
 export const doorCheckIn = (p: { code: string; lat?: number; lng?: number; accuracy?: number }) => rpc<DoorResult>('door_check_in', { p })
+/** Waiting at the door outside their time: whether the front desk let them in. */
+export const doorRequestStatus = (id: string) => rpc<{ status: 'waiting' | 'let_in' | 'declined'; op: string | null } | null>('door_request_status', { p_request: id })
+export interface DoorWaiting { id: string; member_id: string; name: string; phone: string | null; detail: string | null; at: string }
+export const doorWaiting = (studioId: string) => rpc<DoorWaiting[]>('door_waiting', { p_studio: studioId })
+export const doorAnswer = (id: string, letIn: boolean) => rpc<{ status: string; op: string | null; door: boolean }>('door_answer', { p_request: id, p_let_in: letIn })
 export const doorStatus = (op: string) => rpc<{ status: string; result: string | null; return_code: number | null } | null>('door_status', { p_op: op })
 export interface DoorAdmin {
   code: string | null; open_seconds: number; command: string | null; near_meters: number | null; lat: number | null; lng: number | null
   device_id: string | null; session_reminder: boolean; reminder_minutes: number; session_minutes: number
+  window: boolean; early_minutes: number; late_minutes: number; start_reminder: boolean; start_minutes: number; miss_you: boolean
   devices: { id: string; name: string; serial: string; last_seen_at: string | null }[]
   recent: { at: string; status: string; result: string | null; return_code: number | null; name: string | null; kind: string | null }[]
 }
@@ -67,3 +75,9 @@ export const doorUrl = (code: string) => `${typeof window !== 'undefined' ? wind
 
 // The session timer ----------------------------------------------------------------------------------------------------------
 export const mySession = () => rpc<{ checked_in_at: string; ends_at: string; remind_minutes: number } | null>('my_session')
+
+// Start times: the client's own, and the ones with the same price they can move to ------------------------------------------
+export interface TimeOption { id: string; label: string; start: string; end: string; current: boolean; left: number | null }
+export interface MyTimes { subscription_id: string; ends: string; start: string; end: string; name: string; trained_today: boolean; options: TimeOption[] }
+export const myTimes = () => rpc<MyTimes | null>('my_times')
+export const changeMyTime = (slotId: string) => rpc<MyTimes>('change_my_time', { p_slot: slotId })

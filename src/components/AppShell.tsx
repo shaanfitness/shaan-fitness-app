@@ -11,6 +11,7 @@ import { useAccess } from '../access'
 import type { Role } from '../db/types'
 import { Avatar, BrandMark, Icon } from './ui'
 import { staffBookingLinks } from '../db/booking'
+import { DoorWaiting } from './DoorWaiting'
 
 interface BarItem { to: string; label: string; icon: string }
 
@@ -207,6 +208,7 @@ export function AppShell() {
           </NavLink>
         ))}
       </nav>
+      {(me.role === 'owner' || me.role === 'front_desk') && <DoorWaiting studioId={me.studioId} />}
     </div>
   )
 }

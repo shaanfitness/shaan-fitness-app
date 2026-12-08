@@ -144,6 +144,14 @@ const en = {
     cancelledToast: 'Booking cancelled', liveNow: 'Live', everyDay: 'Every day', join: 'Join now',
     blocked: { gender: 'Not for your group', no_membership: 'Your membership doesn’t include this class', frozen: 'Your membership is frozen that day' },
   },
+  // Member app: their start time, and moving to another with the same price.
+  times: {
+    title: 'Your start time', change: 'Change', sheet: 'Change your start time',
+    sub: 'These times cost the same as yours did when you bought your plan, so you can move to any of them while seats are free. For other times, ask the front desk: that time’s price applies.',
+    current: 'Your time', left_one: '1 seat left', left_other: '{{count}} seats left', full: 'Full', move: 'Move to {{time}}',
+    moved: 'Your start time is now {{time}}.', trained: 'You’ve trained today. You can change your start time from tomorrow.',
+    none: 'No other time costs the same as yours right now. Ask the front desk.', until: 'Until {{date}}',
+  },
   door: {
     title: 'Check in', checking: 'Checking you in…', opening: 'Welcome, {{name}}! The door is opening.', opened: 'The door is open. Have a great session!',
     noDoor: 'You are checked in. Ask the front desk to open the door.', slow: 'The door hasn’t answered yet. If it stays shut, ask the front desk.',
@@ -154,6 +162,15 @@ const en = {
     session: 'Session ends at {{time}}', left: '{{n}} min left', ended: 'Your session time is over', inGym: 'You’re checked in',
 
     far: 'You need to be at the gym to open the door.', located: 'Your location is needed',
+    // Outside the client's start time: a pop-up to call the front desk, who can let them in.
+    time: {
+      title: 'Not your start time', titleNone: 'No session today',
+      sub: 'Your start time is {{start}}. The door opens for you from {{from}} to {{to}}.',
+      subNone: 'Your plan has no session today. Your start time is {{start}}.',
+      call: 'To come in now, call the front desk. They can let you in from their screen.',
+      callDesk: 'Call the front desk', waiting: 'Waiting for the front desk…', letIn: 'The front desk let you in.',
+      declined: 'The front desk couldn’t let you in now.', change: 'Change my start time', ok: 'OK',
+    },
     // Pop-ups when the door is only for phones at the gym (Door QR › Only phones at the gym).
     loc: {
       askTitle: 'Allow your location', askSub: 'The door opens only for phones at the gym. We check your location once, when you scan, and don’t keep it.',
@@ -436,6 +453,13 @@ const te: typeof en = {
     cancelledToast: 'బుకింగ్ రద్దయింది', liveNow: 'లైవ్', everyDay: 'ప్రతిరోజు', join: 'ఇప్పుడు చేరండి',
     blocked: { gender: 'మీ గ్రూప్‌కు కాదు', no_membership: 'మీ మెంబర్‌షిప్‌లో ఈ క్లాస్ లేదు', frozen: 'ఆ రోజు మీ మెంబర్‌షిప్ ఫ్రీజ్‌లో ఉంది' },
   },
+  times: {
+    title: 'మీ ప్రారంభ సమయం', change: 'మార్చండి', sheet: 'మీ ప్రారంభ సమయం మార్చండి',
+    sub: 'మీరు ప్లాన్ కొన్నప్పుడు ఈ సమయాల ధర మీ సమయం ధరతో సమానం, కాబట్టి సీట్లు ఉన్నంత వరకు వీటిలో దేనికైనా మారవచ్చు. ఇతర సమయాలకు ఫ్రంట్ డెస్క్‌ను అడగండి: ఆ సమయం ధర వర్తిస్తుంది.',
+    current: 'మీ సమయం', left_one: '1 సీటు మిగిలి ఉంది', left_other: '{{count}} సీట్లు మిగిలి ఉన్నాయి', full: 'నిండిపోయింది', move: '{{time}} కు మారండి',
+    moved: 'మీ ప్రారంభ సమయం ఇప్పుడు {{time}}.', trained: 'మీరు ఈ రోజు ట్రైన్ చేశారు. రేపటి నుంచి మీ ప్రారంభ సమయం మార్చవచ్చు.',
+    none: 'ప్రస్తుతం మీ సమయం ధరతో సమానమైన వేరే సమయం లేదు. ఫ్రంట్ డెస్క్‌ను అడగండి.', until: '{{date}} వరకు',
+  },
   door: {
     title: 'చెక్ ఇన్', checking: 'చెక్ ఇన్ చేస్తోంది…', opening: 'స్వాగతం, {{name}}! డోర్ తెరుచుకుంటోంది.', opened: 'డోర్ తెరుచుకుంది. మంచి సెషన్ అవ్వాలి!',
     noDoor: 'మీరు చెక్ ఇన్ అయ్యారు. డోర్ తెరవమని ఫ్రంట్ డెస్క్‌ని అడగండి.', slow: 'డోర్ ఇంకా స్పందించలేదు. మూసే ఉంటే ఫ్రంట్ డెస్క్‌ని అడగండి.',
@@ -446,6 +470,14 @@ const te: typeof en = {
     session: 'సెషన్ {{time}} కు ముగుస్తుంది', left: '{{n}} నిమిషాలు మిగిలాయి', ended: 'మీ సెషన్ సమయం ముగిసింది', inGym: 'మీరు చెక్ ఇన్ అయ్యారు',
 
     far: 'డోర్ తెరవడానికి మీరు జిమ్ వద్ద ఉండాలి.', located: 'మీ లొకేషన్ అవసరం',
+    time: {
+      title: 'ఇది మీ సమయం కాదు', titleNone: 'ఈ రోజు మీకు సెషన్ లేదు',
+      sub: 'మీ ప్రారంభ సమయం {{start}}. మీ కోసం డోర్ {{from}} నుంచి {{to}} వరకు తెరుచుకుంటుంది.',
+      subNone: 'మీ ప్లాన్‌లో ఈ రోజు సెషన్ లేదు. మీ ప్రారంభ సమయం {{start}}.',
+      call: 'ఇప్పుడే లోపలికి రావాలంటే ఫ్రంట్ డెస్క్‌కు కాల్ చేయండి. వాళ్ళు తమ స్క్రీన్ నుంచి మిమ్మల్ని లోపలికి పంపగలరు.',
+      callDesk: 'ఫ్రంట్ డెస్క్‌కు కాల్ చేయండి', waiting: 'ఫ్రంట్ డెస్క్ కోసం వేచి ఉంది…', letIn: 'ఫ్రంట్ డెస్క్ మిమ్మల్ని లోపలికి పంపింది.',
+      declined: 'ఫ్రంట్ డెస్క్ ఇప్పుడు లోపలికి పంపలేకపోయింది.', change: 'నా ప్రారంభ సమయం మార్చండి', ok: 'సరే',
+    },
     loc: {
       askTitle: 'మీ లొకేషన్‌కు అనుమతి ఇవ్వండి', askSub: 'జిమ్ వద్ద ఉన్న ఫోన్లకే డోర్ తెరుచుకుంటుంది. మీరు స్కాన్ చేసినప్పుడు ఒక్కసారి మాత్రమే మీ లొకేషన్ చూస్తాం, దాన్ని దాచుకోము.',
       askPick: 'తర్వాత వచ్చే పాప్-అప్‌లో ఇది ఎంచుకోండి:', allow: 'లొకేషన్‌కు అనుమతి ఇవ్వండి', done: 'అయింది, మళ్ళీ ప్రయత్నించండి',

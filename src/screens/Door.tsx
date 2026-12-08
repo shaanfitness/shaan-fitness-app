@@ -3,7 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { homeFor, startAuth, useAuth } from '../auth'
-import { doorCheckIn, doorInfo, doorStatus, type DoorResult } from '../db/access'
+import { doorCheckIn, doorInfo, doorRequestStatus, doorStatus, type DoorResult } from '../db/access'
+import { telLink, useSite } from '../db/site'
 import { fmtTime } from '../lib/dates'
 import { Notice } from '../components/controls'
 import { BrandMark, Icon } from '../components/ui'
@@ -17,6 +18,57 @@ import { locate, locationPermission, onVpn, phoneKind, type Spot } from '../lib/
 // approximate, or the phone is on a VPN, the pop-up says how to fix that on this phone, then tries again.
 
 export const NEXT_KEY = 'sf.next'
+
+// Outside their start time: the phone buzzes and a pop-up asks them to call the front desk, whose screen shows them
+// waiting with "Let in". While it is open, the page checks every few seconds whether they were let in.
+function TimeGate({ res, onLetIn, onClose }: { res: DoorResult; onLetIn: (op: string | null) => void; onClose: () => void }) {
+  const { t } = useTranslation()
+  const site = useSite()
+  const ref = useRef<HTMLDialogElement>(null)
+  const [answer, setAnswer] = useState<'waiting' | 'declined'>('waiting')
+  useEffect(() => {
+    const d = ref.current
+    if (d && !d.open) d.showModal()
+    try { navigator.vibrate?.([250, 120, 250, 120, 400]) } catch { /* no vibration on this phone */ }
+    return () => { if (d?.open) d.close() }
+  }, [])
+  useEffect(() => {
+    if (!res.request) return
+    let live = true
+    let n = 0
+    const look = async () => {
+      if (!live) return
+      n++
+      const s = await doorRequestStatus(res.request!).catch(() => null)
+      if (!live) return
+      if (s?.status === 'let_in') { onLetIn(s.op); return }
+      if (s?.status === 'declined') { setAnswer('declined'); return }
+      if (n < 200) window.setTimeout(() => { void look() }, 3000)   // about 10 minutes
+    }
+    void look()
+    return () => { live = false }
+  }, [res.request]) // eslint-disable-line react-hooks/exhaustive-deps
+  const tel = telLink(site.data?.studio.mobile ?? '+919642467896')
+  return (
+    <dialog ref={ref} onCancel={(e) => { e.preventDefault(); onClose() }} aria-labelledby="time-h" aria-describedby="time-sub" data-gate="time"
+      className="m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-y-auto rounded-t-[22px] border border-line bg-surface p-0 text-left text-ink backdrop:bg-black/70 sm:m-auto sm:max-w-[440px] sm:rounded-[22px]">
+      <div className="flex flex-col gap-4 px-5 pt-6 pb-6">
+        <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-amber/15 text-amber"><Icon name="clock" size={28} /></span>
+        <h2 id="time-h" className="title m-0 text-[26px]">{res.today ? t('door.time.title') : t('door.time.titleNone')}</h2>
+        <p id="time-sub" className="m-0 text-[15px] leading-relaxed text-ink-soft">
+          {res.today ? t('door.time.sub', { start: res.start, from: res.from, to: res.to }) : t('door.time.subNone', { start: res.start })}
+        </p>
+        <p className="m-0 text-[15px] font-semibold">{t('door.time.call')}</p>
+        {tel && <a href={tel} className="btn-gold flex min-h-[54px] w-full items-center justify-center gap-2 text-[15px] no-underline" autoFocus><Icon name="phone" size={18} />{t('door.time.callDesk')}</a>}
+        <p className="m-0 flex items-center gap-2 text-[14px] text-muted" role="status" data-answer={answer}>
+          {answer === 'waiting' ? <><span className="h-3 w-3 animate-pulse rounded-full bg-amber" aria-hidden="true" />{t('door.time.waiting')}</> : t('door.time.declined')}
+        </p>
+        {res.can_change && <Link to="/app?times=1" className="btn min-h-12 w-full no-underline">{t('door.time.change')}</Link>}
+        <button type="button" className="btn min-h-12 w-full" onClick={onClose}>{t('door.time.ok')}</button>
+      </div>
+    </dialog>
+  )
+}
 
 type Gate = 'ask' | 'blocked' | 'off' | 'precise' | 'vpn'
 /** A far-off answer this vague is the phone's approximate location (or a VPN's), not the person's real place. */
@@ -76,6 +128,8 @@ export default function Door() {
   const [res, setRes] = useState<DoorResult | null>(null)
   const [door, setDoor] = useState<'waiting' | 'open' | 'slow' | 'none'>('waiting')
   const [gate, setGate] = useState<Gate | null>(null)
+  const [timeOpen, setTimeOpen] = useState(false)
+  const [byDesk, setByDesk] = useState(false)
   const ran = useRef(false)
   useEffect(() => { void startAuth(); try { sessionStorage.removeItem(NEXT_KEY) } catch { /* nothing kept */ } }, [])
 
@@ -110,6 +164,7 @@ export default function Door() {
       if (!r.ok && r.reason === 'far') { setRes({ ...r, message: t('door.far') }); setState('done'); return }
       setRes(r)
       if (r.ok && !r.door) setDoor('none')
+      if (!r.ok && r.reason === 'time') setTimeOpen(true)
     } catch (e) {
       setRes({ ok: false, message: (e as Error).message })
     }
@@ -171,6 +226,7 @@ export default function Door() {
               </span>
               <h1 className="headline m-0 text-[30px]">{door === 'open' ? t('door.opened') : t('door.opening', { name: first })}</h1>
               {res.checked_in_at && <p className="m-0 text-[14px] text-muted">{t('door.checkedAt', { time: fmtTime(res.checked_in_at) })}</p>}
+              {byDesk && <p className="m-0 text-[14px] font-semibold text-green" data-by-desk>{t('door.time.letIn')}</p>}
               {door === 'none' && <Notice>{t('door.noDoor')}</Notice>}
               {door === 'slow' && <Notice tone="warn">{t('door.slow')}</Notice>}
               <Link to={homeFor(user.role)} className="btn min-h-12 w-full no-underline">{t('door.openApp')}</Link>
@@ -183,11 +239,18 @@ export default function Door() {
               {res?.reason === 'membership' && <Link to="/app/plans" className="btn-gold min-h-12 w-full no-underline">{t('door.renew')}</Link>}
               {(res?.reason === 'location' || res?.reason === 'far' || !res?.reason) && <button type="button" className="btn-gold min-h-12 w-full" onClick={() => { void run(false, true) }}>{t('door.retry')}</button>}
               {res?.reason === 'signin' && <button type="button" className="btn-gold min-h-12 w-full" onClick={signIn}>{t('door.signIn')}</button>}
+              {res?.reason === 'time' && <button type="button" className="btn-gold min-h-12 w-full" onClick={() => setTimeOpen(true)}>{t('door.time.callDesk')}</button>}
               <Link to={homeFor(user.role)} className="btn min-h-12 w-full no-underline">{t('door.openApp')}</Link>
             </>
           )}
       </div>
       {gate && user && <LocationGate key={gate} gate={gate} home={homeFor(user.role)} onGo={() => { void run(true) }} />}
+      {timeOpen && res?.reason === 'time' && (
+        <TimeGate res={res} onClose={() => setTimeOpen(false)} onLetIn={(op) => {
+          setTimeOpen(false); setByDesk(true); setDoor(op ? 'waiting' : 'none')
+          setRes({ ok: true, name: user?.name, kind: 'member', op, door: !!op, checked_in_at: new Date().toISOString() })
+        }} />
+      )}
     </div>
   )
 }

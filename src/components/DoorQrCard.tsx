@@ -156,6 +156,26 @@ export function DoorQrCard({ studioId, owner, gym }: { studioId: string; owner: 
               <Checkbox label="Remind clients on WhatsApp and in the app when their session is about to end" checked={d.session_reminder} onChange={(v) => save.mutate({ session_reminder: v })} />
               <BlurField id="door-len" label="Usual session length (minutes, when the plan has no time slot)" value={String(d.session_minutes)} min={30} max={240} onSave={(n) => save.mutate({ session_minutes: n })} />
               <BlurField id="door-cmd" label="Device command (advanced)" hint="Leave empty for the usual “CONTROL DEVICE 010101<seconds>”." value={d.command ?? ''} text onSave={(v) => save.mutate({ command: v })} />
+              <div className="flex flex-col gap-3 rounded-xl border border-line p-4 sm:col-span-3" data-door-times>
+                <Checkbox label="Clients come in only around their start time (at another time, they’re asked to call the front desk)" checked={d.window}
+                  onChange={(v) => save.mutate({ window: v })} />
+                {d.window && (
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                    <BlurField id="door-early" label="Door opens (minutes before the start)" value={String(d.early_minutes)} min={0} max={60} onSave={(n) => save.mutate({ early_minutes: n })} />
+                    <BlurField id="door-late" label="Door closes (minutes after the start)" value={String(d.late_minutes)} min={5} max={90} onSave={(n) => save.mutate({ late_minutes: n })} />
+                    <p className="m-0 self-center text-[13px] text-muted">
+                      A {d.early_minutes + d.late_minutes}-minute window. Elite and VIP clients can come in until 30 minutes before their coaching window closes.
+                      Coming back during a session they started is always fine. Clients waiting at the door show at the bottom of every dashboard page with “Let in”.
+                    </p>
+                  </div>
+                )}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <Checkbox label="Remind clients on WhatsApp and in the app before their session starts" checked={d.start_reminder} onChange={(v) => save.mutate({ start_reminder: v })} />
+                  {d.start_reminder && <BlurField id="door-start" label="Start reminder (minutes before the start)" value={String(d.start_minutes)} min={10} max={180} onSave={(n) => save.mutate({ start_minutes: n })} />}
+                  <Checkbox label="“We miss you” after 3 missed training days in a row (a second message and a call for the desk after 7)" checked={d.miss_you}
+                    onChange={(v) => save.mutate({ miss_you: v })} />
+                </div>
+              </div>
               <div className="flex flex-col gap-3 sm:col-span-3" data-door-place>
                 <Checkbox label="Only phones at the gym (uses the phone’s location)" checked={d.near_meters != null}
                   onChange={(v) => { if (v) here(); else { setPlaceOpen(false); setPlaceNote(null); save.mutate({ near_meters: null }) } }} />

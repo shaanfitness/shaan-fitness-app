@@ -1,0 +1,670 @@
+-- Shaan Fitness · part 29: start times.
+--
+-- * Before a client's session starts (30 minutes, setting) they get a WhatsApp and a notice in the app, as they do
+--   before it ends.
+-- * The door QR lets a client in only around their start time: from 15 minutes before to 15 minutes after (settings),
+--   or while their session is still on after they came in. At another time the app says so and asks them to call the
+--   front desk; the desk sees them waiting (Biometric Manager › Door QR, and the notifications) and can let them in.
+-- * A client can move to another start time that cost the same as theirs when they bought their plan (for their plan
+--   length), while seats are free, until the plan ends. Times that cost the same only later, or that cost something
+--   else, go through the front desk at that time's price. The times are kept with the plan when it is sold.
+-- * A client who misses three training days in a row gets a warm, encouraging WhatsApp and app notice (once each time);
+--   after seven, a second one, and the front desk gets a call to make.
+-- * Only Day Club and the coaching programs are sold: the 5AM Club (and Evening) are off the website, and the old
+--   general plans (Signature, Strengthening, …) are off the app and the desk's plan list. Their members keep their plans.
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- 1. Settings (Biometric Manager › Door QR)
+-- ---------------------------------------------------------------------------------------------------------------------
+create or replace function app.door_settings(p_studio uuid)
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select '{"code": null, "open_seconds": 5, "command": null, "near_meters": null, "lat": null, "lng": null, "device_id": null,
+           "session_reminder": true, "reminder_minutes": 10, "session_minutes": 90,
+           "window": true, "early_minutes": 15, "late_minutes": 15, "start_reminder": true, "start_minutes": 30,
+           "miss_you": true, "miss_you_from": null}'::jsonb
+         || coalesce(s.settings->'door', '{}'::jsonb)
+  from public.studios s where s.id = p_studio;
+$$;
+
+create or replace function public.save_door(p_studio uuid, p jsonb)
+returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+declare v jsonb := coalesce((select settings->'door' from public.studios where id = p_studio), '{}'::jsonb); k text;
+begin
+  if not app.is_owner(p_studio) then raise exception 'Only the owner can change the door QR'; end if;
+  for k in select jsonb_object_keys(p) loop
+    if k not in ('new_code', 'off', 'open_seconds', 'command', 'near_meters', 'lat', 'lng', 'device_id', 'session_reminder', 'reminder_minutes',
+                 'session_minutes', 'window', 'early_minutes', 'late_minutes', 'start_reminder', 'start_minutes', 'miss_you') then
+      raise exception 'Unknown setting: %', k;
+    end if;
+  end loop;
+  if coalesce((p->>'new_code')::boolean, false) then
+    v := v || jsonb_build_object('code', substr(replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', ''), 1, 20));
+  end if;
+  if coalesce((p->>'off')::boolean, false) then v := v || '{"code": null}'::jsonb; end if;
+  if p ? 'open_seconds' then
+    if coalesce((p->>'open_seconds')::int, 0) not between 1 and 30 then raise exception 'The door opens for 1 to 30 seconds'; end if;
+    v := v || jsonb_build_object('open_seconds', (p->>'open_seconds')::int);
+  end if;
+  if p ? 'command' then
+    if nullif(trim(coalesce(p->>'command', '')), '') is not null and trim(p->>'command') !~ '^(CONTROL DEVICE [0-9A-Fa-f]{8,20}|AC_UNLOCK|[A-Z_ ]{3,40}[0-9A-Fa-f ]{0,24})$' then
+      raise exception 'That doesn''t look like a device command';
+    end if;
+    v := v || jsonb_build_object('command', nullif(trim(coalesce(p->>'command', '')), ''));
+  end if;
+  if p ? 'near_meters' then
+    if p->>'near_meters' is not null and (p->>'near_meters')::int not between 50 and 2000 then raise exception 'Near the gym: 50 to 2000 metres, or off'; end if;
+    v := v || jsonb_build_object('near_meters', (p->>'near_meters')::int, 'lat', (p->>'lat')::numeric, 'lng', (p->>'lng')::numeric);
+    if p->>'near_meters' is not null and (p->>'lat' is null or p->>'lng' is null) then raise exception 'Save the gym''s location first (open this page at the gym)'; end if;
+  end if;
+  if p ? 'device_id' then v := v || jsonb_build_object('device_id', nullif(p->>'device_id', '')); end if;
+  if p ? 'session_reminder' then v := v || jsonb_build_object('session_reminder', coalesce((p->>'session_reminder')::boolean, true)); end if;
+  if p ? 'reminder_minutes' then
+    if coalesce((p->>'reminder_minutes')::int, 0) not between 2 and 30 then raise exception 'Remind 2 to 30 minutes before'; end if;
+    v := v || jsonb_build_object('reminder_minutes', (p->>'reminder_minutes')::int);
+  end if;
+  if p ? 'session_minutes' then
+    if coalesce((p->>'session_minutes')::int, 0) not between 30 and 240 then raise exception 'A session is 30 to 240 minutes'; end if;
+    v := v || jsonb_build_object('session_minutes', (p->>'session_minutes')::int);
+  end if;
+  if p ? 'window' then v := v || jsonb_build_object('window', coalesce((p->>'window')::boolean, true)); end if;
+  if p ? 'early_minutes' then
+    if coalesce((p->>'early_minutes')::int, -1) not between 0 and 60 then raise exception 'The door opens 0 to 60 minutes before the start time'; end if;
+    v := v || jsonb_build_object('early_minutes', (p->>'early_minutes')::int);
+  end if;
+  if p ? 'late_minutes' then
+    if coalesce((p->>'late_minutes')::int, 0) not between 5 and 90 then raise exception 'The door stays open 5 to 90 minutes after the start time'; end if;
+    v := v || jsonb_build_object('late_minutes', (p->>'late_minutes')::int);
+  end if;
+  if p ? 'start_reminder' then v := v || jsonb_build_object('start_reminder', coalesce((p->>'start_reminder')::boolean, true)); end if;
+  if p ? 'start_minutes' then
+    if coalesce((p->>'start_minutes')::int, 0) not between 10 and 180 then raise exception 'Remind 10 to 180 minutes before the start'; end if;
+    v := v || jsonb_build_object('start_minutes', (p->>'start_minutes')::int);
+  end if;
+  if p ? 'miss_you' then
+    v := v || jsonb_build_object('miss_you', coalesce((p->>'miss_you')::boolean, true));
+    -- Counted from the day it is turned on, so old gaps don't send anything.
+    if coalesce((p->>'miss_you')::boolean, true) and not coalesce((app.door_settings(p_studio)->>'miss_you')::boolean, true) then
+      v := v || jsonb_build_object('miss_you_from', app.today(p_studio));
+    end if;
+  end if;
+  update public.studios set settings = jsonb_set(settings, '{door}', v) where id = p_studio;
+  return app.door_settings(p_studio);
+end $$;
+revoke all on function public.save_door(uuid, jsonb) from public, anon;
+grant execute on function public.save_door(uuid, jsonb) to authenticated;
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- 2. The client's start time at the door
+-- ---------------------------------------------------------------------------------------------------------------------
+-- Minutes since midnight, for windows that never wrap round midnight.
+create or replace function app.minute_of(t time)
+returns int language sql immutable as $$ select (extract(hour from t) * 60 + extract(minute from t))::int $$;
+
+create or replace function app.minute_text(p int)
+returns text language sql immutable as $$ select app.clock_text(make_time(least(greatest(p, 0), 1439) / 60, least(greatest(p, 0), 1439) % 60, 0)) $$;
+
+-- A coaching window (Elite, VIP: "your coach fixes the exact time with you") rather than a start time.
+create or replace function app.batch_is_window(p_batch uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.online_slots o where o.batch_id = p_batch
+                   and app.booking_program(app.booking_settings(o.studio_id), o.program)->>'kind' = 'pt');
+$$;
+
+-- May this client come in now? {ok: true, sub} inside their window (or while their session is on, or when their plan
+-- has no start time), else {ok: false, start, from, to, today} for the message. A coaching window lets them in from
+-- before it opens until 30 minutes before it closes.
+create or replace function app.door_time(p_member uuid, p_studio uuid)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare
+  cfg jsonb := app.door_settings(p_studio); v_tz text; v_today date; v_now int; v_dow smallint; r record; v_any boolean := false;
+  v_early int; v_late int; v_gap int; v_best_gap int; v_s int; v_to int; v_pick time; v_pick_to int; v_pick_today boolean := false;
+begin
+  if not coalesce((cfg->>'window')::boolean, true) then return '{"ok": true}'::jsonb; end if;
+  select coalesce(timezone, 'Asia/Kolkata') into v_tz from public.studios where id = p_studio;
+  v_today := app.today(p_studio);
+  v_now := app.minute_of((now() at time zone v_tz)::time);
+  v_dow := extract(isodow from v_today)::smallint;
+  v_early := coalesce((cfg->>'early_minutes')::int, 15);
+  v_late := coalesce((cfg->>'late_minutes')::int, 15);
+  -- Back in during a session they already started today.
+  if exists (select 1 from public.attendance a where a.member_id = p_member and a.date = v_today and a.status = 'present' and app.session_end(a) > now()) then
+    return '{"ok": true, "again": true}'::jsonb;
+  end if;
+  for r in select s.id, b.id as batch_id, b.start_time, b.end_time, b.days from public.subscriptions s join public.batches b on b.id = s.batch_id
+           where s.member_id = p_member and s.deleted_at is null and s.cancelled_at is null and s.status = 'live'
+             and app.subscription_state(s) = 'active'
+           order by b.start_time loop
+    v_any := true;
+    v_s := app.minute_of(r.start_time);
+    v_to := case when app.batch_is_window(r.batch_id) then greatest(app.minute_of(r.end_time) - 30, v_s + v_late) else v_s + v_late end;
+    if v_dow = any (r.days) then
+      if v_now between v_s - v_early and v_to then
+        return jsonb_build_object('ok', true, 'sub', r.id);
+      end if;
+      v_gap := least(abs(v_now - v_s), abs(v_now - v_to));
+      if not v_pick_today or v_gap < v_best_gap then v_pick := r.start_time; v_pick_to := v_to; v_best_gap := v_gap; v_pick_today := true; end if;
+    elsif v_pick is null then
+      v_pick := r.start_time; v_pick_to := v_to;
+    end if;
+  end loop;
+  if not v_any then return '{"ok": true}'::jsonb; end if;   -- no start time on their plan: any time
+  return jsonb_build_object('ok', false, 'today', v_pick_today, 'start', app.clock_text(v_pick),
+    'from', app.minute_text(app.minute_of(v_pick) - v_early), 'to', app.minute_text(v_pick_to));
+end $$;
+revoke all on function app.door_time(uuid, uuid) from public, anon, authenticated;
+
+-- Clients waiting at the door outside their time, for the front desk.
+create table if not exists public.door_requests (
+  id uuid primary key default gen_random_uuid(),
+  studio_id uuid not null references public.studios(id) on delete cascade,
+  member_id uuid not null references public.members(id) on delete cascade,
+  detail text,
+  status text not null default 'waiting' check (status in ('waiting', 'let_in', 'declined')),
+  op_id uuid,
+  handled_by uuid references public.staff(id) on delete set null,
+  handled_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists door_requests_studio_idx on public.door_requests (studio_id, status, created_at desc);
+alter table public.door_requests enable row level security;
+drop policy if exists door_requests_read on public.door_requests;
+create policy door_requests_read on public.door_requests for select to authenticated using (app.is_desk(studio_id));
+revoke all on public.door_requests from anon, authenticated;
+grant select on public.door_requests to authenticated;
+
+alter table public.staff_alerts drop constraint if exists staff_alerts_kind_check;
+alter table public.staff_alerts add constraint staff_alerts_kind_check
+  check (kind in ('signup', 'trial', 'callback', 'plan', 'referral', 'feedback', 'appointment', 'order', 'post', 'freeze', 'extension', 'booking', 'door', 'time'));
+
+-- Scanned at the door, signed in: check in and open. Returns {ok, …} or {ok: false, reason, message}.
+create or replace function public.door_check_in(p jsonb)
+returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+declare
+  v_studio uuid := app.door_studio(p->>'code'); cfg jsonb; v_staff uuid; st public.staff; m public.members; v_today date;
+  v_att uuid; v_at timestamptz; v_op uuid; v_dist numeric; v_missing text[]; v_name text; v_kind text; v_time jsonb; v_req uuid; v_detail text;
+begin
+  if (select auth.uid()) is null then return jsonb_build_object('ok', false, 'reason', 'signin', 'message', 'Sign in to check in.'); end if;
+  if v_studio is null then
+    return jsonb_build_object('ok', false, 'reason', 'code', 'message', 'This isn''t the gym''s current door QR. Ask the front desk.');
+  end if;
+  cfg := app.door_settings(v_studio);
+  v_today := app.today(v_studio);
+  -- Near the gym, when the owner asked for that.
+  if (cfg->>'near_meters') is not null then
+    if p->>'lat' is null or p->>'lng' is null then
+      return jsonb_build_object('ok', false, 'reason', 'location', 'message', 'Allow location so the app can see you are at the gym.');
+    end if;
+    v_dist := app.metres((cfg->>'lat')::numeric, (cfg->>'lng')::numeric, (p->>'lat')::numeric, (p->>'lng')::numeric);
+    if v_dist > (cfg->>'near_meters')::numeric + least(greatest(coalesce((p->>'accuracy')::numeric, 0), 0), 150) then
+      return jsonb_build_object('ok', false, 'reason', 'far', 'message', 'You need to be at the gym to open the door.');
+    end if;
+  end if;
+  v_staff := app.my_staff_id(v_studio);
+  if v_staff is not null then
+    select * into st from public.staff where id = v_staff;
+    v_name := st.full_name; v_kind := 'staff';
+    select a.id, a.check_in into v_att, v_at from public.staff_attendance a
+    where a.staff_id = st.id and a.date = v_today and a.check_out is null order by a.check_in desc limit 1;
+    if v_att is null then
+      insert into public.staff_attendance (studio_id, staff_id, date, check_in, source, marked_by)
+      values (v_studio, st.id, v_today, now(), 'app', st.id) returning id, check_in into v_att, v_at;
+    end if;
+  else
+    select * into m from public.members where user_id = (select auth.uid()) and studio_id = v_studio and deleted_at is null order by created_at limit 1;
+    if m.id is null then
+      return jsonb_build_object('ok', false, 'reason', 'unknown', 'message', 'This account isn''t a member here. Ask the front desk.');
+    end if;
+    v_missing := app.details_missing(m);
+    if coalesce(array_length(v_missing, 1), 0) > 0 then
+      return jsonb_build_object('ok', false, 'reason', 'details', 'missing', to_jsonb(v_missing),
+                                'message', 'Add your details in the app first: photo, date of birth, address and emergency contact.');
+    end if;
+    if not app.member_has_access(m.id) then
+      return jsonb_build_object('ok', false, 'reason', 'membership', 'message', 'Your membership isn''t active. Renew it to come in.');
+    end if;
+    -- Their start time.
+    v_time := app.door_time(m.id, v_studio);
+    if not (v_time->>'ok')::boolean then
+      v_detail := case when (v_time->>'today')::boolean
+        then 'Their start time is ' || (v_time->>'start') || ' (the door opens for them ' || (v_time->>'from') || ' to ' || (v_time->>'to') || ').'
+        else 'They have no session today (their start time is ' || (v_time->>'start') || ').' end;
+      select r.id into v_req from public.door_requests r
+      where r.member_id = m.id and r.status = 'waiting' and r.created_at > now() - interval '10 minutes' order by r.created_at desc limit 1;
+      if v_req is null then
+        insert into public.door_requests (studio_id, member_id, detail) values (v_studio, m.id, v_detail) returning id into v_req;
+        perform app.add_alert(v_studio, 'door', m.id, m.full_name || ' is at the door, outside their time', v_detail
+          || ' Let them in from Biometric Manager › Door QR.', '/centers/biometric', v_req);
+      end if;
+      return v_time || jsonb_build_object('reason', 'time', 'request', v_req,
+        'message', case when (v_time->>'today')::boolean then 'It''s not your start time yet.' else 'You have no session today.' end,
+        'can_change', exists (select 1 from public.subscriptions s where s.member_id = m.id and s.deleted_at is null and s.cancelled_at is null
+                                and s.status = 'live' and app.subscription_state(s) in ('active', 'pending') and cardinality(coalesce(s.time_options, '{}')) > 1));
+    end if;
+    v_name := m.full_name; v_kind := 'member';
+    v_att := app.door_attend(m, v_studio, nullif(v_time->>'sub', '')::uuid, 'qr');
+    select a.check_in into v_at from public.attendance a where a.id = v_att;
+  end if;
+  v_op := app.door_open(v_studio, v_name, v_kind, (select auth.uid()));
+  return jsonb_build_object('ok', true, 'name', v_name, 'kind', v_kind, 'checked_in_at', v_at, 'op', v_op, 'door', v_op is not null);
+end $$;
+revoke all on function public.door_check_in(jsonb) from public, anon;
+grant execute on function public.door_check_in(jsonb) to authenticated;
+
+-- The client's check-in for today (one per start time; coming back during the session uses the same one).
+create or replace function app.door_attend(m public.members, p_studio uuid, p_sub uuid, p_source text, p_by uuid default null)
+returns uuid language plpgsql volatile security definer set search_path = '' as $$
+declare v_today date := app.today(p_studio); v_att uuid; s record;
+begin
+  select a.id into v_att from public.attendance a
+  where a.member_id = m.id and a.date = v_today and a.status = 'present' and a.check_out is null order by a.check_in desc limit 1;
+  if v_att is not null then return v_att; end if;
+  select x.id, x.batch_id into s from public.subscriptions x
+  where x.member_id = m.id and x.deleted_at is null and x.cancelled_at is null and x.status = 'live' and app.subscription_state(x) = 'active'
+  order by (x.id = p_sub) desc nulls last, x.end_date desc limit 1;
+  if not exists (select 1 from public.attendance a where a.member_id = m.id and a.date = v_today and a.batch_id is not distinct from s.batch_id) then
+    insert into public.attendance (studio_id, member_id, subscription_id, batch_id, date, check_in, source, status, marked_by)
+    values (p_studio, m.id, s.id, s.batch_id, v_today, now(), p_source, 'present', p_by) returning id into v_att;
+  end if;
+  if v_att is null then   -- already checked in for this start time today: entering again
+    select a.id into v_att from public.attendance a where a.member_id = m.id and a.date = v_today order by a.check_in desc limit 1;
+  end if;
+  return v_att;
+end $$;
+revoke all on function app.door_attend(public.members, uuid, uuid, text, uuid) from public, anon, authenticated;
+
+-- The client's waiting request: whether the desk let them in.
+create or replace function public.door_request_status(p_request uuid)
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('status', r.status, 'op', r.op_id)
+  from public.door_requests r join public.members m on m.id = r.member_id
+  where r.id = p_request and m.user_id = (select auth.uid());
+$$;
+revoke all on function public.door_request_status(uuid) from public, anon;
+grant execute on function public.door_request_status(uuid) to authenticated;
+
+-- The front desk: who is waiting at the door (the last 30 minutes).
+create or replace function public.door_waiting(p_studio uuid)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not app.is_desk(p_studio) then raise exception 'Only the owner and front desk can see who is at the door'; end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('id', r.id, 'member_id', m.id, 'name', m.full_name, 'phone', m.phone, 'detail', r.detail,
+                                                     'at', r.created_at, 'photo', m.photo_url) order by r.created_at desc)
+                   from public.door_requests r join public.members m on m.id = r.member_id
+                   where r.studio_id = p_studio and r.status = 'waiting' and r.created_at > now() - interval '30 minutes'), '[]'::jsonb);
+end $$;
+revoke all on function public.door_waiting(uuid) from public, anon;
+grant execute on function public.door_waiting(uuid) to authenticated;
+
+-- Let them in (checks them in and opens the door) or not.
+create or replace function public.door_answer(p_request uuid, p_let_in boolean)
+returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+declare r public.door_requests; m public.members; v_op uuid; v_staff uuid;
+begin
+  select * into r from public.door_requests where id = p_request;
+  if r.id is null then raise exception 'That request is no longer there'; end if;
+  if not app.is_desk(r.studio_id) then raise exception 'Only the owner and front desk can let people in'; end if;
+  v_staff := app.my_staff_id(r.studio_id);
+  if r.status <> 'waiting' then return jsonb_build_object('status', r.status, 'op', r.op_id); end if;
+  if p_let_in then
+    select * into m from public.members where id = r.member_id;
+    perform app.door_attend(m, r.studio_id, null, 'manual', v_staff);
+    v_op := app.door_open(r.studio_id, m.full_name, 'member', coalesce(m.user_id, gen_random_uuid()));
+  end if;
+  update public.door_requests set status = case when p_let_in then 'let_in' else 'declined' end, op_id = v_op, handled_by = v_staff, handled_at = now()
+  where id = r.id;
+  update public.staff_alerts set done_at = now(), done_by = v_staff where ref_id = r.id and done_at is null;
+  return jsonb_build_object('status', case when p_let_in then 'let_in' else 'declined' end, 'op', v_op, 'door', v_op is not null);
+end $$;
+revoke all on function public.door_answer(uuid, boolean) from public, anon;
+grant execute on function public.door_answer(uuid, boolean) to authenticated;
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- 3. "Your session starts soon"
+-- ---------------------------------------------------------------------------------------------------------------------
+-- Messages the app sends a client once per occasion (start reminders, "we miss you").
+create table if not exists public.member_nudges (
+  id uuid primary key default gen_random_uuid(),
+  studio_id uuid not null references public.studios(id) on delete cascade,
+  member_id uuid not null references public.members(id) on delete cascade,
+  kind text not null,
+  key text not null,
+  created_at timestamptz not null default now(),
+  unique (member_id, kind, key)
+);
+alter table public.member_nudges enable row level security;
+revoke all on public.member_nudges from anon, authenticated;
+
+create or replace function app.is_holiday(p_studio uuid, p_date date)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.holidays h where h.studio_id = p_studio and h.event_date = p_date and h.is_holiday and h.active
+                   and h.audience in ('customer', 'all', 'both'));
+$$;
+
+-- Every minute: clients whose session starts within the reminder time get a WhatsApp and a notice (once a day).
+create or replace function app.run_start_reminders()
+returns int language plpgsql volatile security definer set search_path = '' as $$
+declare r record; m public.members; cfg jsonb; v_n int := 0; v_text text; v_start timestamptz; v_mins int; v_left int; v_door text;
+begin
+  for r in select s.studio_id, s.member_id, b.id as batch_id, b.start_time, app.today(s.studio_id) as today, coalesce(st.timezone, 'Asia/Kolkata') as tz
+           from public.subscriptions s
+           join public.batches b on b.id = s.batch_id
+           join public.studios st on st.id = s.studio_id and st.active
+           join public.members mm on mm.id = s.member_id and mm.deleted_at is null and mm.active
+           where s.deleted_at is null and s.cancelled_at is null and s.status = 'live' and app.subscription_state(s) = 'active'
+             and extract(isodow from app.today(s.studio_id))::smallint = any (b.days)
+           order by b.start_time loop
+    cfg := app.door_settings(r.studio_id);
+    continue when not coalesce((cfg->>'start_reminder')::boolean, true);
+    continue when app.batch_is_window(r.batch_id);   -- coaching windows: the coach fixes the hour with them
+    v_mins := coalesce((cfg->>'start_minutes')::int, 30);
+    v_start := (r.today + r.start_time) at time zone r.tz;
+    continue when now() < v_start - make_interval(mins => v_mins) or now() >= v_start;
+    continue when app.is_holiday(r.studio_id, r.today);
+    continue when exists (select 1 from public.attendance a where a.member_id = r.member_id and a.date = r.today and a.status = 'present');
+    continue when exists (select 1 from public.member_nudges n where n.member_id = r.member_id and n.kind = 'start' and n.key = r.today::text);
+    select * into m from public.members where id = r.member_id;
+    v_left := greatest(1, ceil(extract(epoch from v_start - now()) / 60))::int;
+    v_door := case when coalesce((cfg->>'window')::boolean, true) and app.door_on(r.studio_id)
+      then ' Scan the door QR between ' || app.minute_text(app.minute_of(r.start_time) - coalesce((cfg->>'early_minutes')::int, 15)) || ' and '
+        || app.minute_text(app.minute_of(r.start_time) + coalesce((cfg->>'late_minutes')::int, 15)) || '.' else '' end;
+    v_text := 'Hi ' || coalesce(m.first_name, m.full_name) || ', your session today starts at ' || app.clock_text(r.start_time)
+      || ' (in about ' || v_left || ' minutes).' || v_door || ' See you soon!';
+    insert into public.member_nudges (studio_id, member_id, kind, key) values (r.studio_id, m.id, 'start', r.today::text) on conflict do nothing;
+    insert into public.notifications (studio_id, member_id, title, body) values (r.studio_id, m.id, 'Your session starts soon', v_text);
+    perform app.queue_site_message(m, 'whatsapp', 'session', v_text, null, 'start:' || m.id || ':' || r.today);
+    v_n := v_n + 1;
+  end loop;
+  return v_n;
+end $$;
+revoke all on function app.run_start_reminders() from public, anon, authenticated;
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- 4. "We miss you": three training days in a row without coming in
+-- ---------------------------------------------------------------------------------------------------------------------
+-- Training days a client could have come since p_after (exclusive) up to yesterday: their start time's days
+-- (Monday to Saturday without one), not holidays.
+create or replace function app.missed_days(p_studio uuid, p_days smallint[], p_after date, p_today date)
+returns int language sql stable security definer set search_path = '' as $$
+  select count(*)::int from generate_series(p_after + 1, p_today - 1, interval '1 day') g(d)
+  where extract(isodow from g.d)::smallint = any (coalesce(p_days, '{1,2,3,4,5,6}'::smallint[]))
+    and not app.is_holiday(p_studio, g.d::date);
+$$;
+
+create or replace function app.miss_you_text(m public.members, p_days int, p_time text, p_second boolean)
+returns text language plpgsql immutable as $$
+declare v_first text := coalesce(nullif(m.first_name, ''), split_part(m.full_name, ' ', 1)); v_at text := coalesce(p_time, 'your usual time');
+  v_pick int := abs(hashtext(m.id::text || p_days::text)) % 6;
+begin
+  if p_second then
+    return 'Hi ' || v_first || ', it''s been ' || p_days || ' training days since we saw you, and we care about how you''re doing. '
+      || 'If something has come up, work, health or anything else, just reply here and we''ll plan around it with you. '
+      || 'Your goal is still within reach, and we''d love to see you back at ' || v_at || '. 🙏';
+  end if;
+  return 'Hi ' || v_first || ', ' || case v_pick
+    when 0 then 'we missed you at the gym these last ' || p_days || ' days. Every comeback starts with one session, and your ' || v_at || ' spot is ready for you. 💪'
+    when 1 then 'it''s been ' || p_days || ' days since your last workout. Life gets busy, that''s okay. One session today keeps your progress alive. See you at ' || v_at || '?'
+    when 2 then 'small steps every day beat big steps once in a while. You''ve already done the hardest part by starting, so let''s keep it going. See you at ' || v_at || '?'
+    when 3 then 'your body remembers every session you''ve put in. Don''t let ' || p_days || ' days turn into a month: come in at ' || v_at || ' and we''ll ease you back in.'
+    when 4 then 'missing a few days happens to everyone. What matters is the next session, and we''re here to help you through it. See you at ' || v_at || '!'
+    else 'progress isn''t about being perfect, it''s about showing up again. Your trainer and your ' || v_at || ' spot are waiting when you are ready.'
+  end || ' If something is holding you back, just reply here. We''re with you.';
+end $$;
+
+-- Every morning: a client with a running plan who has missed 3 training days in a row gets "we miss you" (once for that
+-- absence), and after 7 a second message, with a call for the front desk.
+create or replace function app.run_absence_messages()
+returns int language plpgsql volatile security definer set search_path = '' as $$
+declare r record; m public.members; cfg jsonb; v_n int := 0; v_today date; v_after date; v_missed int; v_text text; v_second boolean;
+begin
+  for r in select distinct on (s.member_id) s.member_id, s.studio_id, s.id as sub_id, s.start_date, b.days, b.start_time
+           from public.subscriptions s
+           join public.studios st on st.id = s.studio_id and st.active
+           join public.members mm on mm.id = s.member_id and mm.deleted_at is null and mm.active
+           left join public.batches b on b.id = s.batch_id
+           where s.deleted_at is null and s.cancelled_at is null and s.status = 'live' and s.kind in ('gym', 'pt')
+             and app.subscription_state(s) = 'active'
+           order by s.member_id, s.end_date desc loop
+    v_today := app.today(r.studio_id);
+    cfg := app.door_settings(r.studio_id);
+    continue when not coalesce((cfg->>'miss_you')::boolean, true);
+    continue when extract(isodow from v_today) = 7 or app.is_holiday(r.studio_id, v_today);   -- the gym is closed
+    -- Since they last came, or since the plan started.
+    v_after := greatest(r.start_date - 1, coalesce((select max(a.date) from public.attendance a where a.member_id = r.member_id and a.status = 'present'), r.start_date - 1),
+                        coalesce(nullif(cfg->>'miss_you_from', '')::date, v_today) - 1);
+    v_missed := app.missed_days(r.studio_id, r.days, v_after, v_today);
+    continue when v_missed < 3;
+    v_second := v_missed >= 7;
+    continue when exists (select 1 from public.member_nudges n where n.member_id = r.member_id
+                            and n.kind = case when v_second then 'absent7' else 'absent3' end and n.key = v_after::text);
+    -- A client who already got the first message for this absence gets only the second one at 7 days, and the
+    -- other way round: someone found at 7 days for the first time gets the second (it says "a while").
+    insert into public.member_nudges (studio_id, member_id, kind, key) values (r.studio_id, r.member_id, 'absent3', v_after::text) on conflict do nothing;
+    if v_second then
+      insert into public.member_nudges (studio_id, member_id, kind, key) values (r.studio_id, r.member_id, 'absent7', v_after::text) on conflict do nothing;
+    end if;
+    select * into m from public.members where id = r.member_id;
+    v_text := app.miss_you_text(m, v_missed, case when r.start_time is not null then app.clock_text(r.start_time) end, v_second);
+    insert into public.notifications (studio_id, member_id, title, body) values (r.studio_id, m.id, 'We miss you', v_text);
+    perform app.queue_site_message(m, 'whatsapp', 'irregular', v_text, null, 'absent:' || m.id || ':' || v_after || ':' || case when v_second then '7' else '3' end);
+    if v_second then
+      insert into public.follow_ups (studio_id, member_id, type, due_at, status, contact_type, notes, subscription_id, source)
+      values (r.studio_id, m.id, 'Irregular Member', now(), 'open', 'Phone',
+        'Hasn''t come in for ' || v_missed || ' training days (last came ' || coalesce(to_char(nullif(v_after, r.start_date - 1), 'FMDD Mon'), 'never, plan started ' || to_char(r.start_date, 'FMDD Mon'))
+        || '). Two encouraging messages have gone. Call to check how they are and help them back.', r.sub_id, 'system');
+    end if;
+    v_n := v_n + 1;
+  end loop;
+  return v_n;
+end $$;
+revoke all on function app.run_absence_messages() from public, anon, authenticated;
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- 5. Moving to another start time with the same price
+-- ---------------------------------------------------------------------------------------------------------------------
+alter table public.subscriptions add column if not exists time_options uuid[];   -- online start times this plan may move between
+
+-- A start time's batch (members on it take its seats), made when it has none.
+create or replace function app.slot_batch(p_slot uuid)
+returns uuid language plpgsql volatile security definer set search_path = '' as $$
+declare sl public.online_slots; v_id uuid; v_name text;
+begin
+  select * into sl from public.online_slots where id = p_slot;
+  if sl.id is null then return null; end if;
+  if sl.batch_id is not null then return sl.batch_id; end if;
+  v_name := left(coalesce((select p->>'name' from jsonb_array_elements(app.booking_settings(sl.studio_id)->'programs') p where p->>'code' = sl.program limit 1),
+                          sl.label) || ' · ' || app.clock_text(sl.start_time), 80);
+  insert into public.batches (studio_id, name, capacity, start_time, end_time, info)
+  values (sl.studio_id, v_name, sl.capacity, sl.start_time, sl.end_time, 'Start time from the website') returning id into v_id;
+  update public.online_slots set batch_id = v_id where id = sl.id;
+  return v_id;
+end $$;
+revoke all on function app.slot_batch(uuid) from public, anon, authenticated;
+
+-- The start times that cost the same as this plan's, for its length, at the moment it is sold.
+create or replace function app.time_options_for(p_studio uuid, p_batch uuid, p_start date, p_end date)
+returns uuid[] language plpgsql stable security definer set search_path = '' as $$
+declare cfg jsonb; sl public.online_slots; prog jsonb; t jsonb; v_days int; v_price numeric; v uuid[];
+begin
+  if p_batch is null then return null; end if;
+  select * into sl from public.online_slots where studio_id = p_studio and batch_id = p_batch order by active desc, created_at limit 1;
+  if sl.id is null then return null; end if;
+  cfg := app.booking_settings(p_studio);
+  select p into prog from jsonb_array_elements(case when jsonb_typeof(cfg->'programs') = 'array' then cfg->'programs' else '[]'::jsonb end) p
+  where p->>'code' = sl.program limit 1;
+  if prog is null then return array[sl.id]; end if;
+  v_days := p_end - p_start + 1;
+  select x into t from jsonb_array_elements(case when jsonb_typeof(prog->'terms') = 'array' then prog->'terms' else '[]'::jsonb end) x
+  where (x->>'days')::int = v_days limit 1;
+  t := coalesce(app.booking_term(prog, t->>'code'), app.booking_term(prog, 'd' || v_days), app.booking_term(prog, '1m'),
+                (select x from jsonb_array_elements(case when jsonb_typeof(prog->'terms') = 'array' then prog->'terms' else '[]'::jsonb end) x limit 1));
+  if t is null then return array[sl.id]; end if;
+  v_price := app.slot_price(sl.prices, t);
+  select array_agg(s.id order by s.start_time) into v from public.online_slots s
+  where s.studio_id = p_studio and s.program = sl.program and (s.active or s.id = sl.id)
+    and app.slot_price(s.prices, t) is not distinct from v_price;
+  return coalesce(v, array[sl.id]);
+end $$;
+revoke all on function app.time_options_for(uuid, uuid, date, date) from public, anon, authenticated;
+
+create or replace function app.subscription_time_options()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if new.time_options is null and new.batch_id is not null then
+    new.time_options := app.time_options_for(new.studio_id, new.batch_id, new.start_date, coalesce(new.base_end_date, new.end_date));
+  end if;
+  return new;
+end $$;
+drop trigger if exists subscriptions_time_options on public.subscriptions;
+create trigger subscriptions_time_options before insert or update of batch_id, time_options on public.subscriptions
+  for each row execute function app.subscription_time_options();
+
+-- Every start time on sale gets its batch; online plans sold on a time that had none are put on it.
+do $$
+declare sl record; v_batch uuid; b record;
+begin
+  for sl in select id from public.online_slots where active and batch_id is null loop perform app.slot_batch(sl.id); end loop;
+  for b in select ob.id, ob.subscription_id, ob.member_id, ob.studio_id, s.batch_id as slot_batch
+           from public.online_bookings ob join public.online_slots s on s.id = ob.slot_id
+           join public.subscriptions x on x.id = ob.subscription_id
+           where ob.status = 'paid' and s.batch_id is not null and x.batch_id is null and x.deleted_at is null and x.cancelled_at is null loop
+    update public.subscriptions set batch_id = b.slot_batch where id = b.subscription_id;
+    update public.online_bookings set batch_id = b.slot_batch where id = b.id;
+    insert into public.batch_members (batch_id, member_id, studio_id) values (b.slot_batch, b.member_id, b.studio_id) on conflict do nothing;
+  end loop;
+end $$;
+
+-- Plans already running: the times that cost the same as theirs today.
+update public.subscriptions s set time_options = app.time_options_for(s.studio_id, s.batch_id, s.start_date, coalesce(s.base_end_date, s.end_date))
+where s.time_options is null and s.batch_id is not null and s.deleted_at is null and s.cancelled_at is null and s.status = 'live'
+  and s.end_date >= app.today(s.studio_id);
+
+create table if not exists public.time_changes (
+  id uuid primary key default gen_random_uuid(),
+  studio_id uuid not null references public.studios(id) on delete cascade,
+  member_id uuid not null references public.members(id) on delete cascade,
+  subscription_id uuid references public.subscriptions(id) on delete set null,
+  from_slot uuid references public.online_slots(id) on delete set null,
+  to_slot uuid references public.online_slots(id) on delete set null,
+  from_text text,
+  to_text text,
+  created_at timestamptz not null default now()
+);
+create index if not exists time_changes_member_idx on public.time_changes (member_id, created_at desc);
+alter table public.time_changes enable row level security;
+drop policy if exists time_changes_read on public.time_changes;
+create policy time_changes_read on public.time_changes for select to authenticated using (app.is_desk(studio_id));
+revoke all on public.time_changes from anon, authenticated;
+grant select on public.time_changes to authenticated;
+
+-- The client's plan with a start time they can change (running, or starting later).
+create or replace function app.my_timed_plan(m public.members)
+returns public.subscriptions language sql stable security definer set search_path = '' as $$
+  select s.* from public.subscriptions s
+  where s.member_id = m.id and s.deleted_at is null and s.cancelled_at is null and s.status = 'live' and s.batch_id is not null
+    and app.subscription_state(s) in ('active', 'pending', 'frozen')
+  order by (app.subscription_state(s) = 'active') desc, s.start_date, s.end_date desc limit 1;
+$$;
+revoke all on function app.my_timed_plan(public.members) from public, anon, authenticated;
+
+-- The client's start time and the ones they can move to, with seats left for the rest of their plan.
+create or replace function public.my_times()
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare m public.members := app.my_member(null); s public.subscriptions; cur public.online_slots; v_from date; v_today date; b public.batches;
+begin
+  if m.id is null then return null; end if;
+  s := app.my_timed_plan(m);
+  if s.id is null then return null; end if;
+  v_today := app.today(m.studio_id);
+  v_from := greatest(v_today, s.start_date);
+  select * into b from public.batches where id = s.batch_id;
+  select * into cur from public.online_slots where batch_id = s.batch_id order by active desc limit 1;
+  return jsonb_build_object(
+    'subscription_id', s.id, 'ends', s.end_date,
+    'start', to_char(b.start_time, 'HH24:MI'), 'end', to_char(b.end_time, 'HH24:MI'), 'name', b.name,
+    'trained_today', exists (select 1 from public.attendance a where a.member_id = m.id and a.date = v_today and a.status = 'present'),
+    'options', coalesce((select jsonb_agg(jsonb_build_object('id', o.id, 'label', o.label, 'start', to_char(o.start_time, 'HH24:MI'), 'end', to_char(o.end_time, 'HH24:MI'),
+        'current', o.id = cur.id,
+        'left', case when o.id = cur.id then null when o.restricted or not o.active then 0 else greatest(o.capacity - app.slot_taken(o.id, v_from, s.end_date), 0) end)
+        order by o.start_time)
+      from public.online_slots o where o.id = any (coalesce(s.time_options, '{}')) and (o.id = cur.id or (o.active and not o.restricted))), '[]'::jsonb));
+end $$;
+revoke all on function public.my_times() from public, anon;
+grant execute on function public.my_times() to authenticated;
+
+create or replace function public.change_my_time(p_slot uuid)
+returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+declare m public.members := app.my_member(null); s public.subscriptions; sl public.online_slots; cur public.online_slots; v_batch uuid; v_today date; v_from date;
+begin
+  if m.id is null then raise exception 'Sign in to change your start time'; end if;
+  s := app.my_timed_plan(m);
+  if s.id is null then raise exception 'Your plan has no start time to change. Ask the front desk.'; end if;
+  v_today := app.today(m.studio_id);
+  select * into cur from public.online_slots where batch_id = s.batch_id order by active desc limit 1;
+  if cur.id = p_slot then return public.my_times(); end if;
+  if exists (select 1 from public.attendance a where a.member_id = m.id and a.date = v_today and a.status = 'present') then
+    raise exception 'You''ve trained today. You can change your start time from tomorrow.';
+  end if;
+  select * into sl from public.online_slots where id = p_slot and studio_id = m.studio_id;
+  if sl.id is null or not (p_slot = any (coalesce(s.time_options, '{}'))) then
+    raise exception 'That start time has a different price from your plan. Ask the front desk to move you; that time''s price applies.';
+  end if;
+  if not sl.active or sl.restricted then raise exception 'That start time is full. Please pick another.'; end if;
+  v_from := greatest(v_today, s.start_date);
+  perform 1 from public.online_slots where id = p_slot for update;   -- one move into a time at a time
+  if app.slot_taken(p_slot, v_from, s.end_date) >= sl.capacity then
+    raise exception 'That start time is full on some days of your plan. Please pick another.';
+  end if;
+  v_batch := app.slot_batch(p_slot);
+  update public.subscriptions set batch_id = v_batch where id = s.id;
+  update public.online_bookings set slot_id = p_slot, batch_id = v_batch where subscription_id = s.id and status = 'paid';
+  if not exists (select 1 from public.subscriptions x where x.member_id = m.id and x.batch_id = s.batch_id and x.id <> s.id and x.deleted_at is null
+                   and x.cancelled_at is null and x.status = 'live' and x.end_date >= v_today) then
+    delete from public.batch_members where batch_id = s.batch_id and member_id = m.id;
+  end if;
+  insert into public.batch_members (batch_id, member_id, studio_id) values (v_batch, m.id, m.studio_id) on conflict do nothing;
+  insert into public.time_changes (studio_id, member_id, subscription_id, from_slot, to_slot, from_text, to_text)
+  values (m.studio_id, m.id, s.id, cur.id, sl.id, app.clock_text(coalesce(cur.start_time, (select start_time from public.batches where id = s.batch_id))),
+          app.clock_text(sl.start_time));
+  perform app.add_alert(m.studio_id, 'time', m.id, m.full_name || ' changed their start time',
+    'From ' || app.clock_text(coalesce(cur.start_time, (select start_time from public.batches where id = s.batch_id))) || ' to ' || app.clock_text(sl.start_time)
+    || ' (same price), in the app.', '/clients/' || m.id, null);
+  return public.my_times();
+end $$;
+revoke all on function public.change_my_time(uuid) from public, anon;
+grant execute on function public.change_my_time(uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- 6. Only Day Club and coaching on sale
+-- ---------------------------------------------------------------------------------------------------------------------
+update public.studios st set settings = jsonb_set(coalesce(st.settings, '{}'::jsonb), '{booking}', coalesce(st.settings->'booking', '{}'::jsonb)
+  || jsonb_build_object('programs', (select jsonb_agg(case when p->>'code' in ('club5am', 'evening') then p || '{"active": false}'::jsonb else p end order by o)
+                                     from jsonb_array_elements(app.booking_settings(st.id)->'programs') with ordinality x(p, o))))
+where jsonb_typeof(app.booking_settings(st.id)->'programs') = 'array';
+update public.online_slots set active = false, updated_at = now() where program in ('club5am', 'evening') and active;
+-- The old general plans (Signature, Strengthening, One Day, 5AM Club, …) and free trials: not sold any more; their
+-- members keep their plans.
+update public.plans set active = false, show_in_app = false
+where (active or show_in_app)
+  and (is_free_trial or name ~* '\m(free trial|free trail|trial)\M'
+       or (kind = 'gym' and (coalesce(plan_code, '') like 'WEB-CLUB5AM-%' or coalesce(plan_code, '') like 'WEB-EVENING-%'
+           or (coalesce(plan_code, '') not like 'WEB-%' and name !~* '(advanced|elite|vip|coach|group|personal|training|day ?club)'))));
+
+-- "We miss you" counts training days from today on (attendance before the switch from YDL isn't all here).
+update public.studios set settings = jsonb_set(settings, '{door}', coalesce(settings->'door', '{}'::jsonb) || jsonb_build_object('miss_you_from', app.today(id)))
+where nullif(settings->'door'->>'miss_you_from', '') is null;
+
+-- ---------------------------------------------------------------------------------------------------------------------
+-- 7. Schedules
+-- ---------------------------------------------------------------------------------------------------------------------
+do $$ begin
+  if exists (select 1 from pg_available_extensions where name = 'pg_cron') then
+    begin
+      create extension if not exists pg_cron;
+      perform cron.unschedule(jobid) from cron.job where jobname in ('shaan-session-start', 'shaan-absent');
+      perform cron.schedule('shaan-session-start', '* * * * *', 'select app.run_start_reminders()');
+      perform cron.schedule('shaan-absent', '30 3 * * *', 'select app.run_absence_messages()');   -- 9:00 AM in India
+    exception when others then
+      raise notice 'Start reminders and "we miss you" not scheduled (%). Turn on pg_cron in Supabase › Database › Extensions, then run this file again.', sqlerrm;
+    end;
+  end if;
+end $$;

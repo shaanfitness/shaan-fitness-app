@@ -1,13 +1,13 @@
 import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { Link, useSearchParams } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { addDays, format, parseISO } from 'date-fns'
 import { useMe } from '../../auth'
 import { memberHome } from '../../db/care'
 import { mapsLink, prettyPhone, requestCallback, telLink, useSite, whatsappLink } from '../../db/site'
 import { fmtClock, fmtDay, fmtTime, studioToday } from '../../lib/dates'
-import { mySession } from '../../db/access'
+import { changeMyTime, myTimes, mySession, type MyTimes } from '../../db/access'
 import { CheckInSheet } from '../../components/CheckInSheet'
 import { initials, isoWeekday, money } from '../../lib/format'
 import { BrandMark, Icon, Loading, Sheet } from '../../components/ui'
@@ -83,6 +83,7 @@ export default function MemberHome() {
         <div className="px-5 pt-3"><Link to="/app/traffic" className="block text-ink no-underline"><Suspense fallback={null}><TrafficCard compact /></Suspense></Link></div>
       )}
       <SessionCard />
+      {c && <TimeCard />}
       <div className="px-5 pt-3"><Suspense fallback={null}><TodayCard /></Suspense></div>
       <HomeExtras paid={!!c} pt={pt} />
       {!c && <Welcome memberId={me.memberId!} />}
@@ -345,6 +346,69 @@ function SessionCard() {
         </div>
         {left > 0 && <span className={`chip ${soon ? 'chip-amber' : 'chip-green'}`}>{t('door.left', { n: left })}</span>}
       </div>
+    </div>
+  )
+}
+
+// The client's start time, and moving to another one that cost the same when they bought their plan (the door QR and
+// the reminders follow it). Opens by itself from the door's "Change my start time" (/app?times=1).
+function TimeCard() {
+  const { t } = useTranslation()
+  const qc = useQueryClient()
+  const [params, setParams] = useSearchParams()
+  const q = useQuery({ queryKey: ['my-times'], queryFn: myTimes, retry: false })
+  const [open, setOpen] = useState(() => params.get('times') === '1')
+  const [msg, setMsg] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
+  const move = useMutation({
+    mutationFn: changeMyTime,
+    onSuccess: (d: MyTimes) => {
+      qc.setQueryData(['my-times'], d)
+      void qc.invalidateQueries({ queryKey: ['memberHome'] })
+      setMsg({ tone: 'success', text: t('times.moved', { time: fmtClock(d.start) }) })
+    },
+    onError: (e: Error) => setMsg({ tone: 'error', text: e.message }),
+  })
+  const close = () => {
+    setOpen(false); setMsg(null)
+    if (params.get('times')) { const next = new URLSearchParams(params); next.delete('times'); setParams(next, { replace: true }) }
+  }
+  const d = q.data
+  if (!d) return null
+  const others = d.options.filter((o) => !o.current)
+  return (
+    <div className="px-5 pt-3">
+      <div className="card flex items-center justify-between gap-3 p-4" data-times>
+        <div className="min-w-0">
+          <div className="text-[13px] font-semibold text-muted">{t('times.title')}</div>
+          <div className="text-[16px] font-bold">{fmtClock(d.start)} <span className="text-[14px] font-normal text-muted">· {t('times.until', { date: fmtDay(d.ends, 'd MMM') })}</span></div>
+        </div>
+        {others.length > 0 && <button type="button" className="btn btn-sm" onClick={() => setOpen(true)}>{t('times.change')}</button>}
+      </div>
+      <Sheet open={open} onClose={close} title={t('times.sheet')}>
+        <div className="flex flex-col gap-3" data-times-sheet>
+          <p className="m-0 text-[14px] leading-relaxed text-muted">{t('times.sub')}</p>
+          {d.trained_today && <Notice>{t('times.trained')}</Notice>}
+          {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+          {others.length === 0 && <Notice>{t('times.none')}</Notice>}
+          <ul className="m-0 flex list-none flex-col gap-2 p-0">
+            {d.options.map((o) => {
+              const full = !o.current && (o.left ?? 0) <= 0
+              return (
+                <li key={o.id} className={`card flex items-center justify-between gap-3 p-3.5 ${o.current ? 'border-gold' : ''}`} data-time={o.start}>
+                  <div className="min-w-0">
+                    <div className="text-[16px] font-bold">{fmtClock(o.start)} – {fmtClock(o.end)}</div>
+                    <div className="text-[13px] text-muted">{o.current ? t('times.current') : full ? t('times.full') : t('times.left', { count: o.left ?? 0 })}</div>
+                  </div>
+                  {!o.current && (
+                    <button type="button" className="btn-gold btn-sm" disabled={full || d.trained_today || move.isPending}
+                      onClick={() => { setMsg(null); move.mutate(o.id) }}>{t('times.move', { time: fmtClock(o.start) })}</button>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      </Sheet>
     </div>
   )
 }
