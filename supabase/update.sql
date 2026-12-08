@@ -1,4 +1,4 @@
--- Shaan Fitness · database update (up to 20261209000047_more_foods)
+-- Shaan Fitness · database update (up to 20261209000049_diet_profiles)
 -- Paste everything into Supabase → SQL Editor → New query, then click Run.
 -- Safe to run more than once: parts the database already has are skipped.
 begin;
@@ -1732,6 +1732,536 @@ on conflict do nothing;
 $u20261209000047$;
   insert into app.schema_migrations (version) values ('20261209000047_more_foods');
 end $bu20261209000047$;
+
+-- ===== 20261209000048_diet_foods =====
+do $bu20261209000048$ begin
+  if exists (select 1 from app.schema_migrations where version = '20261209000048_diet_foods') then raise notice 'already has 20261209000048_diet_foods'; return; end if;
+  execute $u20261209000048$
+-- Shaan Fitness · part 34: what every food on the general list is, for making diets (written by scripts/make-diet-foods.py),
+-- and 55 world foods (Mediterranean, continental, East Asian, high-protein staples).
+--
+-- category: grain, bread, tiffin (breakfast dishes), dal (pulses), protein, curry (vegetable dishes), veg, fruit, dairy, nuts,
+--           fat, sweet, snack, drink, meal (a whole plate), condiment, ingredient (cooked with, not eaten as it is)
+-- meals:    b breakfast, l lunch, d dinner, s snack
+-- tags:     what it contains: egg, meat, beef, pork, fish, shellfish, dairy, honey, gluten, nuts, peanut, soy, root (potato, onion,
+--           garlic, ginger: not for Jain diets), alcohol; and sugar, highgi, fried
+-- cuisine:  south (Andhra and South Indian), north (North Indian), global, any
+alter table public.foods add column if not exists category text;
+alter table public.foods add column if not exists meals text;
+alter table public.foods add column if not exists cuisine text;
+alter table public.foods add column if not exists tags text[] not null default '{}';
+
+insert into public.foods (studio_id, name, quantity, unit, calories, protein, fats, carbs, fibre, is_veg, is_verified, source)
+select null, x.name, x.q, x.u, x.kcal, x.p, x.f, x.c, x.fi, x.veg, true, 'gym' from (values
+  ('Whole wheat pasta (cooked)', 100, 'g', 124, 5.3, 0.5, 26.5, 4.5, true),
+  ('Pasta, white (cooked)', 100, 'g', 158, 5.8, 0.9, 31, 1.8, true),
+  ('Couscous (cooked)', 100, 'g', 112, 3.8, 0.2, 23, 1.4, true),
+  ('Bulgur wheat (cooked)', 100, 'g', 83, 3.1, 0.2, 18.6, 4.5, true),
+  ('Buckwheat (cooked)', 100, 'g', 92, 3.4, 0.6, 20, 2.7, true),
+  ('Basmati rice (cooked)', 100, 'g', 121, 3.5, 0.4, 25, 0.4, true),
+  ('Sourdough bread', 1, 'slice', 135, 5, 0.9, 26, 1.2, true),
+  ('Whole wheat pita', 1, 'piece', 170, 6.3, 1.7, 35, 4.7, true),
+  ('Whole wheat tortilla', 1, 'piece', 130, 4, 3.5, 21, 3, true),
+  ('Corn tortilla', 1, 'piece', 57, 1.5, 0.7, 12, 1.6, true),
+  ('Bagel, plain', 1, 'piece', 260, 10, 1.5, 51, 2, true),
+  ('Rice cakes', 1, 'piece', 35, 0.7, 0.3, 7.3, 0.4, true),
+  ('Granola', 40, 'g', 180, 4, 7, 26, 3, true),
+  ('Porridge oats with milk', 1, 'bowl', 250, 10, 6, 38, 4, true),
+  ('Overnight oats with yogurt and berries', 1, 'jar', 300, 15, 7, 45, 6, true),
+  ('Scrambled eggs on toast', 1, 'serving', 330, 18, 17, 25, 2, false),
+  ('Avocado toast', 1, 'slice', 230, 6, 12, 25, 6, true),
+  ('Chia pudding with milk', 1, 'cup', 220, 8, 11, 22, 10, true),
+  ('Banana oat smoothie with milk', 1, 'glass', 320, 12, 7, 54, 5, true),
+  ('Fried eggs (2)', 1, 'serving', 180, 12, 14, 1, 0, false),
+  ('Hummus', 30, 'g', 50, 2.4, 3, 4, 1.8, true),
+  ('Falafel (3 pieces)', 3, 'piece', 170, 6.8, 9, 16, 4.9, true),
+  ('Lentil soup', 1, 'cup', 180, 12, 3, 26, 8, true),
+  ('Black beans (boiled)', 100, 'g', 132, 8.9, 0.5, 23.7, 8.7, true),
+  ('Edamame', 100, 'g', 121, 11.9, 5.2, 8.9, 5.2, true),
+  ('Tempeh', 100, 'g', 192, 20.3, 10.8, 7.6, 0, true),
+  ('Cottage cheese, low-fat', 100, 'g', 72, 12.4, 1, 2.7, 0, true),
+  ('Greek yogurt, plain (full-fat)', 100, 'g', 97, 9, 5, 4, 0, true),
+  ('Feta cheese', 30, 'g', 79, 4.3, 6.4, 1.2, 0, true),
+  ('Cheddar cheese', 30, 'g', 120, 7, 10, 0.4, 0, true),
+  ('Olive oil', 1, 'tbsp', 119, 0, 13.5, 0, 0, true),
+  ('Olives', 30, 'g', 35, 0.2, 3.2, 1.8, 1, true),
+  ('Coconut milk', 100, 'ml', 230, 2.3, 24, 6, 2, true),
+  ('Almond butter', 1, 'tbsp', 98, 3.4, 8.9, 3, 1.6, true),
+  ('Turkey breast (cooked)', 100, 'g', 135, 30, 1, 0, 0, false),
+  ('Lean beef (cooked)', 100, 'g', 217, 26, 12, 0, 0, false),
+  ('Pork loin (cooked)', 100, 'g', 242, 27, 14, 0, 0, false),
+  ('Lamb (cooked)', 100, 'g', 258, 25.6, 16.5, 0, 0, false),
+  ('Sardines, canned', 100, 'g', 208, 24.6, 11.5, 0, 0, false),
+  ('Mackerel / bangda (cooked)', 100, 'g', 262, 23.9, 17.8, 0, 0, false),
+  ('Grilled chicken salad', 1, 'bowl', 300, 30, 14, 12, 4, false),
+  ('Chicken wrap', 1, 'piece', 400, 26, 14, 40, 3, false),
+  ('Salmon sushi roll (8 pieces)', 1, 'serving', 300, 12, 6, 50, 2, false),
+  ('Miso soup', 1, 'cup', 40, 3, 1, 5, 1, true),
+  ('Tofu stir-fry with vegetables', 1, 'cup', 220, 15, 13, 12, 4, true),
+  ('Clear vegetable soup', 1, 'bowl', 70, 2, 2, 11, 3, true),
+  ('Green salad with olive oil', 1, 'bowl', 120, 3, 9, 8, 4, true),
+  ('Blueberries', 100, 'g', 57, 0.7, 0.3, 14.5, 2.4, true),
+  ('Mixed berries', 100, 'g', 50, 1, 0.3, 12, 4, true),
+  ('Peach', 1, 'piece', 59, 1.4, 0.4, 14, 2.3, true),
+  ('Plum', 1, 'piece', 30, 0.5, 0.2, 7.5, 0.9, true),
+  ('Zucchini', 100, 'g', 17, 1.2, 0.3, 3.1, 1, true),
+  ('Lettuce', 100, 'g', 15, 1.4, 0.2, 2.9, 1.3, true),
+  ('Kale', 100, 'g', 49, 4.3, 0.9, 8.8, 3.6, true),
+  ('Plant protein powder (check your brand)', 1, 'scoop', 120, 22, 2, 4, 1, true)
+) as x(name, q, u, kcal, p, f, c, fi, veg)
+on conflict do nothing;
+
+update public.foods f set category = x.cat, meals = x.meals, cuisine = x.cuisine, tags = x.tags
+from (values
+  ('Almond butter', 'nuts', 'bs', 'global', array['nuts']::text[]),
+  ('Almond milk, unsweetened', 'dairy', 'bs', 'any', array['nuts']::text[]),
+  ('Almonds', 'nuts', 'bs', 'any', array['nuts']::text[]),
+  ('Aloo fry', 'curry', 'ld', 'south', array['root']::text[]),
+  ('Aloo gobi', 'curry', 'ld', 'north', array['root']::text[]),
+  ('Aloo paratha', 'bread', 'bld', 'north', array['dairy', 'gluten', 'root']::text[]),
+  ('Andhra chicken fry', 'protein', 'ld', 'south', array['meat']::text[]),
+  ('Apple', 'fruit', 'bs', 'any', array[]::text[]),
+  ('Ariselu', 'sweet', '', 'south', array['fried', 'highgi', 'sugar']::text[]),
+  ('Avakaya (mango pickle)', 'condiment', 'bld', 'south', array['root']::text[]),
+  ('Avocado', 'fruit', 'bs', 'global', array[]::text[]),
+  ('Avocado toast', 'tiffin', 'b', 'global', array['gluten', 'root']::text[]),
+  ('Badam milk', 'drink', 'bs', 'any', array['dairy', 'highgi', 'nuts', 'sugar']::text[]),
+  ('Bagara rice', 'grain', 'ld', 'south', array['highgi', 'root']::text[]),
+  ('Bagel, plain', 'bread', 'b', 'global', array['gluten', 'highgi']::text[]),
+  ('Bajra roti', 'bread', 'bld', 'north', array[]::text[]),
+  ('Banana', 'fruit', 'bs', 'any', array[]::text[]),
+  ('Banana chips', 'snack', 's', 'south', array['fried']::text[]),
+  ('Banana oat smoothie with milk', 'drink', 'bs', 'global', array['dairy', 'gluten']::text[]),
+  ('Basmati rice (cooked)', 'grain', 'ld', 'global', array['highgi']::text[]),
+  ('Beer', 'drink', 'bs', 'global', array['alcohol', 'gluten']::text[]),
+  ('Beetroot', 'veg', 'ld', 'any', array['root']::text[]),
+  ('Bendakaya fry (okra)', 'curry', 'ld', 'south', array['root']::text[]),
+  ('Besan laddu', 'sweet', '', 'north', array['dairy', 'highgi', 'sugar']::text[]),
+  ('Bhel puri', 'snack', 's', 'north', array['gluten', 'peanut', 'root']::text[]),
+  ('Bitter gourd', 'veg', 'ld', 'any', array[]::text[]),
+  ('Black beans (boiled)', 'dal', 'ld', 'global', array[]::text[]),
+  ('Black coffee', 'drink', 'bs', 'global', array[]::text[]),
+  ('Blueberries', 'fruit', 'bs', 'global', array[]::text[]),
+  ('Bobbatlu (puran poli)', 'sweet', '', 'south', array['dairy', 'gluten', 'highgi', 'sugar']::text[]),
+  ('Bottle gourd / lauki', 'veg', 'ld', 'any', array[]::text[]),
+  ('Brinjal', 'veg', 'ld', 'any', array[]::text[]),
+  ('Broccoli', 'veg', 'ld', 'global', array[]::text[]),
+  ('Brown bread', 'bread', 'b', 'global', array['gluten']::text[]),
+  ('Buckwheat (cooked)', 'grain', 'ld', 'global', array[]::text[]),
+  ('Bulgur wheat (cooked)', 'grain', 'ld', 'global', array['gluten']::text[]),
+  ('Butter', 'fat', 'bld', 'any', array['dairy']::text[]),
+  ('Butter naan', 'bread', 'ld', 'north', array['dairy', 'gluten', 'highgi']::text[]),
+  ('Buttermilk / chaas', 'dairy', 'bls', 'any', array['dairy']::text[]),
+  ('Cabbage', 'veg', 'ld', 'any', array[]::text[]),
+  ('Cabbage poriyal', 'curry', 'ld', 'south', array['root']::text[]),
+  ('Capsicum', 'veg', 'ld', 'any', array[]::text[]),
+  ('Carrot', 'veg', 'lds', 'any', array['root']::text[]),
+  ('Cashews', 'nuts', 'bs', 'any', array['nuts']::text[]),
+  ('Cauliflower', 'veg', 'ld', 'any', array[]::text[]),
+  ('Chana masala', 'dal', 'ld', 'north', array['root']::text[]),
+  ('Chapati (with oil)', 'bread', 'bld', 'any', array['gluten']::text[]),
+  ('Cheddar cheese', 'dairy', 'bs', 'global', array['dairy']::text[]),
+  ('Cheese slice', 'dairy', 'bs', 'global', array['dairy']::text[]),
+  ('Chia pudding with milk', 'tiffin', 'bs', 'global', array['dairy']::text[]),
+  ('Chia seeds', 'nuts', 'bs', 'any', array[]::text[]),
+  ('Chicken 65', 'protein', 'ld', 'south', array['fried', 'meat']::text[]),
+  ('Chicken biryani', 'meal', 'ld', 'any', array['highgi', 'meat']::text[]),
+  ('Chicken breast (cooked)', 'protein', 'ld', 'any', array['meat']::text[]),
+  ('Chicken burger', 'meal', 'ld', 'global', array['dairy', 'gluten', 'meat']::text[]),
+  ('Chicken curry', 'protein', 'ld', 'any', array['meat']::text[]),
+  ('Chicken fried rice', 'meal', 'ld', 'global', array['highgi', 'meat']::text[]),
+  ('Chicken liver (cooked)', 'protein', 'ld', 'any', array['meat']::text[]),
+  ('Chicken momos (6 pieces)', 'meal', 'ld', 'global', array['gluten', 'meat']::text[]),
+  ('Chicken shawarma', 'meal', 'ld', 'global', array['gluten', 'meat']::text[]),
+  ('Chicken thigh (cooked)', 'protein', 'ld', 'any', array['meat']::text[]),
+  ('Chicken wrap', 'meal', 'ld', 'global', array['dairy', 'gluten', 'meat']::text[]),
+  ('Chickpeas / chana (boiled)', 'dal', 'ld', 'north', array['root']::text[]),
+  ('Clear vegetable soup', 'curry', 'lds', 'global', array['root']::text[]),
+  ('Coconut chutney', 'condiment', 'bld', 'south', array[]::text[]),
+  ('Coconut milk', 'fat', 'bld', 'global', array[]::text[]),
+  ('Coconut water', 'drink', 'bs', 'any', array[]::text[]),
+  ('Coconut, fresh', 'nuts', 'bs', 'any', array[]::text[]),
+  ('Cola / soft drink', 'drink', 'bs', 'global', array['highgi', 'sugar']::text[]),
+  ('Condensed milk', 'sweet', '', 'any', array['dairy', 'highgi', 'sugar']::text[]),
+  ('Cooking oil', 'fat', 'bld', 'any', array[]::text[]),
+  ('Corn tortilla', 'bread', 'bld', 'global', array[]::text[]),
+  ('Cornflakes', 'tiffin', 'b', 'global', array['gluten', 'highgi', 'sugar']::text[]),
+  ('Cottage cheese, low-fat', 'protein', 'blds', 'global', array['dairy']::text[]),
+  ('Couscous (cooked)', 'grain', 'ld', 'global', array['gluten']::text[]),
+  ('Crab curry', 'protein', 'ld', 'south', array['shellfish']::text[]),
+  ('Cucumber', 'veg', 'lds', 'any', array[]::text[]),
+  ('Curd / dahi', 'dairy', 'blds', 'any', array['dairy']::text[]),
+  ('Curd rice', 'grain', 'ld', 'south', array['dairy', 'highgi']::text[]),
+  ('Custard apple', 'fruit', 'bs', 'any', array['highgi']::text[]),
+  ('Dal makhani', 'dal', 'ld', 'north', array['dairy', 'root']::text[]),
+  ('Dark chocolate 70%', 'sweet', '', 'any', array['highgi', 'sugar']::text[]),
+  ('Dates', 'fruit', 'bs', 'any', array['highgi', 'sugar']::text[]),
+  ('Dhokla (2 pieces)', 'tiffin', 'b', 'north', array[]::text[]),
+  ('Digestive biscuit', 'snack', 's', 'any', array['gluten']::text[]),
+  ('Dondakaya fry (ivy gourd)', 'curry', 'ld', 'south', array['root']::text[]),
+  ('Dried figs (anjeer)', 'fruit', 'bs', 'any', array[]::text[]),
+  ('Drumstick (moringa pods)', 'veg', 'ld', 'any', array[]::text[]),
+  ('Edamame', 'protein', 'lds', 'global', array['soy']::text[]),
+  ('Egg bhurji (2 eggs)', 'protein', 'bld', 'any', array['egg']::text[]),
+  ('Egg biryani', 'meal', 'ld', 'any', array['egg', 'highgi']::text[]),
+  ('Egg curry (2 eggs)', 'protein', 'ld', 'any', array['egg']::text[]),
+  ('Egg white', 'protein', 'blds', 'any', array['egg']::text[]),
+  ('Egg white omelette (4 whites)', 'protein', 'bld', 'any', array['egg']::text[]),
+  ('Egg, whole', 'protein', 'blds', 'any', array['egg']::text[]),
+  ('Falafel (3 pieces)', 'snack', 's', 'global', array['fried', 'root']::text[]),
+  ('Feta cheese', 'dairy', 'bs', 'global', array['dairy']::text[]),
+  ('Filter coffee with milk and sugar', 'drink', 'bs', 'south', array['dairy', 'highgi', 'sugar']::text[]),
+  ('Fish curry (Andhra style)', 'protein', 'ld', 'south', array['fish']::text[]),
+  ('Fish fillet, lean (cooked)', 'protein', 'ld', 'any', array['fish']::text[]),
+  ('Fish fry', 'protein', 'ld', 'any', array['fish', 'fried']::text[]),
+  ('Flax seeds', 'nuts', 'bs', 'any', array[]::text[]),
+  ('Foxtail millet (cooked)', 'grain', 'ld', 'south', array[]::text[]),
+  ('French fries (medium)', 'snack', 's', 'global', array['fried', 'root']::text[]),
+  ('Fried eggs (2)', 'protein', 'bld', 'global', array['egg']::text[]),
+  ('Ghee', 'fat', 'bld', 'any', array['dairy']::text[]),
+  ('Gongura pachadi', 'condiment', 'bld', 'south', array['root']::text[]),
+  ('Granola', 'tiffin', 'b', 'global', array['gluten', 'highgi', 'nuts', 'sugar']::text[]),
+  ('Grapes', 'fruit', 'bs', 'any', array['highgi']::text[]),
+  ('Greek yogurt, plain (full-fat)', 'protein', 'blds', 'global', array['dairy']::text[]),
+  ('Greek yogurt, plain (non-fat)', 'protein', 'blds', 'global', array['dairy']::text[]),
+  ('Green beans', 'veg', 'ld', 'any', array[]::text[]),
+  ('Green peas (boiled)', 'veg', 'ld', 'any', array[]::text[]),
+  ('Green salad with olive oil', 'veg', 'ld', 'global', array['root']::text[]),
+  ('Green tea', 'drink', 'bs', 'global', array[]::text[]),
+  ('Grilled chicken salad', 'meal', 'ld', 'global', array['meat']::text[]),
+  ('Guava', 'fruit', 'bs', 'any', array[]::text[]),
+  ('Gulab jamun', 'sweet', '', 'north', array['dairy', 'fried', 'gluten', 'highgi', 'sugar']::text[]),
+  ('Gutti vankaya curry', 'curry', 'ld', 'south', array['root']::text[]),
+  ('Honey', 'sweet', '', 'any', array['highgi', 'honey', 'sugar']::text[]),
+  ('Hummus', 'condiment', 'blds', 'global', array['root']::text[]),
+  ('Hung curd', 'protein', 'blds', 'any', array['dairy']::text[]),
+  ('Ice cream, vanilla', 'sweet', '', 'global', array['dairy', 'highgi', 'sugar']::text[]),
+  ('Idli', 'tiffin', 'b', 'south', array[]::text[]),
+  ('Instant noodles', 'snack', 's', 'global', array['gluten', 'highgi', 'root']::text[]),
+  ('Jackfruit', 'fruit', 'bs', 'any', array['highgi']::text[]),
+  ('Jaggery', 'ingredient', '', 'any', array[]::text[]),
+  ('Jalebi', 'sweet', '', 'north', array['fried', 'gluten', 'highgi', 'sugar']::text[]),
+  ('Jeera rice', 'grain', 'ld', 'north', array['highgi']::text[]),
+  ('Jowar roti', 'bread', 'bld', 'north', array[]::text[]),
+  ('Kadai paneer', 'protein', 'ld', 'north', array['dairy', 'root']::text[]),
+  ('Kaju katli', 'sweet', '', 'north', array['dairy', 'highgi', 'nuts', 'sugar']::text[]),
+  ('Kale', 'veg', 'ld', 'global', array[]::text[]),
+  ('Keema', 'protein', 'ld', 'north', array['meat']::text[]),
+  ('Khoya', 'ingredient', '', 'any', array['dairy']::text[]),
+  ('Kiwi', 'fruit', 'bs', 'global', array[]::text[]),
+  ('Lamb (cooked)', 'protein', 'ld', 'global', array['meat']::text[]),
+  ('Lean beef (cooked)', 'protein', 'ld', 'global', array['beef', 'meat']::text[]),
+  ('Lemon rice', 'grain', 'ld', 'south', array['highgi']::text[]),
+  ('Lemon water with sugar', 'drink', 'bs', 'any', array['highgi', 'sugar']::text[]),
+  ('Lentil soup', 'dal', 'ld', 'global', array['root']::text[]),
+  ('Lettuce', 'veg', 'ld', 'global', array[]::text[]),
+  ('Mackerel / bangda (cooked)', 'protein', 'ld', 'south', array['fish']::text[]),
+  ('Majjiga pulusu', 'curry', 'ld', 'south', array['dairy', 'root']::text[]),
+  ('Makhana, roasted', 'nuts', 'bs', 'any', array[]::text[]),
+  ('Mango', 'fruit', 'bs', 'any', array['highgi']::text[]),
+  ('Marie biscuit', 'snack', 's', 'any', array['gluten']::text[]),
+  ('Masala dosa', 'tiffin', 'b', 'south', array['root']::text[]),
+  ('Masoor dal (cooked)', 'dal', 'ld', 'any', array[]::text[]),
+  ('Mayonnaise', 'fat', 'bld', 'global', array['egg']::text[]),
+  ('Medu vada', 'tiffin', 'b', 'south', array['fried', 'root']::text[]),
+  ('Milk chocolate', 'sweet', '', 'any', array['dairy', 'highgi', 'sugar']::text[]),
+  ('Milk, toned', 'dairy', 'bs', 'any', array['dairy']::text[]),
+  ('Milk, whole (cow)', 'dairy', 'bs', 'any', array['dairy']::text[]),
+  ('Mirchi bajji', 'snack', 's', 'south', array['fried']::text[]),
+  ('Miso soup', 'curry', 'ld', 'global', array['gluten', 'soy']::text[]),
+  ('Mixed berries', 'fruit', 'bs', 'global', array[]::text[]),
+  ('Mixed salad', 'veg', 'ld', 'any', array['root']::text[]),
+  ('Mixed vegetable curry', 'curry', 'ld', 'any', array['root']::text[]),
+  ('Moong dal (cooked)', 'dal', 'ld', 'any', array[]::text[]),
+  ('Moong sprouts', 'protein', 'bls', 'any', array[]::text[]),
+  ('Mozzarella', 'dairy', 'bs', 'global', array['dairy']::text[]),
+  ('Muesli', 'tiffin', 'b', 'global', array['gluten', 'nuts']::text[]),
+  ('Multigrain bread', 'bread', 'b', 'global', array['gluten']::text[]),
+  ('Murukku', 'snack', 's', 'south', array['fried']::text[]),
+  ('Mushroom', 'veg', 'ld', 'global', array[]::text[]),
+  ('Muskmelon', 'fruit', 'bs', 'any', array[]::text[]),
+  ('Mutton / goat (cooked)', 'protein', 'ld', 'any', array['meat']::text[]),
+  ('Mutton biryani', 'meal', 'ld', 'any', array['highgi', 'meat']::text[]),
+  ('Mutton curry', 'protein', 'ld', 'north', array['meat']::text[]),
+  ('Mysore bonda', 'snack', 's', 'south', array['fried', 'root']::text[]),
+  ('Mysore pak', 'sweet', '', 'south', array['dairy', 'highgi', 'sugar']::text[]),
+  ('Naan', 'bread', 'ld', 'north', array['gluten', 'highgi']::text[]),
+  ('Oats (dry)', 'tiffin', 'b', 'global', array['gluten']::text[]),
+  ('Okra / bhindi', 'veg', 'ld', 'any', array[]::text[]),
+  ('Olive oil', 'fat', 'bld', 'global', array[]::text[]),
+  ('Olives', 'fat', 'bld', 'global', array[]::text[]),
+  ('Omelette (2 eggs)', 'protein', 'bld', 'any', array['egg']::text[]),
+  ('Onion', 'ingredient', '', 'any', array['root']::text[]),
+  ('Onion pakoda', 'snack', 's', 'any', array['fried', 'root']::text[]),
+  ('Onion uttapam', 'tiffin', 'b', 'south', array['root']::text[]),
+  ('Orange', 'fruit', 'bs', 'any', array[]::text[]),
+  ('Orange juice, fresh', 'drink', 'bs', 'any', array['highgi', 'sugar']::text[]),
+  ('Overnight oats with yogurt and berries', 'tiffin', 'b', 'global', array['dairy', 'gluten']::text[]),
+  ('Palak paneer', 'protein', 'ld', 'north', array['dairy', 'root']::text[]),
+  ('Palakura pappu (spinach dal)', 'dal', 'ld', 'south', array['root']::text[]),
+  ('Paneer', 'protein', 'lds', 'any', array['dairy']::text[]),
+  ('Paneer bhurji', 'protein', 'bld', 'north', array['dairy', 'root']::text[]),
+  ('Paneer butter masala', 'protein', 'ld', 'north', array['dairy', 'root']::text[]),
+  ('Pani puri (6 pieces)', 'snack', 's', 'north', array['gluten', 'root']::text[]),
+  ('Papaya', 'fruit', 'bs', 'any', array[]::text[]),
+  ('Pappu (dal tadka)', 'dal', 'ld', 'south', array['root']::text[]),
+  ('Paratha, plain', 'bread', 'bld', 'north', array['dairy', 'gluten']::text[]),
+  ('Pasta, white (cooked)', 'grain', 'ld', 'global', array['gluten', 'highgi']::text[]),
+  ('Pav', 'bread', 'b', 'north', array['gluten', 'highgi']::text[]),
+  ('Pav bhaji', 'meal', 'ld', 'north', array['dairy', 'gluten', 'root']::text[]),
+  ('Payasam / kheer', 'sweet', '', 'any', array['dairy', 'highgi', 'nuts', 'sugar']::text[]),
+  ('Peach', 'fruit', 'bs', 'global', array[]::text[]),
+  ('Peanut butter', 'nuts', 'bs', 'global', array['peanut']::text[]),
+  ('Peanut chikki', 'sweet', '', 'any', array['highgi', 'peanut', 'sugar']::text[]),
+  ('Peanut chutney', 'condiment', 'bld', 'south', array['peanut']::text[]),
+  ('Peanuts (raw)', 'nuts', 'bs', 'any', array['peanut']::text[]),
+  ('Pear', 'fruit', 'bs', 'any', array[]::text[]),
+  ('Pesarattu', 'tiffin', 'b', 'south', array['root']::text[]),
+  ('Phulka / roti (no oil)', 'bread', 'bld', 'any', array['gluten']::text[]),
+  ('Pineapple', 'fruit', 'bs', 'any', array['highgi']::text[]),
+  ('Pistachios', 'nuts', 'bs', 'any', array['nuts']::text[]),
+  ('Pizza, cheese', 'meal', 'ld', 'global', array['dairy', 'gluten']::text[]),
+  ('Plain dosa', 'tiffin', 'b', 'south', array[]::text[]),
+  ('Plant protein powder (check your brand)', 'protein', 'bs', 'global', array['soy']::text[]),
+  ('Plum', 'fruit', 'bs', 'global', array[]::text[]),
+  ('Poha (cooked)', 'tiffin', 'b', 'north', array['highgi', 'peanut', 'root']::text[]),
+  ('Pomegranate', 'fruit', 'bs', 'any', array[]::text[]),
+  ('Pootharekulu', 'sweet', '', 'south', array['dairy', 'gluten', 'highgi', 'sugar']::text[]),
+  ('Popcorn, plain', 'snack', 's', 'any', array[]::text[]),
+  ('Pork loin (cooked)', 'protein', 'ld', 'global', array['meat', 'pork']::text[]),
+  ('Porridge oats with milk', 'tiffin', 'b', 'global', array['dairy', 'gluten']::text[]),
+  ('Potato (boiled)', 'veg', 'ld', 'any', array['highgi', 'root']::text[]),
+  ('Prawn curry', 'protein', 'ld', 'south', array['shellfish']::text[]),
+  ('Prawns (cooked)', 'protein', 'ld', 'any', array['shellfish']::text[]),
+  ('Protein bar (check your brand)', 'snack', 's', 'any', array['gluten', 'soy']::text[]),
+  ('Protein shake with toned milk', 'drink', 'bs', 'any', array['dairy']::text[]),
+  ('Pulihora (tamarind rice)', 'grain', 'ld', 'south', array['highgi', 'peanut']::text[]),
+  ('Pumpkin seeds', 'nuts', 'bs', 'any', array[]::text[]),
+  ('Punugulu (5 pieces)', 'snack', 's', 'south', array['fried', 'root']::text[]),
+  ('Puri', 'bread', 'bld', 'north', array['fried', 'gluten', 'highgi']::text[]),
+  ('Quinoa (cooked)', 'grain', 'ld', 'global', array[]::text[]),
+  ('Ragi dosa', 'tiffin', 'b', 'south', array[]::text[]),
+  ('Ragi flour', 'ingredient', '', 'any', array[]::text[]),
+  ('Ragi mudde (ragi ball)', 'grain', 'ld', 'south', array['highgi']::text[]),
+  ('Raisins', 'fruit', 'bs', 'any', array['highgi', 'sugar']::text[]),
+  ('Rajma (boiled)', 'dal', 'ld', 'north', array[]::text[]),
+  ('Rajma masala', 'dal', 'ld', 'north', array['root']::text[]),
+  ('Rasam', 'curry', 'ld', 'south', array['root']::text[]),
+  ('Rasgulla', 'sweet', '', 'north', array['dairy', 'highgi', 'sugar']::text[]),
+  ('Rava dosa', 'tiffin', 'b', 'south', array['gluten', 'highgi']::text[]),
+  ('Rava idli', 'tiffin', 'b', 'south', array['gluten', 'highgi']::text[]),
+  ('Rice cakes', 'snack', 's', 'global', array['highgi']::text[]),
+  ('Rice, brown (cooked)', 'grain', 'ld', 'any', array[]::text[]),
+  ('Rice, white (cooked)', 'grain', 'ld', 'any', array['highgi']::text[]),
+  ('Ridge gourd', 'veg', 'ld', 'any', array[]::text[]),
+  ('Roasted chana', 'nuts', 'bs', 'any', array[]::text[]),
+  ('Rohu fish (cooked)', 'protein', 'ld', 'any', array['fish']::text[]),
+  ('Salmon (cooked)', 'protein', 'ld', 'global', array['fish']::text[]),
+  ('Salmon sushi roll (8 pieces)', 'meal', 'ld', 'global', array['fish']::text[]),
+  ('Sambar', 'dal', 'ld', 'south', array['root']::text[]),
+  ('Samosa', 'snack', 's', 'north', array['fried', 'gluten', 'root']::text[]),
+  ('Sapota (chikoo)', 'fruit', 'bs', 'any', array['highgi']::text[]),
+  ('Sardines, canned', 'protein', 'ld', 'global', array['fish']::text[]),
+  ('Scrambled eggs on toast', 'tiffin', 'b', 'global', array['dairy', 'egg', 'gluten']::text[]),
+  ('Semiya upma', 'tiffin', 'b', 'south', array['gluten', 'highgi', 'root']::text[]),
+  ('Sesame seeds', 'nuts', 'bs', 'any', array[]::text[]),
+  ('Set dosa', 'tiffin', 'b', 'south', array[]::text[]),
+  ('Skimmed milk', 'dairy', 'bs', 'any', array['dairy']::text[]),
+  ('Sourdough bread', 'bread', 'b', 'global', array['gluten']::text[]),
+  ('Soy milk, unsweetened', 'dairy', 'bs', 'any', array['soy']::text[]),
+  ('Soya chunks (dry)', 'protein', 'ld', 'any', array['soy']::text[]),
+  ('Soya chunks curry', 'protein', 'ld', 'any', array['root', 'soy']::text[]),
+  ('Spinach', 'veg', 'ld', 'any', array[]::text[]),
+  ('Sprouts salad', 'protein', 'bls', 'any', array['root']::text[]),
+  ('Strawberries', 'fruit', 'bs', 'global', array[]::text[]),
+  ('Sugar', 'sweet', '', 'any', array['highgi', 'sugar']::text[]),
+  ('Sugarcane juice', 'drink', 'bs', 'any', array['highgi', 'sugar']::text[]),
+  ('Suji halwa', 'sweet', '', 'north', array['dairy', 'gluten', 'highgi', 'sugar']::text[]),
+  ('Sunflower seeds', 'nuts', 'bs', 'any', array[]::text[]),
+  ('Sweet corn (boiled)', 'veg', 'ld', 'any', array['highgi']::text[]),
+  ('Sweet lassi', 'drink', 'bs', 'north', array['dairy', 'highgi', 'sugar']::text[]),
+  ('Sweet potato (boiled)', 'veg', 'lds', 'any', array['root']::text[]),
+  ('Tandoori chicken (leg piece)', 'protein', 'ld', 'north', array['meat']::text[]),
+  ('Tea with milk and 1 tsp sugar', 'drink', 'bs', 'any', array['dairy', 'highgi', 'sugar']::text[]),
+  ('Tempeh', 'protein', 'ld', 'global', array['soy']::text[]),
+  ('Tofu', 'protein', 'bld', 'any', array['soy']::text[]),
+  ('Tofu stir-fry with vegetables', 'protein', 'ld', 'global', array['root', 'soy']::text[]),
+  ('Tomato', 'veg', 'ld', 'any', array[]::text[]),
+  ('Tomato chutney', 'condiment', 'bld', 'south', array['root']::text[]),
+  ('Tomato ketchup', 'condiment', 'bld', 'global', array[]::text[]),
+  ('Tomato pappu', 'dal', 'ld', 'south', array['root']::text[]),
+  ('Toor dal (cooked)', 'dal', 'ld', 'any', array[]::text[]),
+  ('Tuna, canned in water', 'protein', 'ld', 'global', array['fish']::text[]),
+  ('Turkey breast (cooked)', 'protein', 'ld', 'global', array['meat']::text[]),
+  ('Upma', 'tiffin', 'b', 'south', array['gluten', 'highgi', 'root']::text[]),
+  ('Vada pav', 'snack', 's', 'north', array['fried', 'gluten', 'root']::text[]),
+  ('Veg biryani', 'meal', 'ld', 'any', array['highgi', 'root']::text[]),
+  ('Veg burger', 'meal', 'ld', 'global', array['dairy', 'gluten', 'root']::text[]),
+  ('Veg fried rice', 'meal', 'ld', 'global', array['highgi', 'root']::text[]),
+  ('Veg grilled sandwich', 'meal', 'ld', 'global', array['dairy', 'gluten', 'root']::text[]),
+  ('Veg hakka noodles', 'meal', 'ld', 'global', array['gluten', 'highgi', 'root']::text[]),
+  ('Veg momos (6 pieces)', 'meal', 'ld', 'global', array['gluten', 'root']::text[]),
+  ('Veg pulao', 'grain', 'ld', 'any', array['highgi', 'root']::text[]),
+  ('Ven pongal', 'tiffin', 'b', 'south', array['dairy', 'root']::text[]),
+  ('Walnuts', 'nuts', 'bs', 'any', array['nuts']::text[]),
+  ('Watermelon', 'fruit', 'bs', 'any', array['highgi']::text[]),
+  ('Whey protein (check your brand)', 'protein', 'bs', 'any', array['dairy']::text[]),
+  ('White bread', 'bread', 'b', 'global', array['gluten', 'highgi']::text[]),
+  ('Whole wheat pasta (cooked)', 'grain', 'ld', 'global', array['gluten']::text[]),
+  ('Whole wheat pita', 'bread', 'ld', 'global', array['gluten']::text[]),
+  ('Whole wheat tortilla', 'bread', 'bld', 'global', array['gluten']::text[]),
+  ('Zucchini', 'veg', 'ld', 'global', array[]::text[])
+) as x(name, cat, meals, cuisine, tags)
+where f.studio_id is null and f.name = x.name;
+$u20261209000048$;
+  insert into app.schema_migrations (version) values ('20261209000048_diet_foods');
+end $bu20261209000048$;
+
+-- ===== 20261209000049_diet_profiles =====
+do $bu20261209000049$ begin
+  if exists (select 1 from app.schema_migrations where version = '20261209000049_diet_profiles') then raise notice 'already has 20261209000049_diet_profiles'; return; end if;
+  execute $u20261209000049$
+-- Shaan Fitness · part 35: a diet made from you. The client's details (age, sex, height, weight, activity, goal and pace,
+-- how they eat, diet style, foods to avoid, cuisines, meals a day, fasting) give daily targets (calories, protein, carbs,
+-- fat, fibre, water) and a diet the app builds from the food list; the targets are also what Track measures against.
+-- Diet plans can have a different menu for each day of the week.
+
+alter table public.member_goals add column if not exists protein_g int check (protein_g is null or protein_g between 10 and 500);
+alter table public.member_goals add column if not exists carbs_g int check (carbs_g is null or carbs_g between 0 and 1000);
+alter table public.member_goals add column if not exists fats_g int check (fats_g is null or fats_g between 5 and 400);
+alter table public.member_goals add column if not exists fibre_g int check (fibre_g is null or fibre_g between 5 and 100);
+
+create table if not exists public.member_diet_profiles (
+  member_id uuid primary key references public.members(id) on delete cascade,
+  studio_id uuid not null references public.studios(id) on delete cascade,
+  age int check (age between 10 and 100),
+  activity text not null default 'light' check (activity in ('sedentary', 'light', 'moderate', 'active', 'athlete')),
+  goal text not null default 'maintain' check (goal in ('lose', 'maintain', 'muscle', 'gain')),
+  pace text not null default 'steady' check (pace in ('slow', 'steady', 'fast')),
+  eats text not null default 'anything' check (eats in ('anything', 'nonveg', 'pescatarian', 'egg', 'veg', 'vegan', 'jain', 'halal')),
+  style text not null default 'balanced' check (style in ('balanced', 'highprotein', 'lowcarb', 'keto', 'mediterranean', 'lowgi', 'paleo')),
+  avoid text[] not null default '{}',
+  cuisines text[] not null default '{}',
+  meals int not null default 4 check (meals between 3 and 6),
+  fasting boolean not null default false,
+  special text not null default 'none' check (special in ('none', 'pregnant', 'breastfeeding')),
+  target_kg numeric(5,1) check (target_kg is null or target_kg between 25 and 300),
+  updated_at timestamptz not null default now()
+);
+alter table public.member_diet_profiles enable row level security;
+drop policy if exists member_diet_profiles_read on public.member_diet_profiles;
+create policy member_diet_profiles_read on public.member_diet_profiles for select to authenticated using (app.sees_member(member_id) or app.is_self(member_id));
+grant select on public.member_diet_profiles to authenticated;
+
+-- What the diet maker starts from: their details as the gym has them, their diet profile and their targets.
+create or replace function public.my_diet_profile()
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare m public.members := app.my_member_row();
+begin
+  if m.id is null then return null; end if;
+  return jsonb_build_object(
+    'dob', m.date_of_birth, 'gender', m.gender,
+    'weight', (select x.weight_kg from public.measurements x where x.member_id = m.id and x.weight_kg is not null order by x.measured_on desc, x.created_at desc limit 1),
+    'height', (select x.height_cm from public.measurements x where x.member_id = m.id and x.height_cm is not null order by x.measured_on desc, x.created_at desc limit 1),
+    'profile', (select to_jsonb(p) - 'member_id' - 'studio_id' from public.member_diet_profiles p where p.member_id = m.id),
+    'goals', (select to_jsonb(g) - 'member_id' - 'studio_id' from public.member_goals g where g.member_id = m.id));
+end $$;
+revoke all on function public.my_diet_profile() from public, anon;
+grant execute on function public.my_diet_profile() to authenticated;
+
+-- Save their details and targets: {age, gender, height, weight, activity, goal, pace, eats, style, avoid, cuisines, meals,
+-- fasting, special, target_kg, targets: {calories, protein, carbs, fats, fibre, water_ml}}. A new height or weight is
+-- recorded as today's measurement (it shows in Progress).
+create or replace function public.my_diet_profile_save(p jsonb)
+returns void language plpgsql volatile security definer set search_path = '' as $$
+declare
+  m public.members := app.my_member_row(); v_today date; v_w numeric := nullif(p->>'weight', '')::numeric; v_h numeric := nullif(p->>'height', '')::numeric;
+  v_lw numeric; v_lh numeric; t jsonb := coalesce(p->'targets', '{}'::jsonb);
+begin
+  if m.id is null then raise exception 'Sign in as a member to save your details'; end if;
+  if v_w is not null and (v_w < 25 or v_w > 300) then raise exception 'Weight should be between 25 and 300 kg'; end if;
+  if v_h is not null and (v_h < 100 or v_h > 250) then raise exception 'Height should be between 100 and 250 cm'; end if;
+  v_today := app.today(m.studio_id);
+  if p->>'gender' in ('male', 'female', 'other') and m.gender is distinct from p->>'gender' then
+    update public.members set gender = p->>'gender' where id = m.id;
+  end if;
+  select x.weight_kg into v_lw from public.measurements x where x.member_id = m.id and x.weight_kg is not null order by x.measured_on desc, x.created_at desc limit 1;
+  select x.height_cm into v_lh from public.measurements x where x.member_id = m.id and x.height_cm is not null order by x.measured_on desc, x.created_at desc limit 1;
+  if (v_w is not null and v_w is distinct from v_lw) or (v_h is not null and v_h is distinct from v_lh) then
+    if exists (select 1 from public.measurements x where x.member_id = m.id and x.measured_on = v_today) then
+      update public.measurements set weight_kg = coalesce(v_w, weight_kg), height_cm = coalesce(v_h, height_cm) where member_id = m.id and measured_on = v_today;
+    else
+      insert into public.measurements (studio_id, member_id, measured_on, weight_kg, height_cm, note) values (m.studio_id, m.id, v_today, v_w, v_h, 'From the diet maker');
+    end if;
+  end if;
+  insert into public.member_diet_profiles as d (member_id, studio_id, age, activity, goal, pace, eats, style, avoid, cuisines, meals, fasting, special, target_kg, updated_at)
+  values (m.id, m.studio_id, nullif(p->>'age', '')::int, coalesce(p->>'activity', 'light'), coalesce(p->>'goal', 'maintain'), coalesce(p->>'pace', 'steady'),
+    coalesce(p->>'eats', 'anything'), coalesce(p->>'style', 'balanced'),
+    coalesce((select array_agg(x) from jsonb_array_elements_text(coalesce(p->'avoid', '[]')) x where x in ('gluten', 'dairy', 'nuts', 'peanut', 'soy', 'egg', 'fish', 'shellfish')), '{}'),
+    coalesce((select array_agg(x) from jsonb_array_elements_text(coalesce(p->'cuisines', '[]')) x where x in ('south', 'north', 'global')), '{}'),
+    coalesce(nullif(p->>'meals', '')::int, 4), coalesce((p->>'fasting')::boolean, false), coalesce(p->>'special', 'none'), nullif(p->>'target_kg', '')::numeric, now())
+  on conflict (member_id) do update set age = excluded.age, activity = excluded.activity, goal = excluded.goal, pace = excluded.pace, eats = excluded.eats,
+    style = excluded.style, avoid = excluded.avoid, cuisines = excluded.cuisines, meals = excluded.meals, fasting = excluded.fasting, special = excluded.special,
+    target_kg = excluded.target_kg, updated_at = now();
+  if nullif(t->>'calories', '') is not null then
+    insert into public.member_goals as g (member_id, studio_id, calories, protein_g, carbs_g, fats_g, fibre_g, water_ml, updated_at)
+    values (m.id, m.studio_id, app.clamp_num((t->>'calories')::numeric, 800, 6000)::int, app.clamp_num(nullif(t->>'protein', '')::numeric, 10, 500)::int,
+      app.clamp_num(nullif(t->>'carbs', '')::numeric, 0, 1000)::int, app.clamp_num(nullif(t->>'fats', '')::numeric, 5, 400)::int,
+      app.clamp_num(nullif(t->>'fibre', '')::numeric, 5, 100)::int, coalesce(app.clamp_num(nullif(t->>'water_ml', '')::numeric, 500, 10000)::int, 3000), now())
+    on conflict (member_id) do update set calories = excluded.calories, protein_g = excluded.protein_g, carbs_g = excluded.carbs_g, fats_g = excluded.fats_g,
+      fibre_g = excluded.fibre_g, water_ml = coalesce(app.clamp_num(nullif(t->>'water_ml', '')::numeric, 500, 10000)::int, g.water_ml), updated_at = now();
+  end if;
+end $$;
+revoke all on function public.my_diet_profile_save(jsonb) from public, anon;
+grant execute on function public.my_diet_profile_save(jsonb) to authenticated;
+
+-- Their own diet plan, now with a menu for each day of the week if they want one (weekday 1-7; 0 = every day).
+create or replace function public.my_diet_save(p jsonb)
+returns uuid language plpgsql volatile security definer set search_path = '' as $$
+declare m public.members := app.my_member_row(); v_id uuid := nullif(p->>'id', '')::uuid; i jsonb; v_n int := 0;
+begin
+  if m.id is null then raise exception 'Sign in as a member to make your plan'; end if;
+  if nullif(trim(coalesce(p->>'name', '')), '') is null then raise exception 'Give your plan a name'; end if;
+  if jsonb_array_length(coalesce(p->'items', '[]')) = 0 then raise exception 'Add at least one food'; end if;
+  if jsonb_array_length(p->'items') > 400 then raise exception 'At most 400 foods in a plan'; end if;
+  if v_id is not null and not exists (select 1 from public.diet_plans d where d.id = v_id and d.owner_member_id = m.id) then raise exception 'Plan not found'; end if;
+  if v_id is null then
+    insert into public.diet_plans (studio_id, name, goal, calories_target, owner_member_id, is_public, instructions)
+    values (m.studio_id, left(trim(p->>'name'), 80), coalesce(nullif(p->>'goal', ''), 'General Fitness'), nullif(p->>'calories_target', '')::int, m.id, false, null)
+    returning id into v_id;
+  else
+    update public.diet_plans set name = left(trim(p->>'name'), 80), goal = coalesce(nullif(p->>'goal', ''), goal), calories_target = nullif(p->>'calories_target', '')::int,
+      updated_at = now() where id = v_id;
+    delete from public.diet_plan_items where plan_id = v_id;
+  end if;
+  for i in select * from jsonb_array_elements(p->'items') loop
+    v_n := v_n + 1;
+    insert into public.diet_plan_items (studio_id, plan_id, weekday, meal, meal_time, seq, food_id, item_name, quantity, unit, calories, protein, fats, carbs, fibre)
+    values (m.studio_id, v_id, case when i->>'weekday' ~ '^[0-7]$' then (i->>'weekday')::smallint else 0 end, left(coalesce(nullif(trim(i->>'meal'), ''), 'Meal'), 40), nullif(i->>'meal_time', '')::time, v_n,
+      (select f.id from public.foods f where f.id = nullif(i->>'food_id', '')::uuid and (f.studio_id is null or f.studio_id = m.studio_id)),
+      left(coalesce(nullif(trim(i->>'item_name'), ''), 'Food'), 120), case when nullif(i->>'quantity', '')::numeric > 0 then app.clamp_num((i->>'quantity')::numeric, 0, 99999) end, nullif(i->>'unit', ''),
+      app.clamp_num(coalesce(nullif(i->>'calories', '')::numeric, 0), 0, 99999), app.clamp_num(coalesce(nullif(i->>'protein', '')::numeric, 0), 0, 9999),
+      app.clamp_num(coalesce(nullif(i->>'fats', '')::numeric, 0), 0, 9999), app.clamp_num(coalesce(nullif(i->>'carbs', '')::numeric, 0), 0, 9999),
+      app.clamp_num(coalesce(nullif(i->>'fibre', '')::numeric, 0), 0, 9999));
+  end loop;
+  update public.member_diets set active = false, end_date = app.today(m.studio_id) where member_id = m.id and active and plan_id <> v_id;
+  if exists (select 1 from public.member_diets d where d.member_id = m.id and d.plan_id = v_id) then
+    update public.member_diets set active = true, end_date = null where member_id = m.id and plan_id = v_id;
+  else
+    insert into public.member_diets (studio_id, member_id, plan_id, start_date, assigned_by) values (m.studio_id, m.id, v_id, app.today(m.studio_id), null);
+  end if;
+  if coalesce(nullif(p->>'calories_target', '')::int, 0) between 800 and 6000 then
+    insert into public.member_goals (studio_id, member_id, calories) values (m.studio_id, m.id, (p->>'calories_target')::int)
+    on conflict (member_id) do update set calories = excluded.calories;
+  end if;
+  return v_id;
+end $$;
+
+revoke all on function public.my_diet_save(jsonb) from public, anon;
+grant execute on function public.my_diet_save(jsonb) to authenticated;
+$u20261209000049$;
+  insert into app.schema_migrations (version) values ('20261209000049_diet_profiles');
+end $bu20261209000049$;
 
 commit;
 

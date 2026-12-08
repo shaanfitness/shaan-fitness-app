@@ -59,6 +59,29 @@ export function useCalorieTarget(memberId: string) {
   return goals.data?.calories ?? plan.data?.plan.calories_target ?? null
 }
 
+/** Protein, carbs and fats eaten, against the targets the diet maker set (or just the grams when there are none). */
+function MacroBars({ rows, goals }: { rows: { protein?: number | string | null; carbs?: number | string | null; fats?: number | string | null }[]; goals: Goals }) {
+  const { t } = useTranslation()
+  const got = rows.reduce<{ protein: number; carbs: number; fats: number }>((a, r) => ({ protein: a.protein + Number(r.protein ?? 0), carbs: a.carbs + Number(r.carbs ?? 0), fats: a.fats + Number(r.fats ?? 0) }), { protein: 0, carbs: 0, fats: 0 })
+  const items = [
+    { k: 'protein', label: t('own.protein'), v: got.protein, max: goals.protein_g ?? null },
+    { k: 'carbs', label: t('own.carbs'), v: got.carbs, max: goals.carbs_g ?? null },
+    { k: 'fats', label: t('own.fats'), v: got.fats, max: goals.fats_g ?? null },
+  ]
+  if (!items.some((x) => x.max) && rows.length === 0) return null
+  return (
+    <div className="grid grid-cols-3 gap-3" data-track-macros>
+      {items.map((x) => (
+        <div key={x.k} className="flex flex-col gap-1">
+          <span className="text-[12px] font-semibold">{x.label}</span>
+          {x.max ? <ProgressBar value={x.v} max={x.max} label={x.label} /> : null}
+          <span className="text-[12px] tabular-nums text-muted">{x.max ? t('track.grams', { v: Math.round(x.v), max: x.max }) : t('track.gramsOnly', { v: Math.round(x.v) })}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 // Track ------------------------------------------------------------------------------------------------------------------------
 export function MemberTrack() {
   const { t } = useTranslation()
@@ -108,6 +131,7 @@ export function MemberTrack() {
           <span className="text-[14px] font-semibold">{t('track.eaten', { kcal: kcal(eaten) })}{target ? ` ${t('track.target', { kcal: target })}` : ''}</span>
         </div>
         {target ? <ProgressBar value={eaten} max={target} label={t('track.food')} /> : null}
+        <MacroBars rows={dayFood} goals={goals} />
         <FoodList memberId={memberId} date={day} rows={dayFood} canAdd={canAdd} />
         <Link to="/app/plan?tab=diet" className="link-btn self-start text-[13px]">{t('track.fromPlan')}</Link>
       </section>

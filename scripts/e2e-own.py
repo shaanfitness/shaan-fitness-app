@@ -1,6 +1,6 @@
 """The owner's checks of 8 Dec, against the local test stack: the app's Book page is now the client's start time, with only
 the open times at their price; the app lists only the plans on sale; a client makes their own workout plan (goal, days →
-a week by muscle, then edits it) and diet plan (foods with calories and protein), switches back to their coach's plan,
+a week by muscle, then edits it) and a diet made from their details (targets, a menu for each day, swaps), switches back to their coach's plan,
 and sees sets by muscle this week.
 Usage: python3 scripts/e2e-own.py <base-url> <out-dir>"""
 import re
@@ -161,33 +161,87 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Follow my own plan instead").click()
     expect(page.get_by_role("heading", name="Rohit’s muscle plan")).to_be_visible()
 
-    # 5. His own diet plan.
+    # 5. His own diet, made from him: his details, his targets (his to change), then meals for each day, with swaps.
     page.get_by_role("tab", name="Diet").click()
     dcta = page.locator("[data-own-cta='diet']")
     expect(dcta).to_contain_text("Make your own diet plan")
     dcta.get_by_role("button").click()
     d = page.locator("[data-diet-builder]")
+    expect(d).to_have_attribute("data-diet-step", "about")
+    age = sql(f"select extract(year from age(app.today('{STUDIO}'), date_of_birth))::int from members where id = '{ROHIT}'")
+    expect(d.get_by_role("textbox", name="Age")).to_have_value(age)          # from his date of birth
+    expect(d.get_by_role("button", name="Male", exact=True)).to_have_attribute("aria-pressed", "true")
+    d.get_by_role("textbox", name="Age").fill("")
+    d.get_by_role("button", name="Work out my targets").click()
+    expect(d.get_by_text("Enter your age (13 to 90).")).to_be_visible()
+    d.get_by_role("textbox", name="Age").fill("28")
+    d.get_by_role("textbox", name="Weight in kg").fill("78")
+    d.get_by_role("button", name="ft / in").click()
+    d.get_by_role("textbox", name="Height, feet").fill("5")
+    d.get_by_role("textbox", name="Height, inches").fill("9")                # 175.3 cm
+    d.get_by_role("button", name="Active", exact=True).click()
     d.get_by_role("button", name="Build muscle").click()
-    d.get_by_role("textbox", name="Calories a day").fill("2400")
-    d.get_by_role("button", name="Breakfast").click()
-    d.get_by_role("textbox", name="Search foods (idli, paneer, egg…)").fill("idli")
-    d.locator("[data-food-results] button").first.click()
-    d.get_by_role("button", name="Lunch").click()
-    d.get_by_role("textbox", name="Search foods (idli, paneer, egg…)").fill("rajma")
-    d.locator("[data-food-results] button").first.click()
-    lunch = d.locator("[data-own-meal='Lunch']")
-    kcal_before = lunch.inner_text()
-    lunch.get_by_role("textbox").first.fill("200")
-    expect(lunch).not_to_have_text(kcal_before)
-    expect(d.locator("[data-diet-totals]")).to_contain_text("/ 2400")
-    shot(page, "diet-builder", full=True)
+    d.get_by_role("button", name="Eggetarian").click()
+    d.get_by_role("button", name="High protein").click()
+    d.get_by_role("button", name="Peanuts").click()
+    d.get_by_role("button", name="5", exact=True).click()
+    expect(d.get_by_text("Hard workouts", exact=False)).to_have_count(0)
+    shot(page, "diet-about", full=True)
+    d.get_by_role("button", name="Work out my targets").click()
+    expect(d).to_have_attribute("data-diet-step", "targets")
+    # 10×78 + 6.25×175 − 5×28 + 5 = 1,739 at rest; ×1.55 = 2,695; +250 to build muscle = 2,950. Protein 2.2 g/kg = 172 g.
+    expect(d).to_contain_text("about 1,739 kcal a day at rest, and about 2,695 kcal")
+    expect(d.get_by_role("textbox", name="Calories")).to_have_value("2950")
+    expect(d.get_by_role("textbox", name="Protein")).to_have_value("172")
+    d.get_by_role("textbox", name="Calories").fill("2800")                    # his to change: carbs take up the difference
+    expect(d.locator("[data-target='carbs']")).to_have_text("344 g")
+    expect(d).to_contain_text("To build muscle, eat about 105 kcal a day more than that.")
+    d.get_by_role("button", name="Different meals each day").click()
+    shot(page, "diet-targets", full=True)
+    d.get_by_role("button", name="Make my diet").click()
+    expect(d).to_have_attribute("data-diet-step", "plan")
+    expect(d.get_by_role("tab")).to_have_count(7)
+    expect(d.get_by_role("tab", selected=True)).to_have_text(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][TODAY - 1])
+    expect(d.locator("[data-diet-totals]")).to_contain_text("/ 2800")
+    expect(d.locator("[data-diet-totals]")).to_contain_text("/ 172 g")
+    assert d.locator("[data-own-meal]").count() >= 5, "five meals"
+    total = int(re.search(r"(\d[\d,]*) / 2800", d.locator("[data-diet-totals]").inner_text()).group(1).replace(",", ""))
+    assert 2300 <= total <= 3200, f"the day adds up near the target ({total})"
+    shot(page, "diet-week", full=True)
+    # Swap the first food for a like one.
+    first = d.locator("[data-diet-item]").first
+    old = first.get_attribute("data-diet-item")
+    first.get_by_role("button", name=f"Swap {old}").click()
+    sheet = page.locator("[data-swap-sheet]")
+    expect(sheet.locator("[data-swap-results] button").first).to_be_visible()
+    shot(page, "diet-swap")
+    new_name = sheet.locator("[data-swap-results] button span span").first.inner_text()
+    sheet.locator("[data-swap-results] button").first.click()
+    expect(d.locator("[data-diet-item]").first).to_have_attribute("data-diet-item", new_name)
+    # Another day has its own meals.
+    other = 1 if TODAY != 1 else 2
+    d.get_by_role("tab", name=["Mon", "Tue"][other - 1]).click()
+    expect(d.get_by_role("tab", selected=True)).to_have_text(["Mon", "Tue"][other - 1])
     d.get_by_role("button", name="Follow this diet").click()
     expect(page.get_by_text("Your diet plan is saved.")).to_be_visible()
     expect(page.get_by_role("heading", name="My muscle diet")).to_be_visible()
-    expect(page.locator("main")).to_contain_text("Rajma")
-    assert sql(f"select calories from member_goals where member_id = '{ROHIT}'") == "2400"
-    assert sql(f"select quantity::int from diet_plan_items i join diet_plans p on p.id = i.plan_id where p.owner_member_id = '{ROHIT}' and i.meal = 'Lunch'") == "200"
-    shot(page, "diet-week", full=True)
+    assert sql(f"select calories || '|' || protein_g || '|' || carbs_g from member_goals where member_id = '{ROHIT}'") == "2800|172|344"
+    assert sql(f"select eats || '|' || style || '|' || meals || '|' || array_to_string(avoid, ',') from member_diet_profiles where member_id = '{ROHIT}'") == "egg|highprotein|5|peanut"
+    assert sql(f"select count(distinct weekday) from diet_plan_items i join diet_plans p on p.id = i.plan_id where p.owner_member_id = '{ROHIT}'") == "7"
+    assert sql(f"select count(*) from diet_plan_items i join diet_plans p on p.id = i.plan_id join foods f on f.id = i.food_id "
+               f"where p.owner_member_id = '{ROHIT}' and (f.tags && '{{meat,fish,shellfish,peanut}}' or f.category in ('sweet', 'ingredient'))") == "0", "only foods he eats"
+    assert sql(f"select weight_kg::int || '|' || round(height_cm) from measurements where member_id = '{ROHIT}' order by measured_on desc, created_at desc limit 1") == "78|175"
+    shot(page, "diet-saved", full=True)
+    # Track shows protein, carbs and fats against his targets.
+    page.goto(BASE + "/app/track")
+    expect(page.locator("[data-track-macros]")).to_contain_text("0 of 172 g")
+    expect(page.locator("[data-track-macros]")).to_contain_text("0 of 344 g")
+    shot(page, "track-macros")
+    # Editing opens his diet as he left it.
+    page.goto(BASE + "/app/plan?tab=diet")
+    page.locator("[data-own-cta='diet']").get_by_role("button").click()
+    expect(page.locator("[data-diet-builder]")).to_have_attribute("data-diet-step", "plan")
+    expect(page.locator("[data-diet-builder]").get_by_role("tab")).to_have_count(7)
 
     # Telugu.
     page.evaluate("localStorage.setItem('sf.lang', 'te')")

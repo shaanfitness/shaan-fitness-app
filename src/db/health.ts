@@ -10,7 +10,11 @@ export interface FoodLog {
   name: string; quantity: number | null; unit: string | null; calories: number; protein: number; carbs: number; fats: number; fibre: number; created_at: string
 }
 export interface DailyLog { member_id: string; date: string; water_ml: number | null; steps: number | null; sleep_hours: number | null; mood: number | null }
-export interface Goals { water_ml: number; steps: number; sleep_hours: number; calories: number | null }
+export interface Goals {
+  water_ml: number; steps: number; sleep_hours: number; calories: number | null
+  /** Daily macros (grams), set by the diet maker. */
+  protein_g?: number | null; carbs_g?: number | null; fats_g?: number | null; fibre_g?: number | null
+}
 export interface DiaryEntry { id: string; date: string; body: string; video_url: string | null; created_at: string }
 export const DEFAULT_GOALS: Goals = { water_ml: 3000, steps: 8000, sleep_hours: 7.5, calories: null }
 export const GLASS_ML = 250
@@ -43,11 +47,11 @@ export async function saveDaily(memberId: string, date: string, patch: Partial<P
   throwIf(await supabase.from('daily_logs').upsert({ member_id: memberId, date, ...patch }, { onConflict: 'member_id,date' }).select('member_id'))
 }
 export async function myGoals(memberId: string) {
-  const r = throwIf(await supabase.from('member_goals').select('water_ml,steps,sleep_hours,calories').eq('member_id', memberId).maybeSingle()) as Goals | null
+  const r = throwIf(await supabase.from('member_goals').select('water_ml,steps,sleep_hours,calories,protein_g,carbs_g,fats_g,fibre_g').eq('member_id', memberId).maybeSingle()) as Goals | null
   return r ? { ...r, water_ml: Number(r.water_ml), steps: Number(r.steps), sleep_hours: Number(r.sleep_hours) } : DEFAULT_GOALS
 }
 export async function saveGoals(memberId: string, g: Goals) {
-  throwIf(await supabase.from('member_goals').upsert({ member_id: memberId, ...g }, { onConflict: 'member_id' }).select('member_id'))
+  throwIf(await supabase.from('member_goals').upsert({ member_id: memberId, water_ml: g.water_ml, steps: g.steps, sleep_hours: g.sleep_hours, calories: g.calories }, { onConflict: 'member_id' }).select('member_id'))
 }
 
 export async function diary(memberId: string) {

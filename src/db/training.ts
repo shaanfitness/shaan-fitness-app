@@ -24,6 +24,8 @@ export interface Food {
   carbs: number; fibre: number; is_veg: boolean; is_verified: boolean; active: boolean; created_at: string
   /** Packaged foods: the barcode, brand, where the numbers came from, the pack photo and one serving. */
   barcode?: string | null; brand?: string | null; source?: 'gym' | 'member' | 'off'; image_url?: string | null; serving_qty?: number | null; serving_label?: string | null
+  /** For the diet maker: the kind of food, the meals it suits (b, l, d, s), its cuisine and tags (meat, dairy, gluten…). */
+  category?: string | null; meals?: string | null; cuisine?: string | null; tags?: string[] | null
 }
 export interface Recipe {
   id: string; studio_id: string; name: string; quantity: number; unit: string; calories: number; protein: number; fats: number; carbs: number; fibre: number

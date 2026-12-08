@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase'
 import type { GoalCode, PlanItem } from '../lib/library'
+import type { DietProfile } from '../lib/diet'
 
 // Clients' own workout and diet plans (made in the app), and their sets by muscle this week.
 
@@ -12,6 +13,8 @@ const rpc = async <T>(fn: string, args: Record<string, unknown> = {}) => {
 export type OwnWorkoutItem = PlanItem
 export interface OwnWorkout { id?: string; name: string; goal: string; level: string; weekdays: number[]; items: OwnWorkoutItem[]; active?: boolean }
 export interface OwnDietItem {
+  /** 0 = every day; 1–7 = Monday to Sunday. */
+  weekday?: number
   meal: string; meal_time: string | null; food_id: string | null; item_name: string; quantity: number | null; unit: string | null
   calories: number; protein: number; fats: number; carbs: number; fibre: number
 }
@@ -25,6 +28,23 @@ export const myOwnPlans = () => rpc<OwnPlans | null>('my_own_plans')
 export const saveMyWorkout = (p: OwnWorkout) => rpc<string>('my_workout_save', { p })
 export const saveMyDiet = (p: OwnDiet) => rpc<string>('my_diet_save', { p })
 export const myMuscleWeek = () => rpc<MuscleSets[]>('my_muscle_week')
+
+// A diet made from you -------------------------------------------------------------------------------------------------------
+type StoredProfile = Omit<DietProfile, 'sex' | 'heightCm' | 'weightKg' | 'targetKg'> & { target_kg: number | null; updated_at: string }
+export interface DietStart {
+  dob: string | null; gender: 'male' | 'female' | 'other' | null; weight: number | null; height: number | null
+  profile: StoredProfile | null
+  goals: { calories: number | null; protein_g: number | null; carbs_g: number | null; fats_g: number | null; fibre_g: number | null; water_ml: number | null } | null
+}
+/** What the diet maker starts from: their details as the gym has them, their saved answers and targets. */
+export const myDietStart = () => rpc<DietStart | null>('my_diet_profile')
+/** Save their details and targets (a new height or weight is also today's measurement). */
+export const saveDietProfile = (p: DietProfile, t: { calories: number; protein: number; carbs: number; fats: number; fibre: number; waterMl: number }) =>
+  rpc<void>('my_diet_profile_save', { p: {
+    age: p.age, gender: p.sex, height: p.heightCm, weight: p.weightKg, target_kg: p.targetKg ?? null, activity: p.activity, goal: p.goal, pace: p.pace,
+    eats: p.eats, style: p.style, avoid: p.avoid, cuisines: p.cuisines, meals: p.meals, fasting: p.fasting, special: p.special,
+    targets: { calories: t.calories, protein: t.protein, carbs: t.carbs, fats: t.fats, fibre: t.fibre, water_ml: t.waterMl },
+  } })
 /** A workout done on their own (Train now). */
 export const saveMySession = (p: { title: string; focus: string; goal: string; equipment: string[]; minutes: number; items: { key: string; name: string; part: string; sets: number; reps: number | null; secs: number | null; kg?: number | null }[] }) =>
   rpc<string>('my_session_save', { p })
