@@ -324,6 +324,11 @@ const en = {
     session: 'Session ends at {{time}}', left: '{{n}} min left', ended: 'Your session time is over', inGym: 'You’re checked in',
 
     far: 'You need to be at the gym to open the door.', located: 'Your location is needed',
+    // As the eSSL device's screen says it.
+    verdict: {
+      verify: 'Verify : QR', time: 'Error! Invalid time period', membership: 'Error! Membership not active', failed: 'Failed to verify.',
+      ok: 'Verified. Welcome, {{name}}', user: 'User ID', noAria: 'Refused: failed to verify', okAria: 'Verified',
+    },
     // Outside the client's start time: a pop-up to call the front desk, who can let them in.
     time: {
       title: 'Not your start time', titleNone: 'No session today',
@@ -794,6 +799,10 @@ const te: typeof en = {
     session: 'సెషన్ {{time}} కు ముగుస్తుంది', left: '{{n}} నిమిషాలు మిగిలాయి', ended: 'మీ సెషన్ సమయం ముగిసింది', inGym: 'మీరు చెక్ ఇన్ అయ్యారు',
 
     far: 'డోర్ తెరవడానికి మీరు జిమ్ వద్ద ఉండాలి.', located: 'మీ లొకేషన్ అవసరం',
+    verdict: {
+      verify: 'ధృవీకరణ : QR', time: 'లోపం! ఇది మీ సమయం కాదు', membership: 'లోపం! మెంబర్‌షిప్ యాక్టివ్‌గా లేదు', failed: 'ధృవీకరణ విఫలమైంది.',
+      ok: 'ధృవీకరించబడింది. స్వాగతం, {{name}}', user: 'యూజర్ ID', noAria: 'తిరస్కరించబడింది: ధృవీకరణ విఫలమైంది', okAria: 'ధృవీకరించబడింది',
+    },
     time: {
       title: 'ఇది మీ సమయం కాదు', titleNone: 'ఈ రోజు మీకు సెషన్ లేదు',
       sub: 'మీ ప్రారంభ సమయం {{start}}. మీ కోసం డోర్ {{from}} నుంచి {{to}} వరకు తెరుచుకుంటుంది.',

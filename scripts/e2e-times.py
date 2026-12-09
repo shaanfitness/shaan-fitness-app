@@ -77,8 +77,15 @@ with sync_playwright() as p:
     expect(card).to_contain_text("Your start time")
     expect(card).to_contain_text(START)
 
-    # Outside the start time: the pop-up, and the phone buzzes.
+    # Outside the start time: the device's answer as its screen shows it (red ✗, "Invalid time period"), then the pop-up.
     member.goto(BASE + f"/door/{DOOR}")
+    verdict = member.locator("[data-verdict='time']")
+    expect(verdict).to_contain_text("Verify : QR", timeout=15000)
+    expect(verdict).to_contain_text("Error! Invalid time period")
+    expect(verdict).to_contain_text("Failed to verify.")
+    code = sql(f"select app.device_pin(m) from members m where m.id = '{ROHIT}'")
+    expect(verdict).to_contain_text(f"User ID : {code}")
+    shot(member, "door-device-answer")
     gate = member.locator("dialog[open][data-gate='time']")
     expect(gate).to_be_visible(timeout=15000)
     expect(gate.get_by_role("heading", name="Not your start time")).to_be_visible()
@@ -106,6 +113,7 @@ with sync_playwright() as p:
 
     # Rohit's phone sees it.
     expect(member.get_by_role("heading", name="Welcome, Rohit! The door is opening.")).to_be_visible(timeout=15000)
+    expect(member.locator("[data-verdict='ok']")).to_contain_text("Verified. Welcome, Rohit")
     expect(member.locator("[data-by-desk]")).to_have_text("The front desk let you in.")
     expect(member.locator("dialog[open]")).to_have_count(0)
     shot(member, "door-let-in")

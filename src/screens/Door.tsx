@@ -9,6 +9,8 @@ import { fmtTime } from '../lib/dates'
 import { Notice } from '../components/controls'
 import { BrandMark, Icon } from '../components/ui'
 import { locate, locationPermission, onVpn, phoneKind, type Spot } from '../lib/where'
+import { deviceBeep } from '../lib/beep'
+import { supabase } from '../lib/supabase'
 
 // The door QR (/door/<code>): scanned with the phone's camera or in the app. Signed in, it checks the person in (the app
 // knows who from their login), and asks the eSSL device to open the door; the page shows when it has. Signed out, it
@@ -67,6 +69,40 @@ function TimeGate({ res, onLetIn, onClose }: { res: DoorResult; onLetIn: (op: st
         <button type="button" className="btn min-h-12 w-full" onClick={onClose}>{t('door.time.ok')}</button>
       </div>
     </dialog>
+  )
+}
+
+// The device's own answer, drawn as its screen shows it: a refusal (outside their time, or no active plan) with a red ✗
+// and two beeps, as when a finger or card is refused there; a green ✓ when the door opens for them.
+const two = (n: number) => String(n).padStart(2, '0')
+const deviceClock = (d: Date) => `${two(d.getFullYear() % 100)}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`
+function DeviceVerdict({ kind, code, name }: { kind: 'time' | 'membership' | 'ok'; code: string | null; name: string }) {
+  const { t } = useTranslation()
+  const [at] = useState(() => new Date())
+  useEffect(() => {
+    deviceBeep(kind === 'ok' ? 'accept' : 'refuse')
+    try { navigator.vibrate?.(kind === 'ok' ? 120 : [120, 80, 120, 80, 120]) } catch { /* no vibration on this phone */ }
+  }, [kind])
+  const ok = kind === 'ok'
+  return (
+    <div className="w-full overflow-hidden rounded-2xl border border-white/10 text-left text-white shadow-lg" data-verdict={kind}
+      style={{ background: 'linear-gradient(160deg, #2c2f6e 0%, #4a4ea6 55%, #3a3d86 100%)' }} role="alert" aria-label={ok ? t('door.verdict.okAria') : t('door.verdict.noAria')}>
+      <div className="flex items-center justify-between bg-white/15 px-3 py-1.5 text-[12px] font-semibold tabular-nums">
+        <span>{deviceClock(at)}</span>
+        <span className="flex items-center gap-1.5 opacity-80" aria-hidden="true"><Icon name="qr" size={13} /><Icon name="lock" size={13} /></span>
+      </div>
+      <div className="grid grid-cols-[auto_1fr] items-center gap-4 px-4 py-5">
+        <span className={`flex h-16 w-16 items-center justify-center rounded-xl ${ok ? 'text-[#4ade80]' : 'text-[#ff4d4d]'}`} aria-hidden="true">
+          <Icon name={ok ? 'check' : 'close'} size={54} />
+        </span>
+        <div className="flex flex-col gap-1 text-[14px] font-semibold leading-snug">
+          <span>{t('door.verdict.verify')}</span>
+          {ok ? <span>{t('door.verdict.ok', { name })}</span> : <span>{kind === 'time' ? t('door.verdict.time') : t('door.verdict.membership')}</span>}
+          {!ok && <span>{t('door.verdict.failed')}</span>}
+        </div>
+      </div>
+      <div className="px-4 pb-3 text-[12px] font-semibold tabular-nums opacity-90">{t('door.verdict.user')} : {code ?? name}</div>
+    </div>
   )
 }
 
@@ -132,6 +168,15 @@ export default function Door() {
   const [byDesk, setByDesk] = useState(false)
   const ran = useRef(false)
   useEffect(() => { void startAuth(); try { sessionStorage.removeItem(NEXT_KEY) } catch { /* nothing kept */ } }, [])
+  // Their code on the device (biometric code, else the mobile number's last 10 digits), for the device-style answer.
+  const myCode = useQuery({
+    queryKey: ['door-code', user?.memberId], enabled: !!user?.memberId, retry: false, staleTime: 10 * 60_000,
+    queryFn: async () => {
+      const r = await supabase.from('members').select('phone, biometric_code').eq('id', user!.memberId!).maybeSingle()
+      const m = r.data as { phone: string | null; biometric_code: string | null } | null
+      return m ? (m.biometric_code?.trim() || (m.phone ?? '').replace(/\D/g, '').slice(-10) || null) : null
+    },
+  })
 
   // asked: the person has just tapped a button in the pop-up, so the phone may ask them straight away (and must, on an
   // iPhone, while the tap is still fresh: nothing is awaited before locate()). Trying again always takes a new position.
@@ -164,7 +209,8 @@ export default function Door() {
       if (!r.ok && r.reason === 'far') { setRes({ ...r, message: t('door.far') }); setState('done'); return }
       setRes(r)
       if (r.ok && !r.door) setDoor('none')
-      if (!r.ok && r.reason === 'time') setTimeOpen(true)
+      // Outside their time: the device-style refusal first, then the pop-up to call the front desk.
+      if (!r.ok && r.reason === 'time') window.setTimeout(() => setTimeOpen(true), 2500)
     } catch (e) {
       setRes({ ok: false, message: (e as Error).message })
     }
@@ -221,7 +267,8 @@ export default function Door() {
             </>
           ) : res?.ok ? (
             <>
-              <span className={`flex h-20 w-20 items-center justify-center rounded-full ${door === 'open' || door === 'waiting' ? 'bg-green/15 text-green' : 'bg-amber/15 text-amber'}`} data-door={door}>
+              {res.kind === 'member' && <DeviceVerdict kind="ok" code={myCode.data ?? null} name={first} />}
+              <span className={`flex h-20 w-20 items-center justify-center rounded-full ${door === 'open' || door === 'waiting' ? 'bg-green/15 text-green' : 'bg-amber/15 text-amber'} ${res.kind === 'member' ? 'hidden' : ''}`} data-door={door}>
                 <Icon name="check" size={42} />
               </span>
               <h1 className="headline m-0 text-[30px]">{door === 'open' ? t('door.opened') : t('door.opening', { name: first })}</h1>
@@ -233,8 +280,10 @@ export default function Door() {
             </>
           ) : (
             <>
-              <span className="flex h-16 w-16 items-center justify-center rounded-full bg-red/15 text-red"><Icon name="close" size={32} /></span>
-              <p className="m-0 text-[16px] font-semibold" role="alert">{res?.message}</p>
+              {res?.reason === 'time' || res?.reason === 'membership'
+                ? <DeviceVerdict kind={res.reason} code={myCode.data ?? null} name={first} />
+                : <span className="flex h-16 w-16 items-center justify-center rounded-full bg-red/15 text-red"><Icon name="close" size={32} /></span>}
+              <p className="m-0 text-[16px] font-semibold" role={res?.reason === 'time' || res?.reason === 'membership' ? undefined : 'alert'}>{res?.message}</p>
               {res?.reason === 'details' && <Link to={`/app/details?next=${encodeURIComponent(`/door/${code}`)}`} className="btn-gold min-h-12 w-full no-underline">{t('door.addDetails')}</Link>}
               {res?.reason === 'membership' && <Link to="/app/plans" className="btn-gold min-h-12 w-full no-underline">{t('door.renew')}</Link>}
               {(res?.reason === 'location' || res?.reason === 'far' || !res?.reason) && <button type="button" className="btn-gold min-h-12 w-full" onClick={() => { void run(false, true) }}>{t('door.retry')}</button>}
