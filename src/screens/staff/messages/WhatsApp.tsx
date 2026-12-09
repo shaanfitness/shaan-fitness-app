@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../../../auth'
 import { useStudio } from '../../../db/studio'
-import { messageStats, saveMessageSettings, sendTestMessage } from '../../../db/messages'
+import { messageStats, saveMessageSettings, sendTestMessage, waTemplates, waTemplatesCreate } from '../../../db/messages'
 import { plainWaError, whatsappFault, whatsappLinkStatus } from '../../../db/access'
 import { fmtDateTime } from '../../../lib/dates'
 import { studioLine } from '../../../components/crud'
@@ -15,7 +15,7 @@ import { MessageHistory, SendResult, useMessageSettings } from './common'
 // YDL Notification & WhatsApp › WhatsApp (Third Party): QR Manager, WhatsApp Settings, Messages History.
 
 export const WA_DEFAULTS = {
-  provider: 'none', instance_id: '' as string | null, number: '' as string | null, send_scope: 'website' as 'website' | 'all', api_url: '' as string | null,
+  provider: 'none', instance_id: '' as string | null, number: '' as string | null, send_scope: 'website' as 'website' | 'all', api_url: '' as string | null, waba_id: '' as string | null,
   birthday: true, balance_due: true, on_expiry: true, before_expiry: true, after_expiry: true, irregular: true,
   on_enquiry: true, on_bill: true, on_paid_balance: false, auto_resend: true, internationalization: true, customized_bill: true,
   salutation: 'Dear', before_expiry_days: 3, after_expiry_days: 7, irregular_days: 10,
@@ -33,6 +33,64 @@ const PROVIDERS = [
 ]
 export const useWhatsApp = () => useMessageSettings('whatsapp', WA_DEFAULTS)
 
+// Meta's message templates (part 47) --------------------------------------------------------------------------
+const STATUS: Record<string, [string, string]> = {
+  APPROVED: ['Approved', 'chip-green'], PENDING: ['Waiting for Meta', 'chip-amber'], IN_APPEAL: ['In appeal', 'chip-amber'], NOT_SENT: ['Not sent yet', 'chip-muted'],
+  REJECTED: ['Rejected', 'chip-red'], ERROR: ['Not accepted', 'chip-red'], PAUSED: ['Paused by Meta', 'chip-amber'], DISABLED: ['Disabled by Meta', 'chip-red'],
+}
+function MetaTemplates({ studioId }: { studioId: string }) {
+  const toast = useToast()
+  const qc = useQueryClient()
+  const q = useQuery({ queryKey: ['wa-templates', studioId], queryFn: () => waTemplates(studioId, true), refetchInterval: 120_000 })
+  const create = useMutation({
+    mutationFn: () => waTemplatesCreate(studioId),
+    onSuccess: (d) => { qc.setQueryData(['wa-templates', studioId], d); toast(d.sent ? `${d.sent} template${d.sent === 1 ? '' : 's'} sent to Meta for review` : 'Meta already has every template') },
+    onError: (e: Error) => toast(e.message),
+  })
+  const check = useMutation({
+    mutationFn: () => waTemplates(studioId, true),
+    onSuccess: (d) => { qc.setQueryData(['wa-templates', studioId], d); toast(d.error ? 'Meta couldn’t be asked' : 'Approval checked') },
+  })
+  const d = q.data
+  const list = d?.templates ?? []
+  const approved = list.filter((t) => t.status === 'APPROVED').length
+  return (
+    <section className="card flex flex-col gap-3 p-5" aria-labelledby="wa-templates" data-meta-templates>
+      <h2 id="wa-templates" className="m-0 text-[17px] font-bold">Message templates</h2>
+      <p className="m-0 text-[14px] text-muted">
+        Meta delivers automatic messages only as templates it has approved. Each message the app sends on its own has one: {approved} of {list.length} approved.
+        Until a template is approved, its messages wait in the queue (codes are skipped, so nobody is stopped). Messages you type go as they are, and Meta delivers
+        those only within 24 hours of the client’s last message to the gym.
+      </p>
+      {d && !d.waba && <Notice>Save the WhatsApp Business Account ID above first.</Notice>}
+      {d?.error && <Notice tone="error">Meta couldn’t be asked: {d.error}</Notice>}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn-gold btn-sm" disabled={!d?.waba || create.isPending} onClick={() => create.mutate()} data-send-templates>
+          {create.isPending ? 'Sending…' : 'Send the templates to Meta'}</button>
+        <button type="button" className="btn btn-sm" disabled={!d?.waba || check.isPending} onClick={() => check.mutate()}>Check approval</button>
+      </div>
+      {q.isLoading ? <p className="m-0 text-[13px] text-muted">Loading…</p> : (
+        <ul className="m-0 flex list-none flex-col gap-2 p-0">
+          {list.map((t) => {
+            const [label, chip] = STATUS[t.status] ?? [t.status, 'chip-muted']
+            return (
+              <li key={t.name} className="rounded-xl border border-line p-3" data-template={t.name}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[14px] font-semibold">{t.for}</span>
+                  <span className={`chip ${chip}`} data-template-status={t.status}>{label}</span>
+                </div>
+                <p className="m-0 mt-1 text-[12px] text-muted">{t.category === 'AUTHENTICATION' ? 'Meta’s own words: “123456 is your verification code. For your security, do not share this code.” with a Copy code button. Expires in 10 minutes.' : t.body}</p>
+                <p className="m-0 mt-1 text-[11px] text-muted">{t.name} · {t.category.toLowerCase()}{t.checked ? ` · checked ${fmtDateTime(t.checked)}` : ''}</p>
+                {t.reason && <p className="m-0 mt-1 text-[12px] text-red">{t.reason}</p>}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
+  )
+}
+
 // QR Manager ------------------------------------------------------------------------------------------
 export function QrManager() {
   const me = useMe()
@@ -42,8 +100,8 @@ export function QrManager() {
   const wa = useWhatsApp()
   const owner = me.role === 'owner'
   const stats = useQuery({ queryKey: ['message-stats', me.studioId, 'whatsapp'], queryFn: () => messageStats(me.studioId, 'whatsapp') })
-  const [conn, setConn] = useState<{ provider: string; instance_id: string; number: string; api_url: string } | null>(null)
-  const c = conn ?? { provider: wa.provider, instance_id: wa.instance_id ?? '', number: wa.number ?? '', api_url: wa.api_url ?? '' }
+  const [conn, setConn] = useState<{ provider: string; instance_id: string; number: string; api_url: string; waba_id: string } | null>(null)
+  const c = conn ?? { provider: wa.provider, instance_id: wa.instance_id ?? '', number: wa.number ?? '', api_url: wa.api_url ?? '', waba_id: wa.waba_id ?? '' }
   const [test, setTest] = useState({ cc: '91', mobile: '', body: 'Test message from Shaan Fitness.' })
   const [testId, setTestId] = useState<string | null>(null)
   const scope = useMutation({
@@ -53,7 +111,7 @@ export function QrManager() {
   })
   const save = useMutation({
     mutationFn: () => saveMessageSettings(me.studioId, 'whatsapp', { provider: c.provider, instance_id: c.instance_id.trim() || null, number: c.number.trim() || null,
-      ...(c.provider === 'greenapi' ? { api_url: c.api_url.trim() || null } : {}) }),
+      ...(c.provider === 'greenapi' ? { api_url: c.api_url.trim() || null } : {}), ...(c.provider === 'cloud_api' ? { waba_id: c.waba_id.replace(/\D/g, '') || null } : {}) }),
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['studio'] }); setConn(null); toast('WhatsApp connection saved') },
     onError: (e: Error) => toast(e.message),
   })
@@ -64,11 +122,12 @@ export function QrManager() {
   })
   if (!studio) return <Loading />
   const connected = wa.provider !== 'none'
+  const meta = c.provider === 'cloud_api'
   return (
     <>
-      <PageHeader title="Unofficial WhatsApp Services" sub={studioLine(studio)} />
+      <PageHeader title={wa.provider === 'cloud_api' ? 'WhatsApp (Meta, official)' : 'Unofficial WhatsApp Services'} sub={studioLine(studio)} />
       <div className="flex max-w-[960px] flex-col gap-4 px-5 pt-5 pb-10 lg:px-8">
-        <Notice tone="warn">DISCLAIMER: A QR-linked WhatsApp is an unofficial service run by a third-party vendor. Use it for transactional alerts only (bills, reminders, birthdays), not for promotions, or WhatsApp may block the number.</Notice>
+        {wa.provider !== 'cloud_api' && <Notice tone="warn">DISCLAIMER: A QR-linked WhatsApp is an unofficial service run by a third-party vendor. Use it for transactional alerts only (bills, reminders, birthdays), not for promotions, or WhatsApp may block the number. Meta’s official Cloud API (choose it below) can’t get the number blocked.</Notice>}
         <section className="card flex flex-col gap-2 p-5">
           <h2 className="m-0 text-[17px] font-bold">{connected ? 'WhatsApp Connected' : 'WhatsApp Not Connected'}</h2>
           <p className="m-0 text-[14px] text-muted">{connected
@@ -78,21 +137,36 @@ export function QrManager() {
         </section>
         <section className="card flex flex-col gap-4 p-5" aria-labelledby="wa-connect">
           <h2 id="wa-connect" className="m-0 text-[17px] font-bold">How to Connect</h2>
-          <ol className="m-0 flex flex-col gap-1.5 pl-5 text-[14px]">
-            <li>Make a Green API account (green-api.com) and create an instance. Copy its idInstance, apiTokenInstance and API URL.</li>
-            <li>Choose Green API below, paste the instance ID and API URL, save, then save the token. The token is stored privately and never shown again.</li>
-            <li>A QR appears under “Link the gym’s WhatsApp”. On the gym’s phone: WhatsApp › Linked devices › Link a device, and scan it.</li>
-            <li>Send a test message below, and check Messages History.</li>
-          </ol>
+          {meta ? (
+            <ol className="m-0 flex flex-col gap-1.5 pl-5 text-[14px]" data-meta-steps>
+              <li>In Meta (developers.facebook.com › My Apps), make a Business app and add the WhatsApp product. Add the gym’s number for the Cloud API and verify it by SMS or call.</li>
+              <li>From WhatsApp › API Setup, copy the <b>Phone number ID</b> and the <b>WhatsApp Business Account ID</b>, and paste them below. Save.</li>
+              <li>In Meta Business Settings › System users, make a system user (Admin), add the app and the WhatsApp account to it, and generate a <b>permanent token</b> with whatsapp_business_messaging and whatsapp_business_management. Paste it in Service token below (stored privately, never shown again).</li>
+              <li>Add a payment method in Meta (WhatsApp Manager › Payment settings), then press <b>Send the templates to Meta</b> under Message templates. Meta reviews them, usually within minutes to a day.</li>
+              <li>Once they show Approved, messages that were waiting go out within a minute. Send a test below.</li>
+            </ol>
+          ) : (
+            <ol className="m-0 flex flex-col gap-1.5 pl-5 text-[14px]">
+              <li>Make a Green API account (green-api.com) and create an instance. Copy its idInstance, apiTokenInstance and API URL.</li>
+              <li>Choose Green API below, paste the instance ID and API URL, save, then save the token. The token is stored privately and never shown again.</li>
+              <li>A QR appears under “Link the gym’s WhatsApp”. On the gym’s phone: WhatsApp › Linked devices › Link a device, and scan it.</li>
+              <li>Send a test message below, and check Messages History.</li>
+            </ol>
+          )}
           {!owner ? <Notice>Only the owner can connect or change the WhatsApp service.</Notice> : (
             <>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <Field label="WhatsApp service" id="wa-provider">
                   <Select id="wa-provider" value={c.provider} onChange={(v) => setConn({ ...c, provider: v })} options={PROVIDERS} />
                 </Field>
-                <Field label={c.provider === 'cloud_api' ? 'Phone number ID' : 'Instance ID'} id="wa-instance">
-                  <TextInput id="wa-instance" value={c.instance_id} onChange={(v) => setConn({ ...c, instance_id: v })} placeholder="e.g. instance12345" />
+                <Field label={meta ? 'Phone number ID' : 'Instance ID'} id="wa-instance">
+                  <TextInput id="wa-instance" value={c.instance_id} onChange={(v) => setConn({ ...c, instance_id: v })} placeholder={meta ? 'e.g. 106540352242922' : 'e.g. instance12345'} />
                 </Field>
+                {meta && (
+                  <Field label="WhatsApp Business Account ID" id="wa-waba">
+                    <TextInput id="wa-waba" inputMode="numeric" value={c.waba_id} onChange={(v) => setConn({ ...c, waba_id: v })} placeholder="e.g. 102290129340398" />
+                  </Field>
+                )}
                 <Field label="Gym WhatsApp number" id="wa-number">
                   <TextInput id="wa-number" type="tel" value={c.number} onChange={(v) => setConn({ ...c, number: v })} placeholder="+91 …" />
                 </Field>
@@ -108,7 +182,8 @@ export function QrManager() {
             </>
           )}
         </section>
-        {owner && connected && <LinkWhatsApp studioId={me.studioId} />}
+        {owner && connected && wa.provider !== 'cloud_api' && <LinkWhatsApp studioId={me.studioId} />}
+        {owner && wa.provider === 'cloud_api' && <MetaTemplates studioId={me.studioId} />}
         <section className="card flex flex-col gap-3 p-5" aria-labelledby="wa-scope">
           <h2 id="wa-scope" className="m-0 text-[17px] font-bold">Messages this app sends</h2>
           <RadioGroup name="wa-scope-choice" legend="Send automatically" value={wa.send_scope} onChange={(v) => owner && scope.mutate(v as 'website' | 'all')}

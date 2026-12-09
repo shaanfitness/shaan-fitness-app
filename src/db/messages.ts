@@ -56,6 +56,12 @@ export const queueMessages = (studioId: string, a: { channel: Channel; memberIds
     p_studio: studioId, p_channel: a.channel, p_member_ids: a.memberIds ?? null, p_body: a.body, p_subject: a.subject || null,
     p_template_id: a.templateId || null, p_group: a.group || null, p_dry: !!a.dry,
   })
+// Meta's official WhatsApp (part 47): the app's message templates and Meta's approval of each.
+export interface WaTemplate { name: string; category: string; for: string; body: string; status: string; reason: string | null; checked: string | null }
+export const waTemplates = (studioId: string, refresh = false) =>
+  rpc<{ waba: boolean; error: string | null; templates: WaTemplate[] }>('wa_templates', { p_studio: studioId, p_refresh: refresh })
+export const waTemplatesCreate = (studioId: string) =>
+  rpc<{ waba: boolean; error: string | null; templates: WaTemplate[]; sent: number }>('wa_templates_create', { p_studio: studioId })
 export const sendTestMessage = (studioId: string, channel: Channel, to: string, body: string) =>
   rpc<string>('send_test_message', { p_studio: studioId, p_channel: channel, p_to: to, p_body: body })
 export const resendMessages = (studioId: string, channel: Channel, scope: 'selected' | 'today' | 'yesterday' | 'failed', ids?: string[]) =>

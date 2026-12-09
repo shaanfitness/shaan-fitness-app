@@ -32,7 +32,7 @@ def shot(name):
 def watch(pg):
     pg.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
     pg.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and errors.append(f"console: {m.text[:200]}"))
-    pg.on("response", lambda r: r.status >= 400 and errors.append(f"{r.status} {r.request.method} {r.url[:160]}"))
+    pg.on("response", lambda r: r.status >= 400 and "rpc/wa_templates_create" not in r.url and errors.append(f"{r.status} {r.request.method} {r.url[:160]}"))   # Meta refused on purpose (no token)
     pg.on("dialog", lambda d: d.accept())
 
 
@@ -110,6 +110,21 @@ def run(p):
     toast("WhatsApp connection saved")
     expect(page.get_by_role("heading", name="WhatsApp Connected")).to_be_visible()
     shot("qr-manager")
+    # Meta's official WhatsApp (part 47): the account ID, the steps and the message templates.
+    page.select_option("#wa-provider", "cloud_api")
+    expect(page.locator("[data-meta-steps]")).to_be_visible()
+    page.fill("#wa-instance", "106540352242922")
+    page.fill("#wa-waba", "102290129340398")
+    page.get_by_role("button", name="Save connection").click()
+    toast("WhatsApp connection saved")
+    expect(page.get_by_role("heading", name="WhatsApp (Meta, official)")).to_be_visible()
+    assert sql("select settings->'whatsapp'->>'waba_id' from studios limit 1") == "102290129340398"
+    tpl = page.locator("[data-meta-templates]")
+    expect(tpl.locator("[data-template]")).to_have_count(11)
+    expect(tpl.locator("[data-template='sf_receipt_v1'] [data-template-status]")).to_have_text("Not sent yet")
+    tpl.locator("[data-send-templates]").click()
+    toast("Save the Meta access token first")
+    shot("meta-templates")
 
     # Messages History: filter, view, resend -----------------------------------------------------------------------
     page.goto(BASE + "/whatsapp/history")
