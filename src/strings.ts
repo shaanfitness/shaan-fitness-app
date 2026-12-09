@@ -145,6 +145,7 @@ const en = {
     blocked: { gender: 'Not for your group', no_membership: 'Your membership doesn’t include this class', frozen: 'Your membership is frozen that day' },
   },
   social: {
+    feedTabs: 'Feed', everyone: 'Everyone', following: 'Following', followingEmpty: 'Follow people from their profiles, and their posts show here.', statFollowers: 'Followers', statFollowing: 'Following', follow: 'Follow', followingBtn: 'Following',
     now: 'now', m: '{{n}}m', h: '{{n}}h', d: '{{n}}d', stories: 'Stories', yourStory: 'Your story', story: 'Story', storyOf: '{{name}}’s story', close: 'Close',
     views_one: '1 view', views_other: '{{count}} views', waiting: 'Waiting for approval', declined: 'Not approved', addStory: 'Add', delete: 'Delete',
     deleteStory: 'Delete this story?', coach: 'Coach', more: 'More', like: 'Like', comment: 'Comment', likes_one: '1 like', likes_other: '{{count}} likes',
@@ -650,6 +651,7 @@ const te: typeof en = {
     blocked: { gender: 'మీ గ్రూప్‌కు కాదు', no_membership: 'మీ మెంబర్‌షిప్‌లో ఈ క్లాస్ లేదు', frozen: 'ఆ రోజు మీ మెంబర్‌షిప్ ఫ్రీజ్‌లో ఉంది' },
   },
   social: {
+    feedTabs: 'ఫీడ్', everyone: 'అందరూ', following: 'ఫాలోయింగ్', followingEmpty: 'ప్రొఫైల్ నుండి వ్యక్తులను ఫాలో చేస్తే, వారి పోస్టులు ఇక్కడ కనిపిస్తాయి.', statFollowers: 'ఫాలోవర్లు', statFollowing: 'ఫాలోయింగ్', follow: 'ఫాలో', followingBtn: 'ఫాలో అవుతున్నారు',
     now: 'ఇప్పుడే', m: '{{n}}ని', h: '{{n}}గం', d: '{{n}}రో', stories: 'స్టోరీలు', yourStory: 'మీ స్టోరీ', story: 'స్టోరీ', storyOf: '{{name}} స్టోరీ', close: 'మూసివేయండి',
     views_one: '1 వీక్షణ', views_other: '{{count}} వీక్షణలు', waiting: 'అనుమతి కోసం వేచి ఉంది', declined: 'అనుమతించలేదు', addStory: 'జోడించండి', delete: 'తొలగించండి',
     deleteStory: 'ఈ స్టోరీని తొలగించాలా?', coach: 'కోచ్', more: 'మరిన్ని', like: 'లైక్', comment: 'కామెంట్', likes_one: '1 లైక్', likes_other: '{{count}} లైక్‌లు',

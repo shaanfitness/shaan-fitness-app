@@ -178,6 +178,25 @@ with sync_playwright() as p:
     page.goto(BASE + "/app/community")
     expect(page.locator("[data-post]").first).to_contain_text("100 kg squat!", timeout=15000)
     shot(page, "share-posted")
+
+    # Follow the owner (part 46): the Follow button and counts on the profile, then the Following feed.
+    owner_key = sql(f"select app.person_key(null, id) from staff where studio_id = '{STUDIO}' and role = 'owner' order by created_at limit 1")
+    owner_id = sql(f"select id from staff where studio_id = '{STUDIO}' and role = 'owner' order by created_at limit 1")
+    sql(f"delete from social_follows")
+    sql(f"insert into community_posts (studio_id, author_staff_id, body, status) values ('{STUDIO}', '{owner_id}', 'Owner post for followers', 'active')")
+    page.goto(BASE + f"/app/community/p/{owner_key}")
+    prof = page.locator("[data-profile]")
+    expect(prof.locator("[data-stat='followers']")).to_contain_text("0", timeout=15000)
+    prof.locator("[data-follow]").click()
+    expect(prof.locator("[data-follow]")).to_have_text("Following")
+    expect(prof.locator("[data-stat='followers']")).to_contain_text("1")
+    assert sql("select count(*) from social_follows") == "1"
+    shot(page, "follow")
+    page.goto(BASE + "/app/community")
+    page.locator("[data-feed-tab='following']").click()
+    expect(page.locator("[data-post]").first).to_be_visible(timeout=15000)
+    expect(page.locator("[data-post]").filter(has_text="Owner post for followers")).to_have_count(1)
+    shot(page, "following-feed")
     browser.close()
 
 if errors:

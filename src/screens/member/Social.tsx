@@ -4,7 +4,8 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../../auth'
 import {
-  addComment, addStory, commentList, deleteComment, deleteSocialPost, deleteStory, reportPost, saveSocialProfile, setLike, signedLinks, socialFeed, socialPost,
+  addComment, addStory, commentList, deleteComment, deleteSocialPost, deleteStory, follow, followCounts, reportPost, saveSocialProfile, setLike, signedLinks, socialFeed,
+  socialFollowingFeed, socialPost,
   socialProfile, storyRings, storySeen, uploadSocialPhoto, type Person, type Photo, type SocialPost, type StoryRing,
 } from '../../db/social'
 import { haptic } from '../../lib/haptics'
@@ -343,9 +344,10 @@ export function SocialHome() {
   const me = useMe()
   const studioId = me.studioId
   const qc = useQueryClient()
+  const [which, setWhich] = useState<'all' | 'following'>('all')
   const feed = useInfiniteQuery({
-    queryKey: ['social-feed', studioId, null],
-    queryFn: ({ pageParam }) => socialFeed(studioId, pageParam as string | null),
+    queryKey: ['social-feed', studioId, null, which],
+    queryFn: ({ pageParam }) => (which === 'following' ? socialFollowingFeed(studioId, pageParam as string | null) : socialFeed(studioId, pageParam as string | null)),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => (last.length >= 12 ? last[last.length - 1].at : undefined),
   })
@@ -373,8 +375,16 @@ export function SocialHome() {
         <Link to="/app/chat" className="icon-btn" aria-label={t('nav.chat')}><Icon name="chat" size={19} /></Link>
       </header>
       <StoriesRow studioId={studioId} myName={me.name} links={links} onOpen={setStory} onAdd={() => setCompose('story')} />
+      <div role="tablist" aria-label={t('social.feedTabs')} className="mx-5 mb-3 flex gap-1 rounded-2xl border border-line bg-surface p-1">
+        {(['all', 'following'] as const).map((k) => (
+          <button key={k} type="button" role="tab" aria-selected={which === k} onClick={() => setWhich(k)} data-feed-tab={k}
+            className={`flex-1 rounded-xl px-3 py-2 text-[13px] font-semibold ${which === k ? 'bg-surface-3 text-gold' : 'text-muted'}`}>{t(k === 'all' ? 'social.everyone' : 'social.following')}</button>
+        ))}
+      </div>
       <div className="flex flex-col gap-2 lg:gap-5">
-        {feed.isLoading ? <Loading /> : posts.length === 0 ? (
+        {feed.isLoading ? <Loading /> : posts.length === 0 && which === 'following' ? (
+          <p className="mx-5 rounded-2xl border border-dashed border-line-strong p-6 text-center text-[14px] text-muted" data-following-empty>{t('social.followingEmpty')}</p>
+        ) : posts.length === 0 ? (
           <div className="mx-5 flex flex-col items-center gap-3 rounded-2xl border border-dashed border-line-strong p-8 text-center">
             <Icon name="image" size={32} />
             <p className="m-0 text-[15px] font-semibold">{t('community.empty')}</p>
@@ -403,6 +413,16 @@ export function SocialProfilePage() {
   const toast = useToast()
   const prof = useQuery({ queryKey: ['social-profile', studioId, person], queryFn: () => socialProfile(studioId, person) })
   const posts = useQuery({ queryKey: ['social-feed', studioId, prof.data?.key ?? person], queryFn: () => socialFeed(studioId, null, prof.data?.key ?? person), enabled: !!prof.data })
+  const fc = useQuery({ queryKey: ['follow-counts', studioId, person], queryFn: () => followCounts(studioId, person) })
+  const toggle = useMutation({
+    mutationFn: (on: boolean) => follow(studioId, prof.data!.key, on),
+    onSuccess: (r) => {
+      haptic('tap')
+      qc.setQueryData(['follow-counts', studioId, person], (x: { followers: number; following: number; followed: boolean } | null | undefined) => (x ? { ...x, followed: r.followed, followers: r.followers } : x))
+      void qc.invalidateQueries({ queryKey: ['social-feed', studioId, null, 'following'] })
+    },
+    onError: (e: Error) => toast(e.message),
+  })
   const links = useLinks([prof.data?.avatar, ...(posts.data ?? []).flatMap((p) => [p.media[0]?.path, p.author.avatar])])
   const [edit, setEdit] = useState(false)
   const [bio, setBio] = useState('')
@@ -417,7 +437,9 @@ export function SocialProfilePage() {
   const p = prof.data
   if (!p) return <div className="p-6"><Notice>{t('social.noProfile')}</Notice></div>
   const stats = [
-    { k: 'posts', n: p.posts, l: t('social.statPosts') }, { k: 'likes', n: p.likes, l: t('social.statLikes') },
+    { k: 'posts', n: p.posts, l: t('social.statPosts') },
+    ...(fc.data ? [{ k: 'followers', n: fc.data.followers, l: t('social.statFollowers') }, { k: 'following', n: fc.data.following, l: t('social.statFollowing') }] : []),
+    { k: 'likes', n: p.likes, l: t('social.statLikes') },
     { k: 'days', n: p.days, l: t('social.statDays') }, ...(p.staff ? [] : [{ k: 'challenges', n: p.challenges, l: t('social.statChallenges') }]),
   ]
   return (
@@ -428,7 +450,7 @@ export function SocialProfilePage() {
       </div>
       <div className="flex items-center gap-5">
         <Face p={p} url={p.avatar ? links[p.avatar] : undefined} size={86} />
-        <div className="grid flex-1 grid-cols-4 gap-1 text-center">
+        <div className={`grid flex-1 gap-x-1 gap-y-3 text-center ${stats.length > 4 ? 'grid-cols-3' : 'grid-cols-4'}`}>
           {stats.map((s) => <div key={s.k} data-stat={s.k}><div className="text-[18px] font-bold tabular-nums">{s.n.toLocaleString('en-IN')}</div><div className="text-[11px] leading-tight text-muted">{s.l}</div></div>)}
         </div>
       </div>
@@ -437,6 +459,10 @@ export function SocialProfilePage() {
         {p.bio && <p className="m-0 text-[14px] leading-relaxed">{p.bio}</p>}
       </div>
       {p.mine && <button type="button" className="btn min-h-11 w-full" onClick={() => { setBio(p.bio ?? ''); setEdit(true) }}>{t('social.editProfile')}</button>}
+      {!p.mine && fc.data && (
+        <button type="button" className={`${fc.data.followed ? 'btn' : 'btn-gold'} min-h-11 w-full`} disabled={toggle.isPending} onClick={() => toggle.mutate(!fc.data!.followed)}
+          aria-pressed={fc.data.followed} data-follow>{fc.data.followed ? t('social.followingBtn') : t('social.follow')}</button>
+      )}
       <div className="grid grid-cols-3 gap-1" data-grid>
         {(posts.data ?? []).map((x) => (
           <button key={x.id} type="button" className="relative aspect-square overflow-hidden bg-surface-2" onClick={() => setOpen(x)} aria-label={x.body ?? t('social.post')}>
