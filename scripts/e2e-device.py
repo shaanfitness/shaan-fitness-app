@@ -3,6 +3,7 @@ website's edge worker running locally against the local test stack, the same way
 www.shaanfitness.com. Then signs in and checks what the Biometric Manager shows.
 Runs both workers: the website's (public/_worker.js) and the plain-HTTP device address (tools/device-worker/worker.js).
 Usage (fresh stack, dev server running): python3 scripts/e2e-device.py <base-url> <out-dir>"""
+import re
 import subprocess
 import sys
 import time
@@ -186,6 +187,35 @@ with sync_playwright() as p:
             page.reload()
             expect(page.locator("dd", has_text="4567890").first).to_be_visible(timeout=10000)
             page.screenshot(path=str(OUT / "profile-code.png"), full_page=True)
+            # Entry times: the gym's setting (all day) until the desk picks "only around their start time".
+            et = page.locator("[data-entry-times]")
+            expect(et.locator("select")).to_have_value("gym")
+            expect(et.locator("[data-entry-line]")).to_have_text("Their fingerprint works all day while their plan is active.")
+            sql("insert into public.batches (studio_id, name, start_time, end_time, days, capacity) "
+                f"values ('{studio}', 'E2E 6:15 AM', '06:15', '07:15', '{{1,2,3,4,5,6}}', 10)")
+            sql(f"update public.subscriptions set batch_id = (select id from public.batches where name = 'E2E 6:15 AM') "
+                f"where member_id = '{member}' and deleted_at is null and status = 'live'")
+            sql(f"update public.device_commands set status = 'done', done_at = now() where member_id = '{member}' and status in ('queued', 'sent')")  # the device took the Add User
+            et.locator("select").select_option("timed")
+            expect(page.get_by_text("Entry times saved").first).to_be_visible(timeout=8000)
+            check(sql(f"select entry_times from public.members where id = '{member}'") == "timed", "the desk sets the client to their start time")
+            expect(et.locator("[data-entry-line]")).to_have_text(
+                "Fingerprint works 5:55 AM to 6:30 AM on Mon, Tue, Wed, Thu, Fri, Sat (start time 6:15 AM), and while a session they started is on.")
+            # Code 55501 has no fingerprint here, but their RFID card lets the device put them back: outside 5:55–6:30 AM, blocked.
+            outside = sql(f"select not app.entry_window_now('{member}', '{studio}', 5)") == "t"
+            expect(et.locator("[data-entry-device]")).to_have_text(re.compile(r": (blocking now…|blocked \(outside their time\))$" if outside else r": open$"))
+            if outside:
+                check(sql(f"select command || ':' || reason from public.device_commands where member_id = '{member}' order by cmd_no desc limit 1") == "block:time",
+                      "outside their time: the device is told to block them")
+            page.screenshot(path=str(OUT / "profile-entry-times.png"), full_page=True)
+            # The gym's setting, in the biometric settings.
+            page.goto(BASE + "/centers/biometric")
+            page.get_by_role("button", name="FC Biometric Settings").click()
+            page.locator("#bio-entry_times").select_option("timed")
+            page.get_by_role("button", name="Save Biometric Settings").click()
+            expect(page.get_by_text("Biometric settings saved").first).to_be_visible(timeout=8000)
+            check(sql(f"select settings->'biometric'->>'entry_times' from public.studios where id = '{studio}'") == "timed",
+                  "the owner sets the gym to start times")
         ctx.close()
     browser.close()
 

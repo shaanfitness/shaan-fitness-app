@@ -18,6 +18,7 @@ import { Field, Notice, RadioGroup, Select, TextArea, TextInput, opts } from '..
 import { FollowUpDialog, statusChip, type FollowUpTarget } from '../../components/FollowUp'
 import { useToast } from '../../components/toast'
 import { ClientLoginCard } from '../../components/ClientLogin'
+import { EntryTimes } from '../../components/EntryTimes'
 import { Avatar, Icon, Loading, Sheet } from '../../components/ui'
 
 // YDL member page: profile card, membership actions, biometric operations and the tabs
@@ -137,6 +138,7 @@ export default function ClientProfile() {
                 <ActionBtn onClick={() => setDevice('unblock')}>Unblock User</ActionBtn>
                 <ActionBtn onClick={() => setDevice('block')}>Block User</ActionBtn>
               </div>
+              <EntryTimes memberId={c.id} canEdit={isDesk} />
             </div>
           )}
         </aside>

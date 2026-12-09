@@ -476,6 +476,8 @@ const OPS = [['clear_logs', 'Clear Logs From Device'], ['restart', 'Restart Biom
 const SCAN = [['finger', 'Finger'], ['face', 'Face'], ['face_ex', 'Face Ex'], ['face_finger', 'Face & Finger']]
 const BIO_ROWS: SRow[] = [
   { label: 'Block users on expiry', items: [{ key: 'block_users_expired', type: 'yesno', upper: true }] },
+  { label: 'Entry times', hint: 'Only around the start time: clients are unblocked on the device for the same window as the door QR (Door QR settings: minutes before and after their start time) and blocked outside it. Each client can have their own in their profile.',
+    items: [{ key: 'entry_times', type: 'select', options: [{ value: 'all_day', label: 'All day (blocked only when the plan ends)' }, { value: 'timed', label: 'Only around each client’s start time' }] }] },
   { label: 'Check-out mode', items: [{ key: 'checkout_mode', type: 'select', options: [{ value: 'alternate', label: 'Alternate' }, { value: 'system', label: 'System Direction' }] }] },
   { label: 'Block users with balance', items: [{ key: 'block_users_balance', type: 'yesno', upper: true }] },
   { label: 'Block users on freeze', items: [{ key: 'block_users_freeze', type: 'yesno', upper: true }] },
