@@ -8,6 +8,8 @@ import { totals, workoutLogs } from '../../db/training'
 import { plusDays, studioToday } from '../../lib/dates'
 import { isoWeekday } from '../../lib/format'
 import { useCalorieTarget } from './Health'
+import { ShareButton } from '../../components/ShareCard'
+import { fmtDay } from '../../lib/dates'
 
 // The member's day at a glance, like a sports watch: one Day score out of 100 and three rings.
 //   Move     steps against their goal, and whether they trained (a workout ticked off)
@@ -114,6 +116,12 @@ export function TodayRings() {
           ))}
         </div>
       </Link>
+      {p.score > 0 && (
+        <div className="mt-2 flex justify-end">
+          <ShareButton className="link-btn text-[13px]" label={t('share.day')}
+            card={{ kind: 'day', score: p.score, date: fmtDay(today, 'EEEE d MMMM'), rings: [[t('today.move'), p.move * 100], [t('today.fuel'), p.fuel * 100], [t('today.recover'), p.recover * 100]] }} />
+        </div>
+      )}
     </div>
   )
 }

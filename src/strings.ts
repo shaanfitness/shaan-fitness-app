@@ -447,6 +447,11 @@ const en = {
     eatenOf: 'Eaten {{eaten}} of {{plan}} kcal today', onlyToday: 'You can tick meals on the day you eat them.', other: 'Other food today', today: 'What I ate today',
     quick: 'Quick add', quickName: 'Quick add', quickHint: 'Just the calories is fine. Add protein, carbs and fats if you know them.',
   },
+  share: {
+    button: 'Share', title: 'Share to the community', preview: 'The picture that will be shared', caption: 'Caption (optional)', post: 'Post', story: 'Add to my story',
+    posted: 'Posted to the community', storied: 'Added to your story', waiting: 'Sent. The gym approves it before others see it.', notReady: 'The picture is still being made.',
+    cardWorkout: 'WORKOUT DONE', cardBest: 'NEW PERSONAL BEST', day: 'Share my day', workout: 'Share my workout',
+  },
   meals: {
     saveAs: 'Save as a meal', saveTitle: 'Save as a meal', saveHint: 'Save the foods of one meal, and add them again later in one tap.', name: 'Name',
     defaultName: 'My {{meal}}', needName: 'Give the meal a name.', save: 'Save meal', saved: '{{name}} saved', title: 'Your saved meals', recent: 'Recent',
@@ -942,6 +947,11 @@ const te: typeof en = {
     fromPlan: 'ప్లాన్ నుండి', turnedOff: 'ప్లాన్‌నే అనుసరించమని జిమ్ కోరుతోంది, అందుకే వేరే ఆహారం జోడించడం ఆపివేశారు.', ate: 'ఇది తిన్నాను',
     eatenOf: 'ఈరోజు {{plan}} kcal లో {{eaten}} తిన్నారు', onlyToday: 'తిన్న రోజునే భోజనాలను టిక్ చేయవచ్చు.', other: 'ఈరోజు ఇతర ఆహారం', today: 'ఈరోజు నేను తిన్నది',
     quick: 'త్వరగా జోడించండి', quickName: 'త్వరిత నమోదు', quickHint: 'కేలరీలు మాత్రమే ఇచ్చినా సరే. తెలిస్తే ప్రోటీన్, కార్బ్స్, కొవ్వు కూడా జోడించండి.',
+  },
+  share: {
+    button: 'షేర్', title: 'కమ్యూనిటీకి షేర్ చేయండి', preview: 'షేర్ అయ్యే చిత్రం', caption: 'క్యాప్షన్ (ఐచ్ఛికం)', post: 'పోస్ట్ చేయండి', story: 'నా స్టోరీకి జోడించండి',
+    posted: 'కమ్యూనిటీలో పోస్ట్ అయింది', storied: 'మీ స్టోరీకి జోడించాం', waiting: 'పంపాం. ఇతరులు చూసే ముందు జిమ్ ఆమోదిస్తుంది.', notReady: 'చిత్రం ఇంకా తయారవుతోంది.',
+    cardWorkout: 'వర్కౌట్ పూర్తయింది', cardBest: 'కొత్త పర్సనల్ బెస్ట్', day: 'నా రోజు షేర్ చేయండి', workout: 'నా వర్కౌట్ షేర్ చేయండి',
   },
   meals: {
     saveAs: 'మీల్‌గా సేవ్ చేయండి', saveTitle: 'మీల్‌గా సేవ్ చేయండి', saveHint: 'ఒక భోజనంలోని ఆహారాలను సేవ్ చేసి, తర్వాత ఒక్క ట్యాప్‌తో మళ్ళీ జోడించండి.', name: 'పేరు',

@@ -18,6 +18,7 @@ import { useTrainingLists } from '../staff/training/common'
 import { useMeasurements, WeightChart } from '../staff/training/progress'
 import { FoodForm, MemberPage, useAppFlag, useCalorieTarget } from './Health'
 import { bestsText, myBests } from '../../db/sets'
+import { ShareButton } from '../../components/ShareCard'
 
 // Member app: fitness tools, recipes, free workout and diet plans, and my analysis (workout, diet, body).
 
@@ -365,7 +366,8 @@ function PersonalBests() {
           {rows.slice(0, 12).map((b) => (
             <li key={b.name} className="flex items-baseline justify-between gap-3 rounded-xl bg-surface-2 px-3 py-2 text-[13px]">
               <span className="min-w-0"><span className="font-semibold">{b.name}</span><span className="block text-[11px] text-muted">{t('log.days', { count: b.days })} · {fmtDay(b.last, 'd MMM')}</span></span>
-              <span className="text-right font-semibold text-gold">{bestsText({ kg: b.kg, e1rm: b.e1rm, reps: b.kg ? null : b.reps, secs: b.kg || b.reps ? null : b.secs }, t)}</span>
+              <span className="flex items-center gap-2 text-right font-semibold text-gold">{bestsText({ kg: b.kg, e1rm: b.e1rm, reps: b.kg ? null : b.reps, secs: b.kg || b.reps ? null : b.secs }, t)}
+                <ShareButton className="icon-btn shrink-0" label="" card={{ kind: 'best', name: b.name, what: bestsText({ kg: b.kg, reps: b.kg ? null : b.reps, secs: b.kg || b.reps ? null : b.secs }, t) }} /></span>
             </li>
           ))}
         </ul>

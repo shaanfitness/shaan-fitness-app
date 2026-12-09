@@ -13,6 +13,7 @@ import { canDo, kitTags, makeSession, poolFor, saveKit, savedKit, sessionMinutes
 import { saveMySession } from '../../db/ownPlans'
 import { haptic } from '../../lib/haptics'
 import { bestsText, exerciseStats, exKey, sessionBests, setsText, type LoggedSet } from '../../db/sets'
+import { ShareButton } from '../../components/ShareCard'
 import { MemberPage } from './Health'
 
 // Member app › Train now: a workout made on the spot from the focus, the time, the goal and what they have (nothing at all
@@ -240,6 +241,11 @@ function Player({ items, setup, kit, onExit }: { items: SessionItem[]; setup: Se
         {parts.length > 0 && <p className="m-0 text-[14px]">{t('train.worked')} <span className="font-semibold">{parts.map((p) => t(`part.${p}`, { defaultValue: p })).join(', ')}</span></p>}
         {worked.length === 0 && <Notice>{t('train.nothing')}</Notice>}
         <button type="button" className="btn-gold min-h-[54px]" disabled={save.isPending || worked.length === 0} onClick={() => save.mutate()} data-save-session>{save.isPending ? t('own.saving') : t('train.save')}</button>
+        {worked.length > 0 && <ShareButton className="btn" label={t('share.workout')} card={{
+          kind: 'workout', title: t(`train.focus.${setup.focus}`),
+          stats: [[String(minutes), t('train.minutes')], [String(worked.length), t('train.moves')], [String(doneSets.reduce((a, b) => a + b, 0)), t('train.sets')]],
+          lines: items.map((x, i) => (logs[i].length && !x.warm ? `${x.ex.name} · ${setsText(logs[i])}` : '')).filter(Boolean),
+        }} />}
         <button type="button" className="link-btn self-start text-[13px]" onClick={onExit}>{t('train.notSave')}</button>
       </div>
     )

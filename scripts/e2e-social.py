@@ -160,6 +160,24 @@ with sync_playwright() as p:
     expect(prof).to_contain_text("Training for my first 10K", timeout=10000)
     expect(prof.locator("[data-grid] button")).to_have_count(int(posts))
     shot(page, "profile")
+
+    # Share in one tap (stage 1): a personal best becomes a picture card, posted to the feed.
+    sql(f"insert into set_logs (studio_id, member_id, date, ex_key, ex_name, part, set_no, kg, reps) values "
+        f"('{STUDIO}', '{me}', app.today('{STUDIO}') - 1, 'barbell back squat', 'Barbell Back Squat', 'Quadriceps', 1, 100, 5)")
+    before = len(stored)
+    page.goto(BASE + "/app/analysis")
+    page.locator("[data-bests] [data-share='best']").first.click()
+    sheet = page.locator("[data-share-sheet]")
+    expect(sheet.locator("[data-share-preview]")).to_have_js_property("naturalWidth", 1080, timeout=15000)
+    shot(page, "share-card")
+    sheet.locator("textarea").fill("100 kg squat!")
+    sheet.locator("[data-share-post]").click()
+    expect(page.get_by_text("Posted to the community")).to_be_visible(timeout=15000)
+    assert len(stored) == before + 1, "the card was uploaded"
+    assert sql(f"select count(*) from community_posts where author_member_id = '{me}' and body = '100 kg squat!' and jsonb_array_length(media) = 1") == "1"
+    page.goto(BASE + "/app/community")
+    expect(page.locator("[data-post]").first).to_contain_text("100 kg squat!", timeout=15000)
+    shot(page, "share-posted")
     browser.close()
 
 if errors:

@@ -51,6 +51,7 @@ const paths: Record<string, ReactNode> = {
   barcode: <><path d="M4 6v12M7 6v12M10.5 6v12M13 6v12M16.5 6v12M20 6v12" /><path d="M2 4v3M2 17v3M22 4v3M22 17v3" /></>,
   shuffle: <><path d="M3 7h3.5c4 0 6.5 10 10.5 10H21" /><path d="M3 17h3.5c1.6 0 2.9-1.6 4-3.6M13.5 9.6c1-1.6 2.2-2.6 3.5-2.6H21" /><path d="m18 4 3 3-3 3M18 14l3 3-3 3" /></>,
   bolt: <path d="M13 2.5 4.5 13.5H12l-1 8 8.5-11H12z" />,
+  share: <><path d="M12 3v12" /><path d="m7.5 7.5 4.5-4.5 4.5 4.5" /><path d="M5 12v6.5A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5V12" /></>,
 }
 
 export function Icon({ name, size = 22, stroke = 1.6, className, color }: { name: keyof typeof paths | string; size?: number; stroke?: number; className?: string; color?: string }) {

@@ -7,6 +7,7 @@ import { isoWeekday } from '../lib/format'
 import { memberPhotos, photoLink, TEXT_MEASUREMENTS, measurementUnit, type Measurement } from '../db/training'
 import { ColumnChart, LineChart } from '../screens/staff/analysis/kit'
 import { mLabel } from '../screens/staff/training/progress'
+import { ShareButton } from './ShareCard'
 
 // Plan › Progress (stage 1): training streaks with daily, weekly and monthly views; a trend line for any measurement;
 // and before-and-after photos side by side.
@@ -223,6 +224,10 @@ export function BeforeAfter({ memberId, rows }: { memberId: string; rows: Measur
       {days > 0 && <p className="m-0 text-[13px] font-semibold" data-ba-change>
         {t('progress.between', { count: days })}{wa != null && wb != null && wa !== wb ? ` · ${wb - wa > 0 ? '+' : ''}${n1(wb - wa)} kg` : ''}
       </p>}
+      {links.data?.a && links.data?.b && (
+        <ShareButton card={{ kind: 'beforeAfter', a: links.data.a, b: links.data.b, aLabel: t('progress.before'), bLabel: t('progress.after'),
+          change: `${t('progress.between', { count: days })}${wa != null && wb != null && wa !== wb ? ` · ${wb - wa > 0 ? '+' : ''}${n1(wb - wa)} kg` : ''}` }} />
+      )}
     </div>
   )
 }
