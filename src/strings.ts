@@ -445,6 +445,12 @@ const en = {
     needPick: 'Choose a food, or type one in.', needAmount: 'Enter the amount.', needName: 'Enter the food name.', needKcal: 'Enter the calories (and only numbers).',
     fromPlan: 'from plan', turnedOff: 'Your gym asks you to follow the plan, so adding other food is off.', ate: 'I ate this',
     eatenOf: 'Eaten {{eaten}} of {{plan}} kcal today', onlyToday: 'You can tick meals on the day you eat them.', other: 'Other food today', today: 'What I ate today',
+    quick: 'Quick add', quickName: 'Quick add', quickHint: 'Just the calories is fine. Add protein, carbs and fats if you know them.',
+  },
+  meals: {
+    saveAs: 'Save as a meal', saveTitle: 'Save as a meal', saveHint: 'Save the foods of one meal, and add them again later in one tap.', name: 'Name',
+    defaultName: 'My {{meal}}', needName: 'Give the meal a name.', save: 'Save meal', saved: '{{name}} saved', title: 'Your saved meals', recent: 'Recent',
+    added_one: '{{name}}: 1 food added to {{meal}}', added_other: '{{name}}: {{count}} foods added to {{meal}}', delete: 'Delete {{name}}', confirmDelete: 'Delete {{name}}?', deleted: 'Meal deleted',
   },
   diary: {
     title: 'My diary', off: 'The diary is turned off.', date: 'Date', write: 'How did today go?', video: 'Video link (optional)', videoHint: 'An https:// link, like YouTube or Google Drive.',
@@ -935,6 +941,12 @@ const te: typeof en = {
     needPick: 'ఒక ఆహారం ఎంచుకోండి, లేదా టైప్ చేయండి.', needAmount: 'పరిమాణం రాయండి.', needName: 'ఆహారం పేరు రాయండి.', needKcal: 'కేలరీలు రాయండి (అంకెలు మాత్రమే).',
     fromPlan: 'ప్లాన్ నుండి', turnedOff: 'ప్లాన్‌నే అనుసరించమని జిమ్ కోరుతోంది, అందుకే వేరే ఆహారం జోడించడం ఆపివేశారు.', ate: 'ఇది తిన్నాను',
     eatenOf: 'ఈరోజు {{plan}} kcal లో {{eaten}} తిన్నారు', onlyToday: 'తిన్న రోజునే భోజనాలను టిక్ చేయవచ్చు.', other: 'ఈరోజు ఇతర ఆహారం', today: 'ఈరోజు నేను తిన్నది',
+    quick: 'త్వరగా జోడించండి', quickName: 'త్వరిత నమోదు', quickHint: 'కేలరీలు మాత్రమే ఇచ్చినా సరే. తెలిస్తే ప్రోటీన్, కార్బ్స్, కొవ్వు కూడా జోడించండి.',
+  },
+  meals: {
+    saveAs: 'మీల్‌గా సేవ్ చేయండి', saveTitle: 'మీల్‌గా సేవ్ చేయండి', saveHint: 'ఒక భోజనంలోని ఆహారాలను సేవ్ చేసి, తర్వాత ఒక్క ట్యాప్‌తో మళ్ళీ జోడించండి.', name: 'పేరు',
+    defaultName: 'నా {{meal}}', needName: 'మీల్‌కు పేరు ఇవ్వండి.', save: 'మీల్ సేవ్ చేయండి', saved: '{{name}} సేవ్ అయింది', title: 'మీరు సేవ్ చేసిన మీల్స్', recent: 'ఇటీవల',
+    added_one: '{{name}}: {{meal}} లో 1 ఆహారం జోడించాం', added_other: '{{name}}: {{meal}} లో {{count}} ఆహారాలు జోడించాం', delete: '{{name}} తొలగించండి', confirmDelete: '{{name}} తొలగించాలా?', deleted: 'మీల్ తొలగించాం',
   },
   diary: {
     title: 'నా డైరీ', off: 'డైరీ ఆపివేశారు.', date: 'తేదీ', write: 'ఈరోజు ఎలా గడిచింది?', video: 'వీడియో లింక్ (ఐచ్ఛికం)', videoHint: 'https:// లింక్, YouTube లేదా Google Drive లాంటిది.',

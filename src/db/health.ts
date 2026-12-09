@@ -25,6 +25,26 @@ const rpc = async <T>(fn: string, args: Record<string, unknown>) => {
   return res.data as T
 }
 
+// Saved meals (part 45) and recent foods ------------------------------------------------------------------------------
+export interface SavedMeal { id: string; name: string; items: { name: string; calories: number }[]; created_at: string }
+const older = (m: string) => /could not find the function|schema cache|relation .* does not exist|saved_meals/i.test(m)
+export async function savedMeals(memberId: string) {
+  const r = await supabase.from('saved_meals').select('id, name, items, created_at').eq('member_id', memberId).order('created_at', { ascending: false }).limit(50)
+  if (r.error) { if (older(r.error.message)) return [] as SavedMeal[]; throw new Error(r.error.message) }
+  return r.data as SavedMeal[]
+}
+export const saveMeal = (name: string, date: string, meal: string) => rpc<string>('my_meal_save', { p_name: name, p_date: date, p_meal: meal })
+export const logMeal = (id: string, date: string, meal: string) => rpc<number>('my_meal_log', { p_id: id, p_date: date, p_meal: meal })
+export const deleteMeal = (id: string) => rpc<void>('my_meal_delete', { p_id: id })
+/** Foods they logged in the last three weeks (not from the plan), the latest of each name first. */
+export async function recentFoods(memberId: string, today: string) {
+  const from = new Date(`${today}T00:00:00Z`); from.setUTCDate(from.getUTCDate() - 21)
+  const rows = throwIf(await supabase.from('food_logs').select('*').eq('member_id', memberId).is('plan_item_id', null).gte('date', from.toISOString().slice(0, 10))
+    .order('created_at', { ascending: false }).limit(200)) as FoodLog[]
+  const seen = new Set<string>()
+  return rows.filter((r) => { const k = r.name.toLowerCase(); if (seen.has(k) || /^(quick add|త్వరిత నమోదు)$/i.test(r.name.trim())) return false; seen.add(k); return true }).slice(0, 8)
+}
+
 export async function foodLogs(memberId: string, from: string, to: string) {
   return throwIf(await supabase.from('food_logs').select('*').eq('member_id', memberId).gte('date', from).lte('date', to).order('created_at')) as FoodLog[]
 }

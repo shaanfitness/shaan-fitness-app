@@ -5,8 +5,8 @@ import { useTranslation } from 'react-i18next'
 import { useMe } from '../../auth'
 import { useStudio } from '../../db/studio'
 import {
-  addDiary, bodyFacts, dailyLogs, deleteDiary, deleteFoodLog, diary, foodLogs, GLASS_ML, logFood, myGoals, myMedical, myRecipes, pickFoods, saveDaily, saveGoals,
-  saveMyMedical, type DailyLog, type FoodLog, type Goals,
+  addDiary, bodyFacts, dailyLogs, deleteDiary, deleteFoodLog, deleteMeal, diary, foodLogs, GLASS_ML, logFood, logMeal, myGoals, myMedical, myRecipes, pickFoods,
+  recentFoods, saveDaily, saveGoals, saveMeal, savedMeals, saveMyMedical, type DailyLog, type FoodLog, type Goals,
 } from '../../db/health'
 import { getDietPlan, memberPlans, scaled, totals, workoutLogs, type Food, type Recipe } from '../../db/training'
 import { PAR_Q } from '../../db/billing'
@@ -364,6 +364,7 @@ export function FoodList({ memberId, date, rows, canAdd, title }: { memberId: st
   const qc = useQueryClient()
   const toast = useToast()
   const [adding, setAdding] = useState(false)
+  const [saving, setSaving] = useState(false)
   const del = useMutation({
     mutationFn: (id: string) => deleteFoodLog(id),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['food-logs', memberId] }); toast(t('track.removed')) },
@@ -384,11 +385,102 @@ export function FoodList({ memberId, date, rows, canAdd, title }: { memberId: st
           ))}
         </ul>
       )}
-      {canAdd ? <button type="button" className="btn btn-sm self-start" onClick={() => setAdding(true)}><Icon name="plus" size={15} />{t('track.addFood')}</button>
-        : <p className="m-0 text-[12px] text-muted">{t('food.turnedOff')}</p>}
+      {canAdd ? (
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn btn-sm" onClick={() => setAdding(true)} data-add-food><Icon name="plus" size={15} />{t('track.addFood')}</button>
+          {rows.length > 0 && <button type="button" className="btn btn-sm" onClick={() => setSaving(true)} data-save-meal-open>{t('meals.saveAs')}</button>}
+        </div>
+      ) : <p className="m-0 text-[12px] text-muted">{t('food.turnedOff')}</p>}
       <Sheet open={adding} onClose={() => setAdding(false)} title={t('food.title')}>
         {adding && <FoodForm memberId={memberId} date={date} onDone={() => setAdding(false)} />}
       </Sheet>
+      <Sheet open={saving} onClose={() => setSaving(false)} title={t('meals.saveTitle')}>
+        {saving && <SaveMeal memberId={memberId} date={date} meals={[...new Set(rows.map((r) => r.meal))]} onDone={() => setSaving(false)} />}
+      </Sheet>
+    </div>
+  )
+}
+
+/** Save one meal of the day (its foods) as a meal of their own, to add again in one tap. */
+function SaveMeal({ memberId, date, meals, onDone }: { memberId: string; date: string; meals: string[]; onDone: () => void }) {
+  const { t } = useTranslation()
+  const qc = useQueryClient()
+  const toast = useToast()
+  const [meal, setMeal] = useState(meals[0] ?? '')
+  const [name, setName] = useState(() => t('meals.defaultName', { meal: meals[0] ?? '' }))
+  const [error, setError] = useState<string | null>(null)
+  const save = useMutation({
+    mutationFn: () => saveMeal(name.trim(), date, meal),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['saved-meals', memberId] }); toast(t('meals.saved', { name: name.trim() })); onDone() },
+    onError: (e: Error) => setError(e.message),
+  })
+  return (
+    <form className="flex flex-col gap-4" noValidate onSubmit={(e) => { e.preventDefault(); setError(null); if (!name.trim()) return setError(t('meals.needName')); save.mutate() }}>
+      <p className="m-0 text-[13px] text-muted">{t('meals.saveHint')}</p>
+      <Field label={t('food.meal')} id="sm-meal"><Select id="sm-meal" value={meal} onChange={(v) => { setMeal(v); setName(t('meals.defaultName', { meal: v })) }} options={opts(meals)} /></Field>
+      <Field label={t('meals.name')} id="sm-name"><TextInput id="sm-name" value={name} maxLength={60} onChange={setName} /></Field>
+      {error && <Notice tone="error">{error}</Notice>}
+      <button type="submit" className="btn-gold" disabled={save.isPending} data-save-meal>{t('meals.save')}</button>
+    </form>
+  )
+}
+
+/** Saved meals and recent foods at the top of Add food: one tap adds them to the chosen meal. */
+function QuickPicks({ memberId, date, meal, onPick, onDone }: { memberId: string; date: string; meal: string; onPick: (r: FoodLog) => void; onDone: () => void }) {
+  const { t } = useTranslation()
+  const qc = useQueryClient()
+  const toast = useToast()
+  const meals = useQuery({ queryKey: ['saved-meals', memberId], queryFn: () => savedMeals(memberId) })
+  const recent = useQuery({ queryKey: ['recent-foods', memberId, date], queryFn: () => recentFoods(memberId, studioToday()) })
+  const add = useMutation({
+    mutationFn: (id: string) => logMeal(id, date, meal),
+    onSuccess: (n, id) => {
+      qc.invalidateQueries({ queryKey: ['food-logs', memberId] })
+      toast(t('meals.added', { name: meals.data?.find((x) => x.id === id)?.name ?? '', meal, count: n })); onDone()
+    },
+    onError: (e: Error) => toast(e.message),
+  })
+  const del = useMutation({
+    mutationFn: (id: string) => deleteMeal(id),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['saved-meals', memberId] }); toast(t('meals.deleted')) },
+    onError: (e: Error) => toast(e.message),
+  })
+  const list = meals.data ?? []
+  const rec = recent.data ?? []
+  if (!list.length && !rec.length) return null
+  return (
+    <div className="flex flex-col gap-3">
+      {list.length > 0 && (
+        <div className="flex flex-col gap-1.5" data-saved-meals>
+          <h3 className="m-0 text-[13px] font-semibold text-muted">{t('meals.title')}</h3>
+          <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+            {list.map((x) => (
+              <li key={x.id} className="flex items-center gap-2">
+                <button type="button" className="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-xl border border-line bg-surface px-3 py-2.5 text-left"
+                  disabled={add.isPending} onClick={() => add.mutate(x.id)} data-saved-meal={x.name}>
+                  <span className="min-w-0"><span className="block truncate font-semibold">{x.name}</span>
+                    <span className="block truncate text-[12px] text-muted">{x.items.map((i) => i.name).join(', ')}</span></span>
+                  <span className="shrink-0 text-[12px] font-semibold text-gold">{Math.round(x.items.reduce((a, i) => a + Number(i.calories || 0), 0))} kcal</span>
+                </button>
+                <button type="button" className="icon-btn shrink-0" aria-label={t('meals.delete', { name: x.name })}
+                  onClick={() => { if (window.confirm(t('meals.confirmDelete', { name: x.name }))) del.mutate(x.id) }}><Icon name="trash" size={15} /></button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {rec.length > 0 && (
+        <div className="flex flex-col gap-1.5" data-recent-foods>
+          <h3 className="m-0 text-[13px] font-semibold text-muted">{t('meals.recent')}</h3>
+          <div className="flex flex-wrap gap-1.5">
+            {rec.map((r) => (
+              <button key={r.id} type="button" className="rounded-full border border-line bg-surface px-3 py-1.5 text-[12px] font-semibold" onClick={() => onPick(r)} data-recent={r.name}>
+                {r.name}<span className="ml-1 font-normal text-muted">{Math.round(Number(r.calories))} kcal</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -426,9 +518,9 @@ export function FoodForm({ memberId, date, preset, onDone }: { memberId: string;
   const save = useMutation({
     mutationFn: () => {
       if (pick) return logFood({ memberId, date, meal, name: pick.item.name, quantity: Number(amount), ...(pick.kind === 'food' ? { foodId: pick.item.id } : { recipeId: pick.item.id }) })
-      return logFood({ memberId, date, meal, name: m.name.trim(), calories: Number(m.calories), protein: Number(m.protein || 0), carbs: Number(m.carbs || 0), fats: Number(m.fats || 0) })
+      return logFood({ memberId, date, meal, name: m.name.trim() || t('food.quickName'), calories: Number(m.calories), protein: Number(m.protein || 0), carbs: Number(m.carbs || 0), fats: Number(m.fats || 0) })
     },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['food-logs', memberId] }); toast(t('food.added', { meal })); onDone() },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['food-logs', memberId] }); qc.invalidateQueries({ queryKey: ['recent-foods', memberId] }); toast(t('food.added', { meal })); onDone() },
     onError: (e: Error) => setError(e.message),
   })
   const preview = pick && Number(amount) > 0 ? scaled({ ...pick.item, quantity: Number(pick.item.quantity), calories: Number(pick.item.calories), protein: Number(pick.item.protein),
@@ -441,7 +533,6 @@ export function FoodForm({ memberId, date, preset, onDone }: { memberId: string;
         if (!pick) return setError(t('food.needPick'))
         if (!(Number(amount) > 0)) return setError(t('food.needAmount'))
       } else {
-        if (!m.name.trim()) return setError(t('food.needName'))
         if (m.calories.trim() === '' || !okNum(m.calories) || !okNum(m.protein) || !okNum(m.carbs) || !okNum(m.fats)) return setError(t('food.needKcal'))
       }
       save.mutate()
@@ -466,7 +557,18 @@ export function FoodForm({ memberId, date, preset, onDone }: { memberId: string;
             </div>
           ) : (
             <div className="flex flex-col gap-2">
-              <button type="button" className="btn flex items-center justify-center gap-2" onClick={() => setScanning(true)} data-scan-food><Icon name="barcode" size={18} />{t('scan.title')}</button>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" className="btn flex items-center justify-center gap-2" onClick={() => setScanning(true)} data-scan-food><Icon name="barcode" size={18} />{t('scan.title')}</button>
+                <button type="button" className="btn flex items-center justify-center gap-2" onClick={() => { setManual(true); setM({ ...m, name: q.trim() }) }} data-quick-add>
+                  <Icon name="plus" size={18} />{t('food.quick')}</button>
+              </div>
+              {!q.trim() && !preset && (
+                <QuickPicks memberId={memberId} date={date} meal={meal} onDone={onDone} onPick={(r) => {
+                  if (r.food_id) { const f = foods.data?.find((x) => x.id === r.food_id); if (f) { setPick({ kind: 'food', item: f }); setAmount(String(Number(r.quantity ?? f.quantity))); return } }
+                  if (r.recipe_id) { const x = recipes.data?.find((y) => y.id === r.recipe_id); if (x) { setPick({ kind: 'recipe', item: x }); setAmount(String(Number(r.quantity ?? x.quantity))); return } }
+                  setManual(true); setM({ name: r.name, calories: String(Number(r.calories)), protein: String(Number(r.protein)), carbs: String(Number(r.carbs)), fats: String(Number(r.fats)) })
+                }} />
+              )}
               <Field label={t('food.search')} id="fd-q"><TextInput id="fd-q" type="search" value={q} onChange={setQ} autoComplete="off" /></Field>
               {q.trim() && (matches.length ? (
                 <ul className="m-0 flex list-none flex-col p-0" aria-label={t('food.results')}>
@@ -488,7 +590,8 @@ export function FoodForm({ memberId, date, preset, onDone }: { memberId: string;
         </>
       ) : (
         <>
-          <Field label={t('food.name')} required id="fd-name"><TextInput id="fd-name" value={m.name} onChange={(v) => setM({ ...m, name: v })} /></Field>
+          <p className="m-0 text-[13px] text-muted">{t('food.quickHint')}</p>
+          <Field label={t('food.name')} id="fd-name"><TextInput id="fd-name" value={m.name} placeholder={t('food.quickName')} onChange={(v) => setM({ ...m, name: v })} /></Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label={t('food.calories')} required id="fd-kcal"><TextInput id="fd-kcal" inputMode="decimal" value={m.calories} onChange={(v) => setM({ ...m, calories: v })} /></Field>
             <Field label={t('food.protein')} id="fd-p"><TextInput id="fd-p" inputMode="decimal" value={m.protein} onChange={(v) => setM({ ...m, protein: v })} /></Field>

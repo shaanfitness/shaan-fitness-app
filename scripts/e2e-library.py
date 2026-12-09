@@ -208,6 +208,30 @@ with sync_playwright() as p:
     assert f == "400|40|100|50|member|false", f
     shot(page, "food-logged", full=True)
 
+    # Quick add, saving a meal, and adding it again in one tap (part 45).
+    page.get_by_role("button", name="Add food").first.click()
+    dlg = page.locator("dialog[open]")
+    expect(dlg.locator("[data-recent-foods]")).to_contain_text("Test Bars Protein Crunch")
+    dlg.locator("[data-quick-add]").click()
+    dlg.get_by_label("Calories (kcal)").fill("250")
+    shot(page, "quick-add")
+    dlg.get_by_role("button", name="Add", exact=True).click()
+    expect(page.get_by_text(re.compile("Added to")).first).to_be_visible()
+    assert sql(f"select count(*) from food_logs where member_id = '{ROHIT}' and name = 'Quick add' and calories = 250") == "1"
+    page.locator("[data-save-meal-open]").first.click()
+    dlg = page.locator("dialog[open]")
+    dlg.get_by_label("Name").fill("My test breakfast")
+    dlg.locator("[data-save-meal]").click()
+    expect(page.get_by_text("My test breakfast saved")).to_be_visible()
+    before = int(sql(f"select count(*) from food_logs where member_id = '{ROHIT}' and date = app.today('{STUDIO}')"))
+    page.get_by_role("button", name="Add food").first.click()
+    dlg = page.locator("dialog[open]")
+    expect(dlg.locator("[data-saved-meals]")).to_contain_text("My test breakfast")
+    shot(page, "saved-meals")
+    dlg.locator("[data-saved-meal='My test breakfast']").click()
+    expect(page.get_by_text(re.compile(r"My test breakfast: \d+ foods? added"))).to_be_visible()
+    assert int(sql(f"select count(*) from food_logs where member_id = '{ROHIT}' and date = app.today('{STUDIO}')")) > before, "the saved meal was added"
+
     # The workout logger in the plan: last week 3 × 10 at 40 kg; today 3 × 8 at 45 kg is a new best.
     sql(f"update member_workouts set active = false where member_id = '{ROHIT}'")
     sql(f"insert into workout_plans (id, studio_id, name, goal, days_per_week) values ('00000000-0000-4000-8000-00000000e501', '{STUDIO}', 'Logger plan', 'Muscle Gain', 7)")
