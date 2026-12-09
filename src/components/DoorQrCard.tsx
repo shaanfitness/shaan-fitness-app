@@ -157,7 +157,7 @@ export function DoorQrCard({ studioId, owner, gym }: { studioId: string; owner: 
               <BlurField id="door-len" label="Usual session length (minutes, when the plan has no time slot)" value={String(d.session_minutes)} min={30} max={240} onSave={(n) => save.mutate({ session_minutes: n })} />
               <BlurField id="door-cmd" label="Device command (advanced)" hint="Leave empty for the usual “CONTROL DEVICE 010101<seconds>”." value={d.command ?? ''} text onSave={(v) => save.mutate({ command: v })} />
               <div className="flex flex-col gap-3 rounded-xl border border-line p-4 sm:col-span-3" data-door-times>
-                <Checkbox label="Clients come in only around their start time (at another time, they’re asked to call the front desk)" checked={d.window}
+                <Checkbox label="Clients come in only around their start time (at another time, they’re asked to call the front desk). A client set to “All day” or “Only around their start time” in their profile follows that instead." checked={d.window}
                   onChange={(v) => save.mutate({ window: v })} />
                 {d.window && (
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">

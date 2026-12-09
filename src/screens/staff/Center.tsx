@@ -471,7 +471,11 @@ function deviceState(d: Device): [string, string] {
 // Device activity is refreshed every 30 seconds while the page is open; before the database update it's simply empty.
 const LIVE = { retry: false, refetchInterval: 30_000 } as const
 const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
-interface Operation { id: string; device_id: string; operation: string; status: string; result: string | null; created_at: string }
+interface Operation { id: string; device_id: string; operation: string; status: string; result: string | null; created_at: string; payload?: { text?: string; name?: string } | null }
+/** What an operation was, in words: the menu's own, the door QR's opening and the messages on the device's screen. */
+const opLabel = (o: Operation) => o.operation === 'message' ? `Message on the screen: “${o.payload?.text ?? ''}”`
+  : o.operation === 'open_door' ? `Open the door${o.payload?.name ? ` for ${o.payload.name}` : ''}`
+  : OPS.find((x) => x[0] === o.operation)?.[1] ?? o.operation
 const OPS = [['clear_logs', 'Clear Logs From Device'], ['restart', 'Restart Biometric Device'], ['reset_op_stamp', 'Reset OP Stamp'], ['unblock_active', 'Unblock Active Members']]
 const SCAN = [['finger', 'Finger'], ['face', 'Face'], ['face_ex', 'Face Ex'], ['face_finger', 'Face & Finger']]
 const BIO_ROWS: SRow[] = [
@@ -608,10 +612,11 @@ export function BiometricManager({ extended }: { extended?: boolean }) {
           columns={[
             { key: 'at', header: 'Date & Time', cell: (o) => fmtDateTime(o.created_at) },
             { key: 'device', header: 'Device', cell: (o) => names[o.device_id] ?? '' },
-            { key: 'op', header: 'Operation', cell: (o) => OPS.find((x) => x[0] === o.operation)?.[1] ?? o.operation },
-            { key: 'status', header: 'Status', cell: (o) => <span className={`chip ${CMD_STATUS[o.status]?.[1] ?? 'chip-muted'}`}>{CMD_STATUS[o.status]?.[0] ?? o.status}</span> },
+            { key: 'op', header: 'Operation', cell: (o) => opLabel(o) },
+            { key: 'status', header: 'Status', cell: (o) => <span className="flex flex-col items-start gap-0.5"><span className={`chip ${CMD_STATUS[o.status]?.[1] ?? 'chip-muted'}`}>{CMD_STATUS[o.status]?.[0] ?? o.status}</span>
+              {o.status === 'failed' && o.result && <span className="text-[12px] text-muted">{o.result}</span>}</span> },
           ]}
-          card={(o) => <div className="flex flex-col gap-1"><strong>{OPS.find((x) => x[0] === o.operation)?.[1]}</strong><span className="text-[12px] text-muted">{names[o.device_id]} · {fmtDateTime(o.created_at)} · {CMD_STATUS[o.status]?.[0] ?? o.status}</span></div>} />
+          card={(o) => <div className="flex flex-col gap-1"><strong>{opLabel(o)}</strong><span className="text-[12px] text-muted">{names[o.device_id]} · {fmtDateTime(o.created_at)} · {CMD_STATUS[o.status]?.[0] ?? o.status}{o.status === 'failed' && o.result ? ` · ${o.result}` : ''}</span></div>} />
       </div>
 
       <Sheet wide open={sheet === 'settings'} onClose={close} title="FITNESS CENTER EXTENDED BIOMETRIC SETTINGS (NEW)">

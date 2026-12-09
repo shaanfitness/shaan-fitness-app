@@ -87,6 +87,10 @@ with sync_playwright() as p:
     expect(gate.locator("[data-answer='waiting']")).to_contain_text("Waiting for the front desk")
     assert member.evaluate("window.__vib.length") >= 1, "the phone buzzes"  # twice in development (React strict mode)
     shot(member, "door-not-your-time")
+    # The device answers too, on its screen.
+    screen = lambda: sql("select payload->>'text' from device_operations where operation = 'message' order by created_at desc limit 1")
+    assert screen().startswith(f"Rohit: not your time. Your start is {START}, entry "), f"the device's screen tells him ({screen()})"
+    assert screen().endswith("The front desk has been told."), screen()
     assert sql(f"select count(*) from attendance where member_id = '{ROHIT}' and date = app.today('{STUDIO}')") == "0"
 
     # The front desk (owner here) sees Rohit at the bottom of the dashboard and lets him in.
@@ -107,6 +111,11 @@ with sync_playwright() as p:
     expect(member.locator("[data-by-desk]")).to_have_text("The front desk let you in.")
     expect(member.locator("dialog[open]")).to_have_count(0)
     shot(member, "door-let-in")
+    assert screen() == "Welcome, Rohit!", f"the door opens with a welcome on the screen ({screen()})"
+    desk.goto(BASE + "/centers/biometric")
+    expect(desk.get_by_text("Message on the screen: “Welcome, Rohit!”").first).to_be_visible(timeout=15000)
+    expect(desk.get_by_text("Open the door for Rohit").first).to_be_visible()
+    shot(desk, "device-messages")
     assert sql(f"select string_agg(source, ',') from attendance where member_id = '{ROHIT}' and date = app.today('{STUDIO}')") == "manual"
 
     # Again tomorrow-like (attendance cleared): from the pop-up, change the start time.
