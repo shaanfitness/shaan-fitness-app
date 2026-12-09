@@ -20,6 +20,7 @@ import { Icon, Loading, PageHeader, Section, Sheet } from '../../components/ui'
 import { sendTestMessage } from '../../db/messages'
 import { SendResult } from './messages/common'
 import { DoorQrCard } from '../../components/DoorQrCard'
+import { DeviceTimePeriods } from '../../components/DeviceTimePeriods'
 
 // YDL Fitness Center menu: My Fitness Centers (and its four-step profile), Invoice Settings,
 // Currency, Biometric Managers, DLT OTP Manager and Email Manager.
@@ -480,8 +481,8 @@ const OPS = [['clear_logs', 'Clear Logs From Device'], ['restart', 'Restart Biom
 const SCAN = [['finger', 'Finger'], ['face', 'Face'], ['face_ex', 'Face Ex'], ['face_finger', 'Face & Finger']]
 const BIO_ROWS: SRow[] = [
   { label: 'Block users on expiry', items: [{ key: 'block_users_expired', type: 'yesno', upper: true }] },
-  { label: 'Entry times', hint: 'Only around the start time: clients are unblocked on the device for the same window as the door QR (Door QR settings: minutes before and after their start time) and blocked outside it. Each client can have their own in their profile.',
-    items: [{ key: 'entry_times', type: 'select', options: [{ value: 'all_day', label: 'All day (blocked only when the plan ends)' }, { value: 'timed', label: 'Only around each client’s start time' }] }] },
+  { label: 'Entry times', hint: 'Only around the start time: the device refuses a client outside their time by itself (“Invalid time period”), using its time periods (Biometric Manager › Time periods). Each client can be changed by hand in their profile.',
+    items: [{ key: 'entry_times', type: 'select', options: [{ value: 'timed', label: 'Only around each client’s start time' }, { value: 'all_day', label: 'All day (blocked only when the plan ends)' }] }] },
   { label: 'Check-out mode', items: [{ key: 'checkout_mode', type: 'select', options: [{ value: 'alternate', label: 'Alternate' }, { value: 'system', label: 'System Direction' }] }] },
   { label: 'Block users with balance', items: [{ key: 'block_users_balance', type: 'yesno', upper: true }] },
   { label: 'Block users on freeze', items: [{ key: 'block_users_freeze', type: 'yesno', upper: true }] },
@@ -557,6 +558,7 @@ export function BiometricManager({ extended }: { extended?: boolean }) {
           </div>
         ))}
         {!extended && <DoorQrCard studioId={me.studioId} owner={me.role === 'owner'} gym={studio.name} />}
+        {!extended && <DeviceTimePeriods studioId={me.studioId} canEdit={me.role === 'owner'} />}
         <h2 className="eyebrow">{studioLine(studio)}</h2>
         {devices.isLoading ? <Loading /> : (devices.data ?? []).length === 0 ? <div className="card p-5 text-[14px] text-muted">No device yet. Add your biometric device.</div> : (
           <div className="grid gap-3 md:grid-cols-2">

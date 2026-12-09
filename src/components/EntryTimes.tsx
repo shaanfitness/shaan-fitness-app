@@ -7,9 +7,10 @@ import { useToast } from './toast'
 // (blocked only when the plan ends), with today's window and where they are on each device now.
 type Rule = 'gym' | 'timed' | 'all_day'
 interface EntryStatus {
-  rule: 'timed' | 'all_day' | null; gym: 'timed' | 'all_day'; timed: boolean; access: boolean; open_now: boolean
+  rule: 'timed' | 'all_day' | null; gym: 'timed' | 'all_day'; timed: boolean; access: boolean
   window: { start: string; from: string; to: string; days: number[]; today: boolean } | null
-  devices: { name: string; blocked: boolean; on_device: boolean; can_return: boolean; kind: string | null; pending: string | null }[]
+  period: number | null; period_missing: boolean
+  devices: { name: string; blocked: boolean; on_device: boolean; can_return: boolean; kind: string | null; pending: string | null; period: number | null; all_day: boolean; known: boolean }[]
 }
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const PENDING: Record<string, string> = { block: 'blocking now…', unblock: 'unblocking now…', add: 'being added…', re_add: 'being added again…', delete: 'being removed…' }
@@ -49,19 +50,20 @@ export function EntryTimes({ memberId, canEdit }: { memberId: string; canEdit: b
         {!s.access ? 'Their plan isn’t active: the morning check blocks them.'
           : !s.timed ? 'Their fingerprint works all day while their plan is active.'
           : !s.window ? 'Their plan has no start time, so their fingerprint works all day.'
-          : `Fingerprint works ${s.window.from} to ${s.window.to}${allDays ? ' every day' : ` on ${s.window.days.map((d) => DAYS[d - 1]).join(', ')}`} (start time ${s.window.start}), and while a session they started is on.`}
+          : `The device lets them in ${s.window.from} to ${s.window.to}${allDays ? ' every day' : ` on ${s.window.days.map((d) => DAYS[d - 1]).join(', ')}`} (start time ${s.window.start})${s.period ? `: time period ${s.period}` : ''}. At other times it shows “Invalid time period”.`}
       </p>
       {s.devices.map((d) => (
         <p key={d.name} className="m-0 text-[12px]" data-entry-device>
           <span className="font-semibold">{d.name}:</span>{' '}
           {d.pending ? (PENDING[d.pending] ?? 'sending to the device…')
             : !d.on_device && !d.blocked ? 'not on the device'
-            : d.blocked ? (d.kind === 'desk' ? 'blocked by the desk (stays blocked until you unblock them)' : d.kind === 'time' ? 'blocked (outside their time)' : 'blocked')
-            : 'open'}
+            : d.blocked ? (d.kind === 'desk' ? 'blocked by the desk (stays blocked until you unblock them)' : 'blocked')
+            : !d.known ? 'on the device (its time period not reported yet)'
+            : d.all_day ? 'on the device, all day' : `on the device, time period ${d.period}`}
         </p>
       ))}
-      {s.timed && s.devices.some((d) => !d.can_return) && (
-        <Notice tone="error">The device hasn’t sent their fingerprints yet, so they can’t be blocked by time (they couldn’t be put back). Ask them to punch once, or use Re-Add User.</Notice>
+      {s.timed && s.window && s.period_missing && (
+        <Notice tone="error">Their start time ({s.window.start}) has no time period on the device yet, so the device can’t hold them to it. Set it in Biometric Manager › Time periods.</Notice>
       )}
     </div>
   )
