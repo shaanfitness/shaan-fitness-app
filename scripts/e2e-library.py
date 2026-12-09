@@ -55,6 +55,7 @@ def watch(pg):
 
 
 ROHIT = sql("select id from members where email = 'member@example.com'")
+STUDIO = "00000000-0000-4000-8000-000000000001"
 sql(f"delete from workout_sessions where member_id = '{ROHIT}'")
 sql(f"delete from workout_plans where owner_member_id = '{ROHIT}'")
 sql(f"delete from food_logs where member_id = '{ROHIT}' and name ilike any (array['%oats%', '%protein crunch%'])")
@@ -118,12 +119,17 @@ with sync_playwright() as p:
     page.locator("[data-start]").click()
     expect(page.locator("[data-player]")).to_be_visible()
     shot(page, "player")
+    typed = False
     for _ in range(60):
         if page.locator("[data-train-done]").count():
             break
         if page.locator("[data-skip-rest]").count():
             page.locator("[data-skip-rest]").click()
         elif page.locator("[data-done-set]").count():
+            if not typed and page.locator("[data-train-reps]").count():
+                page.locator("[data-train-reps]").fill("14")   # the workout logger: the reps actually done
+                shot(page, "player-reps")
+                typed = True
             page.locator("[data-done-set]").click()
     expect(page.locator("[data-train-done]")).to_be_visible()
     shot(page, "train-done")
@@ -131,6 +137,8 @@ with sync_playwright() as p:
     expect(page.get_by_text("Saved. It counts in your week.")).to_be_visible()
     assert sql(f"select count(*) from workout_sessions where member_id = '{ROHIT}'") == "1"
     assert int(sql(f"select jsonb_array_length(items) from workout_sessions where member_id = '{ROHIT}'")) >= 3
+    assert typed and sql(f"select count(*) from set_logs where member_id = '{ROHIT}' and reps = 14 and session_id is not null") == "1", "the typed reps are kept"
+    assert int(sql(f"select count(*) from set_logs where member_id = '{ROHIT}' and session_id is not null")) >= 3, "every finished set is kept"
 
     # Own plan from a home kit: library exercises with figures and how-to.
     page.goto(BASE + "/app/plan?tab=workout")
@@ -199,6 +207,43 @@ with sync_playwright() as p:
     f = sql(f"select calories::int || '|' || protein::int || '|' || quantity::int || '|' || serving_qty::int || '|' || source || '|' || is_verified from foods where barcode = '{UNKNOWN}'")
     assert f == "400|40|100|50|member|false", f
     shot(page, "food-logged", full=True)
+
+    # The workout logger in the plan: last week 3 × 10 at 40 kg; today 3 × 8 at 45 kg is a new best.
+    sql(f"update member_workouts set active = false where member_id = '{ROHIT}'")
+    sql(f"insert into workout_plans (id, studio_id, name, goal, days_per_week) values ('00000000-0000-4000-8000-00000000e501', '{STUDIO}', 'Logger plan', 'Muscle Gain', 7)")
+    sql(f"insert into workout_plan_items (studio_id, plan_id, day, seq, exercise_name, body_part, sets, reps, weight_kg) select '{STUDIO}', "
+        f"'00000000-0000-4000-8000-00000000e501', d, 1, 'Barbell Bench Press', 'Chest', 3, 10, 40 from generate_series(1, 7) d")
+    sql(f"insert into member_workouts (studio_id, member_id, plan_id, weekdays) values ('{STUDIO}', '{ROHIT}', '00000000-0000-4000-8000-00000000e501', '{{1,2,3,4,5,6,7}}')")
+    sql(f"delete from set_logs where member_id = '{ROHIT}' and ex_key = 'barbell bench press'")
+    sql(f"insert into set_logs (studio_id, member_id, date, ex_key, ex_name, part, set_no, kg, reps) select '{STUDIO}', '{ROHIT}', app.today('{STUDIO}') - 7, "
+        f"'barbell bench press', 'Barbell Bench Press', 'Chest', g, 40, 10 from generate_series(1, 3) g")
+    page.goto(BASE + "/app/plan?tab=workout")
+    expect(page.locator("[data-ex-line]").first).to_contain_text("Last: 3 × 10 · 40 kg")
+    page.locator("[data-log-sets='Barbell Bench Press']").first.click()
+    logger = page.locator("[data-set-logger]")
+    expect(logger.locator("[data-last]")).to_contain_text("3 × 10 · 40 kg")
+    expect(logger.locator("[data-set-row]")).to_have_count(3)
+    for i in range(3):
+        row = logger.locator(f"[data-set-row='{i + 1}']")
+        assert row.locator("[data-kg]").input_value() == "40", "kg filled from the plan and last time"
+        row.locator("[data-kg]").fill("45")
+        row.locator("[data-reps]").fill("8")
+    shot(page, "logger-sets")
+    logger.locator("[data-save-sets]").click()
+    expect(page.get_by_text("New personal best! 45 kg · est. 1-rep max 57 kg")).to_be_visible()
+    expect(page.locator("[data-ex-line]").first).to_contain_text("Today: 3 × 8 · 45 kg")
+    assert sql(f"select sets_done || '|' || weight_kg from workout_logs where member_id = '{ROHIT}' and date = app.today('{STUDIO}') "
+               f"and item_id in (select id from workout_plan_items where plan_id = '00000000-0000-4000-8000-00000000e501')") == "3|45.00", "ticked off"
+    expect(page.get_by_role("checkbox", name=re.compile("Barbell Bench Press")).first).to_be_checked()
+    page.locator("[data-log-sets='Barbell Bench Press']").first.click()
+    logger.get_by_role("tab", name="History").click()
+    expect(logger.locator("[data-ex-history] li")).to_have_count(2)
+    expect(logger.locator("[data-ex-history] figure")).to_contain_text("Heaviest set")
+    shot(page, "logger-history")
+    page.keyboard.press("Escape")
+    page.goto(BASE + "/app/analysis")
+    expect(page.locator("[data-bests]")).to_contain_text("Barbell Bench Press")
+    shot(page, "analysis-bests", full=True)
 
     # Telugu.
     page.evaluate("localStorage.setItem('sf.lang', 'te')")

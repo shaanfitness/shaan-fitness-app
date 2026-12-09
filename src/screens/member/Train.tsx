@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import type { LibExercise } from '../../data/exercises'
 import { MoveFigure } from '../../components/MoveFigure'
@@ -12,6 +12,7 @@ import { useToast } from '../../components/toast'
 import { canDo, kitTags, makeSession, poolFor, saveKit, savedKit, sessionMinutes, useLibrary, type Focus, type GoalCode, type KitId, type LevelCode, type SessionItem } from '../../lib/library'
 import { saveMySession } from '../../db/ownPlans'
 import { haptic } from '../../lib/haptics'
+import { bestsText, exerciseStats, exKey, sessionBests, setsText, type LoggedSet } from '../../db/sets'
 import { MemberPage } from './Health'
 
 // Member app › Train now: a workout made on the spot from the focus, the time, the goal and what they have (nothing at all
@@ -143,6 +144,9 @@ const doseText = (it: SessionItem, t: (k: string, o?: Record<string, unknown>) =
 
 // The player ------------------------------------------------------------------------------------------------------------------
 type Step = { i: number; set: number }
+// Equipment that carries a weight to log.
+const LOADED = new Set(['dumbbell', 'barbell', 'kettlebell', 'cable', 'machine', 'ez_bar', 'medicine_ball', 'sled'])
+
 function Player({ items, setup, kit, onExit }: { items: SessionItem[]; setup: Setup; kit: KitId[]; onExit: () => void }) {
   const { t } = useTranslation()
   const qc = useQueryClient()
@@ -153,11 +157,25 @@ function Player({ items, setup, kit, onExit }: { items: SessionItem[]; setup: Se
   const [left, setLeft] = useState<number | null>(null)
   const [paused, setPaused] = useState(false)
   const [doneSets, setDoneSets] = useState<number[]>(() => items.map(() => 0))
+  const [logs, setLogs] = useState<LoggedSet[][]>(() => items.map(() => []))
   const [how, setHow] = useState<LibExercise | null>(null)
   const started = useRef(Date.now())
   const step = steps[Math.min(k, steps.length - 1)]
   const it = items[step.i]
   const next = steps[k + 1] ? items[steps[k + 1].i] : null
+  // What they did last time, and the weight and reps of this set (weight only for exercises with something to lift).
+  const names = useMemo(() => [...new Set(items.filter((x) => !x.warm).map((x) => x.ex.name))], [items])
+  const stats = useQuery({ queryKey: ['exercise-stats', names.join('|')], queryFn: () => exerciseStats(names), enabled: names.length > 0 })
+  const st = stats.data?.[exKey(it.ex.name)]
+  const weighted = !it.warm && it.ex.equip.some((e) => LOADED.has(e))
+  const [kg, setKg] = useState('')
+  const [reps, setReps] = useState('')
+  useEffect(() => {
+    const prev = logs[step.i][step.set - 2] ?? st?.last?.sets[step.set - 1] ?? st?.last?.sets[(st?.last?.sets.length ?? 1) - 1]
+    setKg(weighted && prev?.kg ? String(Number(prev.kg)) : '')
+    setReps(it.reps ? String(it.reps) : '')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [k, st?.last?.date])
   // Timers: a timed exercise counts down while it is worked; every rest counts down.
   useEffect(() => {
     if (phase === 'work') setLeft(it.secs ?? null)
@@ -182,6 +200,11 @@ function Player({ items, setup, kit, onExit }: { items: SessionItem[]; setup: Se
     setK(k + 1); setPhase('work')
   }
   const finishSet = () => {
+    const n = (v: string) => { const x = Number(v.replace(',', '.')); return v.trim() && Number.isFinite(x) && x >= 0 ? x : null }
+    const set: LoggedSet = it.secs
+      ? { kg: weighted ? n(kg) : null, reps: null, secs: Math.max(1, it.secs - Math.max(0, left ?? 0)) }
+      : { kg: weighted ? n(kg) : null, reps: n(reps) ?? it.reps, secs: null }
+    setLogs((l) => l.map((x, i) => (i === step.i ? [...x.slice(0, step.set - 1), set] : x)))
     setDoneSets((d) => d.map((n, i) => (i === step.i ? Math.max(n, step.set) : n)))
     if (k + 1 >= steps.length) { setPhase('done'); haptic('success'); return }
     setPhase('rest')
@@ -190,11 +213,14 @@ function Player({ items, setup, kit, onExit }: { items: SessionItem[]; setup: Se
   const save = useMutation({
     mutationFn: () => saveMySession({
       title: t(`train.focus.${setup.focus}`), focus: setup.focus, goal: setup.goal, equipment: kit, minutes,
-      items: items.map((x, i) => ({ key: x.ex.id, name: x.ex.name, part: x.ex.part, sets: doneSets[i], reps: x.reps, secs: x.secs })).filter((x) => x.sets > 0),
+      items: items.map((x, i) => ({ key: x.ex.id, name: x.ex.name, part: x.ex.part, sets: doneSets[i], reps: x.reps, secs: x.secs, warm: !!x.warm, log: logs[i] }))
+        .filter((x) => x.sets > 0),
     }),
-    onSuccess: async () => {
-      haptic('success'); toast(t('train.saved'))
-      await Promise.all([qc.invalidateQueries({ queryKey: ['muscle-week'] }), qc.invalidateQueries({ queryKey: ['today-rings'] })])
+    onSuccess: async (id) => {
+      const nb = await sessionBests(id)
+      haptic('success')
+      toast(nb.length ? t('log.newBest', { what: nb.map((b) => `${b.name}: ${bestsText(b, t)}`).join('; ') }) : t('train.saved'))
+      await Promise.all(['muscle-week', 'today-rings', 'exercise-stats', 'workout-analysis', 'my-bests', 'ex-history'].map((q) => qc.invalidateQueries({ queryKey: [q] })))
       onExit()
     },
     onError: (e: Error) => toast(e.message),
@@ -249,6 +275,7 @@ function Player({ items, setup, kit, onExit }: { items: SessionItem[]; setup: Se
             <div className="min-w-0">
               <h1 className="m-0 text-[24px] leading-tight font-bold">{it.ex.name}</h1>
               <p className="m-0 text-[14px] text-muted">{it.sets > 1 ? t('train.setOf', { n: step.set, of: it.sets }) : it.warm ? t('train.warm') : ''}</p>
+              {st?.last && !it.warm && <p className="m-0 text-[12px] text-gold" data-train-last>{t('log.lastShort', { sets: setsText(st.last.sets) })}</p>}
             </div>
             <HowToButton ex={it.ex} onOpen={setHow} />
           </div>
@@ -265,6 +292,26 @@ function Player({ items, setup, kit, onExit }: { items: SessionItem[]; setup: Se
               </>
             )}
           </div>
+          {!it.warm && (weighted || !it.secs) && (
+            <div className="flex items-center justify-center gap-2" data-set-inputs>
+              <span className="text-[13px] font-semibold text-muted">{t('log.did')}</span>
+              {weighted && (
+                <label className="flex items-center gap-1.5">
+                  <span className="sr-only">{t('log.kgFor', { n: step.set })}</span>
+                  <input className="input w-[88px] text-center" inputMode="decimal" value={kg} placeholder="—" onChange={(e) => setKg(e.target.value)} data-train-kg />
+                  <span className="text-[12px] text-muted">kg</span>
+                </label>
+              )}
+              {weighted && !it.secs && <span className="text-muted">×</span>}
+              {!it.secs && (
+                <label className="flex items-center gap-1.5">
+                  <span className="sr-only">{t('log.repsFor', { n: step.set })}</span>
+                  <input className="input w-[72px] text-center" inputMode="numeric" value={reps} onChange={(e) => setReps(e.target.value)} data-train-reps />
+                  <span className="text-[12px] text-muted">{t('log.reps')}</span>
+                </label>
+              )}
+            </div>
+          )}
           <div className="flex gap-2">
             {it.secs ? <button type="button" className="btn flex-1" onClick={() => setPaused((p) => !p)}><Icon name={paused ? 'play' : 'pause'} size={16} />{paused ? t('train.resume') : t('train.pause')}</button> : null}
             <button type="button" className="btn-gold min-h-[54px] flex-[2] text-[15px]" onClick={finishSet} data-done-set><Icon name="check" size={18} />{t('train.doneSet')}</button>

@@ -283,6 +283,15 @@ const en = {
     pause: 'Pause', resume: 'Go on', doneSet: 'Done', doneTitle: 'Workout done', minutes: 'minutes', moves: 'exercises', sets: 'sets', worked: 'You worked:',
     nothing: 'No sets were finished, so there is nothing to save.', save: 'Save my workout', notSave: 'Don’t save', saved: 'Saved. It counts in your week.',
   },
+  log: {
+    logSets: 'Log sets', edit: 'Edit sets', did: 'You did', last: 'Last time ({{date}}): {{sets}}', lastShort: 'Last: {{sets}}', today: 'Today: {{sets}}',
+    first: 'First time: log what you do, and next time you’ll see it here.', best: 'Best: {{what}}', bestKg: '{{kg}} kg', bestE1rm: 'est. 1-rep max {{kg}} kg',
+    bestReps: '{{n}} reps', bestSecs: '{{n}} s', set: 'Set {{n}}', reps: 'reps', kgFor: 'Kilograms in set {{n}}', repsFor: 'Reps in set {{n}}', secsFor: 'Seconds in set {{n}}',
+    addSet: 'Add a set', remove: 'Remove set {{n}}', save: 'Save sets', saving: 'Saving…', saved: 'Sets saved', badNumber: 'Use numbers only, like 42.5 or 10.',
+    newBest: 'New personal best! {{what}}', tabLog: 'Log', tabHistory: 'History', loading: 'Loading…', noHistory: 'No history yet. Save your first sets.',
+    volume: 'Volume {{kg}} kg', chartTop: 'Heaviest set', chartReps: 'Most reps', chartSecs: 'Longest set', weightHint: 'Leave kg empty for bodyweight.',
+    bests: 'Personal bests', bestsEmpty: 'Log your sets in Plan or Train now, and your bests show here.', days_one: '1 day', days_other: '{{count}} days',
+  },
   kit: {
     title: 'What you have', where: 'Where are you training?', items: 'Your equipment', edit: 'My equipment', done: 'Show my exercises',
     preset: { none: 'No equipment', home: 'Home kit', gym: 'Full gym' }, presetSub: { none: 'Bodyweight only', home: 'Dumbbells, band, bench', gym: 'Everything' },
@@ -757,6 +766,15 @@ const te: typeof en = {
     end: 'వర్కౌట్ ముగించండి', progress: 'వర్కౌట్ పురోగతి', restNow: 'విశ్రాంతి', skip: 'తర్వాత', next: 'తర్వాత', setOf: '{{of}} లో సెట్ {{n}}', seconds: 'సెకన్లు', repsLabel: 'రెప్స్',
     pause: 'ఆపండి', resume: 'కొనసాగించండి', doneSet: 'అయింది', doneTitle: 'వర్కౌట్ పూర్తయింది', minutes: 'నిమిషాలు', moves: 'వ్యాయామాలు', sets: 'సెట్లు', worked: 'మీరు పని చేసినవి:',
     nothing: 'ఏ సెట్ పూర్తి కాలేదు, సేవ్ చేయడానికి ఏమీ లేదు.', save: 'నా వర్కౌట్ సేవ్ చేయండి', notSave: 'సేవ్ చేయవద్దు', saved: 'సేవ్ అయింది. ఇది మీ వారంలో లెక్కించబడుతుంది.',
+  },
+  log: {
+    logSets: 'సెట్లు నమోదు', edit: 'సెట్లు మార్చండి', did: 'మీరు చేసినవి', last: 'గత సారి ({{date}}): {{sets}}', lastShort: 'గత సారి: {{sets}}', today: 'ఈరోజు: {{sets}}',
+    first: 'మొదటి సారి: మీరు చేసింది నమోదు చేయండి, తర్వాతి సారి ఇక్కడ కనిపిస్తుంది.', best: 'బెస్ట్: {{what}}', bestKg: '{{kg}} kg', bestE1rm: 'అంచనా 1-రెప్ మ్యాక్స్ {{kg}} kg',
+    bestReps: '{{n}} రెప్స్', bestSecs: '{{n}} సె.', set: 'సెట్ {{n}}', reps: 'రెప్స్', kgFor: 'సెట్ {{n}} లో కిలోలు', repsFor: 'సెట్ {{n}} లో రెప్స్', secsFor: 'సెట్ {{n}} లో సెకన్లు',
+    addSet: 'సెట్ జోడించండి', remove: 'సెట్ {{n}} తీసివేయండి', save: 'సెట్లు సేవ్ చేయండి', saving: 'సేవ్ అవుతోంది…', saved: 'సెట్లు సేవ్ అయ్యాయి', badNumber: '42.5 లేదా 10 లాగా సంఖ్యలు మాత్రమే ఇవ్వండి.',
+    newBest: 'కొత్త పర్సనల్ బెస్ట్! {{what}}', tabLog: 'నమోదు', tabHistory: 'చరిత్ర', loading: 'లోడ్ అవుతోంది…', noHistory: 'ఇంకా చరిత్ర లేదు. మీ మొదటి సెట్లు సేవ్ చేయండి.',
+    volume: 'వాల్యూమ్ {{kg}} kg', chartTop: 'అత్యధిక బరువు సెట్', chartReps: 'అత్యధిక రెప్స్', chartSecs: 'అత్యధిక సమయం', weightHint: 'శరీర బరువుతో చేస్తే kg ఖాళీగా వదిలేయండి.',
+    bests: 'పర్సనల్ బెస్ట్‌లు', bestsEmpty: 'ప్లాన్ లేదా ఇప్పుడే ట్రైన్‌లో సెట్లు నమోదు చేస్తే, మీ బెస్ట్‌లు ఇక్కడ కనిపిస్తాయి.', days_one: '1 రోజు', days_other: '{{count}} రోజులు',
   },
   kit: {
     title: 'మీ దగ్గర ఉన్నవి', where: 'ఎక్కడ ట్రైన్ అవుతున్నారు?', items: 'మీ పరికరాలు', edit: 'నా పరికరాలు', done: 'నా వ్యాయామాలు చూపించండి',

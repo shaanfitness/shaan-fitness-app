@@ -46,7 +46,7 @@ export const saveDietProfile = (p: DietProfile, t: { calories: number; protein: 
     targets: { calories: t.calories, protein: t.protein, carbs: t.carbs, fats: t.fats, fibre: t.fibre, water_ml: t.waterMl },
   } })
 /** A workout done on their own (Train now). */
-export const saveMySession = (p: { title: string; focus: string; goal: string; equipment: string[]; minutes: number; items: { key: string; name: string; part: string; sets: number; reps: number | null; secs: number | null; kg?: number | null }[] }) =>
+export const saveMySession = (p: { title: string; focus: string; goal: string; equipment: string[]; minutes: number; items: { key: string; name: string; part: string; sets: number; reps: number | null; secs: number | null; kg?: number | null; warm?: boolean; log?: { kg: number | null; reps: number | null; secs: number | null }[] }[] }) =>
   rpc<string>('my_session_save', { p })
 /** Follow one of their plans again: their own, or their coach's last one (one plan at a time). */
 export const followPlan = (kind: 'workout' | 'diet', planId: string) => rpc<void>('my_plan_follow', { p_kind: kind, p_plan: planId })

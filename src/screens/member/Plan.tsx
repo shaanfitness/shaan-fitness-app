@@ -23,6 +23,8 @@ import { findExercise, useLibrary } from '../../lib/library'
 import type { LibExercise } from '../../data/exercises'
 import { MoveFigure } from '../../components/MoveFigure'
 import { ExerciseSheet } from '../../components/ExerciseSheet'
+import { ExerciseLine, SetLogger } from '../../components/SetLogger'
+import { exerciseStats, exKey } from '../../db/sets'
 
 // Member app › Plan: today's workout (tick each exercise off), the diet for each day of the week,
 // and progress (measurements, weight chart, photos). App Settings › On/Off Permission decide what shows.
@@ -156,6 +158,9 @@ function WorkoutToday({ memberId, planId, weekdays, pdf }: { memberId: string; p
   const [day, setDay] = useState<number | null>(null)
   const lib = useLibrary()
   const [how, setHow] = useState<LibExercise | null>(null)
+  const [logging, setLogging] = useState<WorkoutItem | null>(null)
+  const names = q.data ? [...new Set(q.data.items.map((i) => i.exercise_name))] : []
+  const stats = useQuery({ queryKey: ['exercise-stats', names.join('|')], queryFn: () => exerciseStats(names), enabled: names.length > 0 })
   // A tick shows at once; it is undone if saving fails.
   const [optimistic, setOptimistic] = useState<Record<string, boolean>>({})
   const settle = (id: string) => setOptimistic((o) => { const n = { ...o }; delete n[id]; return n })
@@ -203,7 +208,13 @@ function WorkoutToday({ memberId, planId, weekdays, pdf }: { memberId: string; p
                   <div className={`font-semibold ${on ? 'line-through' : ''}`}>{i.exercise_name}</div>
                   <div className="text-[13px] text-muted">{what}{i.body_part ? ` · ${t(`part.${i.body_part}`, { defaultValue: i.body_part })}` : ''}</div>
                   {i.notes && <div className="text-[12px] text-muted">{i.notes}</div>}
+                  <ExerciseLine stats={stats.data?.[exKey(i.exercise_name)]} />
                 </div>
+                {isToday && (
+                  <button type="button" className="btn btn-sm shrink-0" onClick={() => setLogging(i)} data-log-sets={i.exercise_name}>
+                    {stats.data?.[exKey(i.exercise_name)]?.today.length ? t('log.edit') : t('log.logSets')}
+                  </button>
+                )}
               </li>
             )
           })}
@@ -211,6 +222,10 @@ function WorkoutToday({ memberId, planId, weekdays, pdf }: { memberId: string; p
       )}
       <MuscleWeek items={items} />
       <ExerciseSheet ex={how} onClose={() => setHow(null)} />
+      <SetLogger open={!!logging} onClose={() => setLogging(null)} name={logging?.exercise_name ?? ''} part={logging?.body_part} itemId={logging?.id}
+        timed={!!logging?.time && !logging?.reps} stats={logging ? stats.data?.[exKey(logging.exercise_name)] : undefined}
+        planned={{ sets: logging?.sets, reps: logging?.reps, kg: logging?.weight_kg ? Number(logging.weight_kg) : null,
+          secs: logging?.time ? Number(logging.time) * (logging.time_unit === 'mins' ? 60 : logging.time_unit === 'hours' ? 3600 : 1) : null }} />
     </div>
   )
 }

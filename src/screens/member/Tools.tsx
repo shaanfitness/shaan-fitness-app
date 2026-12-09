@@ -17,6 +17,7 @@ import { BarList, ColumnChart } from '../staff/analysis/kit'
 import { useTrainingLists } from '../staff/training/common'
 import { useMeasurements, WeightChart } from '../staff/training/progress'
 import { FoodForm, MemberPage, useAppFlag, useCalorieTarget } from './Health'
+import { bestsText, myBests } from '../../db/sets'
 
 // Member app: fitness tools, recipes, free workout and diet plans, and my analysis (workout, diet, body).
 
@@ -351,6 +352,28 @@ function FreePlanView({ kind, plan, current, onDone }: { kind: Kind; plan: Publi
 }
 
 // My analysis ------------------------------------------------------------------------------------------------------------------------------
+/** Personal bests from the workout logger: heaviest set, best estimated 1-rep max, most reps, for every exercise logged. */
+function PersonalBests() {
+  const { t } = useTranslation()
+  const q = useQuery({ queryKey: ['my-bests'], queryFn: myBests })
+  const rows = q.data ?? []
+  return (
+    <div className="flex flex-col gap-2" data-bests>
+      <h3 className="m-0 text-[14px] font-semibold text-muted">{t('log.bests')}</h3>
+      {!rows.length ? <p className="m-0 text-[13px] text-muted">{t('log.bestsEmpty')}</p> : (
+        <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+          {rows.slice(0, 12).map((b) => (
+            <li key={b.name} className="flex items-baseline justify-between gap-3 rounded-xl bg-surface-2 px-3 py-2 text-[13px]">
+              <span className="min-w-0"><span className="font-semibold">{b.name}</span><span className="block text-[11px] text-muted">{t('log.days', { count: b.days })} · {fmtDay(b.last, 'd MMM')}</span></span>
+              <span className="text-right font-semibold text-gold">{bestsText({ kg: b.kg, e1rm: b.e1rm, reps: b.kg ? null : b.reps, secs: b.kg || b.reps ? null : b.secs }, t)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 export function MemberAnalysis() {
   const { t } = useTranslation()
   const me = useMe()
@@ -398,6 +421,7 @@ export function MemberAnalysis() {
               <BarList caption={t('analysis.parts')} rows={(wa.data?.parts ?? []).map((p) => ({ label: p.part, value: p.n }))} />
             </>
           )}
+          <PersonalBests />
         </section>
       )}
       {dietOn && (
