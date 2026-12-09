@@ -38,13 +38,20 @@ export function ClientLoginCard({ memberId, name }: { memberId: string; name: st
     : l.state === 'new' ? `Login: mobile ${pretty(l.mobile)}. Waiting for ${name.split(' ')[0]} to choose a password.`
     : `Signs in with mobile ${pretty(l.mobile)}${l.password_set_at ? `. Password chosen ${fmtDateTime(l.password_set_at)}` : ''}.`
   const message = link ? `Hi ${link.first}, here is your Shaan Fitness app link. Open it, choose your password, and sign in with your mobile number. It works once, for 3 days: ${link.url}` : ''
-  // Through the gym's connected WhatsApp; without one, WhatsApp on this device opens with the message ready.
+  // Through the gym's connected WhatsApp. Without one (or when the gym's WhatsApp can't send it, or the database is
+  // older than this screen), WhatsApp on this device opens with the message ready, with a button in case it was blocked.
+  const [here, setHere] = useState<string | null>(null)
+  const openHere = (why: string) => { setHere(why); window.open(waLink(link!.mobile, message), '_blank', 'noopener') }
   const send = useMutation({
     mutationFn: () => sendClientLoginLink(memberId, link!.token),
+    onMutate: () => setHere(null),
     onSuccess: (r) => {
       if (r.connected) toast(r.queued ? 'Sent on the gym’s WhatsApp' : 'Already sent on the gym’s WhatsApp')
-      else { toast('The gym’s WhatsApp isn’t connected (WhatsApp › QR Manager). Opening WhatsApp on this device.'); window.open(waLink(link!.mobile, message), '_blank', 'noopener') }
+      else openHere('The gym’s WhatsApp isn’t connected (WhatsApp › QR Manager), so WhatsApp on this device opened with the message ready.')
     },
+    onError: (e: Error) => openHere(/schema cache|could not find the function/i.test(e.message)
+      ? 'The gym’s WhatsApp can’t send this yet (the database update isn’t in), so WhatsApp on this device opened with the message ready.'
+      : `The gym’s WhatsApp couldn’t send it (${e.message}), so WhatsApp on this device opened with the message ready.`),
   })
   const copy = () => { if (link) { void navigator.clipboard?.writeText(link.url); toast('Password link copied') } }
 
@@ -77,7 +84,6 @@ export function ClientLoginCard({ memberId, name }: { memberId: string; name: st
       )}
       {setPassword.error && <Notice tone="error">{(setPassword.error as Error).message}</Notice>}
       {make.error && <Notice tone="error">{(make.error as Error).message}</Notice>}
-      {send.error && <Notice tone="error">{(send.error as Error).message}</Notice>}
       {link && (
         <div className="flex flex-col gap-2 rounded-xl border border-line bg-surface-2 p-3">
           <code className="text-[12px] break-all" data-login-link>{link.url}</code>
@@ -86,6 +92,12 @@ export function ClientLoginCard({ memberId, name }: { memberId: string; name: st
             <button type="button" className="btn btn-sm" onClick={() => send.mutate()} disabled={send.isPending} data-send-link><Icon name="whatsapp" size={14} />{send.isPending ? 'Sending…' : 'Send on WhatsApp'}</button>
             <button type="button" className="btn btn-sm" onClick={copy}><Icon name="copy" size={14} />Copy link</button>
           </div>
+          {here && (
+            <div className="flex flex-col gap-2" data-send-here>
+              <p className="m-0 text-[12px] text-muted">{here}</p>
+              <a className="btn btn-sm self-start" href={waLink(link.mobile, message)} target="_blank" rel="noopener noreferrer"><Icon name="whatsapp" size={14} />Open WhatsApp on this device</a>
+            </div>
+          )}
         </div>
       )}
     </div>

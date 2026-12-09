@@ -59,7 +59,8 @@ def shot(page, name, full=True):
 def watch(page):
     page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
     page.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and errors.append(f"console: {m.text}"))
-    page.on("response", lambda r: r.status >= 400 and errors.append(f"{r.status} {r.request.method} {r.url[:140]}"))
+    # (The 404 for client_login_link_send is faked on purpose, to test a database without it.)
+    page.on("response", lambda r: r.status >= 400 and not r.url.endswith("/rpc/client_login_link_send") and errors.append(f"{r.status} {r.request.method} {r.url[:140]}"))
 
 
 def new_page(browser, size):
@@ -609,6 +610,16 @@ with sync_playwright() as p:
     expect(page.get_by_text("The gym’s WhatsApp isn’t connected")).to_be_visible()
     assert re.match(r"^https://wa\.me/919703155502\?text=Hi%20Lakshmi", page.evaluate("window.__opened") or ""), "opens WhatsApp with the message"
     assert psql(f"select count(*) from messages where member_id = '{lakshmi}' and channel = 'whatsapp' and body like '%/set-password/%'") == "0", "not queued twice"
+    expect(card.locator("[data-send-here] a")).to_have_attribute("href", re.compile(r"^https://wa\.me/919703155502\?text=Hi%20Lakshmi"))
+    # A database without the sending function yet (as live was on 9 Dec): no raw error, WhatsApp on this device instead.
+    page.route("**/rpc/client_login_link_send", lambda r: r.fulfill(status=404, content_type="application/json",
+        body='{"code":"PGRST202","message":"Could not find the function public.client_login_link_send(p_member, p_site, p_token) in the schema cache"}'))
+    page.evaluate("window.__opened = null")
+    card.get_by_role("button", name="Send on WhatsApp").click()
+    expect(card.get_by_text("the database update isn’t in")).to_be_visible()
+    expect(card.get_by_text("schema cache")).to_have_count(0)
+    assert (page.evaluate("window.__opened") or "").startswith("https://wa.me/919703155502"), "opens WhatsApp on this device"
+    page.unroute("**/rpc/client_login_link_send")
     card.scroll_into_view_if_needed()
     shot(page, "dashboard-client-login", full=False)
     link = card.locator("[data-login-link]").inner_text().replace("http://127.0.0.1:5173", BASE)
