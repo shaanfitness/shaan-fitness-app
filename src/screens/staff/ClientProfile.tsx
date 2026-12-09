@@ -19,6 +19,7 @@ import { FollowUpDialog, statusChip, type FollowUpTarget } from '../../component
 import { useToast } from '../../components/toast'
 import { ClientLoginCard } from '../../components/ClientLogin'
 import { EntryTimes } from '../../components/EntryTimes'
+import { DeskStartTime } from '../../components/DeskStartTime'
 import { Avatar, Icon, Loading, Sheet } from '../../components/ui'
 
 // YDL member page: profile card, membership actions, biometric operations and the tabs
@@ -131,6 +132,7 @@ export default function ClientProfile() {
                 <ActionBtn onClick={() => open('renew')}>Renew Subscription</ActionBtn>
                 <ActionBtn onClick={() => navigate(`/combos?assign=${c.id}`)}>Assign Combo Offer</ActionBtn>
               </div>
+              <DeskStartTime memberId={c.id} name={c.first_name ?? c.full_name} />
               <h2 className="eyebrow pt-2">Perform Biometric Device Operations For Customer</h2>
               <div className="grid grid-cols-2 gap-2">
                 <ActionBtn onClick={() => setDevice('add')}>Add User</ActionBtn>

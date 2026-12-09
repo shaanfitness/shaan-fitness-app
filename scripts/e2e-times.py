@@ -154,6 +154,28 @@ with sync_playwright() as p:
     assert sql(f"select settings->'door'->>'early_minutes' from studios where id = '{STUDIO}'") == "10"
     times.scroll_into_view_if_needed()
     shot(desk, "door-card-times")
+
+    # The desk moves Rohit to a time with another price (part 41): Client profile › Start time.
+    TEN = sql(f"select id from online_slots where studio_id = '{STUDIO}' and program = 'dayclub' and start_time = '10:00'")
+    sql(f"update online_slots set active = true, restricted = false, capacity = 10 where id = '{TEN}'")
+    desk.goto(BASE + f"/clients/{ROHIT}")
+    box = desk.locator("[data-desk-time]")
+    expect(box.locator("[data-desk-time-now]")).to_contain_text("12:00 PM", timeout=15000)
+    box.locator("[data-desk-time-open]").click()
+    opt = desk.locator("[data-desk-time-option='10:00']")
+    expect(opt).to_be_enabled(timeout=10000)
+    expect(desk.locator("[data-desk-time-option='12:00']")).to_contain_text("Their time now")
+    shot(desk, "desk-time-options")
+    opt.click()
+    expect(desk.locator("[data-desk-time-confirm]")).to_contain_text("from 12:00 PM to 10:00 AM")
+    desk.fill("#desk-time-note", "Paid the difference")
+    shot(desk, "desk-time-confirm")
+    desk.locator("[data-desk-time-move]").click()
+    expect(box.locator("[data-desk-time-now]")).to_contain_text("10:00 AM", timeout=15000)
+    assert sql(f"select batch_id from subscriptions where id = '{SUB}'") == sql(f"select batch_id from online_slots where id = '{TEN}'"), "Rohit is on the 10 AM batch"
+    assert sql(f"select note from time_changes where member_id = '{ROHIT}' order by created_at desc limit 1") == "Paid the difference"
+    assert sql(f"select count(*) from notifications where member_id = '{ROHIT}' and title = 'Your start time changed'") == "1"
+    shot(desk, "desk-time-moved")
     browser.close()
 
 if errors:
