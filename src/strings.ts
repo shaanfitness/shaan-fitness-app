@@ -46,7 +46,7 @@ const en = {
   auth: {
     loginTitle: 'Welcome back', loginSub: 'One login for members, coaches and staff. After you sign in, your own page opens.',
     email: 'Email', password: 'Password', signIn: 'Sign in', signingIn: 'Signing in…', forgot: 'Forgot password?',
-    resetSub: 'Enter your mobile number or email. We send a 6-digit code on WhatsApp (or by email) to set a new password.', codeSent: 'We sent a code to {{to}}. It works for 10 minutes.', code: 'Code', codeSix: 'Enter the 6-digit code.', resetSave: 'Save and sign in', askDesk: 'A code can’t be sent right now. Ask the front desk for a password link on WhatsApp.', otherLogin: 'Use another number or email',
+    resetSub: 'Enter your mobile number or email. We send a 6-digit code on WhatsApp (or by email) to set a new password.', codeSent: 'We sent a code to {{to}}. It works for 10 minutes.', code: 'Code', codeSix: 'Enter the 6-digit code.', resetSave: 'Save and sign in', askDesk: 'A code can’t be sent right now. Message the front desk on WhatsApp and we’ll send you a link to set your password.', deskText: 'Hi Shaan Fitness, please send me a link to set my app password. My login: {{id}}', otherLogin: 'Use another number or email',
     loginId: 'Mobile number or email', loginIdHint: 'Members: your mobile number. Team: your email.', enterId: 'Enter your mobile number or email.',
     forgotMobile: 'Members who sign in with their mobile number: ask the front desk for a password link on WhatsApp. Team: enter your email.',
     linkTitle: 'Create your password', linkSub: 'For {{name}}, mobile {{mobile}}. You sign in with your mobile number and this password.',
@@ -517,7 +517,7 @@ const te: typeof en = {
   auth: {
     loginTitle: 'మళ్ళీ స్వాగతం', loginSub: 'సభ్యులు, కోచ్‌లు, సిబ్బంది అందరికీ ఒకే లాగిన్. సైన్ ఇన్ అయ్యాక మీ స్వంత పేజీ తెరుచుకుంటుంది.',
     email: 'ఈమెయిల్', password: 'పాస్‌వర్డ్', signIn: 'సైన్ ఇన్', signingIn: 'సైన్ ఇన్ అవుతోంది…', forgot: 'పాస్‌వర్డ్ మర్చిపోయారా?',
-    resetSub: 'మీ మొబైల్ నంబర్ లేదా ఈమెయిల్ ఇవ్వండి. కొత్త పాస్‌వర్డ్ పెట్టుకోవడానికి WhatsAppలో (లేదా ఈమెయిల్‌లో) 6 అంకెల కోడ్ పంపుతాం.', codeSent: '{{to}} కు కోడ్ పంపాం. ఇది 10 నిమిషాలు పనిచేస్తుంది.', code: 'కోడ్', codeSix: '6 అంకెల కోడ్ ఇవ్వండి.', resetSave: 'సేవ్ చేసి సైన్ ఇన్ అవ్వండి', askDesk: 'ఇప్పుడు కోడ్ పంపలేకపోతున్నాం. WhatsAppలో పాస్‌వర్డ్ లింక్ కోసం ఫ్రంట్ డెస్క్‌ని అడగండి.', otherLogin: 'వేరే నంబర్ లేదా ఈమెయిల్ వాడండి',
+    resetSub: 'మీ మొబైల్ నంబర్ లేదా ఈమెయిల్ ఇవ్వండి. కొత్త పాస్‌వర్డ్ పెట్టుకోవడానికి WhatsAppలో (లేదా ఈమెయిల్‌లో) 6 అంకెల కోడ్ పంపుతాం.', codeSent: '{{to}} కు కోడ్ పంపాం. ఇది 10 నిమిషాలు పనిచేస్తుంది.', code: 'కోడ్', codeSix: '6 అంకెల కోడ్ ఇవ్వండి.', resetSave: 'సేవ్ చేసి సైన్ ఇన్ అవ్వండి', askDesk: 'ఇప్పుడు కోడ్ పంపలేకపోతున్నాం. ఫ్రంట్ డెస్క్‌కు WhatsApp చేయండి, పాస్‌వర్డ్ పెట్టుకునే లింక్ పంపుతాం.', deskText: 'హాయ్ షాన్ ఫిట్‌నెస్, నా యాప్ పాస్‌వర్డ్ పెట్టుకోవడానికి లింక్ పంపండి. నా లాగిన్: {{id}}', otherLogin: 'వేరే నంబర్ లేదా ఈమెయిల్ వాడండి',
     loginId: 'మొబైల్ నంబర్ లేదా ఈమెయిల్', loginIdHint: 'సభ్యులు: మీ మొబైల్ నంబర్. సిబ్బంది: మీ ఈమెయిల్.', enterId: 'మీ మొబైల్ నంబర్ లేదా ఈమెయిల్ ఇవ్వండి.',
     forgotMobile: 'మొబైల్ నంబర్‌తో సైన్ ఇన్ చేసే సభ్యులు: WhatsAppలో పాస్‌వర్డ్ లింక్ కోసం ఫ్రంట్ డెస్క్‌ని అడగండి. సిబ్బంది: మీ ఈమెయిల్ ఇవ్వండి.',
     linkTitle: 'మీ పాస్‌వర్డ్ సృష్టించండి', linkSub: '{{name}} కోసం, మొబైల్ {{mobile}}. మీ మొబైల్ నంబర్, ఈ పాస్‌వర్డ్‌తో సైన్ ఇన్ చేయండి.',

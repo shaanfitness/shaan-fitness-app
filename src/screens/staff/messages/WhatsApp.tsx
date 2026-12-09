@@ -3,7 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../../../auth'
 import { useStudio } from '../../../db/studio'
 import { messageStats, saveMessageSettings, sendTestMessage } from '../../../db/messages'
-import { whatsappLinkStatus } from '../../../db/access'
+import { plainWaError, whatsappFault, whatsappLinkStatus } from '../../../db/access'
+import { fmtDateTime } from '../../../lib/dates'
 import { studioLine } from '../../../components/crud'
 import { Checkbox, Field, Notice, RadioGroup, Select, TextArea, TextInput } from '../../../components/controls'
 import { useToast } from '../../../components/toast'
@@ -145,6 +146,7 @@ function LinkWhatsApp({ studioId }: { studioId: string }) {
   const [tick, setTick] = useState(0)
   const q = useQuery({ queryKey: ['wa-link', studioId, tick], queryFn: () => whatsappLinkStatus(studioId), retry: false, staleTime: 0 })
   const s = q.data
+  const fault = useQuery({ queryKey: ['wa-fault', studioId, tick], queryFn: () => whatsappFault(studioId), retry: false })
   const waiting = !s || ['qr', 'waiting'].includes(s.state)
   useEffect(() => {
     if (!waiting) return
@@ -170,6 +172,13 @@ function LinkWhatsApp({ studioId }: { studioId: string }) {
         : s?.state === 'elsewhere' ? <Notice>{s.note}. Scan the QR in UltraMsg’s dashboard{s.url ? <>: <a href={s.url} target="_blank" rel="noreferrer">open UltraMsg</a></> : ''}.</Notice>
         : s?.state === 'official' ? <Notice>Meta’s Cloud API doesn’t use a QR: the number is linked in Meta’s Business Manager.</Notice>
         : <Notice tone={s?.state === 'error' ? 'error' : undefined}>{s?.note ?? 'Save the service, instance ID and token above.'}</Notice>}
+      {fault.data?.down && (
+        <Notice tone="error">
+          <span className="block font-semibold">Messages aren’t going out (since {fmtDateTime(fault.data.since)}, last tried {fmtDateTime(fault.data.last_at)}).</span>
+          <span className="block">{plainWaError(fault.data.error)}</span>
+          <span className="mt-1 block text-[13px]">Meanwhile the website lets new clients book without a WhatsApp code, and password resets go by email where the client has one.</span>
+        </Notice>
+      )}
       {!waiting && s?.state !== 'connected' && <button type="button" className="btn btn-sm self-start" onClick={() => setTick((n) => n + 1)}>Check again</button>}
     </section>
   )

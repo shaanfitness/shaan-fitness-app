@@ -635,6 +635,10 @@ function Pay({ b, lang, cat, program, choice, answers, rec, site }: {
   const phone10 = (() => { const d = f.phone.replace(/\D/g, ''); const t = d.length === 12 && d.startsWith('91') ? d.slice(2) : d.length === 11 && d.startsWith('0') ? d.slice(1) : d; return /^[6-9]\d{9}$/.test(t) ? t : null })()
   const email1 = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email.trim()) ? f.email.trim().toLowerCase() : null
   const needCode = !!otp.data?.mobile
+  // The gym's WhatsApp can't send codes (its plan used up, say): the form stops asking for one once the database agrees;
+  // with an older database it still asks, so the client is offered WhatsApp to book with the gym instead.
+  const [waDown, setWaDown] = useState(false)
+  const waBook = whatsappLink(site?.website.whatsapp || site?.studio.mobile, b.pay.otp.waText)
   useEffect(() => { if (!hold) return; const t = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(t) }, [hold])
   const holdLeft = hold ? Math.max(0, Math.floor((new Date(hold).getTime() - now) / 1000)) : null
 
@@ -729,7 +733,11 @@ function Pay({ b, lang, cat, program, choice, answers, rec, site }: {
           <label htmlFor="sf-p-phone">{b.pay.phone}</label>
           <input id="sf-p-phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={16} placeholder="98480 12345" value={f.phone} onChange={(e) => { setF({ ...f, phone: e.target.value }); if (bad === 'phone') setBad(null) }} {...field('phone')} />
           {bad === 'phone' && <p id="sf-p-err" className="sf-field-err" role="alert">{error}</p>}
-          {needCode && <CodeCheck b={b} channel="whatsapp" value={f.phone} valid={phone10} proof={phoneProof} onProof={(x) => { setPhoneProof(x); if (x && bad === 'phone') setBad(null) }} />}
+          {needCode && <CodeCheck b={b} channel="whatsapp" value={f.phone} valid={phone10} proof={phoneProof} onProof={(x) => { setPhoneProof(x); if (x && bad === 'phone') setBad(null) }}
+            onDown={() => { setWaDown(true); void otp.refetch() }} />}
+          {waDown && !otp.isFetching && (needCode
+            ? <p className="sf-field-err" role="alert" data-wa-down>{b.pay.otp.downBlocked}{waBook && <> <a href={waBook} target="_blank" rel="noreferrer">{b.pay.otp.waUs}</a></>}</p>
+            : <p className="sf-gfield-hint" role="status" data-wa-down>{b.pay.otp.skipped}</p>)}
         </div>
         <div className="sf-gfield">
           <label htmlFor="sf-p-email">{b.pay.email}</label>

@@ -59,8 +59,9 @@ def shot(page, name, full=True):
 def watch(page):
     page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
     page.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and errors.append(f"console: {m.text}"))
-    # (The 404 for client_login_link_send is faked on purpose, to test a database without it.)
-    page.on("response", lambda r: r.status >= 400 and not r.url.endswith("/rpc/client_login_link_send") and errors.append(f"{r.status} {r.request.method} {r.url[:140]}"))
+    # (Some answers are faked on purpose, to test an older database: those don't count.)
+    FAKED = ("/rpc/client_login_link_send", "/rpc/otp_send", "/rpc/password_reset_start")
+    page.on("response", lambda r: r.status >= 400 and not r.url.endswith(FAKED) and errors.append(f"{r.status} {r.request.method} {r.url[:140]}"))
 
 
 def new_page(browser, size):
@@ -516,6 +517,66 @@ with sync_playwright() as p:
     page.goto(BASE + "/app/profile")
     page.get_by_role("button", name="Sign out").click()
     page.wait_for_url(re.compile(re.escape(BASE) + r"/$"), timeout=15000)
+
+    # The gym's WhatsApp can't send (Green API's free plan used up, as on 9 Dec) ---------------------------------------
+    psql("create or replace function app.deliver_whatsapp(x public.messages) returns jsonb language plpgsql volatile security definer set search_path = '' as $$ "
+         "begin return jsonb_build_object('ok', false, 'error', 'Green API 466: {\"invokeStatus\":{\"method\":\"sendmessage\",\"status\":\"QUOTE_EXCEEDED\"}}'); end $$")
+    psql("create or replace function app.deliver_email(x public.messages) returns jsonb language plpgsql volatile security definer set search_path = '' as $$ "
+         "begin insert into app.e2e_sent (channel, to_address, body) values ('email', x.to_address, x.body); return jsonb_build_object('ok', true, 'id', 'E2E'); end $$")
+    psql("delete from app.channel_faults")
+    # A password reset goes by email instead, with no Green API details.
+    page.goto(BASE + "/forgot-password")
+    page.fill("#femail", "97031 55577")
+    page.locator("form button[type=submit]").click()
+    expect(page.get_by_text(re.compile(r"We sent a code to email s.*@example\.com"))).to_be_visible()
+    expect(page.get_by_text("Green API")).to_have_count(0)
+    # An older database answered with the error: the front desk on WhatsApp, with the message ready.
+    page.route("**/rpc/password_reset_start", lambda r: r.fulfill(status=400, content_type="application/json",
+        body='{"code":"P0001","message":"The code couldn\'t be sent on WhatsApp: Green API 466: {\\"invokeStatus\\":{}}"}'))
+    page.goto(BASE + "/forgot-password")
+    page.fill("#femail", "97031 55588")
+    page.locator("form button[type=submit]").click()
+    expect(page.get_by_text("Message the front desk on WhatsApp")).to_be_visible()
+    expect(page.locator("[data-desk-wa]")).to_have_attribute("href", re.compile(r"^https://wa\.me/\d+\?text=Hi%20Shaan%20Fitness%2C%20please%20send%20me%20a%20link.*97031%2055588"))
+    expect(page.get_by_text("Green API")).to_have_count(0)
+    page.unroute("**/rpc/password_reset_start")
+    shot(page, "reset-whatsapp-down", full=False)
+    # Booking with an older database: the code is still asked for, so the client is offered WhatsApp to book.
+    assert psql("select count(*) from app.channel_faults") == "1", "the reset noted that WhatsApp is down"
+    psql("delete from app.channel_faults")
+    page.route("**/rpc/otp_send", lambda r: r.fulfill(status=400, content_type="application/json",
+        body='{"code":"P0001","message":"The code couldn\'t be sent on WhatsApp: Green API 466"}'))
+    page.goto(BASE + "/day-club")
+    ticket(page, "12:00 PM").click()
+    dialog.get_by_role("button", name="Continue · ₹999").click()
+    page.fill("#sf-p-name", "Kiran Kumar")
+    page.fill("#sf-p-phone", "9703155588")
+    page.locator("#sf-p-agree").check()
+    page.get_by_role("button", name="Send code on WhatsApp").click()
+    expect(page.locator("[data-wa-down]")).to_contain_text("We couldn’t send a code on WhatsApp just now.")
+    expect(page.locator("[data-wa-down] a")).to_have_attribute("href", re.compile(r"^https://wa\.me/\d+\?text=Hi%20Shaan%20Fitness"))
+    expect(page.get_by_text("Green API")).to_have_count(0)
+    page.unroute("**/rpc/otp_send")
+    dialog.get_by_role("button", name="Close").click()
+    # With part 36: the booking stops asking for the code, and the client pays.
+    psql("delete from app.channel_faults")
+    page.goto(BASE + "/day-club")
+    ticket(page, "12:00 PM").click()
+    dialog.get_by_role("button", name="Continue · ₹999").click()
+    page.fill("#sf-p-name", "Kiran Kumar")
+    page.fill("#sf-p-phone", "9703155588")
+    page.locator("#sf-p-agree").check()
+    page.get_by_role("button", name="Send code on WhatsApp").click()
+    expect(page.locator("[data-wa-down]")).to_have_text("WhatsApp codes aren’t working just now, so you can book without one. We’ll confirm your number when you come in.")
+    expect(page.locator("[data-otp=whatsapp]")).to_have_count(0)
+    shot(page, "booking-whatsapp-down", full=False)
+    page.get_by_role("button", name="Pay ₹999").click()
+    page.wait_for_url(re.compile(r"/booking/receipt/[0-9a-f]{32}$"))
+    expect(page.get_by_role("heading", name="You are in, Kiran.")).to_be_visible()
+    assert psql("select status from online_bookings where phone = '9703155588'") == "paid"
+    # The owner sees why on the WhatsApp page (checked in the dashboard part below); WhatsApp works again from here.
+    connect_channels(True)
+    psql("delete from app.channel_faults")
     connect_channels(False)
     page.goto(BASE + "/day-club")
     dialog.get_by_role("tab", name="Coaching plans").click()

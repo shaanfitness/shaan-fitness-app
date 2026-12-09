@@ -9,7 +9,10 @@ import type { BookCopy } from './copy'
 
 export interface Proof { token: string; for: string }
 
-export function CodeCheck({ b, channel, value, valid, proof, onProof, optional }: {
+/** The gym's WhatsApp (or mailbox) can't send right now: an answer of "down", or the older database's error. */
+const isDown = (e: string) => /couldn.t be sent on (WhatsApp|email): /i.test(e)
+
+export function CodeCheck({ b, channel, value, valid, proof, onProof, optional, onDown }: {
   b: BookCopy
   channel: 'whatsapp' | 'email'
   /** The number or email as typed. */
@@ -19,6 +22,8 @@ export function CodeCheck({ b, channel, value, valid, proof, onProof, optional }
   proof: Proof | null
   onProof: (p: Proof | null) => void
   optional?: boolean
+  /** Called when codes can't go out at all (the gym's side), instead of showing an error here. */
+  onDown?: () => void
 }) {
   const o = b.pay.otp
   const [sent, setSent] = useState<{ token: string; to: string; for: string } | null>(null)
@@ -49,10 +54,13 @@ export function CodeCheck({ b, channel, value, valid, proof, onProof, optional }
     setBusy('send'); setError(null)
     try {
       const r = await otpSend(channel, valid)
-      if (!r.sent || !r.token) { setError(o.unavailable); return }
+      if (!r.sent || !r.token) { if (r.reason?.endsWith('_down') && onDown) onDown(); else setError(o.unavailable); return }
       setSent({ token: r.token, to: r.to ?? value, for: valid }); setCode(''); setWait(30)
       window.setTimeout(() => input.current?.focus(), 50)
-    } catch (e) { setError((e as Error).message) } finally { setBusy(null) }
+    } catch (e) {
+      const m = (e as Error).message
+      if (isDown(m) && onDown) onDown(); else setError(isDown(m) ? o.unavailable : m)
+    } finally { setBusy(null) }
   }
   const verify = async () => {
     if (!sent || busy) return

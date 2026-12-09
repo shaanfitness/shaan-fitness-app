@@ -29,6 +29,18 @@ export const clientSetPassword = (memberId: string, password: string) => rpc<{ m
 // The gym's WhatsApp, linked by QR --------------------------------------------------------------------------------------
 export interface WaLink { state: 'not_set' | 'connected' | 'qr' | 'waiting' | 'error' | 'elsewhere' | 'official'; provider?: string; qr_png?: string; note?: string; url?: string }
 export const whatsappLinkStatus = (studioId: string) => rpc<WaLink>('whatsapp_link_status', { p_studio: studioId })
+export interface WaFault { since: string; last_at: string; error: string | null; down: boolean }
+/** Whether the gym's WhatsApp has been failing to send (null when it's fine, or the database is older than this). */
+export const whatsappFault = (studioId: string) => rpc<WaFault | null>('whatsapp_fault', { p_studio: studioId })
+  .catch((e: Error) => { if (/could not find the function|schema cache/i.test(e.message)) return null; throw e })
+/** The service's reason, in plain words. */
+export function plainWaError(e: string | null | undefined) {
+  const m = e ?? ''
+  if (/\b466\b|quota/i.test(m)) return 'Green API’s free Developer plan only messages 3 numbers a month, and they’re used up. Change this instance to the Business plan at console.green-api.com; messages go out again at once.'
+  if (/\b40[13]\b|unauthori|not ?authori/i.test(m)) return 'The WhatsApp service refused the token, or the phone was unlinked. Check the token above, or scan the QR again.'
+  if (/timed? ?out|no answer|\b50\d\b/i.test(m)) return 'The WhatsApp service didn’t answer. It’s usually back within minutes.'
+  return m || 'The WhatsApp service didn’t say why.'
+}
 
 // The client's details ---------------------------------------------------------------------------------------------------
 export interface MyDetails {

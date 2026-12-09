@@ -299,6 +299,8 @@ export function ForgotPassword() {
       // Until the database has the code reset (update.sql), an email gets Supabase's own link as before.
       const r = await passwordResetStart(login.trim()).catch((e: Error) => {
         if (/could not find the function|schema cache/i.test(e.message)) return { sent: false, token: undefined, to: undefined, email_link: EMAIL_RE.test(login.trim()) }
+        // The gym's WhatsApp couldn't send (an older database says so as an error): the front desk, not the service's details.
+        if (/couldn.t be sent on (WhatsApp|email): /i.test(e.message)) return { sent: false, token: undefined, to: undefined, email_link: false }
         throw e
       })
       if (r.sent && r.token) { setSent({ token: r.token, to: (r.to ?? []).join(', ') }); setStep('code'); return }
@@ -347,7 +349,7 @@ export function ForgotPassword() {
           {phone && (
             <span className="mt-2 flex flex-wrap gap-4">
               <a href={telLink(phone) ?? undefined}>{prettyPhone(phone)}</a>
-              <a href={whatsappLink(site?.website.whatsapp || phone) ?? undefined} target="_blank" rel="noreferrer">WhatsApp</a>
+              <a href={whatsappLink(site?.website.whatsapp || phone, t('auth.deskText', { id: login.trim() })) ?? undefined} target="_blank" rel="noreferrer" data-desk-wa>WhatsApp</a>
             </span>
           )}
         </Notice>
