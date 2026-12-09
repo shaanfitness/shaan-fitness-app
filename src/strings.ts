@@ -283,6 +283,15 @@ const en = {
     pause: 'Pause', resume: 'Go on', doneSet: 'Done', doneTitle: 'Workout done', minutes: 'minutes', moves: 'exercises', sets: 'sets', worked: 'You worked:',
     nothing: 'No sets were finished, so there is nothing to save.', save: 'Save my workout', notSave: 'Don’t save', saved: 'Saved. It counts in your week.',
   },
+  progress: {
+    streaks: 'Your streaks', dayStreak: 'days in a row', weekStreak: 'weeks with 3+ days', bestStreak: 'best run (days)',
+    streakNote: 'A day counts when you check in at the gym or log a workout. Sundays don’t break a streak.', view: 'View', daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly',
+    daysTrained_one: '1 day trained', daysTrained_other: '{{count}} days trained', atGym: 'At the gym', onOwn: 'On your own', rest: 'Rest',
+    weeklyCaption: 'Days trained each week, last 12 weeks', monthlyCaption: 'Days trained each month, last 6 months', weekOf: 'Week of {{date}}', days: 'Days',
+    trends: 'Trends', measure: 'Measurement', range: 'Range', month1: '1 month', month3: '3 months', all: 'All', fewPoints: 'Not enough measurements in this range yet.',
+    change: 'Since {{from}}: {{change}}', beforeAfter: 'Before and after', before: 'Before', after: 'After',
+    twoPhotos: 'Add photos with two measurements to see them side by side.', between_one: '1 day apart', between_other: '{{count}} days apart',
+  },
   log: {
     logSets: 'Log sets', edit: 'Edit sets', did: 'You did', last: 'Last time ({{date}}): {{sets}}', lastShort: 'Last: {{sets}}', today: 'Today: {{sets}}',
     first: 'First time: log what you do, and next time you’ll see it here.', best: 'Best: {{what}}', bestKg: '{{kg}} kg', bestE1rm: 'est. 1-rep max {{kg}} kg',
@@ -766,6 +775,15 @@ const te: typeof en = {
     end: 'వర్కౌట్ ముగించండి', progress: 'వర్కౌట్ పురోగతి', restNow: 'విశ్రాంతి', skip: 'తర్వాత', next: 'తర్వాత', setOf: '{{of}} లో సెట్ {{n}}', seconds: 'సెకన్లు', repsLabel: 'రెప్స్',
     pause: 'ఆపండి', resume: 'కొనసాగించండి', doneSet: 'అయింది', doneTitle: 'వర్కౌట్ పూర్తయింది', minutes: 'నిమిషాలు', moves: 'వ్యాయామాలు', sets: 'సెట్లు', worked: 'మీరు పని చేసినవి:',
     nothing: 'ఏ సెట్ పూర్తి కాలేదు, సేవ్ చేయడానికి ఏమీ లేదు.', save: 'నా వర్కౌట్ సేవ్ చేయండి', notSave: 'సేవ్ చేయవద్దు', saved: 'సేవ్ అయింది. ఇది మీ వారంలో లెక్కించబడుతుంది.',
+  },
+  progress: {
+    streaks: 'మీ స్ట్రీక్స్', dayStreak: 'వరుస రోజులు', weekStreak: '3+ రోజుల వారాలు', bestStreak: 'అత్యుత్తమ వరుస (రోజులు)',
+    streakNote: 'జిమ్‌లో చెక్-ఇన్ చేసినా లేదా వర్కౌట్ నమోదు చేసినా ఆ రోజు లెక్కించబడుతుంది. ఆదివారాలు స్ట్రీక్‌ను తెంచవు.', view: 'చూపు', daily: 'రోజువారీ', weekly: 'వారానికి', monthly: 'నెలకు',
+    daysTrained_one: '1 రోజు ట్రైన్ చేశారు', daysTrained_other: '{{count}} రోజులు ట్రైన్ చేశారు', atGym: 'జిమ్‌లో', onOwn: 'సొంతంగా', rest: 'విశ్రాంతి',
+    weeklyCaption: 'ప్రతి వారం ట్రైన్ చేసిన రోజులు, గత 12 వారాలు', monthlyCaption: 'ప్రతి నెల ట్రైన్ చేసిన రోజులు, గత 6 నెలలు', weekOf: '{{date}} వారం', days: 'రోజులు',
+    trends: 'ట్రెండ్స్', measure: 'కొలత', range: 'కాలం', month1: '1 నెల', month3: '3 నెలలు', all: 'అన్నీ', fewPoints: 'ఈ కాలంలో ఇంకా తగినన్ని కొలతలు లేవు.',
+    change: '{{from}} నుండి: {{change}}', beforeAfter: 'ముందు మరియు తర్వాత', before: 'ముందు', after: 'తర్వాత',
+    twoPhotos: 'రెండు కొలతలతో ఫోటోలు జోడిస్తే వాటిని పక్కపక్కనే చూడవచ్చు.', between_one: '1 రోజు తేడా', between_other: '{{count}} రోజుల తేడా',
   },
   log: {
     logSets: 'సెట్లు నమోదు', edit: 'సెట్లు మార్చండి', did: 'మీరు చేసినవి', last: 'గత సారి ({{date}}): {{sets}}', lastShort: 'గత సారి: {{sets}}', today: 'ఈరోజు: {{sets}}',

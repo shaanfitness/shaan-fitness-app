@@ -243,6 +243,52 @@ with sync_playwright() as p:
     expect(page.locator("[data-diet-builder]")).to_have_attribute("data-diet-step", "plan")
     expect(page.locator("[data-diet-builder]").get_by_role("tab")).to_have_count(7)
 
+    # Progress (stage 1): streaks with daily, weekly and monthly views; a trend for any measurement; before and after.
+    sql(f"delete from measurement_photos where member_id = '{ROHIT}'")
+    sql(f"delete from measurements where member_id = '{ROHIT}'")
+    for ago, kg, waist in ((60, 82, 90), (30, 80, 88), (2, 78.5, 86)):
+        mid = sql(f"insert into measurements (studio_id, member_id, measured_on, vals, weight_kg) values ('{STUDIO}', '{ROHIT}', app.today('{STUDIO}') - {ago}, "
+                  f"'{{\"weight_kg\": {kg}, \"waist\": {waist}}}', {kg}) returning id").splitlines()[0]
+        if ago in (60, 2):
+            sql(f"insert into measurement_photos (studio_id, member_id, measurement_id, path, created_at) values ('{STUDIO}', '{ROHIT}', '{mid}', "
+                f"'{STUDIO}/{ROHIT}/progress-{ago}.webp', now() - interval '{ago} days')")
+    sql(f"delete from attendance where member_id = '{ROHIT}' and date >= app.today('{STUDIO}') - 10")
+    sql(f"insert into attendance (studio_id, member_id, date, check_in, source, status) select '{STUDIO}', '{ROHIT}', app.today('{STUDIO}') - g, "
+        f"now() - make_interval(days => g), 'manual', 'present' from generate_series(1, 3) g")
+    png = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+                        "1f15c4890000000d49444154789c6360f8cfc0f01f0005fe02fea7d6a4"
+                        "6b0000000049454e44ae426082")
+    def signed(route):
+        req = route.request
+        if req.method == "POST":
+            import json as _json
+            body = _json.loads(req.post_data or "{}")
+            paths = body.get("paths") or ([req.url.split("/object/sign/")[1].split("?")[0].split("/", 1)[1]] if "paths" not in body else [])
+            if "paths" in body:
+                return route.fulfill(status=200, content_type="application/json",
+                                     body=_json.dumps([{"error": None, "path": x, "signedURL": f"/object/sign/progress/{x}?token=t"} for x in paths]))
+            return route.fulfill(status=200, content_type="application/json", body=_json.dumps({"signedURL": f"/object/sign/progress/{paths[0]}?token=t"}))
+        return route.fulfill(status=200, content_type="image/png", body=png)
+    page.route("**/storage/v1/object/sign/**", signed)
+    page.goto(BASE + "/app/plan?tab=progress")
+    streaks = page.locator("[data-streaks]")
+    expect(streaks).to_be_visible(timeout=15000)
+    assert int(streaks.locator("[data-streak='day'] dd").inner_text()) >= 3, "three days in a row at the gym"
+    expect(streaks.locator("[data-trained='yes']").first).to_be_visible()
+    shot(page, "progress-streaks")
+    streaks.get_by_role("radio", name="Weekly").click()
+    expect(streaks.get_by_text("Days trained each week, last 12 weeks").first).to_be_attached()
+    streaks.get_by_role("radio", name="Monthly").click()
+    expect(streaks.get_by_text("Days trained each month, last 6 months").first).to_be_attached()
+    trend = page.locator("[data-trend]")
+    trend.get_by_role("radio", name=re.compile("^Waist")).click()
+    expect(trend.locator("[data-trend-change]")).to_contain_text("-4")
+    ba = page.locator("[data-before-after]")
+    expect(ba.locator("img")).to_have_count(2, timeout=15000)
+    expect(ba.locator("[data-ba-change]")).to_contain_text("58 days apart · -3.5 kg")
+    ba.scroll_into_view_if_needed()
+    shot(page, "progress-before-after")
+
     # Telugu.
     page.evaluate("localStorage.setItem('sf.lang', 'te')")
     page.goto(BASE + "/app/plan?tab=workout")

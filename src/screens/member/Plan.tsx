@@ -15,7 +15,7 @@ import { Icon, Loading, Sheet } from '../../components/ui'
 import { n1, useTrainingLists } from '../staff/training/common'
 import { foodLogs, logFood, untickPlanItem } from '../../db/health'
 import { FoodList, ProgressBar, useAppFlag } from './Health'
-import { LatestValues, MeasurementForm, MeasurementHistory, ProgressPhotos, useMeasurements, WeightChart } from '../staff/training/progress'
+import { LatestValues, MeasurementForm, MeasurementHistory, ProgressPhotos, useMeasurements } from '../staff/training/progress'
 import { followPlan, myOwnPlans } from '../../db/ownPlans'
 import { MuscleWeek, WorkoutBuilder } from './OwnPlans'
 import { DietBuilder } from './DietMaker'
@@ -24,6 +24,7 @@ import type { LibExercise } from '../../data/exercises'
 import { MoveFigure } from '../../components/MoveFigure'
 import { ExerciseSheet } from '../../components/ExerciseSheet'
 import { ExerciseLine, SetLogger } from '../../components/SetLogger'
+import { BeforeAfter, MeasurementTrend, Streaks } from '../../components/ProgressViews'
 import { exerciseStats, exKey } from '../../db/sets'
 
 // Member app › Plan: today's workout (tick each exercise off), the diet for each day of the week,
@@ -322,8 +323,10 @@ function Progress({ memberId }: { memberId: string }) {
       <button type="button" className="btn-gold self-start px-4" onClick={() => setAdding(true)}><Icon name="plus" size={18} />{t('plan.addMeasurement')}</button>
       {m.isLoading ? <Loading /> : (
         <>
+          <Streaks />
           <LatestValues rows={rows} />
-          <section className="card flex flex-col gap-2 p-4"><h2 className="m-0 text-[16px] font-bold">{t('plan.weightChart')}</h2><WeightChart rows={rows} /></section>
+          <section className="card flex flex-col gap-2 p-4"><h2 className="m-0 text-[16px] font-bold">{t('progress.trends')}</h2><MeasurementTrend rows={rows} /></section>
+          <section className="card flex flex-col gap-2 p-4"><h2 className="m-0 text-[16px] font-bold">{t('progress.beforeAfter')}</h2><BeforeAfter memberId={memberId} rows={rows} /></section>
           <section className="card flex flex-col gap-2 p-4"><h2 className="m-0 text-[16px] font-bold">{t('plan.history')}</h2>
             <MeasurementHistory memberId={memberId} rows={rows} canDelete={(x) => !x.recorded_by} /></section>
           <section className="card flex flex-col gap-2 p-4"><h2 className="m-0 text-[16px] font-bold">{t('plan.photosTitle')}</h2><ProgressPhotos memberId={memberId} /></section>
