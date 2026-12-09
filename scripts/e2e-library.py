@@ -245,6 +245,28 @@ with sync_playwright() as p:
     expect(page.locator("[data-bests]")).to_contain_text("Barbell Bench Press")
     shot(page, "analysis-bests", full=True)
 
+    # The owner checks the food Rohit added by barcode (part 43): from the notification's link to Verify.
+    assert sql(f"select count(*) from staff_alerts where kind = 'food' and done_at is null and title = 'Food to check: Test Bars Protein Crunch'") == "1", "the desk is told"
+    owner_ctx = browser.new_context(viewport={"width": 1280, "height": 860})
+    owner = owner_ctx.new_page()
+    watch(owner)
+    owner.goto(BASE + "/login")
+    owner.fill("#email", "shaanfitnessgym@gmail.com")
+    owner.fill("#password", "local-test")
+    owner.get_by_role("button", name="Sign in").click()
+    owner.wait_for_url("**/dashboard")
+    owner.goto(BASE + "/diets/foods?tab=check")
+    card = owner.locator("[data-food-check='Test Bars Protein Crunch']")
+    expect(card).to_contain_text(f"Barcode {UNKNOWN}")
+    expect(card).to_contain_text("by Rohit")
+    shot(owner, "food-check")
+    card.locator("[data-verify-food]").click()
+    expect(owner.get_by_text("Test Bars Protein Crunch verified")).to_be_visible()
+    expect(card).to_have_count(0)
+    assert sql(f"select is_verified from foods where barcode = '{UNKNOWN}'") == "t"
+    assert sql(f"select done_at is not null from staff_alerts where kind = 'food' and title = 'Food to check: Test Bars Protein Crunch'") == "t", "closed"
+    owner_ctx.close()
+
     # Telugu.
     page.evaluate("localStorage.setItem('sf.lang', 'te')")
     page.goto(BASE + "/app/train")

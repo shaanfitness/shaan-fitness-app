@@ -1,5 +1,7 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useSearchParams } from 'react-router-dom'
+import { supabase } from '../../../lib/supabase'
 import { useMe } from '../../../auth'
 import { useStudio } from '../../../db/studio'
 import {
@@ -245,7 +247,9 @@ export function FoodList() {
   const rights = usePlanRights()
   const { data: studio } = useStudio()
   const { data = [], isLoading } = useFoods()
-  const [tab, setTab] = useState<'ours' | 'general'>('ours')
+  const [params] = useSearchParams()
+  const [tab, setTab] = useState<'check' | 'ours' | 'general'>(params.get('tab') === 'check' ? 'check' : 'ours')
+  const waiting = data.filter((f) => f.studio_id && (f.source === 'member' || f.source === 'off') && !f.is_verified)
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [page, setPage] = useState(0)
@@ -266,13 +270,14 @@ export function FoodList() {
         actions={<button type="button" className="btn-gold min-h-10 px-4" onClick={() => setEdit('new')}><Icon name="plus" size={18} />Add Food</button>} />
       <div className="flex flex-col gap-4 px-5 pt-5 pb-10 lg:px-8">
         <div role="tablist" aria-label="Food list" className="flex gap-1.5">
-          {(['ours', 'general'] as const).map((t) => (
-            <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setSelected(new Set()); setPage(0) }}
+          {(['check', 'ours', 'general'] as const).map((t) => (
+            <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setSelected(new Set()); setPage(0) }} data-food-tab={t}
               className={`rounded-full border px-3.5 py-1.5 text-[13px] font-semibold ${tab === t ? 'border-gold bg-gold text-on-gold' : 'border-line bg-surface'}`}>
-              {t === 'ours' ? 'Added by your gym and clients' : 'General food list'}
+              {t === 'check' ? `Waiting for a check${waiting.length ? ` (${waiting.length})` : ''}` : t === 'ours' ? 'Added by your gym and clients' : 'General food list'}
             </button>
           ))}
         </div>
+        {tab === 'check' ? <FoodChecks rows={waiting} loading={isLoading} desk={rights.desk} onEdit={setEdit} ask={ask} /> : <>
         <p className="m-0 text-[13px] text-muted">{ours
           ? 'Foods your coaches add while making diets. Check the values, then mark them verified; unverified foods show a warning to coaches.'
           : 'Common Indian foods with typical values, ready to use in diets. Add your own if you need a different value.'}</p>
@@ -303,12 +308,71 @@ export function FoodList() {
             </div>
           )} />
         <Pager page={page} pageSize={PAGE} total={rows.length} onPage={setPage} />
+        </>}
       </div>
       <Sheet wide open={!!edit} onClose={() => setEdit(null)} title={edit === 'new' ? 'Add Food' : 'Edit Food'}>
         {edit && <FoodForm value={edit === 'new' ? null : edit} desk={rights.desk} onDone={() => setEdit(null)} />}
       </Sheet>
       {sheet}
     </>
+  )
+}
+
+/** Packaged foods clients added by barcode, waiting for the owner or front desk to check the label values. */
+function FoodChecks({ rows, loading, desk, onEdit, ask }: {
+  rows: Food[]; loading: boolean; desk: boolean; onEdit: (f: Food) => void
+  ask: (o: { text: string; danger?: boolean; done: string; run: () => Promise<void> }) => void
+}) {
+  const qc = useQueryClient()
+  const toast = useToast()
+  const ids = [...new Set(rows.map((r) => r.added_by_member).filter(Boolean))] as string[]
+  const who = useQuery({
+    queryKey: ['food-check-members', ids.join(',')], enabled: ids.length > 0,
+    queryFn: async () => {
+      const r = await supabase.from('members').select('id, full_name').in('id', ids)
+      return new Map(((r.data ?? []) as { id: string; full_name: string }[]).map((m) => [m.id, m.full_name]))
+    },
+  })
+  const verify = useMutation({
+    mutationFn: (f: Food) => updateFoods([f.id], { is_verified: true }),
+    onSuccess: (_, f) => { qc.invalidateQueries({ queryKey: ['foods'] }); qc.invalidateQueries({ queryKey: ['staff-alerts'] }); toast(`${f.name} verified`) },
+    onError: (e: Error) => toast(e.message),
+  })
+  if (loading) return <p className="m-0 text-[14px] text-muted">Loading…</p>
+  return (
+    <div className="flex flex-col gap-3" data-food-checks>
+      <p className="m-0 text-[13px] text-muted">
+        Clients add packaged foods by scanning the barcode. Check each one against its label (the numbers are for the quantity shown), correct it with Edit if needed,
+        then verify it. Until then it shows as not verified.
+      </p>
+      {!rows.length ? <div className="card px-5 py-8 text-center text-[14px] text-muted">Nothing to check. New foods clients add show here.</div> : (
+        <ul className="m-0 grid list-none gap-3 p-0 md:grid-cols-2">
+          {rows.map((f) => (
+            <li key={f.id} className="card flex gap-3 p-4" data-food-check={f.name}>
+              {f.image_url && <img src={f.image_url} alt="" className="h-20 w-20 shrink-0 rounded-xl bg-white object-contain" loading="lazy" />}
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <div className="font-semibold">{f.name}</div>
+                <div className="text-[12px] text-muted">
+                  {[f.brand, f.barcode ? `Barcode ${f.barcode}` : null, f.source === 'off' ? 'Numbers from Open Food Facts' : 'Numbers typed from the label'].filter(Boolean).join(' · ')}
+                </div>
+                <div className="text-[13px]">{macroLine(f)}</div>
+                {f.serving_qty ? <div className="text-[12px] text-muted">One serving: {Number(f.serving_qty)} {f.unit}{f.serving_label ? ` (${f.serving_label})` : ''}</div> : null}
+                <div className="text-[12px] text-muted">Added {new Date(f.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}{f.added_by_member ? ` by ${who.data?.get(f.added_by_member) ?? 'a client'}` : ''}</div>
+                <div className="mt-1 flex flex-wrap gap-2">
+                  {desk && <button type="button" className="btn-gold btn-sm" disabled={verify.isPending} onClick={() => verify.mutate(f)} data-verify-food>Verify</button>}
+                  <button type="button" className="btn btn-sm" onClick={() => onEdit(f)}>Edit</button>
+                  <button type="button" className="btn btn-sm btn-danger" onClick={() => ask({
+                    text: `Remove ${f.name}? Clients who logged it keep their entries.`, danger: true, done: 'Food removed',
+                    run: async () => { await updateFoods([f.id], 'delete'); qc.invalidateQueries({ queryKey: ['foods'] }) },
+                  })}>Remove</button>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!desk && rows.length > 0 && <Notice>The owner or front desk verifies foods.</Notice>}
+    </div>
   )
 }
 
