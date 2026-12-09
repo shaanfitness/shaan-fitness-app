@@ -1,5 +1,6 @@
 import { ShareLinks, TeamBookingLinks } from '../../components/BookingLinks'
 import { MetaAds } from '../../components/MetaAds'
+import { Justdial } from '../../components/Justdial'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -41,6 +42,7 @@ function Forms({ a, studioId }: { a: BookingAdmin; studioId: string }) {
       <Razorpay a={a} studioId={studioId} />
       <Section><ShareLinks studioId={studioId} /></Section>
       <Section><MetaAds studioId={studioId} /></Section>
+      <Section><Justdial studioId={studioId} /></Section>
       <Section><TeamBookingLinks studioId={studioId} /></Section>
       <Programs a={a} studioId={studioId} />
       <Slots a={a} studioId={studioId} />

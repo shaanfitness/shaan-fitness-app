@@ -651,6 +651,38 @@ with sync_playwright() as p:
         page.wait_for_timeout(250)
     assert psql("select restricted::text || '|' || (list_prices->>'1m') from online_slots where program = 'dayclub' and start_time = '19:30'") == "false|3499"
     assert psql("select count(*) from online_slots where program = 'dayclub' and restricted") == "5", "the others stay filled"
+    # Justdial: the owner makes the gym's lead link, sends a test lead through it, and a real lead becomes an enquiry.
+    page.reload()
+    jd = page.locator("[data-justdial]")
+    jd.scroll_into_view_if_needed()
+    jd.get_by_role("button", name="Make our Justdial link").click()
+    expect(jd.locator("[data-jd-link]")).to_contain_text("https://www.shaanfitness.com/justdial/lead?key=", timeout=8000)
+    key = psql("select settings->'justdial'->>'key' from studios order by created_at limit 1")
+    assert len(key) == 64, key
+    expect(jd.locator("[data-jd-link]")).to_have_text(f"https://www.shaanfitness.com/justdial/lead?key={key}")
+    expect(jd.locator("[data-jd-message]")).to_contain_text(f"Push URL (HTTPS, GET or POST):\nhttps://www.shaanfitness.com/justdial/lead?key={key}")
+    # Locally there's no website worker: the test lead goes straight to the database, as the worker would send it.
+    def jd_relay(route):
+        from urllib.parse import urlparse, parse_qs
+        q = {k: v[0] for k, v in parse_qs(urlparse(route.request.url).query).items()}
+        k = q.pop("key", "")
+        import json as _json
+        word = psql(f"select public.justdial_lead('{k}', '{_json.dumps(q)}'::jsonb)")
+        route.fulfill(status=200, content_type="text/plain", body=word)
+    page.route("**/justdial/lead?**", jd_relay)
+    jd.get_by_role("button", name="Send a test lead").click()
+    expect(page.get_by_text("Test lead received").first).to_be_visible(timeout=8000)
+    page.unroute("**/justdial/lead?**")
+    psql(f"""select public.justdial_lead('{key}', '{{"leadid": "JD-E2E-1", "prefix": "Ms", "name": "Lavanya Devi", "mobile": "919703155566", "category": "Gyms", "area": "Gandhi Nagar", "city": "Kakinada"}}')""")
+    page.reload()
+    jd.scroll_into_view_if_needed()
+    leads = jd.locator("[data-jd-leads]")
+    expect(leads).to_contain_text("Lavanya Devi", timeout=8000)
+    expect(leads.locator("tr", has_text="Lavanya Devi")).to_contain_text("New enquiry")
+    expect(leads.locator("tr", has_text="Test Lead")).to_contain_text("Test")
+    jd.screenshot(path=str(OUT / "justdial-card.png"))
+    assert psql("select source_promotion || '|' || kind from members where phone = '9703155566'") == "Just Dial|enquiry"
+    assert psql("select count(*) from staff_alerts where kind = 'lead' and title = 'New Justdial lead: Lavanya Devi'") == "1"
     page.goto(BASE + "/online-bookings")
     expect(page.locator("table").get_by_text("Ravi Kumar")).to_be_visible()
     page.get_by_role("tab", name="Website enquiries").click()

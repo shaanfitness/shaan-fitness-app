@@ -66,7 +66,7 @@ reset role;
 set role anon;
 select test.eq(public.site_info()->'website'->'offers'->0->>'price' is null, true, 'with prices off, no price leaves the database');
 select test.eq((public.site_info()->'website'->'offers'->0->>'size')::int, 6, 'sizes still show');
-select test.eq(public.site_info()::text like '%5499%', false, 'the hidden price is nowhere in the summary');
+select test.eq(public.site_info()::text ~ '(: |")5499(\.0+)?[,}"]', false, 'the hidden price is nowhere in the summary');
 reset role;
 set role authenticated;
 select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', false);

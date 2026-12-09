@@ -291,11 +291,45 @@ async function foodBarcode(request, url, ctx) {
   return out
 }
 
+// Justdial's lead push (Dashboard › Online booking › Justdial gives the owner the link with the gym's key). Justdial calls it
+// for each new lead, by GET with the fields in the address or by POST (form or JSON); field names are taken in lower case.
+// The database checks the key and makes the enquiry; Justdial gets RECEIVED.
+async function justdialLead(request, env, url) {
+  if (!['GET', 'POST'].includes(request.method)) return new Response('Method not allowed', { status: 405 })
+  const p = {}
+  for (const [k, v] of url.searchParams) p[k.toLowerCase()] = v
+  if (request.method === 'POST') {
+    const type = request.headers.get('content-type') || ''
+    try {
+      if (type.includes('json')) {
+        const j = await request.json()
+        const lead = Array.isArray(j) ? j[0] : (j && typeof j === 'object' && (j.data || j.lead)) || j
+        for (const [k, v] of Object.entries(lead || {})) if (v != null && typeof v !== 'object') p[k.toLowerCase()] = String(v)
+      } else {
+        const f = type.includes('multipart') ? await request.formData() : new URLSearchParams(await request.text())
+        for (const [k, v] of f) if (typeof v === 'string') p[k.toLowerCase()] = v
+      }
+    } catch { return new Response('BAD REQUEST', { status: 400 }) }
+  }
+  const key = p.key || ''
+  delete p.key
+  for (const k of Object.keys(p)) p[k] = p[k].slice(0, 500)
+  try {
+    const out = await rpc(env, 'justdial_lead', { p_key: key, p })
+    const word = typeof out === 'string' ? out : 'RECEIVED'
+    return new Response(word, { status: word === 'INVALID KEY' ? 403 : word === 'TOO MANY' ? 429 : 200, headers: { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' } })
+  } catch (e) {
+    console.error('justdial lead', String(e))
+    return new Response('ERROR', { status: 500, headers: { 'Content-Type': 'text/plain' } })
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url)
     if (/^\/iclock(\/|$)/i.test(url.pathname)) return iclock(request, env, url)
     if (url.pathname === '/razorpay/webhook') return razorpayWebhook(request, env)
+    if (url.pathname === '/justdial/lead') return justdialLead(request, env, url)
     if (url.pathname.startsWith('/razorpay/api/')) return razorpayRelay(request, url)
     if (url.pathname === '/mail/send') return mailRelay(request, env)
     if (url.pathname === '/wa/relay') return waRelay(request)

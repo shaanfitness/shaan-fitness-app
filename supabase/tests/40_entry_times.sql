@@ -75,8 +75,8 @@ select test.eq(pg_temp.last_cmd(), 'unblock:time:queued', 'an unblock');
 select test.eq(pg_temp.device_runs(), 'open', 'the device lets her in');
 -- After her window, with a session on: still open; after it, blocked -----------------------------------------------------------
 select pg_temp.set_start(-40);
-insert into public.attendance (studio_id, member_id, date, check_in, status, source)
-values (:studio, (select v::uuid from t_e where k = 'mid'), app.today(:studio), now() - interval '30 minutes', 'present', 'biometric');
+insert into public.attendance (studio_id, member_id, date, check_in, status, source, batch_id)
+values (:studio, (select v::uuid from t_e where k = 'mid'), app.today(:studio), now() - interval '30 minutes', 'present', 'biometric', (select id from public.batches where name = 'Test now'));
 select test.eq(app.device_entry_tick(), 0, 'during the session she started, she stays open');
 delete from public.attendance where member_id = (select v::uuid from t_e where k = 'mid') and date = app.today(:studio);
 select test.eq(app.device_entry_tick(), 1, 'when it''s over, she''s blocked');
