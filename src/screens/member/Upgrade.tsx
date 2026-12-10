@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../../auth'
 import { requestCallback } from '../../db/site'
-import { payWithRazorpay } from '../../db/booking'
+import { failKind, payWithRazorpay } from '../../db/booking'
 import { premiumConfirm, premiumStart, useAppTier, useHealthCheck, type CoachingProgram, type PremiumTerm } from '../../db/healthCheck'
 import { recommend, TIER_RANK, type Tier } from '../../lib/health'
 import { fmtDay } from '../../lib/dates'
@@ -43,7 +43,8 @@ export default function UpgradePage() {
     mutationFn: async (term: PremiumTerm) => {
       const p = await premiumStart(term.code)
       let failed: string | null = null
-      const paid = await payWithRazorpay({ ...p, hold_until: '' }, { color: '#C9A227', onFail: (m) => { failed = m } })
+      // A bank that stops the payment gets a calm explanation, not its raw message (part 53).
+      const paid = await payWithRazorpay({ ...p, hold_until: '' }, { color: '#C9A227', onFail: (m, e) => { failed = failKind(e) === 'bank' ? t('prem.bankStopped') : m } })
       if (!paid) throw new Error(failed ?? t('prem.cancelled'))
       return premiumConfirm({ token: p.token, order_id: paid.razorpay_order_id, payment_id: paid.razorpay_payment_id, signature: paid.razorpay_signature })
     },

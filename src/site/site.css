@@ -1210,6 +1210,13 @@ html.sf-locked { overflow: hidden; }
 .sf-agree.is-bad { color: #FF8A97; }
 .sf-form-err { margin: 0; padding: 12px 14px; border-radius: 14px; background: rgba(232, 40, 59, .16); border: 1px solid rgba(255, 84, 104, .45); color: #FFD3D8; font-weight: 700; font-size: 14.5px; }
 .sf-hold { margin: 0; font-size: 14px; font-weight: 800; color: #FFC857; font-variant-numeric: tabular-nums; }
+/* A payment the bank stopped (part 53): calm, not an alarm. What happened, that the money is safe, what to do next. */
+.sf-fail { display: grid; gap: 8px; padding: 16px 18px; border-radius: 16px; border: 1px solid rgba(255, 200, 87, .45); background: rgba(255, 200, 87, .08); color: var(--sf-porcelain); font-size: 14.5px; line-height: 1.5; }
+.sf-fail p { margin: 0; }
+.sf-fail-t { font-size: 16px; font-weight: 800; color: #FFE2A8; }
+.sf-fail-alt { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+.sf-fail-alt .sf-btn, .sf-fail > .sf-btn { min-height: 44px; }
+.sf-fail .sf-small { color: var(--sf-mist); }
 .sf-pay .sf-bk-foot { justify-content: stretch; }
 .sf-pay .sf-bk-go { flex: 1; }
 .sf-pay-note { display: flex; gap: 8px; align-items: flex-start; color: var(--sf-mist); margin: 0; }

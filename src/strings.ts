@@ -636,6 +636,7 @@ const en = {
   prem: {
     until: 'Premium until {{date}}', buy: 'Buy', extend: 'Add', perDay: 'about {{amount}} a day', paid: 'Paid. App Premium is on until {{date}}.',
     cancelled: 'Payment closed. Nothing was taken.', noPay: 'Pay at the front desk; they turn Premium on for you.',
+    bankStopped: 'Your bank stopped this payment as a safety check. Nothing reached the studio; if money left your account, your bank returns it by itself (usually within 30 minutes, at most 72 hours). Try a card, net banking or another UPI app, or pay at the front desk.',
   },
   up: {
     title: 'Your app level', yourLevel: 'You’re on', tier: { basic: 'Basic', premium: 'Premium', coaching: 'Coaching' },
@@ -1309,6 +1310,7 @@ const te: typeof en = {
   prem: {
     until: '{{date}} వరకు ప్రీమియం', buy: 'కొనండి', extend: 'జోడించండి', perDay: 'రోజుకు సుమారు {{amount}}', paid: 'చెల్లించారు. యాప్ ప్రీమియం {{date}} వరకు ఉంటుంది.',
     cancelled: 'పేమెంట్ మూసేశారు. డబ్బులు తీసుకోలేదు.', noPay: 'ఫ్రంట్ డెస్క్‌లో చెల్లించండి; వారు మీకు ప్రీమియం ఆన్ చేస్తారు.',
+    bankStopped: 'మీ బ్యాంక్ భద్రత కోసం ఈ చెల్లింపును ఆపింది. స్టూడియోకి డబ్బు రాలేదు; మీ ఖాతా నుండి డబ్బు వెళ్తే బ్యాంక్ తానే తిరిగి ఇస్తుంది (సాధారణంగా 30 నిమిషాల్లో, గరిష్ఠంగా 72 గంటల్లో). కార్డ్, నెట్ బ్యాంకింగ్ లేదా మరో UPI యాప్ ప్రయత్నించండి, లేదా ఫ్రంట్ డెస్క్‌లో చెల్లించండి.',
   },
   up: {
     title: 'మీ యాప్ స్థాయి', yourLevel: 'మీరు ఉన్నది', tier: { basic: 'బేసిక్', premium: 'ప్రీమియం', coaching: 'కోచింగ్' },

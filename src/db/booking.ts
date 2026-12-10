@@ -83,6 +83,19 @@ export const bookingStart = (p: Record<string, unknown>) => publicRpc<StartResul
 export const bookingRequest = (p: Record<string, unknown>) => publicRpc<{ mode: 'request'; token: string | null }>('booking_request', { p })
 /** The payment window was closed without paying: give the seat back at once. */
 export const bookingRelease = (token: string) => publicRpc<{ released: boolean }>('booking_release', { p: { token } })
+// A failed payment (part 53): the database keeps the bank's reason, holds the seat a little longer and tells the desk.
+export const bookingFailed = (token: string, e: PayFailure) =>
+  publicRpc<{ ok: boolean; hold_until?: string }>('booking_failed', { p: { token, description: e.description ?? null, reason: e.reason ?? null } })
+/** After a failed payment: pay at the studio instead. The seat is kept for a day and the desk calls. */
+export const bookingPayLater = (token: string) => publicRpc<{ status: 'pay_later' | 'paid'; token: string; hold_until?: string }>('booking_pay_later', { p: { token } })
+/** Why a payment failed, in a few kinds the page can explain. */
+export function failKind(e: PayFailure): 'bank' | 'limit' | 'pin' | 'other' {
+  const t = `${e.reason ?? ''} ${e.description ?? ''}`.toLowerCase()
+  if (/balance|insufficient|limit|exceed/.test(t)) return 'limit'
+  if (/pin|otp|authenticat|incorrect|wrong/.test(t)) return 'pin'
+  if (/secur|risk|declin|fraud|bank/.test(t)) return 'bank'
+  return 'other'
+}
 export const bookingConfirm = (p: { token: string; order_id: string; payment_id: string; signature: string }) =>
   publicRpc<{ status: 'paid'; token: string }>('booking_confirm', { p })
 export const bookingReceipt = (token: string) => publicRpc<BookingReceipt | null>('booking_receipt', { p_token: token })
@@ -119,7 +132,9 @@ export const defaultTerm = (p: BookingProgram, prefer?: string | null): BookingT
 
 // Razorpay's checkout script, loaded the first time someone is about to pay.
 interface RazorpayResponse { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string }
-interface RazorpayFailure { error?: { description?: string; reason?: string } }
+/** What Razorpay says when a payment fails (the bank declined it, the PIN was wrong, …). */
+export interface PayFailure { code?: string; description?: string; reason?: string; source?: string; step?: string }
+interface RazorpayFailure { error?: PayFailure }
 interface RazorpayInstance { open: () => void; on: (ev: 'payment.failed', cb: (r: RazorpayFailure) => void) => void }
 type RazorpayCtor = new (o: Record<string, unknown>) => RazorpayInstance
 declare global { interface Window { Razorpay?: RazorpayCtor } }
@@ -155,7 +170,7 @@ function putAwayModals(): () => void {
   }
 }
 
-export async function payWithRazorpay(p: PayPayload, opts: { color: string; onFail: (msg: string) => void }) {
+export async function payWithRazorpay(p: PayPayload, opts: { color: string; onFail: (msg: string, err: PayFailure) => void }) {
   const Razorpay = await loadRazorpay()
   return new Promise<RazorpayResponse | null>((resolve) => {
     let restore: (() => void) | null = null
@@ -166,7 +181,7 @@ export async function payWithRazorpay(p: PayPayload, opts: { color: string; onFa
       handler: (r: RazorpayResponse) => done(r),
       modal: { ondismiss: () => done(null), confirm_close: true, escape: false },
     })
-    rzp.on('payment.failed', (r) => opts.onFail(r.error?.description || 'The payment did not go through.'))
+    rzp.on('payment.failed', (r) => opts.onFail(r.error?.description || 'The payment did not go through.', r.error ?? {}))
     restore = putAwayModals()
     try { rzp.open() } catch (e) { restore(); restore = null; throw e }
   })
@@ -201,6 +216,8 @@ export interface OnlineBooking {
   rzp_order_id: string | null; rzp_payment_id: string | null; rzp_method: string | null
   member_id: string | null; subscription_id: string | null; invoice_no: string | null; receipt_no: string | null
   over_capacity: boolean; lead_at: string | null; last_error: string | null; token: string
+  /** Part 53: payments the bank stopped, and "will pay at the studio" (absent with an older database). */
+  fail_count?: number; failed_at?: string | null; pay_later_at?: string | null
   member_code: string | null; enquiry_code: string | null
   source: string; source_detail: Record<string, string | boolean> | null
   restricted: boolean | null; messages: SentMessage[]

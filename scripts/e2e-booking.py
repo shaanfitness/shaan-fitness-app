@@ -21,10 +21,11 @@ PHONE = {"width": 390, "height": 844}
 DESKTOP = {"width": 1440, "height": 900}
 
 # Razorpay's checkout, as far as the website uses it: new Razorpay(options).open(); on("payment.failed"). The stand-in
-# pays at once (signing order_id|payment_id with the test secret) or, with window.__rzpDismiss, closes the window.
+# pays at once (signing order_id|payment_id with the test secret) or, with window.__rzpDismiss, closes the window; with
+# window.__rzpFail, the bank stops the payment the way SBI did on 10 Dec ("declined ... due to a security reason").
 FAKE_CHECKOUT = """
 window.Razorpay = function (o) {
-  this.o = o; this.on = function () {};
+  this.o = o; this.cbs = {}; this.on = function (ev, cb) { this.cbs[ev] = cb; };
   this.open = async function () {
     window.__rzpOpened = (window.__rzpOpened || 0) + 1;
     window.__rzpLast = { key: o.key, amount: o.amount, order_id: o.order_id, prefill: o.prefill, description: o.description };
@@ -35,6 +36,15 @@ window.Razorpay = function (o) {
     window.__rzpOnTop = document.elementFromPoint(innerWidth / 2, innerHeight / 2) === layer;
     var close = function () { layer.remove(); };
     if (window.__rzpDismiss) { window.__rzpDismiss = false; setTimeout(function () { close(); o.modal.ondismiss(); }, 50); return; }
+    if (window.__rzpFail) {
+      window.__rzpFail = false; var cbs = this.cbs;
+      setTimeout(function () {
+        if (cbs['payment.failed']) cbs['payment.failed']({ error: { code: 'BAD_REQUEST_ERROR', source: 'bank', step: 'payment_authorization', reason: 'payment_risk_check_failed',
+          description: 'Your payment has been declined by your bank due to a security reason. Please try a different payment method.' } });
+        setTimeout(function () { close(); o.modal.ondismiss(); }, 50);
+      }, 50);
+      return;
+    }
     var pay = 'pay_E2E' + Math.random().toString(36).slice(2, 10).toUpperCase();
     var key = await crypto.subtle.importKey('raw', new TextEncoder().encode('%s'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
     var sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(o.order_id + '|' + pay));
@@ -312,6 +322,49 @@ with sync_playwright() as p:
         page.get_by_role("button", name="Download receipt (PDF)").click()
     assert dl.value.suggested_filename.endswith(".pdf")
     shot(page, "receipt-phone")
+
+    # The bank stops a payment (part 53): calm help, the seat kept, the desk told; pay at the studio, or another way -------
+    def to_pay(phone):
+        page.goto(BASE + "/book?program=dayclub")
+        expect(page.locator(".sf-show-name")).to_have_text("Day Club")
+        page.locator(".sf-seg", has_text="1 month").click()
+        ticket(page, "4:00 PM").click()
+        dialog.get_by_role("button", name=re.compile("^Continue")).click()
+        page.fill("#sf-p-name", "Sunitha Rao")
+        page.fill("#sf-p-phone", phone)
+        page.locator("#sf-p-agree").check()
+        page.evaluate("window.__rzpFail = true")
+        page.get_by_role("button", name=re.compile(r"^Pay ₹")).click()
+    to_pay("9703155503")
+    fail = page.locator("[data-pay-failed=bank]")
+    expect(fail).to_contain_text("Your bank stopped this payment")
+    expect(fail).to_contain_text("did not receive this payment")
+    expect(fail).to_contain_text("within 30 minutes and at most 72 hours")
+    expect(page.locator(".sf-form-err")).to_have_count(0)
+    expect(page.get_by_role("button", name=re.compile(r"^Pay another way · ₹"))).to_be_visible()
+    expect(page.locator(".sf-hold")).to_contain_text("Your seat is held")
+    page.wait_for_timeout(600)
+    row = psql("select status || '|' || fail_count || '|' || (hold_until > now() + interval '10 minutes')::text || '|' || (last_error like '%security reason%[payment_risk_check_failed]')::text "
+               "from online_bookings where phone = '9703155503'")
+    assert row == "held|1|true|true", row
+    assert psql("select count(*) from staff_alerts where kind = 'booking' and title = 'Sunitha Rao''s bank stopped the payment for Day Club' and done_at is null") == "1"
+    shot(page, "popup-phone-bank-stopped", full=False)
+    page.locator("[data-pay-later]").click()
+    done = page.locator("[data-pay-later-done]")
+    expect(done).to_contain_text("We keep your seat until")
+    expect(done).to_contain_text("9703155503")
+    expect(page.get_by_role("heading", name="Your seat is kept")).to_be_visible()
+    assert psql("select status || '|' || (pay_later_at is not null)::text || '|' || (hold_until > now() + interval '23 hours')::text from online_bookings where phone = '9703155503'") == "held|true|true"
+    shot(page, "popup-phone-pay-later", full=False)
+    # Another client tries a card instead: it goes through, and the desk's alert about the failed try closes.
+    to_pay("9703155504")
+    expect(page.locator("[data-pay-failed=bank]")).to_be_visible()
+    page.get_by_role("button", name=re.compile(r"^Pay another way · ₹")).click()
+    page.wait_for_url(re.compile(r"/booking/receipt/[0-9a-f]{32}$"))
+    expect(page.get_by_role("heading", name="You are in, Sunitha.")).to_be_visible()
+    assert psql("select count(*) from online_bookings where phone = '9703155504'") == "1", "the second try used the same booking"
+    assert psql("select count(*) from staff_alerts a join online_bookings b on b.id = a.ref_id where b.phone = '9703155504' and a.title like '%bank stopped%' and a.done_at is null") == "0"
+    page.locator("dialog.sf-pw").get_by_role("button", name="Not now").click(timeout=10000)
 
     # Closing the pop-up returns to the page; a program from a card opens straight at its times ------------------------
     page.goto(BASE + "/gym-timings")

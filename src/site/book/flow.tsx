@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   bookingAvailability, bookingCatalog, bookingConfirm, bookingRelease, bookingRequest, bookingStart, defaultTerm, flexRange, flexTerm, onSale,
   payWithRazorpay, slotPrice, termOf, type BookingCatalog, type BookingProgram, type BookingTerm, type PayPayload, type SlotAvailability,
+  bookingFailed, bookingPayLater, failKind, type PayFailure,
 } from '../../db/booking'
 import { useSite, whatsappLink, type SiteInfo } from '../../db/site'
 import { publicRpc } from '../../lib/rest'
@@ -628,6 +629,15 @@ function Pay({ b, lang, cat, program, choice, answers, rec, site }: {
   const [state, setState] = useState<'idle' | 'starting' | 'paying' | 'confirming'>('idle')
   const [hold, setHold] = useState<string | null>(null)
   const [now, setNow] = useState(() => Date.now())
+  // The bank stopped the payment (part 53): say what happened, keep the seat, offer another way or paying at the studio.
+  const [failed, setFailed] = useState<{ token: string; kind: ReturnType<typeof failKind> } | null>(null)
+  const [later, setLater] = useState<{ until: string } | null>(null)
+  // Bring the explanation into view (it appears below the rules, where the Pay button would cover it).
+  useEffect(() => {
+    if (!failed) return
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    requestAnimationFrame(() => document.querySelector('[data-pay-failed]')?.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' }))
+  }, [failed])
   // Once the gym's WhatsApp is connected, the mobile number is confirmed with a code before paying; the email may be.
   const otp = useQuery({ queryKey: ['booking-otp'], queryFn: bookingOtpState, staleTime: 60_000, retry: false })
   const [phoneProof, setPhoneProof] = useState<Proof | null>(null)
@@ -699,7 +709,19 @@ function Pay({ b, lang, cat, program, choice, answers, rec, site }: {
     setHold(p.hold_until)
     setState('paying')
     let paid
-    try { paid = await payWithRazorpay(p, { color: '#E8283B', onFail: (msg) => setError(msg) }) } catch { setState('idle'); setError(b.pay.noScript); return }
+    const fail: { e: PayFailure | null } = { e: null }
+    setFailed(null)
+    try {
+      paid = await payWithRazorpay(p, { color: '#E8283B', onFail: (_msg, e) => {
+        fail.e = e
+        void bookingFailed(p.token, e).then((r) => { if (r.hold_until) setHold(r.hold_until) }).catch(() => null)
+      } })
+    } catch { setState('idle'); setError(b.pay.noScript); return }
+    if (!paid && fail.e) {
+      // The bank said no: the seat stays theirs while they try a card, net banking or another UPI app, or pay at the studio.
+      setState('idle'); setError(null); setFailed({ token: p.token, kind: failKind(fail.e) })
+      return
+    }
     if (!paid) {
       setState('idle'); setHold(null); setError(b.pay.dismissed)
       void bookingRelease(p.token).catch(() => null).then(() => qc.invalidateQueries({ queryKey: ['booking-avail'] }))
@@ -709,6 +731,19 @@ function Pay({ b, lang, cat, program, choice, answers, rec, site }: {
     try { await bookingConfirm({ token: p.token, order_id: paid.razorpay_order_id, payment_id: paid.razorpay_payment_id, signature: paid.razorpay_signature }) } catch { /* the receipt page keeps checking with Razorpay */ }
     try { sessionStorage.removeItem(KEY); sessionStorage.setItem('sf-auto-pdf', p.token) } catch { /* nothing kept */ }
     navigate(`/booking/receipt/${p.token}`)
+  }
+
+  const payLater = async () => {
+    if (!failed) return
+    setState('starting'); setError(null)
+    try {
+      const r = await bookingPayLater(failed.token)
+      if (r.status === 'paid') { navigate(`/booking/receipt/${r.token}`); return }
+      setLater({ until: r.hold_until ?? '' }); setFailed(null); setHold(null)
+    } catch (e) {
+      const m = (e as Error).message
+      setError(m && !TECHNICAL.test(m) ? m : b.pay.failed)
+    } finally { setState('idle') }
   }
 
   if (!slot || price == null) return <p className="sf-bk-wait">{b.loading}</p>
@@ -721,7 +756,13 @@ function Pay({ b, lang, cat, program, choice, answers, rec, site }: {
   return (
     <div className="sf-pay">
       <form className="sf-pay-form" noValidate onSubmit={(e) => { e.preventDefault(); if (!busy) void submit() }}>
-        <h2 id="sf-bk-title" className="sf-pay-h" tabIndex={-1} data-focus>{ask === 'restricted' ? b.pay.requestTitle : ask === 'presale' ? b.pay.reserveTitle : b.pay.title}</h2>
+        <h2 id="sf-bk-title" className="sf-pay-h" tabIndex={-1} data-focus>{later ? b.pay.fail.laterTitle : ask === 'restricted' ? b.pay.requestTitle : ask === 'presale' ? b.pay.reserveTitle : b.pay.title}</h2>
+        {later ? (
+          <div className="sf-fail" role="status" data-pay-later-done>
+            <p>{fill(b.pay.fail.laterDone, { time: later.until ? new Date(later.until).toLocaleString(lang === 'te' ? 'te-IN' : 'en-IN', { hour: 'numeric', minute: '2-digit', weekday: 'short', day: 'numeric', month: 'short' }) : '', phone: f.phone })}</p>
+            {wa && <a className="sf-btn" href={wa} target="_blank" rel="noreferrer">{Ic.whatsapp(18)}WhatsApp</a>}
+          </div>
+        ) : <>
         {ask && <p className="sf-founding">{Ic.lock(18)}<span>{ask === 'restricted' ? b.pay.requestInfo
           : fill(b.pay.presaleInfo, { date: program.window?.opens ? fmtDate(program.window.opens, lang, { day: 'numeric', month: 'long' }) : '' })}</span></p>}
         <div className="sf-gfield">
@@ -757,16 +798,31 @@ function Pay({ b, lang, cat, program, choice, answers, rec, site }: {
         </div>}
         <div className="sf-hp" aria-hidden="true"><label htmlFor="sf-p-web">Website</label><input id="sf-p-web" type="text" tabIndex={-1} autoComplete="off" value={f.website} onChange={(e) => setF({ ...f, website: e.target.value })} /></div>
         {error && !bad && <p className="sf-form-err" role="alert">{error}</p>}
+        {failed && (
+          <div className="sf-fail" role="alert" data-pay-failed={failed.kind}>
+            <p className="sf-fail-t">{b.pay.fail[failed.kind].title}</p>
+            <p>{b.pay.fail[failed.kind].body}</p>
+            <p>{b.pay.fail.money}</p>
+            <p>{b.pay.fail.how}</p>
+            <div className="sf-fail-alt">
+              <button type="button" className="sf-btn" disabled={busy} onClick={() => void payLater()} data-pay-later>{b.pay.fail.later}</button>
+              {wa && <a className="sf-btn" href={wa} target="_blank" rel="noreferrer">{Ic.whatsapp(18)}WhatsApp</a>}
+            </div>
+            <p className="sf-small">{b.pay.fail.laterNote}</p>
+          </div>
+        )}
         {holdLeft != null && state !== 'confirming' && <p className="sf-hold" role="status">{holdLeft > 0 ? fill(b.pay.held, { time: mm }) : b.pay.heldOut}</p>}
         <div className="sf-bk-foot">
           <button type="submit" className="sf-btn sf-btn-red sf-bk-go" disabled={busy} data-pay>
             {ask ? (state === 'starting' ? b.pay.sending : b.pay.send)
-              : state === 'starting' || state === 'paying' ? b.pay.paying : state === 'confirming' ? b.pay.confirming : cat.pay ? fill(b.pay.pay, { amount: rupees(price) }) : b.pay.request}
+              : state === 'starting' || state === 'paying' ? b.pay.paying : state === 'confirming' ? b.pay.confirming
+              : cat.pay ? fill(failed ? b.pay.fail.again : b.pay.pay, { amount: rupees(price) }) : b.pay.request}
           </button>
         </div>
         {!ask && <p className="sf-small sf-pay-note">{Ic.check(14)}{cat.pay ? b.pay.secure : b.pay.requestNote}</p>}
         {!ask && cat.pay && cat.mode === 'test' && <p className="sf-test-mode">{b.pay.test}</p>}
         <p className="sf-small sf-pay-note">{b.pay.privacy}{wa && <> <a className="sf-link" href={wa} target="_blank" rel="noreferrer">WhatsApp</a></>}</p>
+        </>}
       </form>
 
       <aside className="sf-summary" aria-label={b.pay.summary}>

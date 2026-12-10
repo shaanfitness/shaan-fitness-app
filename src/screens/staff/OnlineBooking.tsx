@@ -398,6 +398,8 @@ export function OnlineBookingsList() {
       <div className="text-[12px] text-muted">{b.slot_text} · from {fmtDay(b.start_date, 'd MMM yyyy')}</div>
       {b.founding && <span className="chip chip-amber mt-1">Founding member</span>}
       {b.over_capacity && <span className="chip chip-red mt-1">Time was full: offer another</span>}
+      {b.status === 'held' && b.pay_later_at && <span className="chip chip-amber mt-1" data-pay-later-chip>Will pay at the studio: seat kept until {fmtDateTime(b.hold_until!)}</span>}
+      {(b.fail_count ?? 0) > 0 && <span className="chip chip-muted mt-1">Bank stopped {b.fail_count === 1 ? 'one try' : `${b.fail_count} tries`}</span>}
     </div>
   )
   return (
