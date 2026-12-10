@@ -52,7 +52,7 @@ select set_config('request.jwt.claim.sub', (select v from t_q where k = 'u'), fa
 set role authenticated;
 select test.eq(pg_temp.scan()->>'reason', 'time', 'outside her time: the app says so');
 reset role;
-select test.eq(pg_temp.screen() like '%: not your time. Your start is %, entry % to %. The front desk has been told.', true,
+select test.eq(pg_temp.screen() like '%: not your time. Your start is %, entry % to %. The front desk%', true,   -- 100 characters at most: late hours cut the end
   'and the device''s screen tells her too');
 -- All day (her own rule): the door opens, and the screen welcomes her --------------------------------------------------------------
 update public.members set entry_times = 'all_day' where phone = '9703188981';

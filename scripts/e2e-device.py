@@ -117,6 +117,15 @@ try:
     code, text = http(8787, "POST", f"/iclock/cdata.aspx?SN={SN.lower()}&table=ATTLOG&Stamp=9002", f"55501\t{ist(5)}\t0\t1\t0\t0\t0\n")
     check(text == "OK: 1", "/iclock/cdata.aspx works the same")
 
+    # The device's own log (OPLOG, part 49): the exit button, the menu opened and a setting changed by admin 55501 ---
+    body = (f"OPLOG 53\t0\t{ist(90)}\t0\t0\t0\t0\n"
+            f"OPLOG 53\t0\t{ist(60)}\t0\t0\t0\t0\n"
+            f"OPLOG 4\t55501\t{ist(40)}\t0\t0\t0\t0\n"
+            f"OPLOG 5\t55501\t{ist(39)}\t12\t0\t0\t0\n")
+    code, text = http(8787, "POST", f"/iclock/cdata?SN={SN}&table=OPERLOG&Stamp=121", body)
+    check(text == "OK: 4", f"the device's log received ({text})")
+    check(sql("select string_agg(code::text, ',' order by at) from public.device_events") == "53,53,4,5", "exit button twice, then the menu and a setting")
+
     # Commands: Add User from the client's profile goes to the device on its next poll ---------------------------
     sql(f"insert into public.device_commands (studio_id, member_id, command, method) values ('{studio}', '{member}', 'add', 'finger')")
     code, text = http(8787, "GET", f"/iclock/getrequest?SN={SN}")
@@ -167,6 +176,15 @@ with sync_playwright() as p:
         expect(page.locator('.chip:text-is("Code not found"):visible').first).to_be_visible()
         expect(page.locator('text=UNKNOWN8787 >> visible=true').first).to_be_visible()
         expect(page.get_by_text("Finger").first).to_be_visible()                    # how each punch was made
+        log = page.locator("[data-device-log]").first
+        expect(log.locator("[data-exit-summary]")).to_contain_text("last reported")
+        expect(log.locator("[data-exit-summary]")).to_contain_text("2 times in the last 7 days")
+        expect(log.locator("[data-settings-summary]")).to_contain_text("a setting changed")
+        expect(log.locator("[data-settings-summary]")).to_contain_text("Old Card (code 55501)")
+        log.get_by_role("radio", name="Exit button and door").click()
+        expect(log.locator('.chip:text-is("Exit button pressed"):visible').first).to_be_visible()
+        expect(log.get_by_text("Menu opened")).to_have_count(0)
+        log.get_by_role("radio", name="Everything").click()
         page.screenshot(path=str(OUT / f"biometric-{name}.png"), full_page=True)
         if name == "desktop":
             # The client's profile shows the device code; Add User can change it.

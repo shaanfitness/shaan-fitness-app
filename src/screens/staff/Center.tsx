@@ -21,6 +21,7 @@ import { sendTestMessage } from '../../db/messages'
 import { SendResult } from './messages/common'
 import { DoorQrCard } from '../../components/DoorQrCard'
 import { DeviceTimePeriods } from '../../components/DeviceTimePeriods'
+import { DeviceLog } from '../../components/DeviceLog'
 
 // YDL Fitness Center menu: My Fitness Centers (and its four-step profile), Invoice Settings,
 // Currency, Biometric Managers, DLT OTP Manager and Email Manager.
@@ -599,6 +600,7 @@ export function BiometricManager({ extended }: { extended?: boolean }) {
           ]}
           card={(p) => <div className="flex items-center justify-between gap-3"><div className="flex flex-col gap-0.5"><strong>{p.member_name ?? p.staff_name ?? p.pin}</strong><span className="text-[12px] text-muted">{fmtDateTime(p.punched_at)}{p.member_name ?? p.staff_name ? ` · code ${p.pin}` : ''}{p.method && HOW[p.method] ? ` · ${HOW[p.method]}` : ''}</span></div><span className={`chip ${PUNCH[p.result]?.[1] ?? 'chip-muted'}`}>{PUNCH[p.result]?.[0] ?? p.result}</span></div>} />
         {(punches.data ?? []).some((p) => p.result === 'unknown') && <p className="m-0 text-[13px] text-muted">Code not found: the code on the device isn't any client's mobile number or biometric code. Open the client's profile, choose Add User and enter that code as the Biometric Code; their next punch checks them in.</p>}
+        {(devices.data ?? []).filter((d) => d.last_seen_at).map((d) => <DeviceLog key={d.id} deviceId={d.id} deviceName={d.name} />)}
         <h2 className="eyebrow pt-2">Device commands</h2>
         <DataTable<DeviceCmd> loading={cmds.isLoading} rows={cmds.data ?? []} rowKey={(c) => c.id} caption="Commands sent to the device" empty="No commands yet."
           columns={[
