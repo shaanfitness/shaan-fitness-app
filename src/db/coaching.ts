@@ -27,6 +27,7 @@ export interface CoachItem {
   day: number; exercise_name: string; library_key: string | null; body_part: string | null; exercise_type: string | null
   sets: number | null; reps: number | null; time: number | null; time_unit: 'secs' | 'mins' | 'hours'; weight_kg: number | null; rest_secs: number | null
   rpe: number | null; tempo: string | null; notes: string | null
+  /** The part of the session: "Warm-up", "Strength", "Metcon · AMRAP 12 min" … */ block?: string | null
 }
 export const sendWorkout = (memberId: string, p: { name: string; goal: string; level: string; weekdays: number[]; start: string; ends: string; note: string; instructions: string; items: CoachItem[] }) =>
   rpc<string>('coach_workout_save', { p_member: memberId, p })

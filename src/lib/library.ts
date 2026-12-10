@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import type { Equip, LibExercise } from '../data/exercises'
+import { buildProgram, hasProgram, templateCount } from './programs'
 
 // The exercise library (loaded on first use), finding an exercise by a plan's name for it, the equipment someone has,
 // and the workouts made from it: a week's plan, or one session now.
@@ -30,36 +31,95 @@ export function findExercise(lib: LibExercise[] | undefined, key?: string | null
 }
 
 // What you have -------------------------------------------------------------------------------------------------------------
-export type KitId = 'dumbbell' | 'barbell' | 'kettlebell' | 'band' | 'pullup_bar' | 'bench' | 'medicine_ball' | 'jump_rope' | 'foam_roller' | 'ab_wheel' | 'gym'
+export type KitId = 'dumbbell' | 'barbell' | 'kettlebell' | 'sandbag' | 'medicine_ball' | 'band' | 'pullup_bar' | 'dip_bars' | 'rings' | 'bench' | 'box'
+  | 'jump_rope' | 'ab_wheel' | 'cable' | 'machine' | 'treadmill' | 'bike' | 'air_bike' | 'rower' | 'skierg' | 'stepper' | 'sled' | 'battle_ropes'
+  | 'run' | 'foam_roller'
 export const KIT: { id: KitId; tags: Equip[] }[] = [
   { id: 'dumbbell', tags: ['dumbbell'] }, { id: 'barbell', tags: ['barbell', 'ez_bar'] }, { id: 'kettlebell', tags: ['kettlebell'] },
-  { id: 'band', tags: ['band'] }, { id: 'pullup_bar', tags: ['pullup_bar'] }, { id: 'bench', tags: ['bench', 'box'] },
-  { id: 'medicine_ball', tags: ['medicine_ball'] }, { id: 'jump_rope', tags: ['jump_rope'] }, { id: 'foam_roller', tags: ['foam_roller'] },
-  { id: 'ab_wheel', tags: ['ab_wheel'] },
-  { id: 'gym', tags: ['cable', 'machine', 'treadmill', 'bike', 'rower', 'stepper', 'dip_bars', 'battle_ropes', 'sled'] },
+  { id: 'sandbag', tags: ['sandbag'] }, { id: 'medicine_ball', tags: ['medicine_ball'] },
+  { id: 'band', tags: ['band'] }, { id: 'pullup_bar', tags: ['pullup_bar'] }, { id: 'dip_bars', tags: ['dip_bars'] }, { id: 'rings', tags: ['rings'] },
+  { id: 'bench', tags: ['bench'] }, { id: 'box', tags: ['box'] }, { id: 'jump_rope', tags: ['jump_rope'] }, { id: 'ab_wheel', tags: ['ab_wheel'] },
+  { id: 'cable', tags: ['cable'] }, { id: 'machine', tags: ['machine'] },
+  { id: 'treadmill', tags: ['treadmill'] }, { id: 'bike', tags: ['bike'] }, { id: 'air_bike', tags: ['air_bike'] }, { id: 'rower', tags: ['rower'] },
+  { id: 'skierg', tags: ['skierg'] }, { id: 'stepper', tags: ['stepper'] },
+  { id: 'sled', tags: ['sled'] }, { id: 'battle_ropes', tags: ['battle_ropes'] }, { id: 'run', tags: ['run'] }, { id: 'foam_roller', tags: ['foam_roller'] },
 ]
-export const KIT_PRESETS: Record<'none' | 'home' | 'gym', KitId[]> = {
-  none: [], home: ['dumbbell', 'band', 'bench', 'jump_rope'], gym: KIT.map((k) => k.id),
+/** The equipment list in groups, for pickers. */
+export const KIT_GROUPS: { id: 'weights' | 'bodyweight' | 'machines' | 'cardio' | 'functional'; kit: KitId[] }[] = [
+  { id: 'weights', kit: ['dumbbell', 'barbell', 'kettlebell', 'sandbag', 'medicine_ball'] },
+  { id: 'bodyweight', kit: ['pullup_bar', 'dip_bars', 'rings', 'bench', 'box', 'band', 'jump_rope', 'ab_wheel', 'foam_roller'] },
+  { id: 'machines', kit: ['cable', 'machine'] },
+  { id: 'cardio', kit: ['treadmill', 'bike', 'air_bike', 'rower', 'skierg', 'stepper'] },
+  { id: 'functional', kit: ['sled', 'battle_ropes', 'run'] },
+]
+export type KitPreset = 'none' | 'home' | 'gym' | 'box'
+export const KIT_PRESETS: Record<KitPreset, KitId[]> = {
+  none: ['run'],
+  home: ['dumbbell', 'band', 'bench', 'jump_rope', 'run'],
+  gym: KIT.map((k) => k.id),
+  box: ['barbell', 'dumbbell', 'kettlebell', 'sandbag', 'medicine_ball', 'pullup_bar', 'rings', 'box', 'jump_rope', 'rower', 'air_bike', 'skierg', 'sled', 'run', 'band'],
+}
+const OLD_GYM: KitId[] = ['cable', 'machine', 'treadmill', 'bike', 'rower', 'stepper', 'dip_bars', 'battle_ropes', 'sled', 'box']
+/** A kit list from storage or a gym's settings: known items only (the old "gym machines" item becomes its machines). */
+export function cleanKit(v: unknown): KitId[] | null {
+  if (!Array.isArray(v)) return null
+  const out = new Set<KitId>()
+  for (const x of v) {
+    if (x === 'gym') OLD_GYM.forEach((k) => out.add(k))
+    else if (KIT.some((k) => k.id === x)) out.add(x as KitId)
+  }
+  return [...out]
 }
 const KEY = 'sf.kit'
-export function savedKit(): KitId[] {
-  try { const v = JSON.parse(localStorage.getItem(KEY) ?? 'null'); if (Array.isArray(v)) return v.filter((x) => KIT.some((k) => k.id === x)) } catch { /* private mode */ }
-  return KIT_PRESETS.gym
+export function savedKit(fallback: KitId[] = KIT_PRESETS.gym): KitId[] {
+  try { const v = cleanKit(JSON.parse(localStorage.getItem(KEY) ?? 'null')); if (v) return v } catch { /* private mode */ }
+  return fallback
 }
 export function saveKit(kit: KitId[]) { try { localStorage.setItem(KEY, JSON.stringify(kit)) } catch { /* private mode */ } }
 export const kitTags = (kit: KitId[]) => new Set<Equip>(KIT.filter((k) => kit.includes(k.id)).flatMap((k) => k.tags))
 export const canDo = (e: LibExercise, tags: Set<Equip>) => e.equip.every((t) => tags.has(t))
 
 // Making workouts -------------------------------------------------------------------------------------------------------------
-export type GoalCode = 'fat' | 'muscle' | 'strength' | 'endurance' | 'general'
+export type GoalCode = 'fat' | 'toning' | 'hiit' | 'lowimpact'
+  | 'muscle' | 'bodybuilding' | 'gain' | 'glutes' | 'strength' | 'powerlifting' | 'olympic'
+  | 'hybrid' | 'hyrox' | 'crossfit' | 'athletic' | 'endurance' | 'running' | 'boxing' | 'kettlebell' | 'calisthenics'
+  | 'general' | 'mobility' | 'core' | 'ageing'
 export type LevelCode = 'Beginner' | 'Intermediate' | 'Advanced'
-export const DOSE: Record<GoalCode, { sets: number; reps: number; rest: number; cardio: number }> = {
-  fat: { sets: 3, reps: 12, rest: 60, cardio: 20 },
-  muscle: { sets: 4, reps: 10, rest: 90, cardio: 0 },
-  strength: { sets: 5, reps: 5, rest: 150, cardio: 0 },
-  endurance: { sets: 3, reps: 15, rest: 45, cardio: 25 },
-  general: { sets: 3, reps: 12, rest: 75, cardio: 10 },
+/** Goals in groups, for pickers. */
+export const GOAL_GROUPS: { id: 'lose' | 'build' | 'perform' | 'well'; goals: GoalCode[] }[] = [
+  { id: 'lose', goals: ['fat', 'toning', 'hiit', 'lowimpact'] },
+  { id: 'build', goals: ['muscle', 'bodybuilding', 'gain', 'glutes', 'strength', 'powerlifting', 'olympic'] },
+  { id: 'perform', goals: ['hybrid', 'hyrox', 'crossfit', 'athletic', 'endurance', 'running', 'boxing', 'kettlebell', 'calisthenics'] },
+  { id: 'well', goals: ['general', 'mobility', 'core', 'ageing'] },
+]
+export const GOALS: GoalCode[] = GOAL_GROUPS.flatMap((g) => g.goals)
+/** The goal as stored on a plan (the gym's goal names). */
+export const GOAL_NAME: Record<GoalCode, string> = {
+  fat: 'Fat Loss', toning: 'Lean Toning', hiit: 'HIIT', lowimpact: 'Low Impact', muscle: 'Muscle Gain', bodybuilding: 'Bodybuilding', gain: 'Weight Gain',
+  glutes: 'Glutes & Legs', strength: 'Strength', powerlifting: 'Powerlifting', olympic: 'Olympic Lifting', hybrid: 'Hybrid Training', hyrox: 'Hyrox',
+  crossfit: 'CrossFit', athletic: 'Sports Performance', endurance: 'Endurance', running: 'Running', boxing: 'Boxing Conditioning', kettlebell: 'Kettlebell',
+  calisthenics: 'Calisthenics', general: 'General Fitness', mobility: 'Mobility', core: 'Core & Posture', ageing: 'Active Ageing',
 }
+const GOAL_ALIAS: Record<string, GoalCode> = {
+  'strength building': 'strength', 'stamina building': 'endurance', 'marathon training': 'running', 'over all fitness': 'general', 'overall fitness': 'general',
+  'maintain weight': 'general', 'sports specific': 'athletic', abs: 'core', 'crossfit workout': 'crossfit', 'cross fit': 'crossfit', 'hybrid': 'hybrid',
+}
+/** A stored goal name back to its code (the gym's older names too). */
+export const goalCode = (name: string | null | undefined): GoalCode => {
+  const n = (name ?? '').trim().toLowerCase()
+  return (Object.entries(GOAL_NAME).find(([, v]) => v.toLowerCase() === n)?.[0] as GoalCode) ?? GOAL_ALIAS[n] ?? 'general'
+}
+export const DOSE: Record<GoalCode, { sets: number; reps: number; rest: number; cardio: number }> = {
+  fat: { sets: 3, reps: 12, rest: 60, cardio: 20 }, toning: { sets: 3, reps: 15, rest: 45, cardio: 10 }, hiit: { sets: 4, reps: 12, rest: 20, cardio: 0 },
+  lowimpact: { sets: 3, reps: 12, rest: 60, cardio: 20 }, muscle: { sets: 4, reps: 10, rest: 90, cardio: 0 }, bodybuilding: { sets: 4, reps: 12, rest: 75, cardio: 0 },
+  gain: { sets: 4, reps: 8, rest: 120, cardio: 0 }, glutes: { sets: 4, reps: 12, rest: 75, cardio: 0 }, strength: { sets: 5, reps: 5, rest: 150, cardio: 0 },
+  powerlifting: { sets: 5, reps: 5, rest: 180, cardio: 0 }, olympic: { sets: 6, reps: 2, rest: 120, cardio: 0 }, hybrid: { sets: 4, reps: 6, rest: 120, cardio: 25 },
+  hyrox: { sets: 4, reps: 12, rest: 60, cardio: 30 }, crossfit: { sets: 5, reps: 9, rest: 60, cardio: 15 }, athletic: { sets: 4, reps: 5, rest: 90, cardio: 10 },
+  endurance: { sets: 3, reps: 15, rest: 45, cardio: 25 }, running: { sets: 3, reps: 10, rest: 60, cardio: 30 }, boxing: { sets: 5, reps: 15, rest: 60, cardio: 15 },
+  kettlebell: { sets: 5, reps: 8, rest: 75, cardio: 0 }, calisthenics: { sets: 4, reps: 8, rest: 90, cardio: 0 }, general: { sets: 3, reps: 12, rest: 75, cardio: 10 },
+  mobility: { sets: 2, reps: 10, rest: 10, cardio: 0 }, core: { sets: 3, reps: 12, rest: 30, cardio: 0 }, ageing: { sets: 3, reps: 10, rest: 60, cardio: 15 },
+}
+export { hasProgram }
 const LEVEL_RANK = { beginner: 0, intermediate: 1, advanced: 2 } as const
 const STRENGTH_TYPES = new Set(['strength', 'bodyweight', 'machine', 'kettlebell', 'core', 'olympic'])
 const FALLBACK: Record<string, string[]> = {
@@ -88,6 +148,7 @@ export interface PlanItem {
   day: number; exercise_id: string | null; exercise_name: string; exercise_type: string | null; body_part: string | null
   sets: number | null; reps: number | null; time: number | null; time_unit: 'secs' | 'mins' | 'hours'; weight_kg: number | null; rest_secs: number | null
   library_key: string | null; notes?: string | null
+  /** The part of the session it belongs to: "Warm-up", "Strength", "Metcon · AMRAP 12 min" … */ block?: string | null
 }
 export function planItem(e: LibExercise, day: number, goal: GoalCode, level: LevelCode): PlanItem {
   const d = DOSE[goal]
@@ -102,7 +163,7 @@ export function planItem(e: LibExercise, day: number, goal: GoalCode, level: Lev
   }
 }
 
-type Split = 'full' | 'upper' | 'lower' | 'push' | 'pull' | 'legs'
+type Split = 'full' | 'upper' | 'lower' | 'push' | 'pull' | 'legs' | 'chest' | 'back' | 'shoulders' | 'arms'
 const DAY: Record<Split, string[]> = {
   full: ['Quadriceps', 'Chest', 'Back', 'Hamstrings', 'Shoulder', 'Abs'],
   upper: ['Chest', 'Back', 'Shoulder', 'Chest', 'Back', 'Biceps', 'Triceps'],
@@ -110,34 +171,52 @@ const DAY: Record<Split, string[]> = {
   push: ['Chest', 'Chest', 'Shoulder', 'Shoulder', 'Triceps', 'Triceps'],
   pull: ['Back', 'Back', 'Back', 'Traps', 'Biceps', 'Biceps'],
   legs: ['Quadriceps', 'Quadriceps', 'Hamstrings', 'Glutes', 'Calves', 'Abs'],
+  chest: ['Chest', 'Chest', 'Chest', 'Chest', 'Triceps', 'Triceps'],
+  back: ['Back', 'Back', 'Back', 'Back', 'Traps', 'Biceps', 'Biceps'],
+  shoulders: ['Shoulder', 'Shoulder', 'Shoulder', 'Shoulder', 'Traps', 'Abs', 'Abs'],
+  arms: ['Biceps', 'Biceps', 'Triceps', 'Triceps', 'Forearms', 'Calves'],
 }
+/** A bodybuilder's week: one or two muscle groups a day. */
+const bbSplit = (days: number): Split[] =>
+  days <= 2 ? ['upper', 'lower'] : days === 3 ? ['push', 'pull', 'legs'] : days === 4 ? ['chest', 'back', 'legs', 'shoulders']
+    : days === 5 ? ['chest', 'back', 'legs', 'shoulders', 'arms'] : ['chest', 'back', 'legs', 'shoulders', 'arms', 'legs']
+const JUMPY = (e: LibExercise) => e.type === 'plyometric' || /jump|burpee|skater|bound|hop|sprint|tuck/.test(e.id)
 export const splitFor = (days: number): Split[] =>
   days <= 3 ? Array(Math.max(days, 1)).fill('full') : days === 4 ? ['upper', 'lower', 'upper', 'lower']
     : days === 5 ? ['push', 'pull', 'legs', 'upper', 'lower'] : ['push', 'pull', 'legs', 'push', 'pull', 'legs']
 export const spreadDays = (n: number): number[] =>
   ({ 1: [1], 2: [1, 4], 3: [1, 3, 5], 4: [1, 2, 4, 5], 5: [1, 2, 3, 4, 5], 6: [1, 2, 3, 4, 5, 6] } as Record<number, number[]>)[n] ?? [1, 2, 3, 4, 5, 6, 7]
 
-/** A week's plan: the split for the days, an exercise for each muscle slot from what they have, sets and reps by goal. */
+/** A week's plan. Styles with their own sessions (Hyrox, CrossFit …) come from their templates; the rest are a split for
+ *  the days, an exercise for each muscle slot from what they have, sets and reps by goal, and cardio to finish. */
 export function makeWeek(lib: LibExercise[], goal: GoalCode, level: LevelCode, days: number, tags: Set<Equip>, seed = Date.now()): PlanItem[] {
+  const program = buildProgram({ lib, goal, level, days, tags, seed })
+  if (program) return program
   const rand = rng(seed)
   const out: PlanItem[] = []
   const usedWeek = new Map<string, number>()
-  splitFor(days).forEach((split, i) => {
+  // Low impact: no jumping; machines and controlled moves.
+  const pool = goal === 'lowimpact' ? lib.filter((e) => !JUMPY(e) && e.type !== 'hiit') : lib
+  const splits = goal === 'bodybuilding' ? bbSplit(days) : splitFor(days)
+  splits.forEach((split, i) => {
     const day = i + 1
     const usedDay = new Set<string>()
     for (const part of DAY[split]) {
-      const pool = poolFor(lib, part, tags, level, usedDay, rand)
-      if (!pool.length) continue
+      const choices = poolFor(pool, part, tags, level, usedDay, rand)
+      if (!choices.length) continue
       // Repeated days rotate through the choices.
       const k = usedWeek.get(part) ?? 0
-      const e = pool[k % pool.length]
+      const e = choices[k % choices.length]
       usedWeek.set(part, k + 1)
       usedDay.add(e.id)
-      out.push(planItem(e, day, goal, level))
+      out.push({ ...planItem(e, day, goal, level), block: 'Main', ...(goal === 'lowimpact' ? { notes: 'Slow and controlled: 3 s down, 1 s up' } : {}) })
     }
     if (DOSE[goal].cardio > 0) {
-      const cardio = lib.filter((e) => (e.type === 'cardio' || e.type === 'hiit') && canDo(e, tags))
-      if (cardio.length) out.push({ ...planItem(cardio[(i + Math.floor(rand() * cardio.length)) % cardio.length], day, goal, level), sets: 1, time: DOSE[goal].cardio, time_unit: 'mins', reps: null, rest_secs: null })
+      const lowCardio = ['exercise-bike', 'stair-climber', 'rowing-machine', 'brisk-walk', 'treadmill-run']
+      const cardio = goal === 'lowimpact'
+        ? lowCardio.map((id) => lib.find((e) => e.id === id)).filter((e): e is LibExercise => !!e && canDo(e, tags))
+        : lib.filter((e) => (e.type === 'cardio' || e.type === 'hiit') && canDo(e, tags) && e.id !== 'sprint' && e.id !== 'double-under')
+      if (cardio.length) out.push({ ...planItem(cardio[(i + Math.floor(rand() * cardio.length)) % cardio.length], day, goal, level), sets: 1, time: DOSE[goal].cardio, time_unit: 'mins', reps: null, rest_secs: null, block: 'Cardio' })
     }
   })
   return out
@@ -155,7 +234,7 @@ export function plannedSets(items: { body_part: string | null; sets: number | nu
 
 // One workout now ------------------------------------------------------------------------------------------------------------
 export type Focus = 'full' | 'upper' | 'lower' | 'core' | 'hiit' | 'mobility'
-export interface SessionItem { ex: LibExercise; sets: number; reps: number | null; secs: number | null; rest: number; warm?: boolean }
+export interface SessionItem { ex: LibExercise; sets: number; reps: number | null; secs: number | null; rest: number; warm?: boolean; block?: string; note?: string }
 const FOCUS_SLOTS: Record<Focus, string[]> = {
   full: ['Quadriceps', 'Chest', 'Back', 'Glutes', 'Shoulder', 'Abs', 'Hamstrings', 'Biceps', 'Triceps'],
   upper: ['Chest', 'Back', 'Shoulder', 'Back', 'Chest', 'Biceps', 'Triceps', 'Shoulder', 'Traps'],
@@ -167,6 +246,7 @@ const WARM_IDS = ['arm-circles', 'leg-swings', 'cat-cow', 'worlds-greatest-stret
 
 /** A workout for now: a short warm-up, then exercises for the focus that fit the time, from what they have. */
 export function makeSession(lib: LibExercise[], o: { focus: Focus; minutes: number; goal: GoalCode; level: LevelCode; tags: Set<Equip>; seed?: number }): SessionItem[] {
+  if (hasProgram(o.goal)) return programSession(lib, o)
   const rand = rng(o.seed ?? Date.now())
   const d = DOSE[o.goal]
   const sets = Math.min(5, Math.max(2, d.sets + (o.level === 'Beginner' ? -1 : o.level === 'Advanced' ? 1 : 0)))
@@ -202,6 +282,28 @@ export function makeSession(lib: LibExercise[], o: { focus: Focus; minutes: numb
     const c = lib.filter((e) => (e.type === 'cardio' || e.type === 'hiit') && canDo(e, o.tags) && (e.dose.secs ?? 0) <= 120)
     if (c.length) out.push({ ex: pick(c), sets: 3, reps: null, secs: 45, rest: 15 })
   }
+  return out
+}
+
+/** One day of a style's templates (a different one each day, or on "make it again"), cut to the time they have. */
+function programSession(lib: LibExercise[], o: { minutes: number; goal: GoalCode; level: LevelCode; tags: Set<Equip>; seed?: number }): SessionItem[] {
+  const n = Math.max(1, templateCount(o.goal))
+  const firstDay = (Math.floor(Date.now() / 86_400_000) + Math.floor((o.seed ?? 0) / 997)) % n
+  const items = buildProgram({ lib, goal: o.goal, level: o.level, days: 1, tags: o.tags, seed: o.seed, firstDay }) ?? []
+  let out: SessionItem[] = items.flatMap((i) => {
+    const ex = lib.find((e) => e.id === i.library_key)
+    if (!ex) return []
+    const secs = i.time == null ? null : i.time_unit === 'mins' ? Number(i.time) * 60 : Number(i.time)
+    return [{ ex, sets: i.sets ?? 1, reps: i.reps, secs, rest: i.rest_secs ?? 0, warm: i.block === 'Warm-up', block: i.block ?? undefined, note: i.notes ?? undefined }]
+  })
+  const minsOf = (xs: SessionItem[]) => xs.reduce((s, i) => s + i.sets * ((i.secs ?? 40) + i.rest), 0) / 60
+  // A long run or ride is shortened to fit; then the last parts are dropped until it fits.
+  const long = out.find((i) => i.sets === 1 && (i.secs ?? 0) >= 900)
+  if (long && minsOf(out) > o.minutes) {
+    const others = minsOf(out) - long.secs! / 60
+    long.secs = Math.max(10, Math.floor(o.minutes - others)) * 60
+  }
+  while (out.length > 4 && minsOf(out) > o.minutes * 1.15) out = out.slice(0, -1)
   return out
 }
 

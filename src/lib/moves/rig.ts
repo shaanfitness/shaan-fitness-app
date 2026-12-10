@@ -20,7 +20,7 @@ export interface Frame { pose: Pose; ms: number; hold?: number }
 export type Muscle = 'chest' | 'back' | 'lats' | 'traps' | 'shoulders' | 'biceps' | 'triceps' | 'forearms' | 'abs' | 'obliques' | 'lowerback'
   | 'glutes' | 'quads' | 'hamstrings' | 'adductors' | 'abductors' | 'calves' | 'neck' | 'hipflexors' | 'cardio'
 export type PropKind = 'db' | 'bb' | 'bbBack' | 'bbFront' | 'kb' | 'mb' | 'plate' | 'band' | 'cable' | 'bench' | 'bar' | 'box' | 'ball' | 'rope'
-  | 'mat' | 'roller' | 'treadmill' | 'bike' | 'rower' | 'sled' | 'pad' | 'wall' | 'rack' | 'dipbars' | 'ropes' | 'wheel' | 'trx' | 'landmine' | 'stepper'
+  | 'mat' | 'roller' | 'treadmill' | 'bike' | 'rower' | 'sled' | 'pad' | 'wall' | 'rack' | 'dipbars' | 'ropes' | 'wheel' | 'trx' | 'landmine' | 'stepper' | 'bag' | 'ski' | 'sledx'
 export interface Prop { k: PropKind; [key: string]: number | string | undefined }
 export interface Move { view?: 'side' | 'front'; frames: Frame[]; props?: Prop[]; floor?: boolean }
 

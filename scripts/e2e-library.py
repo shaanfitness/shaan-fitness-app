@@ -98,7 +98,7 @@ with sync_playwright() as p:
     page.get_by_role("button", name="My equipment").click()
     page.locator("dialog[open]").get_by_role("button", name=re.compile("^No equipment")).click()
     page.locator("dialog[open]").get_by_role("button", name="Show my exercises").click()
-    n_none = sum(1 for e in LIB.values() if not e["equip"])
+    n_none = sum(1 for e in LIB.values() if set(e["equip"]) <= {"run"})   # "No equipment" counts space to run
     expect(page.get_by_text(f"{n_none} exercises")).to_be_visible()
     expect(page.locator("[data-ex='barbell-bench-press']")).to_have_count(0)
     shot(page, "library-no-equipment")
@@ -112,7 +112,7 @@ with sync_playwright() as p:
     items = page.locator("[data-session-item]")
     expect(items.first).to_be_visible()
     ids = items.evaluate_all("els => els.map(e => e.dataset.sessionItem)")
-    assert ids and all(not LIB[i]["equip"] for i in ids), f"no-equipment workout: {ids}"
+    assert ids and all(set(LIB[i]["equip"]) <= {"run"} for i in ids), f"no-equipment workout: {ids}"
     assert any(LIB[i]["part"] in ("Quadriceps", "Glutes", "Hamstrings", "Calves") for i in ids), "a lower-body workout"
     shot(page, "train-plan", full=True)
     items.nth(2).get_by_role("button", name=re.compile("^Swap")).click()
@@ -144,7 +144,7 @@ with sync_playwright() as p:
     page.goto(BASE + "/app/plan?tab=workout")
     page.locator("[data-own-cta='workout']").get_by_role("button", name=re.compile("^(Make your own|My) workout plan")).click()
     b = page.locator("[data-workout-builder]")
-    b.get_by_role("button", name="Build muscle").click()
+    b.locator("[data-goal-select]").select_option("muscle")
     b.get_by_role("button", name=re.compile("^Home kit")).click()
     b.locator("[data-make-plan]").click()
     expect(b.locator("[data-own-item]").first).to_be_visible()

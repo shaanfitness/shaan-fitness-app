@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase'
-import type { GoalCode, PlanItem } from '../lib/library'
+import type { PlanItem } from '../lib/library'
 import type { DietProfile } from '../lib/diet'
 
 // Clients' own workout and diet plans (made in the app), and their sets by muscle this week.
@@ -53,12 +53,8 @@ export const followPlan = (kind: 'workout' | 'diet', planId: string) => rpc<void
 
 // Goals ------------------------------------------------------------------------------------------------------------------
 export type { GoalCode, LevelCode } from '../lib/library'
-/** What is stored on the plan (the gym's goal names). */
-export const GOAL_NAME: Record<GoalCode, string> = {
-  fat: 'Fat Loss', muscle: 'Muscle Gain', strength: 'Strength', endurance: 'Endurance', general: 'General Fitness',
-}
-export const goalCode = (name: string | null | undefined): GoalCode =>
-  (Object.entries(GOAL_NAME).find(([, v]) => v.toLowerCase() === (name ?? '').toLowerCase())?.[0] as GoalCode) ?? 'general'
+/** What is stored on the plan (the gym's goal names), and back. */
+export { GOAL_NAME, goalCode } from '../lib/library'
 
 // The diet builder ---------------------------------------------------------------------------------------------------------
 export const MEAL_TIME: Record<string, string> = {

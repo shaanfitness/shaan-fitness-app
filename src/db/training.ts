@@ -20,6 +20,7 @@ export interface WorkoutItem {
   rest_secs: number | null; notes: string | null; library_key?: string | null
   /** Set by a coach for one client: effort out of 10 and the tempo ("3-1-1-0"). */
   rpe?: number | null; tempo?: string | null
+  /** The part of the session ("Warm-up", "Metcon · AMRAP 12 min" …). */ block?: string | null
 }
 export interface Food {
   id: string; studio_id: string | null; name: string; quantity: number; unit: string; calories: number; protein: number; fats: number

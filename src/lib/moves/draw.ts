@@ -123,6 +123,29 @@ function propMarkup(pr: Prop, b: Body, pose: Pose, u: number, front: boolean): {
     case 'wheel': return { back: '', front: circ([hands[0], GROUND - 9], 9, 'mv-prop-d') + circ([hands[0], GROUND - 9], 2.5, 'mv-prop') }
     case 'trx': return { back: line([num(pr.x, 210), 12], wN, 1.6, 'mv-prop') + line([num(pr.x, 210) - 2, 12], wF, 1.6, 'mv-prop mv-dim'), front: '' }
     case 'landmine': return { back: '', front: line([num(pr.x, 30), GROUND - 2], hands, 3.5, 'mv-prop') + circ(mid([num(pr.x, 30), GROUND - 2], hands), 12, 'mv-plate') }
+    case 'bag': {
+      // A sandbag: on the shoulders (at: 'sh') or held at the chest.
+      const c: P = pr.at === 'sh' ? [b.sh[0] - 9, b.sh[1] + 4] : [hands[0] - 4, hands[1]]
+      return { back: '', front: rect(c[0] - 17, c[1] - 8, 34, 16, 7, 'mv-prop-d') + line([c[0] - 9, c[1] - 8], [c[0] - 9, c[1] + 8], 1.2, 'mv-prop') + line([c[0] + 9, c[1] - 8], [c[0] + 9, c[1] + 8], 1.2, 'mv-prop') }
+    }
+    case 'ski': {
+      // A ski erg: a tall column with a fan at the top and two handles on cords.
+      const x = num(pr.x, 176)
+      return {
+        back: rect(x - 6, 26, 12, GROUND - 26, 3, 'mv-machine') + circ([x, 34], 10, 'mv-machine-o') + rect(x - 18, GROUND - 6, 36, 6, 2, 'mv-machine')
+          + line([x - 3, 38], wF, 1.3, 'mv-prop mv-dim') + line([x - 3, 38], wN, 1.4, 'mv-prop'),
+        front: '',
+      }
+    }
+    case 'sledx': {
+      // A push-and-pull sled with plates, on the floor; a rope to the hands when pulled.
+      const x = num(pr.x, 186)
+      const up = pr.tall ? 82 : 62
+      let s = rect(x, GROUND - 12, 50, 12, 3, 'mv-machine') + line([x + 8, GROUND - 12], [x + 8, GROUND - up], 4, 'mv-machine-l') + line([x + 42, GROUND - 12], [x + 42, GROUND - up + 10], 4, 'mv-machine-l')
+        + circ([x + 25, GROUND - 24], 12, 'mv-plate')
+      if (pr.rope) s += poly([[x, GROUND - 8], [mid([x, GROUND - 8], hands)[0], mid([x, GROUND - 8], hands)[1] + 10], hands], 1.6, 'mv-prop')
+      return { back: s, front: '' }
+    }
     case 'stepper': {
       const x = num(pr.x, 80)
       return { back: rect(x, GROUND - 12, 90, 12, 3, 'mv-machine') + line([x + 84, GROUND - 12], [x + 92, 92], 5, 'mv-machine-l'), front: '' }

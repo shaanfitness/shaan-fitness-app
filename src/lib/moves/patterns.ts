@@ -18,7 +18,8 @@ const HOLD: Record<string, [number, number]> = {
 }
 const loadProps = (load?: string | number | boolean): Prop[] =>
   load === 'back' ? [{ k: 'bbBack' }] : load === 'front' ? [{ k: 'bbFront' }] : load === 'bb' ? [{ k: 'bb' }] : load === 'db' ? [{ k: 'db' }]
-    : load === 'kb' || load === 'goblet' ? [{ k: 'kb' }] : load === 'mb' ? [{ k: 'mb' }] : load === 'plate' ? [{ k: 'plate' }] : []
+    : load === 'kb' || load === 'goblet' ? [{ k: 'kb' }] : load === 'mb' ? [{ k: 'mb' }] : load === 'plate' ? [{ k: 'plate' }]
+    : load === 'bag' ? [{ k: 'bag', at: 'sh' }] : []
 
 // Legs -------------------------------------------------------------------------------------------------------------------------
 export function squat(o: O = {}): Move {
@@ -37,6 +38,16 @@ export function squat(o: O = {}): Move {
     return { frames: [fr(ws, 1600), fr({ ...ws, y: 147.5 }, 1600)], props: [{ k: 'wall', x: 80 }] }
   }
   if (o.hold) return { frames: [fr(bottom, 1600), fr({ ...bottom, y: bottom.y + 1.5 }, 1600)], props }
+  if (o.pistol) {
+    // One leg: the other held out straight in front, arms forward to balance.
+    const up: Pose = { x: 120, y: 108, t: 180, an: [80, 86], af: [76, 82], ln: { x: 124, y: G }, lf: [70, 80], ff: 60 }
+    const low: Pose = { ...up, x: 104, y: 150, t: 146, h: 160, ln: { x: 124, y: G, s: 1 }, lf: [88, 90], an: [96, 96], af: [92, 92] }
+    return { frames: [fr(up, 1000, 200), fr(low, 1100, 150)] }
+  }
+  if (o.chair) {
+    const sit: Pose = { ...bottom, x: 92, y: 146, t: 160, h: 170, an: [80, 86], af: [76, 82] }
+    return { frames: [fr({ ...top, an: [80, 86], af: [76, 82] }, 1000, 200), fr(sit, 1000, 300)], props: [{ k: 'bench', x: 58, y: 150, w: 44, back: 46, a: 186 }] }
+  }
   const frames = [fr(top, 1100, 250), fr(bottom, 900, 120)]
   if (o.jump) {
     const air: Pose = { ...top, y: 92, ln: { x: 124, y: G - 18 }, lf: { x: 121, y: G - 16 }, fn: 35, ff: 35, an: [150, 160], af: [146, 156] }
@@ -88,7 +99,7 @@ export function hinge(o: O = {}): Move {
 export function lunge(o: O = {}): Move {
   const kind = (o.kind as string) ?? 'split'
   const load = o.load as string | undefined
-  const arms = load === 'db' ? { an: [0, 0] as Limb, af: [0, 0] as Limb } : load === 'goblet' || load === 'kb' ? { rel: true, ...sym(HOLD.goblet) } : load === 'back' ? { rel: true, ...sym(HOLD.back) } : { an: [8, 6] as Limb, af: [-6, -4] as Limb }
+  const arms = load === 'db' ? { an: [0, 0] as Limb, af: [0, 0] as Limb } : load === 'goblet' || load === 'kb' ? { rel: true, ...sym(HOLD.goblet) } : load === 'back' || load === 'bag' ? { rel: true, ...sym(HOLD.back) } : { an: [8, 6] as Limb, af: [-6, -4] as Limb }
   const props = loadProps(load === 'goblet' ? 'kb' : load)
   if (kind === 'side') {
     const t2 = frontStand({ ln: T(160, G), lf: T(80, G), ...sym([10, 12]) })
@@ -242,6 +253,11 @@ export function press(o: O = {}): Move {
   const rack: Pose = { ...base, rel: true, ...sym(HOLD.front) }
   const top: Pose = { ...base, rel: true, h: 182, ...sym([178, 180]) }
   const props: Prop[] = [...(seated ? [{ k: 'bench' as const, x: 72, y: 152, w: 56, back: 56 }] : []), { k: load === 'db' ? 'db' : load === 'kb' ? 'kb' : 'bb' }]
+  if (o.thruster && load === 'db') {
+    const rackDb: Pose = { ...base, rel: true, ...sym(HOLD.front) }
+    const botDb: Pose = { ...rackDb, x: 100, y: 146, t: 138, h: 160 }
+    return { frames: [fr(rackDb, 600, 100), fr(botDb, 700, 100), fr(rackDb, 450), fr({ ...base, rel: true, h: 182, ...sym([178, 180]) }, 450, 250)], props: [{ k: 'db' }] }
+  }
   if (load === 'db' || load === 'kb' || o.front) {
     // From the front: hands by the shoulders, then overhead.
     const fb: Pose = seated ? { x: 120, y: 146, t: 180, ln: T(132, G), lf: T(108, G), an: [90, 178], af: [90, 178] } : frontStand({ an: [90, 178], af: [90, 178] })
@@ -264,7 +280,7 @@ export function dip(o: O = {}): Move {
     return { frames: [fr(up, 900, 120), fr({ ...up, y: 168 }, 800, 100)], props: [{ k: 'bench', x: 50, y: 150, w: 60 }] }
   }
   const up: Pose = { x: 116, y: 90, t: 184, an: T(122, 94, -1), af: T(119, 94, -1), ln: [20, -70], lf: [14, -76] }
-  return { frames: [fr(up, 900, 150), fr({ ...up, y: 112, t: 200, h: 196 }, 800, 100)], props: [{ k: 'dipbars', y: 96, x: 120 }] }
+  return { frames: [fr(up, 900, 150), fr({ ...up, y: 112, t: 200, h: 196 }, 800, 100)], props: [o.straps ? { k: 'trx', x: 124 } : { k: 'dipbars', y: 96, x: 120 }] }
 }
 
 // Pull ---------------------------------------------------------------------------------------------------------------------------
@@ -280,7 +296,7 @@ export function row(o: O = {}): Move {
   if (kind === 'inverted') {
     const hang: Pose = { x: 108.6, y: 172.6, t: 95.7, h: 98, an: T(153, 120, -1), af: T(150, 120, -1), ln: T(34, 180), lf: T(32, 180), fn: 160, ff: 160 }
     const top: Pose = { ...hang, x: 102.3, y: 149, t: 114.4, h: 118 }
-    return { frames: [fr(hang, 900, 150), fr(top, 800, 250)], props: [{ k: 'bar', y: 118, x1: 120, x2: 205 }] }
+    return { frames: [fr(hang, 900, 150), fr(top, 800, 250)], props: [o.straps ? { k: 'trx', x: 178 } : { k: 'bar', y: 118, x1: 120, x2: 205 }] }
   }
   if (kind === 'onearm') {
     const p: Pose = { x: 96, y: 120, t: 96, h: 100, an: [0, 0], af: T(142, 155, -1), ln: T(84, G), lf: [2, 90], ff: 180 }
@@ -297,12 +313,16 @@ export function pullUp(o: O = {}): Move {
     const sit: Pose = { x: 110, y: 146, t: 190, h: 186, ln: T(150, G), lf: T(147, G), an: T(116, 52, -1), af: T(113, 52, -1) }
     if (kind === 'straightarm') {
       const st: Pose = { ...stand(108), t: 168, an: [140, 140], af: [138, 138] }
-      return { frames: [fr(st, 900, 100), fr({ ...st, an: [6, 6], af: [4, 4] }, 800, 250)], props: [{ k: 'cable', x: 176, y: 30, colX: 186, hand: 'both' }] }
+      return { frames: [fr(st, 900, 100), fr({ ...st, an: [6, 6], af: [4, 4] }, 800, 250)], props: [o.band ? { k: 'band', x: 176, y: 40, hand: 'both' } : { k: 'cable', x: 176, y: 30, colX: 186, hand: 'both' }] }
     }
     return { frames: [fr(sit, 900, 150), fr({ ...sit, t: 194, an: T(116, 106, -1), af: T(113, 107, -1) }, 800, 250)], props: [{ k: 'cable', x: 116, y: 14, colX: 60, hand: 'both' }, { k: 'bench', x: 80, y: 152, w: 56 }, { k: 'pad', at: 'thigh', dx: 2, dy: -9 }] }
   }
   const hang: Pose = { x: 116, y: 128, t: 172, h: 176, an: T(132, 30, -1), af: T(129, 30, -1), ln: [30, -60], lf: [24, -64] }
   const top: Pose = { ...hang, x: 113, y: 86, t: 172, h: 186 }
+  if (kind === 'toes') {
+    const h2: Pose = { ...hang, y: 112, t: 176, an: T(126, 12, -1), af: T(123, 12, -1), ln: [6, 2], lf: [2, -2] }
+    return { frames: [fr(h2, 700, 100), fr({ ...h2, x: 104, t: 196, h: 190, ln: [150, 150], lf: [146, 146], fn: 150, ff: 150 }, 700, 150)], props: [{ k: 'bar', y: 10, x1: 70, x2: 180 }] }
+  }
   if (kind === 'knee') {
     const h2: Pose = { ...hang, y: 112, t: 176, an: T(126, 12, -1), af: T(123, 12, -1), ln: [6, -4], lf: [2, -8] }
     return { frames: [fr(h2, 800, 100), fr({ ...h2, ln: [100, 4], lf: [96, 0] }, 700, 200)], props: [{ k: 'bar', y: 10, x1: 70, x2: 180 }] }
@@ -474,19 +494,51 @@ export function cardio(o: O = {}): Move {
       const kneeUp: Limb = butt ? [6, -150] : [92, 4]
       const a: Pose = { ...base, ln: T(122, G), lf: kneeUp, an: [40, 140], af: [-30, 60], ff: butt ? -120 : 60 }
       const b: Pose = { ...base, lf: T(119, G), ln: kneeUp, an: [-30, 60], af: [40, 140], fn: butt ? -120 : 60 }
-      const props: Prop[] = kind === 'run' ? [{ k: 'treadmill', x: 60, w: 130 }] : []
-      return { frames: [fr(a, 300), fr(b, 300)], props }
+      const props: Prop[] = kind === 'run' && !o.outdoor ? [{ k: 'treadmill', x: 60, w: 130 }] : []
+      if (o.walk) {
+        const wa: Pose = { ...base, t: 179, an: [-16, -6], af: [16, 30], ln: T(138, G), lf: T(104, G - 4), ff: 40 }
+        return { frames: [fr(wa, 520), fr({ ...wa, an: [16, 30], af: [-16, -6], ln: T(104, G - 4), lf: T(138, G), fn: 40, ff: 90 }, 520)] }
+      }
+      const ms = o.fast ? 190 : 300
+      return { frames: [fr(a, ms), fr(b, ms)], props }
     }
     case 'skip': {
       const a: Pose = { ...stand(), an: [16, 70], af: [12, 66] }
-      return { frames: [fr(a, 260), fr({ ...a, y: 100, ln: T(124, G - 8), lf: T(121, G - 8), fn: 50, ff: 50 }, 260)], props: [{ k: 'rope' }] }
+      const ms = o.fast ? 170 : 260
+      return { frames: [fr(a, ms), fr({ ...a, y: o.fast ? 96 : 100, ln: T(124, G - (o.fast ? 12 : 8)), lf: T(121, G - (o.fast ? 12 : 8)), fn: 50, ff: 50 }, ms)], props: [{ k: 'rope' }] }
     }
     case 'burpee': {
       const st = stand()
       const sq: Pose = { x: 104, y: 146, t: 124, h: 140, an: T(148, G, -1), af: T(145, G, -1), ...feet() }
       const pl: Pose = { x: 110, y: 151, t: 112, h: 104, an: T(155, G, -1), af: T(152, G, -1), ln: [-68, -68], lf: [-68, -68], fn: 12, ff: 12 }
       const jump: Pose = { ...st, y: 92, ln: T(124, G - 16), lf: T(121, G - 16), fn: 40, ff: 40, an: [176, 180], af: [174, 178] }
+      if (o.load === 'db') {
+        // Devil press: burpee onto the dumbbells, then swing them overhead in one go.
+        const hingeDb: Pose = { x: 96, y: 136, t: 116, h: 140, an: [0, 0], af: [0, 0], ...feet() }
+        const top: Pose = { ...st, an: [178, 180], af: [176, 178] }
+        return { frames: [fr(st, 300), fr(sq, 320), fr(pl, 380, 100), fr(sq, 320), fr(hingeDb, 300), fr(top, 420, 200)], props: [{ k: 'db' }] }
+      }
       return { frames: [fr(st, 300), fr(sq, 320), fr(pl, 380, 100), fr(sq, 320), fr(jump, 320)] }
+    }
+    case 'burpeebroad': {
+      // A burpee, then a jump forward, over and over.
+      const sq: Pose = { x: 96, y: 146, t: 124, h: 140, an: T(140, G, -1), af: T(137, G, -1), ...feet(92) }
+      const pl: Pose = { x: 102, y: 151, t: 112, h: 104, an: T(147, G, -1), af: T(144, G, -1), ln: [-68, -68], lf: [-68, -68], fn: 12, ff: 12 }
+      const load: Pose = { x: 70, y: 140, t: 130, h: 150, an: [-40, -30], af: [-42, -32], ln: T(94, G), lf: T(91, G) }
+      const air: Pose = { x: 118, y: 104, t: 150, h: 160, an: [130, 140], af: [128, 138], ln: [80, 10], lf: [76, 6] }
+      const land: Pose = { x: 150, y: 140, t: 140, h: 156, an: [80, 90], af: [78, 88], ln: T(174, G), lf: T(171, G) }
+      return { frames: [fr(sq, 320), fr(pl, 380, 80), fr(sq, 320), fr(load, 260), fr(air, 300), fr(land, 380, 150)] }
+    }
+    case 'ski': {
+      // Ski erg: arms high, then drive the handles down to the thighs with a hip hinge and a soft knee bend.
+      const top: Pose = { ...stand(112), an: [150, 160], af: [146, 156] }
+      const bottom: Pose = { x: 102, y: 122, t: 136, h: 150, an: [-4, 0], af: [-6, -2], ln: T(118, G), lf: T(115, G) }
+      return { frames: [fr(top, 600, 120), fr(bottom, 520, 160)], props: [{ k: 'ski', x: 176 }] }
+    }
+    case 'sledpull': {
+      // Facing the sled, leaning back, pulling the rope in hand over hand.
+      const a: Pose = { x: 100, y: 124, t: 202, h: 192, an: T(150, 110, -1), af: [100, 100], ln: T(140, G), lf: T(88, G), fn: 70 }
+      return { frames: [fr(a, 380), fr({ ...a, an: [100, 100], af: T(148, 112, -1) }, 380)], props: [{ k: 'sledx', x: 196, rope: 1 }] }
     }
     case 'bike': {
       const cx = 132, cy = 158, r = 13
@@ -544,11 +596,16 @@ export function cardio(o: O = {}): Move {
     }
     case 'farmer': {
       const a: Pose = { ...stand(), an: [0, 0], af: [0, 0] }
+      if (o.load === 'bag') {
+        const h: Pose = { ...a, rel: true, ...sym(HOLD.chest) }
+        return { frames: [fr({ ...h, ln: T(132, G), lf: [-14, -6], ff: 70 }, 420), fr({ ...h, ln: [-14, -6], lf: T(129, G), fn: 70 }, 420)], props: [{ k: 'bag' }] }
+      }
       return { frames: [fr({ ...a, ln: T(132, G), lf: [-14, -6], ff: 70 }, 380), fr({ ...a, ln: [-14, -6], lf: T(129, G), fn: 70 }, 380)], props: [{ k: (o.load as string) === 'kb' ? 'kb' : 'db' }] }
     }
     case 'sled': {
       const a: Pose = { x: 110, y: 126, t: 128, h: 140, an: [96, 110], af: [94, 108], ln: T(128, G), lf: [-50, -30], ff: 30 }
-      return { frames: [fr(a, 420), fr({ ...a, lf: T(125, G), ln: [-50, -30], fn: 30 }, 420)] }
+      const props: Prop[] = o.wall ? [{ k: 'wall', x: 192 }] : [{ k: 'sledx', x: 150, tall: 1 }]
+      return { frames: [fr(a, o.wall ? 300 : 420), fr({ ...a, lf: T(125, G), ln: [-50, -30], fn: 30 }, o.wall ? 300 : 420)], props }
     }
   }
   return { frames: [fr(stand(), 1000)] }
@@ -560,9 +617,24 @@ export function olympic(o: O = {}): Move {
   const floor: Pose = { x: 94, y: 134, t: 114, h: 140, an: [0, 0], af: [0, 0], ...feet() }
   const ext: Pose = { ...stand(), y: 104, ln: T(124, G - 6), lf: T(121, G - 6), fn: 60, ff: 60, an: [10, 10], af: [8, 8], p: { lift: 5 } }
   const catchFront: Pose = { x: 104, y: 128, t: 160, h: 172, rel: true, ...sym(HOLD.front), ...feet() }
+  const tool: Prop[] = [{ k: o.load === 'db' ? 'db' : o.load === 'kb' ? 'kb' : 'bb' }]
   if (kind === 'snatch') {
     const oh: Pose = { x: 100, y: 140, t: 150, h: 170, an: [190, 190], af: [188, 188], ...feet() }
-    return { frames: [fr(floor, 500, 200), fr(ext, 280), fr(oh, 300, 200), fr({ ...stand(), an: [180, 182], af: [178, 180] }, 700, 400)], props: [{ k: 'bb' }] }
+    if (o.load === 'db' || o.load === 'kb') {
+      // One arm: from between the feet to straight overhead.
+      const low: Pose = { x: 96, y: 136, t: 118, h: 140, an: [0, 0], af: [-3, 0], ...feet() }
+      return { frames: [fr(low, 500, 150), fr({ ...ext, af: [-3, 0] }, 280), fr({ ...stand(), y: 112, an: [182, 184], af: [-3, 0], ...feet() }, 700, 350)], props: tool }
+    }
+    return { frames: [fr(floor, 500, 200), fr(ext, 280), fr(oh, 300, 200), fr({ ...stand(), an: [180, 182], af: [178, 180] }, 700, 400)], props: tool }
+  }
+  if (kind === 'hang') {
+    const hang: Pose = { x: 104, y: 118, t: 150, h: 160, an: [0, 0], af: [0, 0], ...feet() }
+    return { frames: [fr({ ...stand(), an: [0, 0], af: [0, 0] }, 500, 150), fr(hang, 400, 100), fr(ext, 260), fr(catchFront, 300, 150), fr({ ...stand(), rel: true, ...sym(HOLD.front) }, 600, 400)], props: [{ k: 'bb' }] }
+  }
+  if (kind === 'jerk') {
+    const rackP: Pose = { ...stand(), rel: true, ...sym(HOLD.front) }
+    const split: Pose = { x: 118, y: 120, t: 180, h: 182, an: [180, 182], af: [178, 180], ln: T(150, G), lf: T(88, G - 4), ff: 30 }
+    return { frames: [fr(floor, 500, 200), fr(ext, 280), fr(catchFront, 300, 150), fr(rackP, 500, 200), fr({ ...rackP, y: 116 }, 240), fr(split, 300, 300), fr({ ...stand(), an: [180, 182], af: [178, 180] }, 600, 300)], props: [{ k: 'bb' }] }
   }
   if (kind === 'kbclean') {
     const sw: Pose = { x: 104, y: 124, t: 136, h: 150, an: [-20, -20], af: [-22, -22], ...feet() }

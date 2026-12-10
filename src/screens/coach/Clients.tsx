@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../../auth'
@@ -7,7 +8,9 @@ import { clientBrief, coachClients, saveBrief, sendDiet, sendWorkout, type Coach
 import { endMemberPlan, memberPlans } from '../../db/training'
 import { pickFoods } from '../../db/health'
 import { AREAS, CONDITIONS, MARKERS, allConditions, bmiBand, bmiOf, dietCare, foodOut, foodOutRules, labFlags, unsafe, workoutCare, type Brief, type Injury, type Severity } from '../../lib/coaching'
-import { KIT_PRESETS, kitTags, makeWeek, spreadDays, useLibrary, type GoalCode, type LevelCode } from '../../lib/library'
+import { GOAL_NAME, KIT_PRESETS, kitTags, makeWeek, spreadDays, useLibrary, type GoalCode, type KitId, type LevelCode } from '../../lib/library'
+import { GoalPicker } from '../../components/GoalPicker'
+import { KitPicker, useGymKit, useSaveGymKit } from '../../components/KitPicker'
 import { ageFrom, dietTargets, makeDiet, swapsFor, type Activity, type DietGoal, type DietProfile, type Eats, type Pace } from '../../lib/diet'
 import type { LibExercise } from '../../data/exercises'
 import { fmtDay, plusDays, studioToday } from '../../lib/dates'
@@ -243,7 +246,7 @@ function BriefForm({ memberId, sex, brief }: { memberId: string; sex: 'male' | '
 }
 
 // Workout studio ----------------------------------------------------------------------------------------------------------------
-const GOALS: [GoalCode, string, string][] = [['fat', 'Fat loss', 'Fat Loss'], ['muscle', 'Build muscle', 'Muscle Gain'], ['strength', 'Strength', 'Strength'], ['endurance', 'Endurance', 'Endurance'], ['general', 'General fitness', 'General Fitness']]
+const HEAVY = new Set<GoalCode>(['strength', 'powerlifting', 'olympic', 'gain'])
 function ExercisePick({ lib, part, brief, conds, onPick, onClose }: { lib: LibExercise[]; part: string | null; brief: Brief; conds: Set<string>; onPick: (e: LibExercise) => void; onClose: () => void }) {
   const [q, setQ] = useState(''); const [p, setP] = useState(part ?? ''); const [all, setAll] = useState(false)
   const parts = useMemo(() => [...new Set(lib.map((e) => e.part))].sort(), [lib])
@@ -284,7 +287,12 @@ function WorkoutStudio({ memberId, first, brief, sex }: { memberId: string; firs
   const [level, setLevel] = useState<LevelCode>(lvl0)
   const [days, setDays] = useState(3)
   const [weekdays, setWeekdays] = useState<number[]>(spreadDays(3))
-  const [kit, setKit] = useState<'gym' | 'home' | 'none'>('gym')
+  const me = useMe()
+  const { t } = useTranslation()
+  const gymKit = useGymKit()
+  const [kit, setKit] = useState<KitId[] | null>(null)
+  const kitNow = kit ?? gymKit ?? KIT_PRESETS.gym
+  const saveGym = useSaveGymKit(me.studioId, () => toast('Saved. Every workout maker now uses the gym’s equipment.'))
   const [start, setStart] = useState(today)
   const [weeks, setWeeks] = useState(4)
   const [ends, setEnds] = useState(plusDays(today, 27))
@@ -306,26 +314,30 @@ function WorkoutStudio({ memberId, first, brief, sex }: { memberId: string; firs
       day, exercise_name: e.name, library_key: e.id, body_part: e.part, exercise_type: base?.exercise_type ?? null,
       sets: base?.sets ?? 3, reps: reps != null && care.minReps ? Math.max(reps, care.minReps) : reps, time: base?.time ?? (reps == null ? e.dose.secs ?? 30 : null),
       time_unit: base?.time_unit ?? 'secs', weight_kg: null, rest_secs: Math.max(base?.rest_secs ?? 60, care.minRest ?? 0),
-      rpe: care.maxRpe ?? (goal === 'strength' ? 8 : 7), tempo: null, notes: null,
+      rpe: care.maxRpe ?? (HEAVY.has(goal) ? 8 : 7), tempo: null, notes: null, block: base?.block ?? null,
     }
   }
   const generate = () => {
     if (!lib.data) return
     const safe = lib.data.filter((e) => !unsafe(e, brief.injuries, conds))
-    const week = makeWeek(safe, goal, level, days, kitTags(KIT_PRESETS[kit]))
+    const week = makeWeek(safe, goal, level, days, kitTags(kitNow))
     setItems(week.map((p) => {
-      const e = lib.data!.find((x) => x.id === p.library_key || x.name === p.exercise_name)
+      const warmUp = p.block === 'Warm-up' || p.block === 'Cool-down'
       const it: CoachItem = { day: p.day, exercise_name: p.exercise_name, library_key: p.library_key ?? null, body_part: p.body_part ?? null, exercise_type: p.exercise_type ?? null,
         sets: p.sets ?? null, reps: p.reps ?? null, time: p.time != null ? Number(p.time) : null, time_unit: (p.time_unit ?? 'secs') as CoachItem['time_unit'],
-        weight_kg: null, rest_secs: p.rest_secs ?? null, rpe: null, tempo: null, notes: null }
-      return e && p.time_unit !== 'mins' ? { ...toItem(e, p.day, it), sets: it.sets, exercise_type: it.exercise_type } : { ...it, rpe: care.maxRpe ?? 6 }
+        weight_kg: null, rest_secs: p.rest_secs ?? null, rpe: null, tempo: null, notes: p.notes ?? null, block: p.block ?? null }
+      if (warmUp) return it
+      // The client's care: more reps and rest and a lower effort ceiling for their conditions (never shorter rests in a circuit).
+      const reps = it.reps != null && care.minReps ? Math.max(it.reps, care.minReps) : it.reps
+      const rest = it.rest_secs ? Math.max(it.rest_secs, care.minRest ?? 0) : it.rest_secs
+      return { ...it, reps, rest_secs: rest, rpe: care.maxRpe ?? (it.time_unit === 'mins' ? 6 : HEAVY.has(goal) ? 8 : 7) }
     }))
-    setName(`${GOALS.find((g) => g[0] === goal)![1]} for ${first}`)
+    setName(`${t(`own.goal.${goal}`)} for ${first}`)
   }
   const setItem = (i: number, patch: Partial<CoachItem>) => setItems((x) => x!.map((y, j) => (j === i ? { ...y, ...patch } : y)))
   const move = (i: number, d: -1 | 1) => setItems((x) => { const a = [...x!]; const j = i + d; if (j < 0 || j >= a.length || a[j].day !== a[i].day) return a; [a[i], a[j]] = [a[j], a[i]]; return a })
   const send = useMutation({
-    mutationFn: () => sendWorkout(memberId, { name: name.trim() || `Workout for ${first}`, goal: GOALS.find((g) => g[0] === goal)![2], level, weekdays, start, ends, note, instructions,
+    mutationFn: () => sendWorkout(memberId, { name: name.trim() || `Workout for ${first}`, goal: GOAL_NAME[goal], level, weekdays, start, ends, note, instructions,
       items: items!.filter((i) => i.day <= days) }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['member-plans', memberId] }); qc.invalidateQueries({ queryKey: ['coach-clients'] }); toast(`Workout sent to ${first}`); setItems(null) },
     onError: (e: Error) => toast(e.message),
@@ -346,11 +358,13 @@ function WorkoutStudio({ memberId, first, brief, sex }: { memberId: string; firs
       <section className="card flex flex-col gap-3 p-5">
         <h2 className="m-0 text-[17px] font-bold">Make the workout</h2>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          <Pick id="ws-goal" label="Goal" value={goal} onChange={(v) => setGoal((v || 'fat') as GoalCode)} options={GOALS.map((g) => [g[0], g[1]])} />
+
           <Pick id="ws-level" label="Level" value={level} onChange={(v) => setLevel((v || 'Beginner') as LevelCode)} options={[['Beginner', 'Beginner'], ['Intermediate', 'Intermediate'], ['Advanced', 'Advanced']]} />
           <Pick id="ws-days" label="Days a week" value={days} onChange={(v) => { const n = Number(v) || 3; setDays(n); setWeekdays(spreadDays(n)) }} options={[2, 3, 4, 5, 6].map((n) => [String(n), String(n)])} />
-          <Pick id="ws-kit" label="Equipment" value={kit} onChange={(v) => setKit((v || 'gym') as 'gym')} options={[['gym', 'The gym'], ['home', 'Home kit'], ['none', 'No equipment']]} />
         </div>
+        <GoalPicker value={goal} onChange={setGoal} label="Goal or training style" />
+        <div className="flex flex-col gap-1.5"><span className="text-[13px] font-semibold">Equipment {first} will have</span>
+          <KitPicker value={kitNow} gymKit={gymKit} onChange={setKit} onSaveGym={(k) => saveGym.mutate(k)} /></div>
         <fieldset className="m-0 border-0 p-0"><legend className="mb-1.5 text-[13px] font-semibold">Training days</legend>
           <div className="flex flex-wrap gap-1.5">{WD.map((w, i) => (
             <button key={w} type="button" aria-pressed={weekdays.includes(i + 1)} onClick={() => toggleDay(i + 1)}
@@ -376,15 +390,18 @@ function WorkoutStudio({ memberId, first, brief, sex }: { memberId: string; firs
                 <h3 className="m-0 text-[16px] font-bold">Day {day}{weekdays[day - 1] ? ` · ${WD[weekdays[day - 1] - 1]}` : ''}</h3>
                 <button type="button" className="btn btn-sm" onClick={() => setPicking({ day, swap: null, part: null })}><Icon name="plus" size={15} />Add</button>
               </div>
-              {items.map((it, i) => it.day !== day ? null : (
-                <div key={i} className="flex flex-col gap-2 rounded-xl border border-line p-3" data-item={it.exercise_name}>
-                  <div className="flex items-center gap-3">
+              {items.map((it, i) => it.day !== day ? null : (<Fragment key={i}>
+                {it.block && (items.slice(0, i).filter((x) => x.day === day).pop()?.block ?? null) !== it.block && <h4 className="m-0 pt-1 text-[14px] font-bold text-gold" data-block>{it.block}</h4>}
+                <div className="flex flex-col gap-2 rounded-xl border border-line p-3" data-item={it.exercise_name}>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                     {(() => { const e = lib.data?.find((x) => x.id === it.library_key); return e ? <span className="w-12 shrink-0"><MoveFigure anim={e.anim} primary={e.primary} secondary={e.secondary} crop label={e.name} /></span> : null })()}
-                    <span className="min-w-0 flex-1"><span className="block font-semibold">{it.exercise_name}</span><span className="text-[12px] text-muted">{it.body_part}</span></span>
+                    <span className="min-w-[50%] flex-1"><span className="block font-semibold">{it.exercise_name}</span><span className="text-[12px] text-muted">{it.body_part}</span></span>
+                    <span className="ms-auto flex gap-1">
                     <button type="button" className="icon-btn" aria-label={`Move ${it.exercise_name} up`} onClick={() => move(i, -1)}>↑</button>
                     <button type="button" className="icon-btn" aria-label={`Move ${it.exercise_name} down`} onClick={() => move(i, 1)}>↓</button>
                     <button type="button" className="icon-btn" aria-label={`Swap ${it.exercise_name}`} onClick={() => setPicking({ day, swap: i, part: it.body_part })}><Icon name="shuffle" size={15} /></button>
                     <button type="button" className="icon-btn" aria-label={`Remove ${it.exercise_name}`} onClick={() => setItems((x) => x!.filter((_, j) => j !== i))}><Icon name="trash" size={15} /></button>
+                    </span>
                   </div>
                   <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
                     <Num id={`s${i}`} label="Sets" value={it.sets} onChange={(v) => setItem(i, { sets: v })} />
@@ -396,8 +413,12 @@ function WorkoutStudio({ memberId, first, brief, sex }: { memberId: string; firs
                     <Num id={`e${i}`} label="Effort /10" value={it.rpe} onChange={(v) => setItem(i, { rpe: v == null ? null : Math.min(10, Math.max(1, Math.round(v))) })} />
                     <label className="flex flex-col gap-1 text-[13px] font-semibold" htmlFor={`tp${i}`}>Tempo<input id={`tp${i}`} className="input" value={it.tempo ?? ''} maxLength={12} placeholder="3-1-1-0" onChange={(e) => setItem(i, { tempo: e.target.value || null })} /></label>
                   </div>
-                  <input className="input" value={it.notes ?? ''} maxLength={300} placeholder="Your cue for this exercise (optional)" aria-label={`Cue for ${it.exercise_name}`} onChange={(e) => setItem(i, { notes: e.target.value || null })} />
+                  <div className="grid gap-2 sm:grid-cols-[1fr_2fr]">
+                    <input className="input" value={it.block ?? ''} maxLength={80} placeholder="Part (e.g. Strength)" aria-label={`Part of the session for ${it.exercise_name}`} onChange={(e) => setItem(i, { block: e.target.value || null })} />
+                    <input className="input" value={it.notes ?? ''} maxLength={300} placeholder="Your cue for this exercise (optional)" aria-label={`Cue for ${it.exercise_name}`} onChange={(e) => setItem(i, { notes: e.target.value || null })} />
+                  </div>
                 </div>
+              </Fragment>
               ))}
             </section>
           ))}
@@ -415,8 +436,8 @@ function WorkoutStudio({ memberId, first, brief, sex }: { memberId: string; firs
         {picking && lib.data && <ExercisePick lib={lib.data} part={picking.part} brief={brief} conds={conds} onClose={() => setPicking(null)} onPick={(e) => {
           setItems((x) => {
             const a = [...(x ?? [])]
-            if (picking.swap != null) a[picking.swap] = { ...toItem(e, picking.day, { sets: a[picking.swap].sets, rest_secs: a[picking.swap].rest_secs }), notes: a[picking.swap].notes }
-            else { const last = a.map((y) => y.day).lastIndexOf(picking.day); a.splice(last + 1 || a.length, 0, toItem(e, picking.day)) }
+            if (picking.swap != null) a[picking.swap] = { ...toItem(e, picking.day, { sets: a[picking.swap].sets, rest_secs: a[picking.swap].rest_secs, block: a[picking.swap].block }), notes: a[picking.swap].notes }
+            else { const last = a.map((y) => y.day).lastIndexOf(picking.day); a.splice(last + 1 || a.length, 0, toItem(e, picking.day, { block: last >= 0 ? a[last].block : null })) }
             return a
           })
           setPicking(null)

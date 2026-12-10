@@ -118,7 +118,7 @@ with sync_playwright() as p:
     cta.get_by_role("button").click()
     b = page.locator("[data-workout-builder]")
     expect(b).to_be_visible()
-    b.get_by_role("button", name="Build muscle").click()
+    b.locator("[data-goal-select]").select_option("muscle")
     expect(b).to_contain_text("4 sets of 10")
     b.get_by_role("button", name="4 days").click()
     days = {1: "Mon", 2: "Tue", 3: "Wed", 4: "Thu", 5: "Fri", 6: "Sat", 7: "Sun"}

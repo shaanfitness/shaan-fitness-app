@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -203,11 +203,12 @@ function WorkoutToday({ memberId, planId, weekdays, pdf, covered }: { memberId: 
       {!isToday && list.length > 0 && <p className="m-0 text-[13px] text-muted">{t('plan.onlyToday')}</p>}
       {list.length === 0 ? <Empty text={t('plan.rest')} /> : (
         <ul className="m-0 flex list-none flex-col gap-2 p-0">
-          {list.map((i) => {
+          {list.map((i, k) => {
             const on = done(i)
-            const what = [i.sets ? t('plan.sets', { n: i.sets }) : '', i.reps ? t('plan.reps', { n: i.reps }) : '', i.time ? `${Number(i.time)} ${i.time_unit}` : '', i.weight_kg ? `${Number(i.weight_kg)} kg` : ''].filter(Boolean).join(' × ')
-            return (
-              <li key={i.id} className={`card flex items-center gap-3 p-3 ${on ? 'opacity-70' : ''}`}>
+            const what = [i.sets ? t('plan.sets', { n: i.sets, count: i.sets }) : '', i.reps ? t('plan.reps', { n: i.reps }) : '', i.time ? `${Number(i.time)} ${i.time_unit}` : '', i.weight_kg ? `${Number(i.weight_kg)} kg` : ''].filter(Boolean).join(' × ')
+            return (<Fragment key={i.id}>
+              {i.block && i.block !== list[k - 1]?.block && <li className="px-1 pt-2 text-[14px] font-bold text-gold" data-plan-block>{i.block}</li>}
+              <li className={`card flex items-center gap-3 p-3 ${on ? 'opacity-70' : ''}`}>
                 <input type="checkbox" className="check shrink-0" aria-label={`${t('plan.markDone')}: ${i.exercise_name}`} checked={on} disabled={!isToday || i.id in optimistic}
                   onChange={(e) => tick.mutate({ item: i, done: e.target.checked })} />
                 {(() => { const ex = findExercise(lib.data, i.library_key, i.exercise_name); return ex ? (
@@ -227,7 +228,7 @@ function WorkoutToday({ memberId, planId, weekdays, pdf, covered }: { memberId: 
                   </button>
                 )}
               </li>
-            )
+            </Fragment>)
           })}
         </ul>
       )}

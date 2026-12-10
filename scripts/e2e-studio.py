@@ -112,7 +112,7 @@ def run(p):
     expect(left).to_contain_text("Left out for Rohit", timeout=30000)
     left.locator("summary").click()
     expect(left).to_contain_text("knee")
-    page.select_option("#ws-goal", "fat")
+    page.locator("[data-workout-studio] [data-goal-select]").select_option("fat")
     page.select_option("#ws-days", "3")
     page.select_option("#ws-weeks", "4")
     ends = page.locator("#ws-ends").input_value()

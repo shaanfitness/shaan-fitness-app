@@ -612,6 +612,96 @@ E("bridge-pose", "Bridge pose", "yoga", "Glutes", ["glutes"], ["hamstrings", "ch
   ["Lie on your back, knees bent, feet flat.", "Lift your hips and roll your shoulders underneath you.", "Hold, breathing evenly, then roll down slowly."],
   ["Knees point forward.", "Press through your feet."], ["Knees falling out.", "Turning the head."], dose=SECS(30))
 
+# ---------------------------------------------------------------------------------------------- Hybrid, Hyrox, CrossFit, more
+E("run", "Run", "cardio", "Cardio", ["cardio", "quads"], ["calves", "hamstrings", "glutes"], ["run"], B, ("cardio", {"kind": "run", "outdoor": True}),
+  ["Start at an easy pace you could talk at.", "Land softly under your hips with short, quick steps.", "Arms swing forward and back, not across your body."],
+  ["Tall posture, eyes ahead.", "For intervals, go hard on the work part and easy on the rest."], ["Overstriding: landing far in front on the heel.", "Starting too fast."],
+  dose=SECS(600), alias=["Running", "Outdoor run", "Jog", "Run 1 km", "1 km run"])
+E("sprint", "Sprint", "hiit", "Cardio", ["cardio", "quads", "glutes"], ["hamstrings", "calves"], ["run"], I, ("cardio", {"kind": "run", "outdoor": True, "fast": True}),
+  ["Warm up well first.", "Lean slightly forward and drive your knees and arms hard.", "Run fast for the set time or distance, then walk back to recover."],
+  ["Stay on the balls of your feet.", "Fast, relaxed face and hands."], ["Sprinting without a warm-up.", "Reaching with the feet."],
+  dose=SECS(20), alias=["Sprints", "Shuttle run", "Shuttle sprint"])
+E("brisk-walk", "Brisk walk", "cardio", "Cardio", ["cardio"], ["calves", "glutes", "quads"], [], B, ("cardio", {"kind": "run", "outdoor": True, "walk": True}),
+  ["Walk at a pace that makes you breathe a little faster.", "Swing your arms and push off your back foot.", "Keep going for the full time."],
+  ["You should be able to talk, but not sing.", "Comfortable shoes."], ["Strolling too slowly to raise the heart rate.", "Hunching over a phone."],
+  dose=SECS(1200), alias=["Walk", "Walking", "Brisk walking"])
+E("ski-erg", "SkiErg", "cardio", "Cardio", ["cardio", "lats", "triceps"], ["abs", "shoulders", "glutes"], ["skierg"], I, ("cardio", {"kind": "ski"}),
+  ["Stand tall facing the machine, a handle in each hand, arms high.", "Pull the handles down past your hips, hinging at the hips and bending the knees a little.",
+   "Let the arms rise again as you stand back up, and repeat in a steady rhythm."],
+  ["The power comes from the hips and lats, not just the arms.", "Breathe out on each pull."], ["Squatting deep instead of hinging.", "Pulling only with the arms."],
+  dose=SECS(300), alias=["Ski erg", "Ski", "Ski ergometer"])
+E("air-bike", "Air bike", "hiit", "Cardio", ["cardio", "quads"], ["shoulders", "back", "glutes"], ["air_bike"], I, ("cardio", {"kind": "bike"}),
+  ["Set the seat so your leg is nearly straight at the bottom.", "Push and pull the handles while you pedal.", "The harder you go, the harder it gets."],
+  ["Great for short hard intervals.", "Count calories or watts for each round."], ["Seat too low.", "Using only the legs."],
+  dose=SECS(600), alias=["Assault bike", "Echo bike", "Fan bike", "Air bike calories"])
+E("sled-pull", "Sled pull", "hiit", "Back", ["back", "hamstrings", "glutes"], ["biceps", "forearms", "cardio"], ["sled"], I, ("cardio", {"kind": "sledpull"}),
+  ["Face the sled holding the rope, feet braced, leaning back a little.", "Pull the rope in hand over hand, keeping your back straight.",
+   "When the sled reaches you, walk back and go again."],
+  ["Sit back into your legs and use your whole body.", "Keep the rope moving."], ["Rounding the back.", "Pulling only with the arms."], alias=["Rope sled pull"])
+E("burpee-broad-jump", "Burpee broad jump", "hiit", "Full Body", ["cardio", "quads", "chest"], ["glutes", "shoulders"], [], I, ("cardio", {"kind": "burpeebroad"}),
+  ["Do a burpee: chest to the floor, then feet back under you.", "From the squat, jump forward as far as you can with both feet.", "Land softly and go straight into the next burpee."],
+  ["Steady rhythm beats big jumps you can't keep up.", "Land with soft knees."], ["Landing with straight legs.", "Jumping before the feet are under you."],
+  alias=["Burpee broad jumps"])
+E("sandbag-lunge", "Sandbag walking lunge", "strength", "Quadriceps", ["quads", "glutes"], ["hamstrings", "abs"], ["sandbag"], I, ("lunge", {"kind": "walking", "load": "bag"}),
+  ["Rest a sandbag across your shoulders behind your neck.", "Step forward and lower until the back knee nearly touches the floor.", "Push up and step straight into the next lunge."],
+  ["Chest up, stomach tight.", "Front knee follows your toes."], ["Short steps.", "Back knee slamming the floor."], alias=["Sandbag lunges", "Sandbag lunge"])
+E("double-under", "Double-under", "cardio", "Cardio", ["cardio", "calves"], ["shoulders", "forearms"], ["jump_rope"], A, ("cardio", {"kind": "skip", "fast": True}),
+  ["Jump a little higher than for normal skipping.", "Spin the rope fast with the wrists so it passes twice under your feet per jump.", "Stay relaxed and keep your elbows close."],
+  ["Practise single-double-single first.", "Wrists, not arms."], ["Bending the knees to buy time.", "Arms flying out."], dose=SECS(30), alias=["Double unders", "DU"])
+E("toes-to-bar", "Toes-to-bar", "core", "Abs", ["abs", "hipflexors"], ["lats", "forearms"], ["pullup_bar"], A, ("pullUp", {"kind": "toes"}),
+  ["Hang from a bar, hands shoulder-width.", "Press the bar down and swing your legs up until your toes touch it.", "Lower with control and repeat."],
+  ["Hanging knee raises first if this is too hard.", "Keep the arms straight."], ["Big swings with no control.", "Letting go too early when tired."], alias=["T2B"])
+E("devil-press", "Dumbbell devil press", "hiit", "Full Body", ["shoulders", "glutes", "cardio"], ["chest", "hamstrings"], ["dumbbell"], A, ("cardio", {"kind": "burpee", "load": "db"}),
+  ["Hands on two dumbbells, do a burpee down to the floor.", "Jump your feet in, hinge with a flat back.", "Swing the dumbbells from between your legs straight overhead in one move."],
+  ["Hips do the work.", "Light dumbbells until it flows."], ["Rounding the back on the swing.", "Pressing with the arms only."], alias=["Devil press"])
+E("dumbbell-snatch", "Dumbbell snatch", "olympic", "Full Body", ["glutes", "shoulders", "hamstrings"], ["traps", "abs"], ["dumbbell"], I, ("olympic", {"kind": "snatch", "load": "db"}),
+  ["Dumbbell between your feet, hinge down and grip it with one hand.", "Drive up through the legs and hips, pulling the dumbbell close to your body.",
+   "Punch it straight overhead in one move and stand tall. Lower and switch hands."],
+  ["Jump, then punch.", "Arm straight and locked at the top."], ["Pressing it up slowly.", "Rounding the back at the bottom."], alias=["DB snatch", "Alternating dumbbell snatch"])
+E("kettlebell-snatch", "Kettlebell snatch", "kettlebell", "Full Body", ["glutes", "shoulders"], ["hamstrings", "forearms"], ["kettlebell"], A, ("olympic", {"kind": "snatch", "load": "kb"}),
+  ["Swing the kettlebell back between your legs with one hand.", "Drive the hips forward and guide it up close to your body.", "Punch your hand through so it lands softly overhead, arm locked."],
+  ["Learn swings and cleans first.", "Loose grip, punch at the top."], ["Bell banging the wrist.", "Using the arm instead of the hips."], alias=["KB snatch"])
+E("hang-power-clean", "Hang power clean", "olympic", "Full Body", ["glutes", "hamstrings", "traps"], ["quads", "shoulders"], ["barbell"], I, ("olympic", {"kind": "hang"}),
+  ["Stand with the bar at your thighs, hands just outside your legs.", "Hinge until the bar is above your knees.",
+   "Jump with the hips, shrug, and pull yourself under the bar to catch it on your shoulders, elbows high."],
+  ["Bar stays close.", "Fast elbows."], ["Curling the bar up with the arms.", "Catching it with low elbows."], alias=["Hang clean"])
+E("clean-and-jerk", "Clean and jerk", "olympic", "Full Body", ["glutes", "quads", "shoulders"], ["traps", "triceps", "abs"], ["barbell"], A, ("olympic", {"kind": "jerk"}),
+  ["Clean the bar from the floor to your shoulders.", "Stand tall, dip a little at the knees, then drive the bar up.", "Split your feet as you push under it, arms locked, then bring the feet together."],
+  ["Learn it with a coach and a light bar.", "Dip straight down, not forward."], ["Pressing out the jerk slowly.", "Leaning back in the dip."], alias=["Clean & jerk"])
+E("overhead-squat", "Overhead squat", "strength", "Quadriceps", ["quads", "glutes", "shoulders"], ["abs", "lowerback"], ["barbell"], A, ("squat", {"arms": "up", "load": "bb"}),
+  ["Hold a bar overhead with a wide grip, arms locked.", "Squat down keeping the bar over the middle of your feet.", "Stand back up, arms straight the whole time."],
+  ["Start with a PVC pipe or empty bar.", "Push up into the bar."], ["Bar drifting forward.", "Elbows bending."], alias=["OHS"])
+E("dumbbell-thruster", "Dumbbell thruster", "hiit", "Full Body", ["quads", "shoulders"], ["glutes", "triceps", "cardio"], ["dumbbell"], I, ("press", {"thruster": True, "load": "db"}),
+  ["Hold dumbbells at your shoulders.", "Squat down, then drive up hard.", "Use that drive to press the dumbbells overhead. Lower them to your shoulders as you squat again."],
+  ["One smooth move.", "Elbows up in the squat."], ["Pausing between squat and press.", "Half squats."], alias=["DB thruster"])
+E("kettlebell-farmers-carry", "Kettlebell farmer's carry", "strength", "Full Body", ["forearms", "traps"], ["abs", "glutes"], ["kettlebell"], B, ("cardio", {"kind": "farmer", "load": "kb"}),
+  ["Pick up a kettlebell in each hand.", "Stand tall, shoulders back and down.", "Walk with short, quick steps for the distance or time."],
+  ["Squeeze the handles hard.", "Don't let them swing."], ["Leaning to one side.", "Shrugging up."], alias=["Kettlebell carry", "Farmers carry"])
+E("sandbag-carry", "Sandbag bear-hug carry", "strength", "Full Body", ["abs", "back", "forearms"], ["glutes", "quads"], ["sandbag"], I, ("cardio", {"kind": "farmer", "load": "bag"}),
+  ["Squat down and hug the sandbag to your chest.", "Stand up tall and lock your arms around it.", "Walk for the distance or time."],
+  ["Breathe into a tight stomach.", "Short steps."], ["Rounding the back to lift it.", "Holding the breath the whole way."], alias=["Bear-hug carry", "Sandbag carry"])
+E("ring-row", "Ring or TRX row", "bodyweight", "Back", ["back", "lats"], ["biceps", "abs"], ["rings"], B, ("row", {"kind": "inverted", "straps": True}),
+  ["Hold the rings or straps and walk your feet forward, body straight.", "Pull your chest to your hands, squeezing the shoulder blades.", "Lower with control."],
+  ["The more upright, the easier.", "Body stays in one line."], ["Hips sagging.", "Shrugging."], alias=["TRX row", "Suspension row", "Ring row"])
+E("ring-dip", "Ring dip", "bodyweight", "Triceps", ["triceps", "chest"], ["shoulders", "abs"], ["rings"], A, ("dip", {"straps": True}),
+  ["Support yourself on the rings, arms straight, rings by your sides.", "Lower until your shoulders are just below your elbows.", "Press back up and turn the rings out at the top."],
+  ["Bar dips first.", "Keep the rings close."], ["Rings drifting wide.", "Going too deep too soon."])
+E("pistol-squat", "Pistol squat", "bodyweight", "Quadriceps", ["quads", "glutes"], ["abs", "calves"], [], A, ("squat", {"pistol": True}),
+  ["Stand on one leg, the other held out in front.", "Squat down on the standing leg, arms forward to balance.", "Stand back up without the other foot touching down."],
+  ["Hold a doorframe or sit to a box to learn it.", "Heel stays down."], ["Knee caving in.", "Dropping to the bottom with no control."], alias=["Single-leg squat"])
+E("band-straight-arm-pulldown", "Band straight-arm pulldown", "strength", "Back", ["lats"], ["triceps", "abs"], ["band"], B, ("pullUp", {"kind": "straightarm", "band": True}),
+  ["Anchor a band high and hold it with straight arms in front of you.", "Pull it down to your thighs, arms straight.", "Let it rise slowly and repeat."],
+  ["Stand tall with a slight lean.", "Feel it in the lats, under the armpits."], ["Bending the elbows.", "Arching the back."], alias=["Band pulldown"])
+E("wall-drive", "Wall drive", "hiit", "Full Body", ["quads", "glutes", "calves"], ["shoulders", "cardio"], [], B, ("cardio", {"kind": "sled", "wall": True}),
+  ["Lean into a wall with straight arms, body at an angle.", "Drive your knees up fast, one after the other, like pushing a sled.", "Keep the body straight and push for the time."],
+  ["A sled push drill with no sled.", "Drive through the balls of the feet."], ["Hips piking up.", "Standing too upright."], dose=SECS(30), alias=["Sled push drill", "Wall run"])
+E("kettlebell-deadlift", "Kettlebell deadlift", "kettlebell", "Hamstrings", ["hamstrings", "glutes"], ["lowerback", "forearms"], ["kettlebell"], B, ("hinge", {"load": "kb"}),
+  ["Stand with the kettlebell between your feet.", "Push your hips back, flat back, and grip the handle.", "Stand up tall by driving your hips forward, then lower it the same way."],
+  ["Hips back, not knees forward.", "Lats tight."], ["Rounding the back.", "Squatting it up."], alias=["KB deadlift"])
+E("sit-to-stand", "Sit-to-stand", "bodyweight", "Quadriceps", ["quads", "glutes"], ["abs"], ["bench"], B, ("squat", {"chair": True}),
+  ["Sit near the front of a sturdy chair, feet flat.", "Lean forward a little and stand up without using your hands.", "Sit back down slowly."],
+  ["Use your hands only if you need to.", "Stand all the way up."], ["Dropping into the chair.", "Knees caving in."], alias=["Chair stand", "Chair squat"])
+
 for e in LIB:
     assert e["type"] in {"strength", "bodyweight", "cardio", "hiit", "plyometric", "core", "mobility", "stretch", "yoga", "olympic", "kettlebell", "machine"}, e["id"]
 ids = [e["id"] for e in LIB]

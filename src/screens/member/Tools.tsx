@@ -322,7 +322,7 @@ function FreePlanView({ kind, plan, current, onDone }: { kind: Kind; plan: Publi
                 <h3 className="m-0 mb-1 text-[14px] font-bold">{t('free.day', { n: day })}</h3>
                 {!items.length ? <p className="m-0 text-[13px] text-muted">{t('plan.rest')}</p> : (
                   <ul className="m-0 list-none p-0 text-[13px]">
-                    {items.map((x) => <li key={x.id} className="py-0.5">{x.exercise_name}<span className="text-muted">{[x.sets ? ` · ${t('plan.sets', { n: x.sets })}` : '', x.reps ? ` × ${x.reps}` : '', x.time ? ` · ${Number(x.time)} ${x.time_unit}` : ''].join('')}</span></li>)}
+                    {items.map((x) => <li key={x.id} className="py-0.5">{x.exercise_name}<span className="text-muted">{[x.sets ? ` · ${t('plan.sets', { n: x.sets, count: x.sets })}` : '', x.reps ? ` × ${x.reps}` : '', x.time ? ` · ${Number(x.time)} ${x.time_unit}` : ''].join('')}</span></li>)}
                   </ul>
                 )}
               </section>

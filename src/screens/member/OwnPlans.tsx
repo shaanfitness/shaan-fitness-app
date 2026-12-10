@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import type { LibExercise } from '../../data/exercises'
@@ -6,10 +6,11 @@ import {
   GOAL_NAME, goalCode, myMuscleWeek, saveMyWorkout,
   type GoalCode, type LevelCode, type OwnWorkout, type OwnWorkoutItem,
 } from '../../db/ownPlans'
-import { DOSE, canDo, findExercise, kitTags, makeWeek, planItem, plannedSets, saveKit, savedKit, spreadDays, useLibrary, type KitId } from '../../lib/library'
+import { canDo, findExercise, kitTags, makeWeek, planItem, plannedSets, saveKit, savedKit, spreadDays, useLibrary, type KitId } from '../../lib/library'
 import { MoveFigure } from '../../components/MoveFigure'
 import { ExerciseSheet } from '../../components/ExerciseSheet'
-import { KitPicker } from '../../components/KitPicker'
+import { KitPicker, useGymKit } from '../../components/KitPicker'
+import { GoalPicker } from '../../components/GoalPicker'
 import { Notice, TextInput } from '../../components/controls'
 import { Icon, Loading } from '../../components/ui'
 import { haptic } from '../../lib/haptics'
@@ -17,7 +18,6 @@ import { haptic } from '../../lib/haptics'
 // Member app › Plan: the client's own workout plan (goal, level, days → a week made for them, then theirs to change) and
 // the week's sets by muscle. The diet maker is in DietMaker.tsx.
 
-const GOALS: GoalCode[] = ['fat', 'muscle', 'strength', 'endurance', 'general']
 const LEVELS: LevelCode[] = ['Beginner', 'Intermediate', 'Advanced']
 const WD = ['wd1', 'wd2', 'wd3', 'wd4', 'wd5', 'wd6', 'wd7']
 const num = (v: string) => (v.trim() === '' || Number.isNaN(Number(v)) ? null : Number(v))
@@ -114,7 +114,8 @@ export function WorkoutBuilder({ initial, onDone }: { initial: OwnWorkout | null
   const qc = useQueryClient()
   const lib = useLibrary()
   const library = lib.data ?? []
-  const [kit, setKit] = useState<KitId[]>(savedKit)
+  const gymKit = useGymKit()
+  const [kit, setKit] = useState<KitId[]>(() => savedKit(gymKit ?? undefined))
   const [how, setHow] = useState<LibExercise | null>(null)
   const [goal, setGoal] = useState<GoalCode>(goalCode(initial?.goal))
   const [level, setLevel] = useState<LevelCode>((initial?.level as LevelCode) || 'Intermediate')
@@ -149,14 +150,9 @@ export function WorkoutBuilder({ initial, onDone }: { initial: OwnWorkout | null
     const out = [...xs]; [out[idx], out[j]] = [out[j], out[idx]]; return out
   })
   if (lib.isLoading) return <Loading />
-  const dose = DOSE[goal]
   return (
     <div className="flex flex-col gap-5" data-workout-builder>
-      <section className="flex flex-col gap-2">
-        <h3 className="m-0 text-[14px] font-bold">{t('own.goalQ')}</h3>
-        <Pills items={GOALS.map((g) => ({ v: g, label: t(`own.goal.${g}`) }))} value={goal} onChange={setGoal} label={t('own.goalQ')} />
-        <p className="m-0 text-[12px] text-muted">{t(`own.goalHow.${goal}`, { sets: dose.sets, reps: dose.reps, rest: dose.rest, cardio: dose.cardio })}</p>
-      </section>
+      <GoalPicker value={goal} onChange={setGoal} />
       <section className="flex flex-col gap-2">
         <h3 className="m-0 text-[14px] font-bold">{t('own.levelQ')}</h3>
         <Pills items={LEVELS.map((l) => ({ v: l, label: t(`own.level.${l}`) }))} value={level} onChange={setLevel} label={t('own.levelQ')} />
@@ -168,7 +164,7 @@ export function WorkoutBuilder({ initial, onDone }: { initial: OwnWorkout | null
       </section>
       <section className="flex flex-col gap-2">
         <h3 className="m-0 text-[14px] font-bold">{t('kit.title')}</h3>
-        <KitPicker value={kit} onChange={(v) => { setKit(v); saveKit(v) }} />
+        <KitPicker value={kit} gymKit={gymKit} onChange={(v) => { setKit(v); saveKit(v) }} />
       </section>
       <button type="button" className="btn-gold" onClick={make} disabled={library.length === 0} data-make-plan>
         <Icon name="sparkle" size={18} />{items.length ? t('own.remake') : t('own.make')}
@@ -188,13 +184,15 @@ export function WorkoutBuilder({ initial, onDone }: { initial: OwnWorkout | null
             })}
           </div>
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
-            {list.map(({ it, idx }, k) => (
-              <li key={idx} className="card flex flex-col gap-2.5 p-3.5" data-own-item>
+            {list.map(({ it, idx }, k) => (<Fragment key={idx}>
+              {it.block && it.block !== list[k - 1]?.it.block && <li className="px-1 pt-1 text-[13px] font-bold text-gold" data-own-block>{it.block}</li>}
+              <li className="card flex flex-col gap-2.5 p-3.5" data-own-item>
                 <div className="flex items-start justify-between gap-2">
                   {(() => { const ex = findExercise(library, it.library_key, it.exercise_name); return ex ? <button type="button" className="w-14 shrink-0" onClick={() => setHow(ex)} aria-label={t('lib.howFor', { name: ex.name })}><MoveFigure anim={ex.anim} primary={ex.primary} secondary={ex.secondary} at={0.5} crop label={ex.name} /></button> : null })()}
                   <div className="min-w-0 flex-1">
                     <div className="text-[15px] font-semibold">{it.exercise_name}</div>
                     <div className="text-[12px] text-muted">{it.body_part ? t(`part.${it.body_part}`, { defaultValue: it.body_part }) : ''}</div>
+                    {it.notes && <div className="text-[12px] text-ink-soft">{it.notes}</div>}
                   </div>
                   <div className="flex shrink-0 gap-1">
                     <button type="button" className="icon-btn" aria-label={t('own.up')} disabled={k === 0} onClick={() => move(idx, -1)}><Icon name="chevronLeft" size={16} className="rotate-90" /></button>
@@ -203,8 +201,12 @@ export function WorkoutBuilder({ initial, onDone }: { initial: OwnWorkout | null
                   </div>
                 </div>
                 {it.time != null && !it.reps ? (
-                  <label className="flex items-center gap-2 text-[13px] text-muted">{t('own.minutes')}
-                    <TextInput small inputMode="numeric" className="w-20" value={String(it.time ?? '')} onChange={(v) => edit(idx, { time: num(v), time_unit: 'mins' })} ariaLabel={t('own.minutes')} /></label>
+                  <div className="grid grid-cols-3 gap-2">
+                    <label className="flex flex-col gap-1 text-[11px] font-semibold text-muted">{t('own.sets')}
+                      <TextInput small inputMode="numeric" value={it.sets == null ? '' : String(it.sets)} onChange={(v) => edit(idx, { sets: num(v) })} ariaLabel={`${it.exercise_name} ${t('own.sets')}`} /></label>
+                    <label className="flex flex-col gap-1 text-[11px] font-semibold text-muted">{it.time_unit === 'mins' ? t('own.minutes') : t('own.seconds')}
+                      <TextInput small inputMode="numeric" value={String(it.time ?? '')} onChange={(v) => edit(idx, { time: num(v) })} ariaLabel={`${it.exercise_name} ${it.time_unit === 'mins' ? t('own.minutes') : t('own.seconds')}`} /></label>
+                  </div>
                 ) : (
                   <div className="grid grid-cols-3 gap-2">
                     {([['sets', t('own.sets')], ['reps', t('own.reps')], ['weight_kg', t('own.kg')]] as const).map(([k2, label]) => (
@@ -215,7 +217,7 @@ export function WorkoutBuilder({ initial, onDone }: { initial: OwnWorkout | null
                   </div>
                 )}
               </li>
-            ))}
+            </Fragment>))}
           </ul>
           {picking ? <ExercisePicker library={library} kit={kit} onClose={() => setPicking(false)} onPick={(e) => setItems((xs) => [...xs, planItem(e, day, goal, level)])} />
             : <button type="button" className="btn self-start" onClick={() => setPicking(true)}><Icon name="plus" size={18} />{t('own.addExercise')}</button>}
