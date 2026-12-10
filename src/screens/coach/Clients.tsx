@@ -528,12 +528,14 @@ function DietStudio({ memberId, first, brief, sex, age, kg, cm }: { memberId: st
             <section key={meal} className="card flex flex-col gap-2 p-4" data-meal={meal}>
               <h3 className="m-0 text-[15px] font-bold">{meal}{shown.find(({ r }) => r.meal === meal)?.r.meal_time ? <span className="font-normal text-muted"> · {shown.find(({ r }) => r.meal === meal)!.r.meal_time!.slice(0, 5)}</span> : null}</h3>
               {shown.filter(({ r }) => r.meal === meal).map(({ r, i }) => (
-                <div key={i} className="flex flex-wrap items-center gap-2 border-b border-line-soft pb-2 last:border-0">
-                  <span className="min-w-0 flex-1"><span className="block text-[14px] font-semibold">{r.item_name}</span><span className="text-[12px] text-muted">{Math.round(r.calories)} kcal · P {r.protein} · C {r.carbs} · F {r.fats}</span></span>
-                  <input className="input h-10 w-20 text-center" inputMode="decimal" value={r.quantity ?? ''} aria-label={`Amount of ${r.item_name}`} onChange={(e) => qty(i, Number(e.target.value) || null)} />
-                  <span className="text-[12px] text-muted">{r.unit}</span>
-                  <button type="button" className="icon-btn" aria-label={`Swap ${r.item_name}`} onClick={() => setSwap(i)}><Icon name="shuffle" size={15} /></button>
-                  <button type="button" className="icon-btn" aria-label={`Remove ${r.item_name}`} onClick={() => setRows((x) => x!.filter((_, j) => j !== i))}><Icon name="trash" size={15} /></button>
+                <div key={i} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line-soft pb-2 last:border-0">
+                  <span className="min-w-[60%] flex-1"><span className="block text-[14px] font-semibold">{r.item_name}</span><span className="text-[12px] text-muted">{Math.round(r.calories)} kcal · protein {r.protein} g · carbs {r.carbs} g · fats {r.fats} g</span></span>
+                  <span className="ms-auto flex items-center gap-2">
+                    <input className="input h-10 w-20 text-center" inputMode="decimal" value={r.quantity ?? ''} aria-label={`Amount of ${r.item_name}`} onChange={(e) => qty(i, Number(e.target.value) || null)} />
+                    <span className="w-12 text-[12px] text-muted">{r.unit}</span>
+                    <button type="button" className="icon-btn" aria-label={`Swap ${r.item_name}`} onClick={() => setSwap(i)}><Icon name="shuffle" size={15} /></button>
+                    <button type="button" className="icon-btn" aria-label={`Remove ${r.item_name}`} onClick={() => setRows((x) => x!.filter((_, j) => j !== i))}><Icon name="trash" size={15} /></button>
+                  </span>
                 </div>
               ))}
             </section>
