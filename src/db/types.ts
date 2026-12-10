@@ -92,6 +92,8 @@ export interface Plan {
   appointment_type: string | null
   tier: string | null
   includes_personal_coach: boolean
+  /** What it gives in the member app (part 51): Premium, or Coaching; null for Basic. */
+  app_level?: 'premium' | 'coaching' | null
   includes_doctor: boolean
   description: string | null
   faqs: string | null

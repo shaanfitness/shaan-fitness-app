@@ -14,6 +14,9 @@ import { GoalPicker } from '../../components/GoalPicker'
 import { Notice, TextInput } from '../../components/controls'
 import { Icon, Loading } from '../../components/ui'
 import { haptic } from '../../lib/haptics'
+import { safeLibrary, withCare } from '../../lib/coaching'
+import { fallbackGoal } from '../../lib/health'
+import { TierBadge, useMakerRules } from '../../components/Tier'
 
 // Member app › Plan: the client's own workout plan (goal, level, days → a week made for them, then theirs to change) and
 // the week's sets by muscle. The diet maker is in DietMaker.tsx.
@@ -113,11 +116,15 @@ export function WorkoutBuilder({ initial, onDone }: { initial: OwnWorkout | null
   const { t } = useTranslation()
   const qc = useQueryClient()
   const lib = useLibrary()
-  const library = lib.data ?? []
+  const rules = useMakerRules()
+  // Their health check leaves out moves that aren't safe for them, on every level (part 51).
+  const library = useMemo(() => safeLibrary(lib.data ?? [], rules.injuries, rules.conds), [lib.data, rules.injuries, rules.conds])
+  const leftOut = (lib.data?.length ?? 0) - library.length
   const gymKit = useGymKit()
   const [kit, setKit] = useState<KitId[]>(() => savedKit(gymKit ?? undefined))
   const [how, setHow] = useState<LibExercise | null>(null)
-  const [goal, setGoal] = useState<GoalCode>(goalCode(initial?.goal))
+  const [goal0, setGoal] = useState<GoalCode>(goalCode(initial?.goal))
+  const goal = fallbackGoal(goal0, rules.locked.get(goal0))
   const [level, setLevel] = useState<LevelCode>((initial?.level as LevelCode) || 'Intermediate')
   const [days, setDays] = useState<number[]>(initial?.weekdays?.length ? initial.weekdays : [1, 3, 5])
   const [name, setName] = useState(initial?.name ?? '')
@@ -136,7 +143,7 @@ export function WorkoutBuilder({ initial, onDone }: { initial: OwnWorkout | null
     onError: (e: Error) => { haptic('error'); setErr(e.message) },
   })
   const make = () => {
-    const made = makeWeek(library, goal, level, n, kitTags(kit))
+    const made = makeWeek(library, goal, level, n, kitTags(kit)).map((it) => withCare(it, rules.care))
     setItems(made); setDay(1); haptic('success')
   }
   const toggleDay = (d: number) => setDays((x) => (x.includes(d) ? (x.length > 1 ? x.filter((y) => y !== d) : x) : x.length >= 6 ? x : [...x, d].sort()))
@@ -149,10 +156,12 @@ export function WorkoutBuilder({ initial, onDone }: { initial: OwnWorkout | null
     if (j === undefined) return xs
     const out = [...xs]; [out[idx], out[j]] = [out[j], out[idx]]; return out
   })
-  if (lib.isLoading) return <Loading />
+  if (lib.isLoading || rules.loading) return <Loading />
   return (
-    <div className="flex flex-col gap-5" data-workout-builder>
-      <GoalPicker value={goal} onChange={setGoal} />
+    <div className="flex flex-col gap-5" data-workout-builder data-tier={rules.tier}>
+      {!rules.premium && <p className="m-0 flex items-center gap-2 text-[12px] text-muted" data-general-plan><TierBadge tier={rules.tier} />{t('up.generalNote')}</p>}
+      <GoalPicker value={goal} onChange={setGoal} locked={rules.locked} />
+      {leftOut > 0 && <Notice>{t('up.safeNote', { count: leftOut })}{rules.care.notes.length > 0 && <span className="mt-1 block text-[12px]">{rules.care.notes[0]}</span>}</Notice>}
       <section className="flex flex-col gap-2">
         <h3 className="m-0 text-[14px] font-bold">{t('own.levelQ')}</h3>
         <Pills items={LEVELS.map((l) => ({ v: l, label: t(`own.level.${l}`) }))} value={level} onChange={setLevel} label={t('own.levelQ')} />
@@ -219,7 +228,7 @@ export function WorkoutBuilder({ initial, onDone }: { initial: OwnWorkout | null
               </li>
             </Fragment>))}
           </ul>
-          {picking ? <ExercisePicker library={library} kit={kit} onClose={() => setPicking(false)} onPick={(e) => setItems((xs) => [...xs, planItem(e, day, goal, level)])} />
+          {picking ? <ExercisePicker library={library} kit={kit} onClose={() => setPicking(false)} onPick={(e) => setItems((xs) => [...xs, withCare(planItem(e, day, goal, level), rules.care)])} />
             : <button type="button" className="btn self-start" onClick={() => setPicking(true)}><Icon name="plus" size={18} />{t('own.addExercise')}</button>}
         </section>
       )}

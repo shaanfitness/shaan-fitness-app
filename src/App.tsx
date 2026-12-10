@@ -117,6 +117,8 @@ const memberHealth = () => import('./screens/member/Health')
 const memberTools = () => import('./screens/member/Tools')
 const ExerciseLibraryPage = lazy(() => import('./screens/member/Library'))
 const TrainNowPage = lazy(() => import('./screens/member/Train'))
+const memberRecipeMaker = () => import('./screens/member/RecipeMaker')
+const HC = { check: lazy(() => import('./screens/member/HealthCheck')), upgrade: lazy(() => import('./screens/member/Upgrade')), recipes: lazy(memberRecipeMaker) }
 const HL = {
   track: page(memberHealth, 'MemberTrack'), diary: page(memberHealth, 'MemberDiary'), parq: page(memberHealth, 'MemberHealthForm'),
   tools: page(memberTools, 'MemberTools'), recipes: page(memberTools, 'MemberRecipes'), recipe: page(memberTools, 'MemberRecipe'),
@@ -458,7 +460,10 @@ export default function App() {
           <Route path="refer" element={<Lazy c={MA.refer} />} />
           <Route path="track" element={<Lazy c={HL.track} />} />
           <Route path="diary" element={<Lazy c={HL.diary} />} />
-          <Route path="health-form" element={<Lazy c={HL.parq} />} />
+          <Route path="health-form" element={<Navigate to="/app/health-check" replace />} />
+          <Route path="health-check" element={<Lazy c={HC.check} />} />
+          <Route path="upgrade" element={<Lazy c={HC.upgrade} />} />
+          <Route path="recipe-maker" element={<Lazy c={HC.recipes} />} />
           <Route path="tools" element={<Lazy c={HL.tools} />} />
           <Route path="library" element={<Lazy c={ExerciseLibraryPage} />} />
           <Route path="train" element={<Lazy c={TrainNowPage} />} />

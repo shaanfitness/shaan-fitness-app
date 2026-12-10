@@ -175,21 +175,10 @@ def run(p):
     toast("Entry deleted")
     expect(page.locator("li").filter(has_text="Ran 2 km")).to_have_count(0)
 
-    # PAR-Q -----------------------------------------------------------------------------------------------------------------------
+    # The old health form now opens the health check (part 51), which fills the PAR-Q answers too ------------------------------------
     page.goto(BASE + "/app/health-form")
-    expect(page.get_by_role("group", name=re.compile("pregnant"))).to_have_count(0)
-    page.get_by_role("button", name="Save my answers").click()
-    expect(page.get_by_role("alert")).to_have_text("Answer every question.")
-    for g in page.get_by_role("group").all():
-        g.get_by_label("No").check()
-    page.get_by_role("group", name=re.compile("asthma")).get_by_label("Yes").check()
-    page.get_by_role("group", name=re.compile("free of any other")).get_by_label("Yes").check()
-    expect(page.get_by_text("You answered yes to a health question.")).to_be_visible()
-    page.get_by_label("Anything else your coach should know?").fill("Inhaler before cardio")
-    page.get_by_role("button", name="Save my answers").click()
-    toast("Your coach will see this.")
-    assert sql(f"select (answers->>'asthma') || ' ' || (answers->>'pregnant') || ' ' || (answers->>'heart_problem') || ' ' || note || ' ' || (filled_by_member_at is not null) from member_medical where member_id = '{ROHIT}'") == "true false false Inhaler before cardio true"
-    expect(page.get_by_text(re.compile(r"Last updated .* by you\."))).to_be_visible()
+    page.wait_for_url("**/app/health-check")
+    expect(page.get_by_role("heading", name="Your health check")).to_be_visible()
 
     # Fitness tools --------------------------------------------------------------------------------------------------------------------
     page.goto(BASE + "/app/tools")
@@ -268,7 +257,7 @@ def run(p):
     page.goto(BASE + "/app/profile")
     expect(page.get_by_role("link", name="My diary")).to_have_count(0)
     expect(page.get_by_role("link", name="Recipes")).to_have_count(0)
-    expect(page.get_by_role("link", name="Health form")).to_be_visible()
+    expect(page.get_by_role("link", name="Health check")).to_be_visible()
     ctx.close()
     browser.close()
 

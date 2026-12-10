@@ -28,7 +28,7 @@ LOGIN = {
 }
 MEMBER_PAGES = ["/app", "/app/plan", "/app/plan?tab=diet", "/app/plan?tab=progress", "/app/community", "/app/community/me", "/app/chat",
                 "/app/profile", "/app/analysis", "/app/appointments", "/app/attendance", "/app/book", "/app/challenges", "/app/coaches",
-                "/app/contact", "/app/details", "/app/diary", "/app/feedback", "/app/free-plans", "/app/health-form", "/app/library",
+                "/app/contact", "/app/details", "/app/diary", "/app/feedback", "/app/free-plans", "/app/health-check", "/app/upgrade", "/app/recipe-maker", "/app/library",
                 "/app/memberships", "/app/notices", "/app/notifications", "/app/orders", "/app/plans", "/app/recipes", "/app/refer",
                 "/app/results", "/app/rules", "/app/store", "/app/tools", "/app/track", "/app/traffic", "/app/train", "/app/videos",
                 "/app/wallet", "/more"]

@@ -1,0 +1,147 @@
+import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
+import { useMe } from '../../auth'
+import { logFood } from '../../db/health'
+import { myDietStart } from '../../db/ownPlans'
+import { useAppTier, useHealthCheck } from '../../db/healthCheck'
+import { guardFrom, TIER_RANK } from '../../lib/health'
+import { RECIPES, recipesFor, type Eats, type Made, type MealTarget } from '../../lib/recipes'
+import { studioToday } from '../../lib/dates'
+import { haptic } from '../../lib/haptics'
+import { Notice, TextInput } from '../../components/controls'
+import { Icon, Loading, Sheet } from '../../components/ui'
+import { LockNote, TierBadge } from '../../components/Tier'
+import { MemberPage } from './Health'
+import { Pills } from './OwnPlans'
+
+// Member app › Recipe maker (part 51): a recipe for one meal with every ingredient weighed, to the gram, for the meal's
+// calories and macros (from their diet targets, or numbers they type). Basic recipes on the free app; Premium adds the
+// best ones and ranks them for their protein quality, blood report and likes. Every recipe keeps to their health check.
+
+type Kind = 'b' | 'l' | 'd' | 's'
+const MEALS: { k: Kind; meal: string; share: number }[] = [
+  { k: 'b', meal: 'Breakfast', share: 0.25 }, { k: 'l', meal: 'Lunch', share: 0.35 }, { k: 'd', meal: 'Dinner', share: 0.3 }, { k: 's', meal: 'Evening Snack', share: 0.1 },
+]
+const kindOf = (meal: string | null): Kind => (/break/i.test(meal ?? '') ? 'b' : /lunch/i.test(meal ?? '') ? 'l' : /dinner/i.test(meal ?? '') ? 'd' : meal ? 's' : 'l')
+const num = (v: string) => (v.trim() === '' || Number.isNaN(Number(v)) ? null : Number(v))
+
+export default function RecipeMakerPage() {
+  const { t } = useTranslation()
+  const tier = useAppTier()
+  const hc = useHealthCheck()
+  const start = useQuery({ queryKey: ['diet-start'], queryFn: myDietStart })
+  if (tier.isLoading || hc.isLoading || start.isLoading) return <MemberPage title={t('rm.title')}><Loading /></MemberPage>
+  return <Maker />
+}
+
+function Maker() {
+  const { t } = useTranslation()
+  const [sp] = useSearchParams()
+  const tier = useAppTier()
+  const hc = useHealthCheck()
+  const start = useQuery({ queryKey: ['diet-start'], queryFn: myDietStart })
+  const premium = TIER_RANK[tier.data?.tier ?? 'basic'] >= 1
+  const goals = start.data?.goals
+  const [kind, setKind] = useState<Kind>(() => kindOf(sp.get('meal')))
+  const daily = { kcal: goals?.calories ?? 2000, p: goals?.protein_g ?? 100, c: goals?.carbs_g ?? 240, f: goals?.fats_g ?? 60 }
+  const fromUrl = sp.get('kcal') ? { kcal: num(sp.get('kcal')!) ?? 0, protein: num(sp.get('p') ?? '') ?? 0, carbs: num(sp.get('c') ?? '') ?? 0, fats: num(sp.get('f') ?? '') ?? 0 } : null
+  const def = (k: Kind): Record<'kcal' | 'protein' | 'carbs' | 'fats', string> => {
+    const sh = MEALS.find((m) => m.k === k)!.share
+    return { kcal: String(Math.round(daily.kcal * sh)), protein: String(Math.round(daily.p * sh)), carbs: String(Math.round(daily.c * sh)), fats: String(Math.round(daily.f * sh)) }
+  }
+  const [edit, setEdit] = useState(() => (fromUrl && fromUrl.kcal > 0 ? { kcal: String(Math.round(fromUrl.kcal)), protein: String(Math.round(fromUrl.protein)), carbs: String(Math.round(fromUrl.carbs)), fats: String(Math.round(fromUrl.fats)) } : def(kind)))
+  const [open, setOpen] = useState<Made | null>(null)
+  const target: MealTarget | null = useMemo(() => {
+    const k = num(edit.kcal), p = num(edit.protein), c = num(edit.carbs), f = num(edit.fats)
+    return k && k >= 80 && k <= 2500 && p != null && c != null && f != null ? { kcal: k, protein: p, carbs: c, fats: f } : null
+  }, [edit])
+  const h = hc.data ?? null
+  const guard = useMemo(() => guardFrom(h, { sex: start.data?.gender ?? undefined, weightKg: start.data?.weight ?? null }), [h, start.data])
+  const eats = (String(h?.habits?.eats ?? start.data?.profile?.eats ?? 'anything')) as Eats
+  const cuisines = (start.data?.profile?.cuisines ?? []) as string[]
+  const list = useMemo(() => (target ? recipesFor(kind, target, { eats, guard, premium, cuisines }) : []), [target, kind, eats, guard, premium, cuisines])
+  const lockedBest = premium ? 0 : RECIPES.filter((r) => r.best && r.meals.includes(kind)).length
+  const shown = list.slice(0, premium ? 8 : 6)
+
+  return (
+    <MemberPage title={t('rm.title')} back="/app/plan">
+      <div className="flex flex-col gap-4" data-recipe-maker data-premium={premium ? 'yes' : 'no'}>
+        <p className="m-0 flex flex-wrap items-center gap-2 text-[13px] text-muted">{t(premium ? 'rm.introBest' : 'rm.introBasic')} <TierBadge tier={tier.data?.tier ?? 'basic'} /></p>
+        <section className="flex flex-col gap-2">
+          <h3 className="m-0 text-[14px] font-bold">{t('rm.mealQ')}</h3>
+          <Pills items={MEALS.map((m) => ({ v: m.k, label: t(`rm.meal.${m.k}`) }))} value={kind} onChange={(v) => { setKind(v); setEdit(def(v)) }} label={t('rm.mealQ')} />
+        </section>
+        <section className="card grid grid-cols-4 gap-2 p-3.5" aria-label={t('rm.targets')} data-rm-targets>
+          {(['kcal', 'protein', 'carbs', 'fats'] as const).map((k) => (
+            <label key={k} className="flex flex-col gap-1 text-[12px] font-semibold">{t(`rm.${k}`)}
+              <TextInput small inputMode="numeric" value={edit[k]} onChange={(v) => setEdit((e) => ({ ...e, [k]: v }))} ariaLabel={t(`rm.${k}`)} /></label>
+          ))}
+          <p className="col-span-4 m-0 text-[11px] text-muted">{goals?.calories ? t('rm.fromTargets') : t('rm.noTargets')}</p>
+        </section>
+        {!target && <Notice tone="error">{t('rm.badTarget')}</Notice>}
+        {target && shown.length === 0 && <Notice>{t('rm.none')}</Notice>}
+        <ul className="m-0 flex list-none flex-col gap-2 p-0" data-rm-list>
+          {shown.map((m) => {
+            const off = Math.round(((m.kcal - target!.kcal) / target!.kcal) * 100)
+            return (
+              <li key={m.recipe.id}>
+                <button type="button" className="card flex w-full items-center justify-between gap-3 p-3.5 text-left" onClick={() => { haptic('tap'); setOpen(m) }} data-rm-recipe={m.recipe.id}>
+                  <span className="min-w-0">
+                    <span className="flex flex-wrap items-center gap-1.5 text-[15px] font-semibold">{m.recipe.name}{m.recipe.best && <span className="chip text-[10px]">{t('rm.best')}</span>}</span>
+                    <span className="text-[12px] tabular-nums text-muted">{m.kcal} kcal · P {m.protein} · C {m.carbs} · F {m.fats}{Math.abs(off) >= 3 ? ` · ${off > 0 ? '+' : ''}${off}%` : ''} · {t('rm.mins', { n: m.recipe.mins })}</span>
+                  </span>
+                  <Icon name="chevronRight" size={16} />
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+        {lockedBest > 0 && <LockNote />}
+        <p className="m-0 text-[12px] text-muted">{t('rm.raw')}</p>
+      </div>
+      <RecipeSheet made={open} meal={MEALS.find((m) => m.k === kind)!.meal} premium={premium} onClose={() => setOpen(null)} />
+    </MemberPage>
+  )
+}
+
+function RecipeSheet({ made, meal, premium, onClose }: { made: Made | null; meal: string; premium: boolean; onClose: () => void }) {
+  const { t } = useTranslation()
+  const me = useMe()
+  const qc = useQueryClient()
+  const [done, setDone] = useState(false)
+  const log = useMutation({
+    mutationFn: () => logFood({ memberId: me.memberId!, date: studioToday(), meal, name: made!.recipe.name, quantity: 1, unit: 'serving',
+      calories: made!.kcal, protein: made!.protein, carbs: made!.carbs, fats: made!.fats }),
+    onSuccess: async () => { haptic('success'); setDone(true); await qc.invalidateQueries({ queryKey: ['food-logs'] }) },
+  })
+  return (
+    <Sheet open={!!made} onClose={() => { setDone(false); onClose() }} title={made?.recipe.name ?? ''}>
+      {made && (
+        <div className="flex flex-col gap-4" data-rm-sheet={made.recipe.id}>
+          <table className="w-full text-[13px] tabular-nums" data-rm-lines>
+            <thead><tr className="text-left text-[11px] text-muted"><th className="py-1 font-semibold">{t('rm.ingredient')}</th><th className="py-1 text-right font-semibold">{t('rm.amount')}</th>
+              <th className="py-1 text-right font-semibold">kcal</th><th className="py-1 text-right font-semibold">P</th><th className="py-1 text-right font-semibold">C</th><th className="py-1 text-right font-semibold">F</th></tr></thead>
+            <tbody>
+              {made.lines.map((l) => (
+                <tr key={l.ing} className="border-t border-line-soft" data-rm-line={l.ing}>
+                  <td className="py-1.5 pr-2">{l.name}</td><td className="py-1.5 text-right font-semibold whitespace-nowrap">{l.label}</td>
+                  <td className="py-1.5 text-right">{l.kcal}</td><td className="py-1.5 text-right">{l.protein}</td><td className="py-1.5 text-right">{l.carbs}</td><td className="py-1.5 text-right">{l.fats}</td>
+                </tr>
+              ))}
+              <tr className="border-t border-line font-bold" data-rm-total><td className="py-1.5">{t('rm.total')}</td><td /><td className="py-1.5 text-right">{made.kcal}</td><td className="py-1.5 text-right">{made.protein}</td><td className="py-1.5 text-right">{made.carbs}</td><td className="py-1.5 text-right">{made.fats}</td></tr>
+            </tbody>
+          </table>
+          <p className="m-0 text-[12px] text-muted">{t('rm.fibre', { g: made.fibre })} · {t('rm.raw')}</p>
+          <section className="flex flex-col gap-1.5"><h3 className="m-0 text-[14px] font-bold">{t('rm.method')}</h3>
+            <ol className="m-0 flex list-decimal flex-col gap-1.5 pl-5 text-[14px] leading-snug">{made.recipe.steps.map((s) => <li key={s}>{s}</li>)}</ol></section>
+          {premium && made.recipe.why && <Notice>{made.recipe.why}</Notice>}
+          {done ? <Notice tone="success">{t('rm.logged', { meal })}</Notice>
+            : <button type="button" className="btn-gold" disabled={log.isPending} onClick={() => log.mutate()} data-rm-log>{t('rm.log', { meal })}</button>}
+          {log.error && <Notice tone="error">{(log.error as Error).message}</Notice>}
+        </div>
+      )}
+    </Sheet>
+  )
+}

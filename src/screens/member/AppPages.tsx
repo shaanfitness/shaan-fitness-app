@@ -90,7 +90,7 @@ export function HomeExtras({ paid, pt }: { paid: boolean; pt: boolean }) {
       case 'FREE_WORKOUT': return navigate('/app/free-plans?tab=workout')
       case 'FREE_DIET': return navigate('/app/free-plans?tab=diet')
       case 'WORKOUT_DIET_OPTIONS': return navigate('/app/free-plans')
-      case 'VIEW_PARQ_FORM': return navigate('/app/health-form')
+      case 'VIEW_PARQ_FORM': return navigate('/app/health-check')
       case 'EXTERNAL_WEB': case 'WEB': if (linkId && /^https:\/\//.test(linkId)) window.open(linkId, '_blank', 'noopener'); return
     }
   }

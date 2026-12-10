@@ -14,7 +14,7 @@ import { Icon, PageHeader } from '../../components/ui'
 // YDL Notifications Listing: what members started in the app or on the website and the gym needs to act on
 // (sign-ups, trials, call backs, referrals, feedback, appointment requests, app orders, posts, freezes).
 
-const KIND_CHIP: Partial<Record<AlertKind, string>> = { signup: 'chip-green', trial: 'chip-green', plan: 'chip-green', referral: 'chip-green', freeze: 'chip-amber', extension: 'chip-amber', order: 'chip-info', appointment: 'chip-info', booking: 'chip-green', lead: 'chip-green' }
+const KIND_CHIP: Partial<Record<AlertKind, string>> = { signup: 'chip-green', trial: 'chip-green', plan: 'chip-green', referral: 'chip-green', freeze: 'chip-amber', extension: 'chip-amber', order: 'chip-info', appointment: 'chip-info', booking: 'chip-green', lead: 'chip-green', health: 'chip-red' }
 
 /** The bell: how many are waiting, linking to the list. */
 export function AlertsBell({ className = '' }: { className?: string }) {

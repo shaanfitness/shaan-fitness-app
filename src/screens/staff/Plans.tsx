@@ -157,7 +157,7 @@ const blank = {
   name: '', description: '', service_ids: [] as string[], show_in_app: '1', trainer_ids: [] as string[], session_count: '0', unlimited_sessions: false,
   disable_messages_followups: '0', terms: '', tenure_value: '', tenure_unit: 'months', is_one_time: false, freeze_days: '', weekly_class_limit: '0',
   is_free_trial: false, price: '', discount_price: '', app_sequence: '0', appointment_type: '', faqs: '', guidelines: '', dos_donts: '',
-  shopping_list: '', snack_list: '', activities: '', other_text: '',
+  shopping_list: '', snack_list: '', activities: '', other_text: '', app_level: '',
 }
 
 export function PlanForm() {
@@ -182,7 +182,7 @@ export function PlanForm() {
       terms: p.terms ?? '', tenure_value: String(p.tenure_value), tenure_unit: p.tenure_unit, is_one_time: p.is_one_time, freeze_days: String(p.freeze_days || ''),
       weekly_class_limit: String(p.weekly_class_limit ?? 0), is_free_trial: p.is_free_trial, price: String(p.price), discount_price: p.discount_price != null ? String(p.discount_price) : '',
       app_sequence: String(p.app_sequence), appointment_type: p.appointment_type ?? '', faqs: p.faqs ?? '', guidelines: p.guidelines ?? '', dos_donts: p.dos_donts ?? '',
-      shopping_list: p.shopping_list ?? '', snack_list: p.snack_list ?? '', activities: p.activities ?? '', other_text: p.other_text ?? '',
+      shopping_list: p.shopping_list ?? '', snack_list: p.snack_list ?? '', activities: p.activities ?? '', other_text: p.other_text ?? '', app_level: p.app_level ?? '',
     })
   }, [existing.data])
   const set = <K extends keyof typeof blank>(k: K) => (v: (typeof blank)[K]) => setF((x) => ({ ...x, [k]: v }))
@@ -200,6 +200,8 @@ export function PlanForm() {
         discount_price: f.discount_price === '' ? null : Number(f.discount_price), app_sequence: Number(f.app_sequence || 0),
         appointment_type: f.appointment_type || null, faqs: f.faqs || null, guidelines: f.guidelines || null, dos_donts: f.dos_donts || null,
         shopping_list: f.shopping_list || null, snack_list: f.snack_list || null, activities: f.activities || null, other_text: f.other_text || null,
+        // Sent only when set (or being cleared), so plans still save on a database before part 51.
+        ...(f.app_level || existing.data?.app_level ? { app_level: f.app_level || null } : {}),
       }
       const res = editing
         ? throwIf(await supabase.from('plans').update(row).eq('id', id!).select('id').single())
@@ -238,6 +240,9 @@ export function PlanForm() {
           <p className="m-0 text-[13px] text-muted">Select the categories the membership is applicable for.</p>
           <CheckboxGroup legend="Category *" columns={3} values={f.service_ids} onChange={set('service_ids')} options={services.filter((s) => s.active).map((s) => ({ value: s.id, label: s.custom_name ?? s.name }))} />
           <RadioGroup name="showapp" legend="Show Membership in App" value={f.show_in_app} onChange={set('show_in_app')} options={[{ value: '1', label: 'Yes' }, { value: '0', label: 'No' }]} />
+          <RadioGroup name="applevel" legend="Member app level with this plan" value={f.app_level} onChange={set('app_level')} options={[
+            { value: '', label: 'Basic (free)' }, { value: 'premium', label: 'Premium: the app plans around their health check' }, { value: 'coaching', label: 'Coaching: a coach plans for them' }]} />
+          <p className="m-0 text-[12px] text-muted">Plans with a personal coach or sessions count as Coaching anyway.</p>
         </section>
         <section className={card}>
           <h2 className="m-0 text-[16px] font-bold">Assign Trainer</h2>

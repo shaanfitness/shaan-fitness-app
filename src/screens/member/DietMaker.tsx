@@ -17,6 +17,12 @@ import { studioToday } from '../../lib/dates'
 import { isoWeekday } from '../../lib/format'
 import { useTrainingLists } from '../staff/training/common'
 import { Pills } from './OwnPlans'
+import { Link } from 'react-router-dom'
+import { LockNote, TierBadge, useMakerRules } from '../../components/Tier'
+import { guardFrom } from '../../lib/health'
+import { allowed, boosters, checkDiet, foodRules, matches, type Finding, type Guard } from '../../lib/nutrition'
+import { answer, foodsNamed, parse } from '../../lib/assistant'
+import { saveFoodPrefs } from '../../db/healthCheck'
 
 // Member app › Plan › diet maker. Three steps: about you (age, sex, height, weight, activity, goal and pace, how you eat,
 // diet style, foods to leave out, cuisines, meals a day, fasting), your targets (calories and macros worked out from those,
@@ -54,16 +60,29 @@ interface Form {
   age: string; sex: Sex | null; height: string; hUnit: 'cm' | 'ft'; ft: string; inch: string; weight: string; target: string
   activity: Activity; goal: DietGoal; pace: Pace; eats: Eats; style: Style; avoid: Avoid[]; cuisines: Cuisine[]; meals: number; fasting: boolean; special: Special
 }
-function startForm(s: DietStart | null, initial: OwnDiet | null): Form {
+type Rules = ReturnType<typeof useMakerRules>
+const AVOID_OF: Record<string, Avoid> = { peanut: 'peanut', peanuts: 'peanut', nut: 'nuts', nuts: 'nuts', milk: 'dairy', dairy: 'dairy', egg: 'egg', eggs: 'egg', gluten: 'gluten', wheat: 'gluten', soy: 'soy', fish: 'fish', shellfish: 'shellfish', prawns: 'shellfish' }
+/** Diet styles open to them: Basic has balanced and high-protein; Premium all; their health can require low-GI or rule out keto. */
+function styleRules(r: Rules) {
+  const forced: Style | null = r.conds.has('diabetes') || r.conds.has('prediabetes') || r.conds.has('pcos') ? 'lowgi' : null
+  const noKeto = ['pregnancy', 'kidney', 'gout', 'heart'].some((c) => r.conds.has(c)) || r.h?.answers?.diabetes_type === 'type1' || (r.h?.medicines ?? []).some((m) => m === 'insulin' || m === 'sugar_tablet')
+  const ok = (st: Style) => (forced ? st === forced : (r.premium || st === 'balanced' || st === 'highprotein')) && !(st === 'keto' && noKeto)
+  return { forced, ok, list: STYLES.filter(ok), locked: STYLES.some((st) => !ok(st) && !forced) && !r.premium }
+}
+function startForm(s: DietStart | null, initial: OwnDiet | null, r?: Rules): Form {
   const p = s?.profile
   const h = s?.height ? Number(s.height) : null
+  const hc = r?.h
+  const sr = r ? styleRules(r) : null
+  const style0 = (p?.style ?? 'balanced') as Style
   return {
     age: p?.age ? String(p.age) : String(ageFrom(s?.dob) ?? ''), sex: s?.gender ?? null,
     height: h ? String(Math.round(h)) : '', hUnit: 'cm', ft: h ? String(Math.floor(h / 30.48)) : '', inch: h ? String(Math.round((h / 2.54) % 12)) : '',
     weight: s?.weight ? String(Number(s.weight)) : '', target: p?.target_kg ? String(Number(p.target_kg)) : '',
     activity: p?.activity ?? 'light', goal: p?.goal ?? goalFromPlan(initial?.goal) ?? 'maintain', pace: p?.pace ?? 'steady',
-    eats: p?.eats ?? 'anything', style: p?.style ?? 'balanced', avoid: (p?.avoid ?? []) as Avoid[], cuisines: (p?.cuisines ?? ['south']) as Cuisine[],
-    meals: p?.meals ?? 4, fasting: p?.fasting ?? false, special: p?.special ?? 'none',
+    eats: (p?.eats ?? (hc?.habits?.eats as Eats | undefined) ?? 'anything'), style: sr && !sr.ok(style0) ? (sr.forced ?? 'balanced') : style0,
+    avoid: [...new Set([...((p?.avoid ?? []) as Avoid[]), ...(hc?.allergies ?? []).map((a) => AVOID_OF[a]).filter((a): a is Avoid => !!a)])], cuisines: (p?.cuisines ?? ['south']) as Cuisine[],
+    meals: p?.meals ?? 4, fasting: p?.fasting ?? false, special: p?.special ?? (r?.conds.has('pregnancy') ? 'pregnant' : 'none'),
   }
 }
 /** The form as a profile, or the first thing to fix. */
@@ -85,17 +104,21 @@ export function DietBuilder({ initial, onDone }: { initial: OwnDiet | null; onDo
   const me = useMe()
   const start = useQuery({ queryKey: ['diet-start'], queryFn: myDietStart })
   const foods = useQuery({ queryKey: ['foods-pick', me.studioId], queryFn: () => pickFoods(me.studioId), staleTime: 10 * 60_000 })
-  if (start.isLoading || foods.isLoading) return <Loading />
-  return <DietMaker initial={initial} start={start.data ?? null} foods={foods.data ?? []} onDone={onDone} />
+  const rules = useMakerRules()
+  if (start.isLoading || foods.isLoading || rules.loading) return <Loading />
+  return <DietMaker initial={initial} start={start.data ?? null} foods={foods.data ?? []} onDone={onDone} rules={rules} />
 }
 
-function DietMaker({ initial, start, foods, onDone }: { initial: OwnDiet | null; start: DietStart | null; foods: Food[]; onDone: () => void }) {
+function DietMaker({ initial, start, foods, onDone, rules }: { initial: OwnDiet | null; start: DietStart | null; foods: Food[]; onDone: () => void; rules: Rules }) {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const lists = useTrainingLists()
   const byId = useMemo(() => new Map(foods.map((f) => [f.id, f])), [foods])
   const [step, setStep] = useState<'about' | 'targets' | 'plan'>(initial?.items.length ? 'plan' : 'about')
-  const [form, setForm] = useState<Form>(() => startForm(start, initial))
+  const [form, setForm] = useState<Form>(() => startForm(start, initial, rules))
+  const sr = styleRules(rules)
+  // Food notes from the assistant this visit, added to their health check's.
+  const [extra, setExtra] = useState<{ allergies: string[]; dislikes: string[]; likes: string[] }>({ allergies: [], dislikes: [], likes: [] })
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }))
   const [bad, setBad] = useState<string | null>(null)
   // Targets: worked out from the form, or saved ones, or (an old plan) its calories with usual shares.
@@ -126,6 +149,11 @@ function DietMaker({ initial, start, foods, onDone }: { initial: OwnDiet | null;
   const profile: DietProfile | null = 'p' in made ? made.p : null
   // For swaps and search when they have not filled in the form (an older plan): how they eat, as far as we know.
   const prefs = profile ?? { ...(toProfile({ ...form, age: '30', sex: form.sex ?? 'other', height: '170', hUnit: 'cm', weight: '70', target: '' }) as { p: DietProfile }).p }
+  // Their health check's food rules (conditions, blood report, medicines, allergies, likes), on every level (part 51).
+  const guard: Guard = useMemo(() => {
+    const g = guardFrom(rules.h, { sex: profile?.sex ?? form.sex ?? undefined, weightKg: profile?.weightKg ?? null, age: profile?.age ?? null, special: profile?.special ?? form.special })
+    return { ...g, allergies: [...g.allergies, ...extra.allergies], dislikes: [...g.dislikes, ...extra.dislikes], likes: [...g.likes, ...extra.likes] }
+  }, [rules.h, profile, form.sex, form.special, extra])
   const rest: 'carbs' | 'fats' = ['keto', 'lowcarb', 'paleo'].includes(form.style) ? 'fats' : 'carbs'
 
   const toTargets = () => {
@@ -133,6 +161,12 @@ function DietMaker({ initial, start, foods, onDone }: { initial: OwnDiet | null;
     if ('bad' in r) { setBad(t(`dm.bad.${r.bad}`)); haptic('error'); return }
     setBad(null)
     const x = dietTargets(r.p)
+    // Kidney: protein kept to about 0.8 g per kg; the rest from carbs.
+    if (rules.conds.has('kidney') && x.protein > Math.round(r.p.weightKg * 0.8)) {
+      x.protein = Math.round(r.p.weightKg * 0.8)
+      x.carbs = Math.max(0, Math.round((x.calories - x.protein * 4 - x.fats * 9) / 4))
+      x.notes = [...x.notes, 'kidney']
+    }
     setTg(x)
     setEdit({ calories: String(x.calories), protein: String(x.protein), fats: String(x.fats), carbs: String(x.carbs) })
     setTouched(true)
@@ -161,10 +195,11 @@ function DietMaker({ initial, start, foods, onDone }: { initial: OwnDiet | null;
   }
   const makeIt = (x: Targets, s = seed) => {
     if (!profile) return
-    const days = weekly ? [1, 2, 3, 4, 5, 6, 7] : [0]
-    const out = makeDiet(foods, { profile, targets: x, days, seed: s })
+    const days = weekly && rules.premium ? [1, 2, 3, 4, 5, 6, 7] : [0]
+    const out = makeDiet(foods, { profile, targets: x, days, seed: s, guard, personal: rules.premium })
     setRows(out.map(({ role: _r, ...m }) => ({ ...m, base: byId.get(m.food_id) ?? null })))
-    setDay(weekly ? isoWeekday(studioToday()) : 0)
+    setDay(weekly && rules.premium ? isoWeekday(studioToday()) : 0)
+    if (!rules.premium) setWeekly(false)
     setStep('plan')
     haptic('success')
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -213,6 +248,7 @@ function DietMaker({ initial, start, foods, onDone }: { initial: OwnDiet | null;
     return (
       <div className="flex flex-col gap-5" data-diet-builder data-diet-step="about">
         {stepper}
+        {!rules.premium && <p className="m-0 flex items-center gap-2 text-[12px] text-muted" data-general-plan><TierBadge tier={rules.tier} />{t('up.generalDiet')}</p>}
         <p className="m-0 text-[13px] text-muted">{t('dm.aboutSub')}</p>
         <section className="grid grid-cols-2 gap-3">
           <label className="flex flex-col gap-1 text-[13px] font-semibold">{t('dm.age')}
@@ -263,8 +299,10 @@ function DietMaker({ initial, start, foods, onDone }: { initial: OwnDiet | null;
         </section>
         <section className="flex flex-col gap-2">
           <h3 className={label}>{t('dm.styleQ')}</h3>
-          <Pills items={STYLES.map((s) => ({ v: s, label: t(`dm.style.${s}`) }))} value={form.style} onChange={(v) => set('style', v)} label={t('dm.styleQ')} />
+          <Pills items={sr.list.map((s) => ({ v: s, label: t(`dm.style.${s}`) }))} value={form.style} onChange={(v) => set('style', v)} label={t('dm.styleQ')} />
           <p className="m-0 text-[12px] text-muted">{t(`dm.styleHow.${form.style}`)}</p>
+          {sr.forced && <p className="m-0 text-[12px] font-semibold" data-style-forced>{t('up.lowGiForced')}</p>}
+          {sr.locked && <LockNote />}
         </section>
         <section className="flex flex-col gap-2">
           <h3 className={label}>{t('dm.avoidQ')}</h3>
@@ -340,7 +378,8 @@ function DietMaker({ initial, start, foods, onDone }: { initial: OwnDiet | null;
         <p className="m-0 text-[12px] text-muted">{t('dm.health')}</p>
         <section className="flex flex-col gap-2">
           <h3 className="m-0 text-[14px] font-bold">{t('dm.menuQ')}</h3>
-          <Pills items={[{ v: 'same', label: t('dm.menu.same') }, { v: 'week', label: t('dm.menu.week') }]} value={weekly ? 'week' : 'same'} onChange={(v) => setWeekly(v === 'week')} label={t('dm.menuQ')} />
+          <Pills items={[{ v: 'same', label: t('dm.menu.same') }, ...(rules.premium ? [{ v: 'week', label: t('dm.menu.week') }] : [])]} value={weekly && rules.premium ? 'week' : 'same'} onChange={(v) => setWeekly(v === 'week')} label={t('dm.menuQ')} />
+          {!rules.premium && <LockNote />}
         </section>
         {bad && <Notice tone="error">{bad}</Notice>}
         <button type="button" className="btn-gold" onClick={() => { const x = fixTargets(); if (x) makeIt(x) }} data-diet-make>{t('dm.make')}</button>
@@ -372,8 +411,34 @@ function DietMaker({ initial, start, foods, onDone }: { initial: OwnDiet | null;
     const base = r.base ?? (r.food_id ? byId.get(r.food_id) ?? null : null)
     return base && qty ? { ...r, quantity: qty, base, ...scaled(base, qty) } : { ...r, quantity: qty }
   }))
-  const found = q.trim().length < 2 ? [] : foods.filter((f) => fits(f, prefs) && f.name.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 20)
+  const found = q.trim().length < 2 ? [] : foods.filter((f) => fits(f, prefs) && !foodRules(f, guard).some((r) => r.level === 'critical') && f.name.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 20)
   const swapRow = swap == null ? null : rows[swap]
+  // The diet check: their health rules, food combinations and protein quality, on what they have now.
+  const findings = checkDiet(rows, guard, foods, tg ? { calories: tg.calories, protein: tg.protein, carbs: tg.carbs, fats: tg.fats } : null)
+  const swapOut = (r: Row): Row | null => {
+    const alt = swapsFor(foods, r, prefs, undefined, guard)[0]
+    return alt ? { ...r, food_id: alt.f.id, item_name: alt.f.name, quantity: alt.qty, unit: alt.f.unit, ...scaled(alt.f, alt.qty), base: alt.f } : null
+  }
+  /** A good protein (eggs, dairy, fish, meat or soy, as they eat) to add to a snack. */
+  const boostRow = (xs: Row[]): Row | null => {
+    const d = weekly ? day : 0
+    const have = new Set(dayRows(xs, d).map((r) => r.food_id))
+    const b = boosters(foods, guard, (f) => fits(f, prefs)).find((f) => !have.has(f.id))
+    if (!b) return null
+    const snack = [...new Set(xs.map((r) => r.meal))].find((m) => /snack|mid/i.test(m)) ?? 'Evening Snack'
+    const q0 = Number(b.serving_qty ?? b.quantity)
+    return { weekday: d, meal: snack, meal_time: MEAL_TIME[snack] ?? null, food_id: b.id, item_name: b.name, quantity: q0, unit: b.unit, ...scaled(b, q0), base: b }
+  }
+  const boost = () => { const r = boostRow(rows); if (r) setRows((xs) => [...xs, r]); return r?.item_name ?? null }
+  const fix = (fd: Finding) => {
+    haptic('success')
+    if (fd.fix === 'boost') { boost(); return }
+    const at = new Set(fd.rows ?? [])
+    if (fd.fix === 'remove') setRows((xs) => xs.filter((_, i) => !at.has(i)))
+    if (fd.fix === 'swap') setRows((xs) => xs.flatMap((r, i) => (at.has(i) ? (swapOut(r) ? [swapOut(r)!] : []) : [r])))
+  }
+  // A recipe for a meal, weighed for its calories and macros.
+  const recipeLink = (m: string, x: ReturnType<typeof sum>) => `/app/recipe-maker?meal=${encodeURIComponent(m)}&kcal=${Math.round(x.calories)}&p=${Math.round(x.protein)}&c=${Math.round(x.carbs)}&f=${Math.round(x.fats)}`
   return (
     <div className="flex flex-col gap-5" data-diet-builder data-diet-step="plan">
       {stepper}
@@ -407,9 +472,10 @@ function DietMaker({ initial, start, foods, onDone }: { initial: OwnDiet | null;
         const s = sum(mine)
         return (
           <section key={m} className="card overflow-hidden" aria-label={m} data-own-meal={m}>
-            <div className="flex items-baseline justify-between gap-2 border-b border-line px-4 py-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-4 py-3">
               <h3 className="m-0 text-[15px] font-bold">{m}</h3>
               <span className="text-[12px] tabular-nums text-muted">{Math.round(s.calories)} kcal · {r1(s.protein)} g {t('own.proteinShort')}</span>
+              <Link to={recipeLink(m, s)} className="w-full text-[12px] font-semibold text-gold no-underline" data-meal-recipe={m}>{t('rm.forMeal')}</Link>
             </div>
             <ul className="m-0 flex list-none flex-col p-0">
               {mine.map((r) => {
@@ -435,6 +501,23 @@ function DietMaker({ initial, start, foods, onDone }: { initial: OwnDiet | null;
           </section>
         )
       })}
+      {findings.length > 0 && (
+        <section className="card flex flex-col gap-2 p-4" aria-label={t('ai.checkTitle')} data-diet-check>
+          <h3 className="m-0 text-[15px] font-bold">{t('ai.checkTitle')}</h3>
+          <ul className="m-0 flex list-none flex-col gap-2 p-0">
+            {findings.slice(0, 12).map((fd) => (
+              <li key={fd.id} className="flex items-start justify-between gap-2 border-b border-line-soft pb-2 last:border-b-0" data-finding={fd.level}>
+                <span className="flex min-w-0 items-start gap-2 text-[13px] leading-snug">
+                  <span className={`chip shrink-0 text-[10px] ${fd.level === 'critical' ? 'chip-red' : fd.level === 'warning' ? 'chip-amber' : ''}`}>{t(`ai.level.${fd.level}`)}</span>{fd.text}
+                </span>
+                {fd.fix && fd.fix !== 'none' && <button type="button" className="btn btn-sm shrink-0" onClick={() => fix(fd)} data-fix={fd.fix}>{t(`ai.fix.${fd.fix}`)}</button>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <DietAssistant foods={foods} guard={guard} rules={rules} rows={rows} setRows={setRows} prefs={prefs} day={weekly ? day : 0} swapOut={swapOut} boostRow={boostRow}
+        onPrefs={(k, words) => setExtra((e) => ({ ...e, [k]: [...new Set([...e[k], ...words])] }))} />
       <section className="flex flex-col gap-2">
         <h3 className="m-0 text-[14px] font-bold">{weekly ? t('dm.addToDay', { day: t(`plan.wd${day}`) }) : t('own.addTo')}</h3>
         <Pills items={lists.meals.map((m) => ({ v: m, label: m }))} value={meal} onChange={setMeal} label={t('own.addTo')} />
@@ -470,7 +553,7 @@ function DietMaker({ initial, start, foods, onDone }: { initial: OwnDiet | null;
         </section>
       )}
       {!profile && <button type="button" className="link-btn self-center text-[13px]" onClick={() => setStep('about')}>{t('dm.fromMe')}</button>}
-      <SwapSheet row={swapRow} foods={foods} prefs={prefs} onClose={() => setSwap(null)} onPick={(f, qty) => {
+      <SwapSheet row={swapRow} foods={foods} prefs={prefs} guard={guard} onClose={() => setSwap(null)} onPick={(f, qty) => {
         if (swap == null) return
         haptic('success')
         setRows((xs) => xs.map((r, i) => (i === swap ? { ...r, food_id: f.id, item_name: f.name, quantity: qty, unit: f.unit, ...scaled(f, qty), base: f } : r)))
@@ -481,13 +564,13 @@ function DietMaker({ initial, start, foods, onDone }: { initial: OwnDiet | null;
 }
 
 /** Like foods at about the same calories, and a search for any food that fits how they eat. */
-function SwapSheet({ row, foods, prefs, onClose, onPick }: { row: Row | null; foods: Food[]; prefs: DietProfile; onClose: () => void; onPick: (f: Food, qty: number) => void }) {
+function SwapSheet({ row, foods, prefs, guard, onClose, onPick }: { row: Row | null; foods: Food[]; prefs: DietProfile; guard: Guard; onClose: () => void; onPick: (f: Food, qty: number) => void }) {
   const { t } = useTranslation()
   const [q, setQ] = useState('')
-  const like = useMemo(() => (row ? swapsFor(foods, row, prefs) : []), [row, foods, prefs])
+  const like = useMemo(() => (row ? swapsFor(foods, row, prefs, undefined, guard) : []), [row, foods, prefs, guard])
   const kcal = row ? Math.max(30, Number(row.calories)) : 0
   const list = q.trim().length >= 2
-    ? foods.filter((f) => f.id !== row?.food_id && fits(f, prefs) && f.name.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 20).map((f) => ({ f, qty: matchQty(f, kcal) }))
+    ? foods.filter((f) => f.id !== row?.food_id && fits(f, prefs) && !foodRules(f, guard).some((r) => r.level === 'critical') && f.name.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 20).map((f) => ({ f, qty: matchQty(f, kcal) }))
     : like.map(({ f, qty }) => ({ f, qty }))
   return (
     <Sheet open={!!row} onClose={() => { setQ(''); onClose() }} title={row ? t('dm.swapTitle', { name: row.item_name }) : ''}>
@@ -513,5 +596,121 @@ function SwapSheet({ row, foods, prefs, onClose, onPick }: { row: Row | null; fo
         </div>
       )}
     </Sheet>
+  )
+}
+
+/** The diet assistant: plain requests change the diet ("no brinjal", "allergic to prawns", "I love paneer", "swap rice for
+ *  millet", "more protein"), answer "can I eat …?" from their health rules, and keep the rest as a note for their coach. */
+function DietAssistant({ foods, guard, rules, rows, setRows, prefs, day, swapOut, boostRow, onPrefs }: {
+  foods: Food[]; guard: Guard; rules: Rules; rows: Row[]; setRows: (xs: Row[]) => void; prefs: DietProfile; day: number
+  swapOut: (r: Row) => Row | null; boostRow: (xs: Row[]) => Row | null; onPrefs: (k: 'allergies' | 'dislikes' | 'likes', words: string[]) => void
+}) {
+  const { t } = useTranslation()
+  const qc = useQueryClient()
+  const [text, setText] = useState('')
+  const [msgs, setMsgs] = useState<{ me: boolean; text: string }[]>([])
+  const [open, setOpen] = useState(false)
+  const keep = useMutation({
+    mutationFn: (p: Parameters<typeof saveFoodPrefs>[0]) => saveFoodPrefs(p),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['health-check'] }),
+  })
+  const h = rules.h
+  const inDay = (r: Row) => (day === 0 ? true : r.weekday === day || r.weekday === 0)
+  const fOf = (r: Row) => r.base ?? ({ name: r.item_name } as Food)
+  const near: Record<string, string[]> = { grain: ['grain', 'bread'], bread: ['bread', 'grain', 'tiffin'], tiffin: ['tiffin', 'bread'], dal: ['dal', 'protein'], protein: ['protein', 'dal'], curry: ['curry', 'veg'], veg: ['veg', 'curry'], fruit: ['fruit'], dairy: ['dairy', 'protein'], nuts: ['nuts'] }
+  const put = (r: Row, f: Food): Row => { const qty = matchQty(f, Math.max(30, Number(r.calories))); return { ...r, food_id: f.id, item_name: f.name, quantity: qty, unit: f.unit, ...scaled(f, qty), base: f } }
+  const send = () => {
+    const said = text.trim()
+    if (!said) return
+    haptic('tap')
+    let cur = rows
+    const replies: string[] = []
+    // Likes and dislikes that name no food ("I prefer dinner before 8 pm") are notes for the coach.
+    const asks = parse(said).map((a) => ((a.kind === 'like' || a.kind === 'dislike') && !a.words.some((w) => foodsNamed(foods, w).length > 0) ? { kind: 'note' as const, text: said.slice(0, 300) } : a))
+    for (const a of asks) {
+      if (a.kind === 'allergy' || a.kind === 'dislike') {
+        const k = a.kind === 'allergy' ? 'allergies' : 'dislikes'
+        onPrefs(k, a.words)
+        keep.mutate({ [k]: [...new Set([...(h?.[k] ?? []), ...a.words])] })
+        let n = 0
+        cur = cur.flatMap((r) => {
+          if (!a.words.some((w) => matches(fOf(r), w))) return [r]
+          n++
+          const alt = swapOut(r)
+          return alt && !a.words.some((w) => matches(fOf(alt), w)) ? [alt] : []
+        })
+        replies.push(t(a.kind === 'allergy' ? (n ? 'ai.allergy' : 'ai.allergyNone') : (n ? 'ai.dislike' : 'ai.dislikeNone'), { words: a.words.join(', '), count: n }))
+      } else if (a.kind === 'like') {
+        onPrefs('likes', a.words)
+        keep.mutate({ likes: [...new Set([...(h?.likes ?? []), ...a.words])] })
+        const done: string[] = []
+        for (const w of a.words) {
+          const f = foodsNamed(foods, w).find((x) => allowed(x, guard) && fits(x, prefs))
+          if (!f) continue
+          const cats = near[f.category ?? ''] ?? [f.category ?? '']
+          const idx = cur.findIndex((r) => inDay(r) && cats.includes(r.base?.category ?? '') && r.food_id !== f.id)
+          if (idx < 0) continue
+          done.push(`${f.name} (${cur[idx].meal})`)
+          cur = cur.map((r, i) => (i === idx ? put(r, f) : r))
+        }
+        replies.push(done.length ? t('ai.likeIn', { foods: done.join(', ') }) : t('ai.like', { words: a.words.join(', ') }))
+      } else if (a.kind === 'swap') {
+        const to = a.to ? foodsNamed(foods, a.to).find((x) => allowed(x, guard) && fits(x, prefs)) : null
+        if (a.to && !to) { replies.push(t('ai.cantSwapTo', { food: a.to })); continue }
+        let n = 0
+        cur = cur.map((r) => {
+          if (!inDay(r) || !matches(fOf(r), a.from)) return r
+          n++
+          return to ? put(r, to) : swapOut(r) ?? r
+        })
+        replies.push(n ? t('ai.swapped', { from: a.from, to: to?.name ?? t('ai.likeFood'), count: n }) : t('ai.notFound', { food: a.from }))
+      } else if (a.kind === 'more_protein') {
+        const b = boostRow(cur)
+        if (b) cur = [...cur, b]
+        replies.push(b ? t('ai.protein', { food: b.item_name }) : t('ai.noBoost'))
+      } else if (a.kind === 'less_carbs') {
+        let n = 0
+        cur = cur.map((r) => {
+          if (!inDay(r) || !['grain', 'bread', 'tiffin'].includes(r.base?.category ?? '') || !r.base || r.quantity == null) return r
+          n++
+          const qty = Math.max(Number(r.base.quantity) * 0.5, Math.round(r.quantity * 0.75 * 2) / 2)
+          return { ...r, quantity: qty, ...scaled(r.base, qty) }
+        })
+        const b = boostRow(cur)
+        if (b) cur = [...cur, b]
+        replies.push(t('ai.lessCarbs', { count: n }) + (b ? ' ' + t('ai.protein', { food: b.item_name }) : ''))
+      } else if (a.kind === 'less_oil') {
+        const n = cur.filter((r) => inDay(r) && r.base?.category === 'fat').length
+        cur = cur.filter((r) => !(inDay(r) && r.base?.category === 'fat'))
+        replies.push(t('ai.lessOil', { count: n }))
+      } else if (a.kind === 'question') {
+        for (const x of answer(foods, a.words, guard)) replies.push(x.lines.length ? `${x.food}: ${x.lines.join(' ')}` : t('ai.fine', { food: x.food }))
+      } else {
+        keep.mutate({ food_notes: [h?.food_notes, a.text].filter(Boolean).join('\n').slice(0, 1000) })
+        replies.push(t('ai.noted'))
+      }
+    }
+    if (cur !== rows) setRows(cur)
+    setMsgs((m) => [...m, { me: true, text: said }, ...replies.map((r) => ({ me: false, text: r }))].slice(-12))
+    setText('')
+  }
+  return (
+    <section className="card flex flex-col gap-3 p-4" aria-label={t('ai.title')} data-diet-assistant>
+      <button type="button" className="flex items-center justify-between gap-2 text-left" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        <span className="flex flex-col gap-0.5"><span className="text-[15px] font-bold">{t('ai.title')}</span><span className="text-[12px] text-muted">{t('ai.sub')}</span></span>
+        <Icon name="chat" size={20} />
+      </button>
+      {open && <>
+        {msgs.length === 0 && <p className="m-0 text-[12px] text-muted">{t('ai.examples')}</p>}
+        <ul className="m-0 flex list-none flex-col gap-1.5 p-0" data-ai-msgs>
+          {msgs.map((m, i) => <li key={i} className={`max-w-[85%] rounded-2xl px-3 py-2 text-[13px] leading-snug ${m.me ? 'self-end bg-gold text-on-gold' : 'self-start bg-surface-2'}`} data-ai-msg={m.me ? 'me' : 'ai'}>{m.text}</li>)}
+        </ul>
+        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); send() }}>
+          <TextInput small value={text} onChange={setText} ariaLabel={t('ai.ask')} placeholder={t('ai.ask')} maxLength={300} />
+          <button type="submit" className="btn btn-sm shrink-0" data-ai-send>{t('ai.send')}</button>
+        </form>
+        <p className="m-0 text-[11px] text-muted">{t('ai.saveNote')}</p>
+      </>}
+    </section>
   )
 }

@@ -1,4 +1,5 @@
 import type { Food } from '../db/training'
+import { allowed, favour, proteinQuality, usableProtein, type Guard } from './nutrition'
 
 // Diets made from a person: their daily targets (Mifflin–St Jeor for the body's resting needs, times how active they
 // are, then the goal), and a day (or a week) of meals from the food list that fits how they eat, the style of diet,
@@ -192,7 +193,7 @@ function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s = (s * 16
 
 /** Nudge portions, one step at a time and within each food's sensible range, until the day's calories, protein, carbs and fats
  *  are as near the targets as they can get (protein short counts more than protein over), and each meal stays near its share. */
-function balance(rows: MadeRow[], all: F[], t: Targets, slots: Slot[], style: Style) {
+function balance(rows: MadeRow[], all: F[], t: Targets, slots: Slot[], style: Style, pMax: number | null = null) {
   const food = new Map(all.map((f) => [f.id, f]))
   const items = rows.map((r) => ({ r, f: food.get(r.food_id)!, range: portionRange(food.get(r.food_id)!) })).filter((x) => x.f)
   const W = { k: 5, c: style === 'keto' ? 2 : style === 'lowcarb' ? 1.5 : 1, f: style === 'keto' || style === 'paleo' ? 2 : 1.2 }
@@ -205,6 +206,7 @@ function balance(rows: MadeRow[], all: F[], t: Targets, slots: Slot[], style: St
     const rp = rel(p, t.protein)
     let e = W.k * rel(k, t.calories) ** 2 + (rp < 0 ? 3 * rp * rp : Math.max(0, rp - 0.1) ** 2) + W.c * (style === 'keto' ? Math.max(0, c - t.carbs) / 50 : rel(c, t.carbs)) ** 2 + W.f * rel(fa, t.fats) ** 2
     for (const [m, v] of meal) { const want = share.get(m); if (want) e += 0.4 * rel(v, want) ** 2 }
+    if (pMax != null && p > pMax) e += 20 * ((p - pMax) / pMax) ** 2     // a hard protein limit (kidney)
     return e
   }
   let best = score()
@@ -226,15 +228,22 @@ function balance(rows: MadeRow[], all: F[], t: Targets, slots: Slot[], style: St
   }
 }
 
-export interface MakeOpts { profile: DietProfile; targets: Targets; days: number[]; seed?: number }
+export interface MakeOpts {
+  profile: DietProfile; targets: Targets; days: number[]; seed?: number
+  /** The person's health report, medicines, allergies and likes (part 51): foods it rules out are never picked. */ guard?: Guard
+  /** Premium: favour liked foods and foods for their blood report. Basic keeps to the safety rules only. */ personal?: boolean
+}
 /** The diet: for each day asked (0 = every day, or 1–7), meals with portions that add up to the targets. */
 export function makeDiet(foods: Food[], o: MakeOpts): MadeRow[] {
-  const all = (foods as F[]).filter((f) => f.studio_id === null && makeable(f) && fits(f, o.profile))
+  const all = (foods as F[]).filter((f) => f.studio_id === null && makeable(f) && fits(f, o.profile) && (!o.guard || allowed(f, o.guard)))
   const rand = rng(o.seed ?? Date.now())
   const slots = mealSlots(o.profile.meals, o.profile.fasting)
   const usedWeek = new Map<string, number>()
   const wantP = o.targets.protein
   const out: MadeRow[] = []
+  const food = new Map(all.map((f) => [f.id, f]))
+  // Kidney: protein is a limit, not a goal (about 0.8 g per kg).
+  const pMax = o.guard?.conditions.has('kidney') && o.guard.weightKg ? Math.min(o.targets.protein, o.guard.weightKg * 0.8) * 1.05 : null
   for (const day of o.days) {
     const usedDay = new Set<string>()
     const rows: MadeRow[] = []
@@ -257,7 +266,8 @@ export function makeDiet(foods: Food[], o: MakeOpts): MadeRow[] {
           const indian = !o.profile.cuisines.length || o.profile.cuisines.some((x) => x !== 'global')
           if (part.role === 'side' && f.category === 'curry' && indian) w *= 2.5
           if (part.role === 'extra' && s.kind !== 'b' && f.category === 'dairy') w *= 3
-          if (part.role === 'protein') { const x = per(f); w *= 0.6 + Math.min(3, (x.p * 4) / Math.max(1, x.kcal) * 6) }
+          if (part.role === 'protein') { const x = per(f); w *= (0.6 + Math.min(3, (x.p * 4) / Math.max(1, x.kcal) * 6)) * proteinQuality(f) ** 2 }
+          if (o.guard) w *= o.personal ? favour(f, o.guard) : (o.guard.sex === 'male' && /soy|tofu|tempeh/i.test(f.name) ? 0.5 : 1)
           if (o.profile.style === 'mediterranean' && /olive|fish|salmon|sardine|mackerel|lentil|chickpea|hummus|feta|bulgur|couscous|greek/i.test(f.name)) w *= 2.5
           if (o.profile.eats === 'nonveg' && part.role === 'protein' && tagsOf(f).has('meat')) w *= 2
           if (o.profile.style === 'lowgi' && /millet|brown rice|quinoa|jowar|bajra|ragi|oats|dal|sprouts/i.test(f.name)) w *= 2
@@ -294,18 +304,20 @@ export function makeDiet(foods: Food[], o: MakeOpts): MadeRow[] {
     }
     // The day: top up protein if short, then bring calories near the target through the mains (fat for keto).
     const total = (key: 'calories' | 'protein') => rows.reduce((a, x) => a + x[key], 0)
-    for (let k = 0; k < 3 && total('protein') < wantP * 0.92; k++) {
-      const boosters = all.filter((f) => (f.category === 'protein' || f.category === 'dairy') && /[sb]/.test(f.meals ?? '') && per(f).p * 4 / Math.max(1, per(f).kcal) > 0.35 && !usedDay.has(f.id))
-        .sort((a, b) => per(b).p / Math.max(1, per(b).kcal) - per(a).p / Math.max(1, per(a).kcal))
+    // Protein the body can use (eggs, dairy, fish, meat and soy count fully; grains, dal and nuts less).
+    const usable = () => rows.reduce((a, x) => a + usableProtein(food.get(x.food_id) ?? { name: x.item_name }, x.protein), 0)
+    for (let k = 0; k < 3 && (total('protein') < wantP * 0.92 || (pMax == null && usable() < wantP * 0.8)) && (pMax == null || total('protein') < pMax * 0.85); k++) {
+      const boosters = all.filter((f) => (f.category === 'protein' || f.category === 'dairy') && /[sb]/.test(f.meals ?? '') && per(f).p * 4 / Math.max(1, per(f).kcal) > 0.35 && !usedDay.has(f.id) && proteinQuality(f) >= 0.9)
+        .sort((a, b) => (per(b).p / Math.max(1, per(b).kcal)) * (o.guard && o.personal ? favour(b, o.guard) : 1) - (per(a).p / Math.max(1, per(a).kcal)) * (o.guard && o.personal ? favour(a, o.guard) : 1))
       const f = boosters[Math.floor(rand() * Math.min(4, boosters.length))]
       if (!f) break
       const snacks = slots.filter((x) => x.kind === 's')
       const slot = snacks[k] ?? slots.find((x) => x.kind === 'b') ?? slots[k % slots.length]
-      const q = snap((wantP - total('protein')) / Math.max(0.1, per(f).p), portionRange(f))
+      const q = snap(Math.max(wantP - total('protein'), wantP * 0.8 - usable(), 8) / Math.max(0.1, per(f).p), portionRange(f))
       rows.push(rowFor(f, q, slot.meal, slot.time, day, 'extra'))
       usedDay.add(f.id)
     }
-    balance(rows, all, o.targets, slots, o.profile.style)
+    balance(rows, all, o.targets, slots, o.profile.style, pMax)
     // Still short on fats or carbs (a menu with no fat source, say)? Add one where it fits, and balance again.
     for (let k = 0; k < 2; k++) {
       const got = (key: 'fats' | 'carbs' | 'calories') => rows.reduce((a, x) => a + x[key], 0)
@@ -323,7 +335,7 @@ export function makeDiet(foods: Food[], o: MakeOpts): MadeRow[] {
       if (!f) break
       rows.push(rowFor(f, snap(want.gap / Math.max(0.01, want.per(f)), portionRange(f)), slot.meal, slot.time, day, 'extra'))
       usedDay.add(f.id)
-      balance(rows, all, o.targets, slots, o.profile.style)
+      balance(rows, all, o.targets, slots, o.profile.style, pMax)
     }
     for (const x of rows) usedWeek.set(x.food_id, (usedWeek.get(x.food_id) ?? 0) + 1)
     out.push(...rows)
@@ -339,7 +351,7 @@ export function matchQty(f: Food, kcal: number) {
 export const usable = (f: Food) => makeable(f as F)
 
 /** Like foods to swap in (same kind of food, eaten at that meal, fits the person), each at about the same calories. */
-export function swapsFor(foods: Food[], row: { food_id: string | null; calories: number; meal: string }, p: DietProfile, kind?: Slot['kind']): { f: Food; qty: number; row: MadeRow }[] {
+export function swapsFor(foods: Food[], row: { food_id: string | null; calories: number; meal: string }, p: DietProfile, kind?: Slot['kind'], guard?: Guard): { f: Food; qty: number; row: MadeRow }[] {
   const all = foods as F[]
   const cur = all.find((f) => f.id === row.food_id)
   if (!cur) return []
@@ -351,7 +363,7 @@ export function swapsFor(foods: Food[], row: { food_id: string | null; calories:
   const k = kind ?? (/breakfast/i.test(row.meal) ? 'b' : /lunch/i.test(row.meal) ? 'l' : /dinner/i.test(row.meal) ? 'd' : 's')
   const c = per(cur)
   const pDens = c.p / Math.max(1, c.kcal)
-  return all.filter((f) => f.id !== cur.id && cats.includes(f.category ?? '') && (f.meals ?? '').includes(k) && makeable(f) && fits(f, p))
+  return all.filter((f) => f.id !== cur.id && cats.includes(f.category ?? '') && (f.meals ?? '').includes(k) && makeable(f) && fits(f, p) && (!guard || allowed(f, guard)))
     .map((f) => {
       const x = per(f)
       const qty = snap(row.calories / Math.max(1, x.kcal), portionRange(f))

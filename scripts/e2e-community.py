@@ -266,22 +266,9 @@ def run(p):
     arjun = card("Finally did 10 pull-ups")
     expect(arjun).to_contain_text("Arjun M.")
     expect(arjun).not_to_contain_text("Murthy")
-    expect(card("Down 3.6 kg")).to_contain_text("Not approved by the gym")
-    arjun.get_by_role("button", name="Clap · 0").click()
-    expect(arjun.get_by_role("button", name="Clap · 1")).to_have_attribute("aria-pressed", "true")
-    page.wait_for_timeout(500)
-    assert sql(f"select count(*) from post_claps c join community_posts p on p.id = c.post_id where p.body like 'Finally%'") == "1"
-    page.get_by_role("button", name="New post").click()
-    dialog().get_by_role("button", name="Post", exact=True).click()
-    expect(dialog().get_by_role("alert")).to_have_text("Add a photo or write something.")
-    dialog().locator("#np-body").fill("Leg day done!")
-    dialog().get_by_role("button", name="Post", exact=True).click()
-    toast("Posted. The gym checks it before others see it.")
-    assert sql("select status from community_posts where body = 'Leg day done!'") == "pending"
-    expect(card("Leg day done!")).to_contain_text("Waiting for the gym to approve")
+    expect(card("Down 3.6 kg")).to_contain_text("Not approved")
     shot("member-feed")
-    card("Leg day done!").get_by_role("button", name="Delete").click()
-    expect(card("Leg day done!")).to_have_count(0)
+    # Likes, comments and new posts in the member feed are covered by e2e-social (the feed since part 46).
 
     pts = int(sql(f"select coalesce(sum(points), 0) from challenge_entries where challenge_id = '{FAT}' and member_id = '{ROHIT}'"))
     page.goto(BASE + "/app/challenges")

@@ -450,6 +450,10 @@ with sync_playwright() as p:
     page.get_by_role("button", name="Save and continue").click()
     page.wait_for_url(re.compile(r"/app$"), timeout=15000)
     assert psql("select pincode || '|' || emergency_phone || '|' || (photo_url like '%/selfie-%.jpg')::text from members where phone = '9703155577'") == "533003|9703155578|true"
+    # Then the health check every client fills (part 51); marked done here to look at the rest.
+    expect(page.get_by_role("heading", name="Your health check")).to_be_visible()
+    psql("insert into client_briefs (member_id, studio_id, checked_at, risk) select id, studio_id, now(), 'low' from members where phone = '9703155577' "
+         "on conflict (member_id) do update set checked_at = now()")
 
     # The door QR: scanned, checked in, the device opens the door ------------------------------------------------------
     page.goto(BASE + f"/door/{DOOR}")

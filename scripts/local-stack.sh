@@ -33,6 +33,7 @@ start() {
   "${PSQL[@]}" -f "$ROOT/supabase/fixtures/test-plans.sql" >/dev/null
   "${PSQL[@]}" -f "$ROOT/supabase/seed-ydl-center.sql" >/dev/null
   "${PSQL[@]}" -f "$ROOT/scripts/local-api/demo-data.sql"
+  "${PSQL[@]}" -f "$ROOT/supabase/fixtures/health-checks.sql" >/dev/null
   # Online booking pays through a stand-in for Razorpay (test keys that only work here).
   "${PSQL[@]}" -f "$ROOT/supabase/fixtures/razorpay-mock.sql"
   "${PSQL[@]}" -c "update public.studios set settings = settings || jsonb_build_object('booking', app.booking_settings(id) || '{\"key_id\": \"rzp_test_LOCALMOCK123\"}') where slug = 'shaan-fitness';

@@ -2,6 +2,7 @@ import { lazy, Suspense, useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { myDetails } from '../db/access'
+import { useHealthCheck } from '../db/healthCheck'
 import { useTranslation } from 'react-i18next'
 import { useStudio } from '../db/studio'
 import { setCurrency } from '../lib/format'
@@ -16,11 +17,14 @@ import { NotificationBell } from '../screens/member/Notifications'
 // their receipts, profile and notices stay open meanwhile.
 // Scan the door QR (or show the member code), from the middle of the tab bar on any page.
 const CheckInSheet = lazy(() => import('./CheckInSheet').then((m) => ({ default: m.CheckInSheet })))
-const OPEN_WITHOUT_DETAILS = /^\/app\/(details|memberships|profile|notifications|notices|rules|contact|feedback)(\/|$)/
+const OPEN_WITHOUT_DETAILS = /^\/app\/(details|memberships|profile|notifications|notices|rules|contact|feedback|health-check)(\/|$)/
+// Everyone who uses the app fills in the health check (part 51) before the rest opens; these stay open meanwhile.
+const OPEN_WITHOUT_CHECK = /^\/app\/(health-check|details|memberships|profile|notifications|notices|rules|contact|feedback|upgrade|plans)(\/|$)/
 export function MemberShell() {
   const me = useMe()
   const { pathname, search } = useLocation()
   const det = useQuery({ queryKey: ['my-details'], queryFn: myDetails, staleTime: 5 * 60_000, retry: false })
+  const hc = useHealthCheck()
   const { data: studio } = useStudio()
   setCurrency(studio?.currency)
   const { t } = useTranslation()
@@ -34,6 +38,9 @@ export function MemberShell() {
   ]
   if (det.data && det.data.has_plan && det.data.missing.length > 0 && !OPEN_WITHOUT_DETAILS.test(pathname)) {
     return <Navigate to={`/app/details?next=${encodeURIComponent(pathname + search)}`} replace />
+  }
+  if (hc.data && !hc.data.checked_at && !OPEN_WITHOUT_CHECK.test(pathname)) {
+    return <Navigate to={`/app/health-check?next=${encodeURIComponent(pathname + search)}`} replace />
   }
   return (
     <div className="min-h-dvh">

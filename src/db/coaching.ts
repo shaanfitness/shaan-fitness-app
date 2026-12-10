@@ -12,7 +12,8 @@ const rpc = async <T>(fn: string, args: Record<string, unknown> = {}) => {
 }
 
 export interface PlanState { name: string; ends: string | null; mine: boolean; coach: boolean }
-export interface CoachClient { id: string; name: string; first: string; photo: string | null; phone: string | null; plan: string | null; workout: PlanState | null; diet: PlanState | null; brief: boolean; flags: number | null }
+export interface CoachClient { id: string; name: string; first: string; photo: string | null; phone: string | null; plan: string | null; workout: PlanState | null; diet: PlanState | null; brief: boolean; flags: number | null
+  /** Their own health check (part 51): done, and its risk. */ checked?: boolean; risk?: 'low' | 'moderate' | 'high' | null }
 export const coachClients = () => rpc<CoachClient[]>('coach_clients')
 
 export async function clientBrief(memberId: string): Promise<Brief> {

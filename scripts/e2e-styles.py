@@ -50,6 +50,8 @@ def toast(page, text):
 
 ROHIT = sql("select id from members where email = 'member@example.com'")
 sql(f"delete from client_briefs where member_id = '{ROHIT}'")
+# A fresh brief, with his health check done (part 51), so the app opens straight to his pages.
+sql(f"insert into client_briefs (member_id, studio_id, checked_at, risk) select id, studio_id, now(), 'low' from members where id = '{ROHIT}'")
 sql(f"update studios set settings = settings - 'training' where id = '{STUDIO}'")
 
 

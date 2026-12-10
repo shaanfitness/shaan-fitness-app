@@ -8,7 +8,12 @@ import { clientBrief, coachClients, saveBrief, sendDiet, sendWorkout, type Coach
 import { endMemberPlan, memberPlans } from '../../db/training'
 import { pickFoods } from '../../db/health'
 import { AREAS, CONDITIONS, MARKERS, allConditions, bmiBand, bmiOf, dietCare, foodOut, foodOutRules, labFlags, unsafe, workoutCare, type Brief, type Injury, type Severity } from '../../lib/coaching'
-import { GOAL_NAME, KIT_PRESETS, kitTags, makeWeek, spreadDays, useLibrary, type GoalCode, type KitId, type LevelCode } from '../../lib/library'
+import { GOAL_NAME, KIT_PRESETS, canDo, kitTags, makeWeek, spreadDays, useLibrary, type GoalCode, type KitId, type LevelCode } from '../../lib/library'
+import { checkWorkout, answeredAll } from '../../lib/planCheck'
+import { allowed, boosters, checkDiet, type Finding } from '../../lib/nutrition'
+import { cleared, guardFromBrief, QUESTIONS } from '../../lib/health'
+import { savePlanReview } from '../../db/healthCheck'
+import { PlanCheckPanel, usePlanReview } from '../../components/PlanCheck'
 import { GoalPicker } from '../../components/GoalPicker'
 import { KitPicker, useGymKit, useSaveGymKit } from '../../components/KitPicker'
 import { ageFrom, dietTargets, makeDiet, swapsFor, type Activity, type DietGoal, type DietProfile, type Eats, type Pace } from '../../lib/diet'
@@ -72,6 +77,9 @@ export function CoachClients() {
                       <span className="block truncate text-[12px] text-muted">{c.plan ?? 'Plan'}{c.flags ? ` · ${c.flags} health note${c.flags === 1 ? '' : 's'}` : c.brief ? '' : ' · No brief yet'}</span>
                       <span className="mt-1.5 flex flex-wrap gap-1.5">
                         <span className={`chip ${wt}`}>Workout: {w}</span><span className={`chip ${dt}`}>Diet: {d}</span>
+                        {c.checked === false && <span className="chip chip-muted" data-no-check>No health check yet</span>}
+                        {c.risk === 'high' && <span className="chip chip-red" data-risk="high">Needs a doctor’s OK</span>}
+                        {c.risk === 'moderate' && <span className="chip chip-amber" data-risk="moderate">Needs some care</span>}
                       </span>
                     </span>
                     <Icon name="chevronRight" size={18} />
@@ -122,7 +130,7 @@ export function CoachClient() {
           ))}
         </div>
         {tab === 'brief' && <BriefForm memberId={id} sex={sex} brief={brief.data} />}
-        {tab === 'workout' && <WorkoutStudio memberId={id} first={c.first_name} brief={brief.data} sex={sex} />}
+        {tab === 'workout' && <WorkoutStudio memberId={id} first={c.first_name} brief={brief.data} sex={sex} age={age} />}
         {tab === 'diet' && <DietStudio memberId={id} first={c.first_name} brief={brief.data} sex={sex} age={age} kg={kg ? Number(kg) : null} cm={cm ? Number(cm) : null} />}
       </div>
     </>
@@ -165,8 +173,31 @@ function BriefForm({ memberId, sex, brief }: { memberId: string; sex: 'male' | '
     onError: (e: Error) => toast(e.message),
   })
   const flags = labFlags(b.labs, sex)
+  const { t } = useTranslation()
+  const today = studioToday()
+  const yes = QUESTIONS.filter((q) => b.answers?.[q.id] === true)
+  const isCleared = cleared({ assessment: b.assessment, checked_at: b.checked_at ?? null })
   return (
     <div className="flex flex-col gap-4" data-brief>
+      <section className="card flex flex-col gap-2 p-5" data-client-check={b.checked_at ? (b.risk ?? 'low') : 'none'}>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="m-0 text-[17px] font-bold">Their health check</h2>
+          {b.checked_at && <span className={`chip ${b.risk === 'high' ? 'chip-red' : b.risk === 'moderate' ? 'chip-amber' : ''}`}>{t(`hc.done.risk.${b.risk ?? 'low'}`)} · {fmtDay(b.checked_at.slice(0, 10), 'd MMM yyyy')}</span>}
+        </div>
+        {!b.checked_at ? <p className="m-0 text-[13px] text-muted">Not filled yet. The app asks them when they next open it.</p> : <>
+          {yes.length > 0 && <p className="m-0 text-[13px]"><b>Said yes to:</b> {yes.map((q) => t(`hc.q.${q.id}`)).join(' · ')}{b.answers?.diabetes_type ? ` (${t(`hc.dt.${b.answers.diabetes_type}`)})` : ''}</p>}
+          {(b.medicines ?? []).length > 0 && <p className="m-0 text-[13px]"><b>Medicines:</b> {(b.medicines ?? []).map((m) => t(`hc.med.${m}`)).join(', ')}</p>}
+          <p className="m-0 text-[13px]"><b>Allergies:</b> {(b.allergies ?? []).length ? (b.allergies ?? []).join(', ') : 'none'}{(b.dislikes ?? []).length ? <> · <b>Doesn’t eat:</b> {(b.dislikes ?? []).join(', ')}</> : null}{(b.likes ?? []).length ? <> · <b>Loves:</b> {(b.likes ?? []).join(', ')}</> : null}</p>
+          {b.food_notes && <p className="m-0 whitespace-pre-line text-[13px]" data-food-notes><b>Food notes:</b> {b.food_notes}</p>}
+          {b.risk === 'high' && (
+            <label className="flex items-center gap-2 text-[14px] font-semibold" data-cleared>
+              <input type="checkbox" className="check" checked={isCleared} onChange={(e) => a('cleared_on', e.target.checked ? today : null)} />
+              I’ve seen their doctor’s OK for normal training
+            </label>
+          )}
+          {b.risk === 'high' && !isCleared && <p className="m-0 text-[12px] text-muted">Until then their own plans stay light and your plan check flags anything hard.</p>}
+        </>}
+      </section>
       <section className="card flex flex-col gap-3 p-5">
         <h2 className="m-0 text-[17px] font-bold">Assessment</h2>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -275,7 +306,7 @@ function ExercisePick({ lib, part, brief, conds, onPick, onClose }: { lib: LibEx
   )
 }
 
-function WorkoutStudio({ memberId, first, brief, sex }: { memberId: string; first: string; brief: Brief; sex: 'male' | 'female' | 'other' }) {
+function WorkoutStudio({ memberId, first, brief, sex, age }: { memberId: string; first: string; brief: Brief; sex: 'male' | 'female' | 'other'; age: number | null }) {
   const toast = useToast()
   const qc = useQueryClient()
   const lib = useLibrary()
@@ -336,10 +367,38 @@ function WorkoutStudio({ memberId, first, brief, sex }: { memberId: string; firs
   }
   const setItem = (i: number, patch: Partial<CoachItem>) => setItems((x) => x!.map((y, j) => (j === i ? { ...y, ...patch } : y)))
   const move = (i: number, d: -1 | 1) => setItems((x) => { const a = [...x!]; const j = i + d; if (j < 0 || j >= a.length || a[j].day !== a[i].day) return a; [a[i], a[j]] = [a[j], a[i]]; return a })
+  // The plan check (part 51): the workout against the client's brief and good programming, before it goes.
+  const check = usePlanReview()
+  const findings = useMemo(() => (items && lib.data ? checkWorkout(items.filter((i) => i.day <= days), {
+    lib: lib.data, injuries: brief.injuries, conditions: conds, level, goal: GOAL_NAME[goal], age, risk: brief.risk ?? null,
+    cleared: cleared({ assessment: brief.assessment, checked_at: brief.checked_at ?? null }),
+  }) : []), [items, days, lib.data, brief, conds, level, goal, age])
+  const fixCheck = (f: Finding) => {
+    const i = f.rows?.[0]
+    if (i == null || !items?.[i]) return
+    const it = items[i]
+    if (f.id.startsWith('unsafe:') || f.id.startsWith('level:')) {
+      const tags = kitTags(kitNow)
+      const used = new Set(items.filter((x) => x.day === it.day).map((x) => x.library_key))
+      const alt = (lib.data ?? []).find((e) => e.part === it.body_part && !unsafe(e, brief.injuries, conds) && canDo(e, tags) && !used.has(e.id) && e.type !== 'stretch'
+        && (!f.id.startsWith('level:') || (e.level !== 'advanced' && e.anim.m !== 'olympic')))
+      setItems((x) => (alt ? x!.map((y, j) => (j === i ? { ...toItem(alt, y.day, { sets: y.sets, rest_secs: y.rest_secs, block: y.block }), notes: y.notes } : y)) : x!.filter((_, j) => j !== i)))
+    } else if (f.id.startsWith('rpe:')) setItem(i, { rpe: care.maxRpe })
+    else if (f.id.startsWith('rpe9:')) setItem(i, { rpe: 8 })
+    else if (f.id.startsWith('reps:')) setItem(i, { reps: care.minReps })
+    else if (f.id.startsWith('rest:')) setItem(i, { rest_secs: care.minRest })
+    else if (f.id.startsWith('heavy60:')) setItem(i, { reps: 8 })
+  }
+  const ready = answeredAll(findings, check.answers)
   const send = useMutation({
-    mutationFn: () => sendWorkout(memberId, { name: name.trim() || `Workout for ${first}`, goal: GOAL_NAME[goal], level, weekdays, start, ends, note, instructions,
-      items: items!.filter((i) => i.day <= days) }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['member-plans', memberId] }); qc.invalidateQueries({ queryKey: ['coach-clients'] }); toast(`Workout sent to ${first}`); setItems(null) },
+    mutationFn: async () => {
+      const planId = await sendWorkout(memberId, { name: name.trim() || `Workout for ${first}`, goal: GOAL_NAME[goal], level, weekdays, start, ends, note, instructions,
+        items: items!.filter((i) => i.day <= days) })
+      const review = check.review(findings)
+      if (review.length) await savePlanReview(planId, 'workout', review).catch(() => toast('Sent. The plan check answers couldn’t be saved; the database needs part 51.'))
+      return planId
+    },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['member-plans', memberId] }); qc.invalidateQueries({ queryKey: ['coach-clients'] }); toast(`Workout sent to ${first}`); setItems(null); check.reset() },
     onError: (e: Error) => toast(e.message),
   })
   const end = useMutation({
@@ -428,7 +487,9 @@ function WorkoutStudio({ memberId, first, brief, sex }: { memberId: string; firs
             <label className="flex flex-col gap-1 text-[13px] font-semibold" htmlFor="ws-note">Your note to {first}<textarea id="ws-note" className="input" rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Four weeks to build your base. Keep the knee pain-free, and tell me if anything hurts." /></label>
             <label className="flex flex-col gap-1 text-[13px] font-semibold" htmlFor="ws-instr">Instructions (shown with the plan)<textarea id="ws-instr" className="input" rows={3} maxLength={2000} value={instructions} onChange={(e) => setInstructions(e.target.value)} /></label>
             <p className="m-0 text-[13px] text-muted">{first} follows it from {fmtDay(start, 'EEE d MMM')} to {fmtDay(ends, 'EEE d MMM yyyy')}, on {weekdays.map((d) => WD[d - 1]).join(', ')}. After that it leaves their app by itself.</p>
-            <button type="button" className="btn-gold self-start px-8" disabled={send.isPending || !weekdays.length} onClick={() => send.mutate()} data-send-workout>{send.isPending ? 'Sending…' : `Send to ${first}`}</button>
+            <PlanCheckPanel findings={findings} answers={check.answers} setAnswers={check.setAnswers} seen={check.seen} onFix={fixCheck} who={first} />
+            <button type="button" className="btn-gold self-start px-8" disabled={send.isPending || !weekdays.length || !ready} onClick={() => send.mutate()} data-send-workout>{send.isPending ? 'Sending…' : `Send to ${first}`}</button>
+            {!ready && <p className="m-0 text-[12px] text-muted" data-send-blocked>Answer the plan check first: fix each point, or keep it and say why.</p>}
           </section>
         </>
       )}
@@ -456,6 +517,8 @@ function DietStudio({ memberId, first, brief, sex, age, kg, cm }: { memberId: st
   const today = studioToday()
   const foods = useQuery({ queryKey: ['foods-pick', me.studioId], queryFn: () => pickFoods(me.studioId), staleTime: 10 * 60_000 })
   const care = useMemo(() => dietCare(brief, sex, kg ?? 70), [brief, sex, kg])
+  // The food rules from the brief and the client's health check: conditions, blood report, medicines, allergies, likes.
+  const guard = useMemo(() => guardFromBrief(brief, sex, { weightKg: kg, age, special: care.conditions.has('pregnancy') ? 'pregnant' : 'none' }), [brief, sex, kg, age, care.conditions])
   const [p, setP] = useState<DietProfile>(() => ({
     age: age ?? 30, sex: sex === 'female' ? 'female' : 'male', heightCm: cm ?? 165, weightKg: kg ?? 70, activity: (['sedentary', 'light', 'moderate', 'active'].includes(String(brief.habits.activity)) ? brief.habits.activity : 'light') as Activity,
     goal: 'lose', pace: 'steady', eats: (brief.habits.eats as Eats) || 'anything', style: care.style ?? 'balanced', avoid: care.avoid as DietProfile['avoid'], cuisines: ['south', 'north'],
@@ -478,10 +541,36 @@ function DietStudio({ memberId, first, brief, sex, age, kg, cm }: { memberId: st
   const [note, setNote] = useState('')
   const [instructions, setInstructions] = useState(care.notes.join('\n'))
   const [swap, setSwap] = useState<number | null>(null)
-  const pool = useMemo(() => (foods.data ?? []).filter((f) => !foodOut(f, care.conditions)), [foods.data, care.conditions])
+  const pool = useMemo(() => (foods.data ?? []).filter((f) => !foodOut(f, care.conditions) && allowed(f, guard)), [foods.data, care.conditions, guard])
   const careLine = [care.style ? 'low glycaemic foods only' : null, care.avoid.length ? `no ${care.avoid.join(' or ')}` : null,
+    brief.allergies?.length ? `never ${brief.allergies.join(', ')} (allergy)` : null, brief.dislikes?.length ? `not ${brief.dislikes.join(', ')} (doesn’t eat)` : null,
     care.proteinCap ? `protein kept to ${care.proteinCap} g a day` : null, ...foodOutRules(care.conditions)].filter(Boolean) as string[]
-  const generate = () => setRows(makeDiet(pool, { profile: p, targets, days: same ? [0] : [1, 2, 3, 4, 5, 6, 7], seed: Date.now() }).map((r) => ({ ...r })))
+  const generate = () => { setRows(makeDiet(pool, { profile: p, targets, days: same ? [0] : [1, 2, 3, 4, 5, 6, 7], seed: Date.now(), guard, personal: true }).map((r) => ({ ...r }))); check.reset() }
+  // The plan check (part 51).
+  const check = usePlanReview()
+  const findings = useMemo(() => (rows ? checkDiet(rows, guard, foods.data ?? [], targets) : []), [rows, guard, foods.data, targets])
+  const fixCheck = (f: Finding) => {
+    if (!rows) return
+    if (f.fix === 'boost') {
+      const d = same ? 0 : day
+      const have = new Set(rows.filter((r) => r.weekday === d).map((r) => r.food_id))
+      const b = boosters(foods.data ?? [], guard, (x) => pool.includes(x)).find((x) => !have.has(x.id))
+      if (!b) { toast('No protein food fits their rules to add; change a meal yourself.'); return }
+      const snack = rows.find((r) => r.weekday === d && /snack|mid/i.test(r.meal)) ?? rows.find((r) => r.weekday === d)
+      const k = 1
+      setRows((x) => [...x!, { weekday: d, meal: snack?.meal ?? 'Evening Snack', meal_time: snack?.meal_time ?? null, food_id: b.id, item_name: b.name, quantity: Number(b.quantity) * k, unit: b.unit,
+        calories: Number(b.calories) * k, protein: Number(b.protein) * k, carbs: Number(b.carbs) * k, fats: Number(b.fats) * k, fibre: Number(b.fibre) * k }])
+      return
+    }
+    const at = new Set(f.rows ?? [])
+    if (f.fix === 'remove') setRows((x) => x!.filter((_, i) => !at.has(i)))
+    if (f.fix === 'swap') setRows((x) => x!.flatMap((r, i) => {
+      if (!at.has(i)) return [r]
+      const alt = swapsFor(pool, { food_id: r.food_id, calories: r.calories, meal: r.meal }, p, undefined, guard)[0]
+      return alt ? [{ ...alt.row, weekday: r.weekday, meal: r.meal, meal_time: r.meal_time }] : []
+    }))
+  }
+  const ready = answeredAll(findings, check.answers)
   const shown = (rows ?? []).map((r, i) => ({ r, i })).filter(({ r }) => same || r.weekday === day)
   const meals = [...new Set(shown.map(({ r }) => r.meal))]
   const sum = shown.reduce((a, { r }) => ({ k: a.k + r.calories, p: a.p + r.protein, c: a.c + r.carbs, f: a.f + r.fats }), { k: 0, p: 0, c: 0, f: 0 })
@@ -491,11 +580,16 @@ function DietStudio({ memberId, first, brief, sex, age, kg, cm }: { memberId: st
     return { ...r, quantity: q, calories: Math.round(r.calories * k), protein: Math.round(r.protein * k * 10) / 10, carbs: Math.round(r.carbs * k * 10) / 10, fats: Math.round(r.fats * k * 10) / 10, fibre: Math.round(r.fibre * k * 10) / 10 }
   }))
   const send = useMutation({
-    mutationFn: () => sendDiet(memberId, { name: `${p.goal === 'lose' ? 'Fat loss' : p.goal === 'muscle' ? 'Muscle' : p.goal === 'gain' ? 'Weight gain' : 'Balanced'} diet for ${first}`,
-      goal: p.goal === 'lose' ? 'Fat Loss' : p.goal === 'muscle' || p.goal === 'gain' ? 'Muscle Gain' : 'General Fitness', calories: targets.calories,
-      macros: { protein: targets.protein, carbs: targets.carbs, fats: targets.fats, fibre: targets.fibre, water_ml: targets.waterMl }, start, ends, note, instructions,
-      items: rows!.map(({ role: _r, ...r }) => r) }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['member-plans', memberId] }); qc.invalidateQueries({ queryKey: ['coach-clients'] }); toast(`Diet sent to ${first}`); setRows(null) },
+    mutationFn: async () => {
+      const planId = await sendDiet(memberId, { name: `${p.goal === 'lose' ? 'Fat loss' : p.goal === 'muscle' ? 'Muscle' : p.goal === 'gain' ? 'Weight gain' : 'Balanced'} diet for ${first}`,
+        goal: p.goal === 'lose' ? 'Fat Loss' : p.goal === 'muscle' || p.goal === 'gain' ? 'Muscle Gain' : 'General Fitness', calories: targets.calories,
+        macros: { protein: targets.protein, carbs: targets.carbs, fats: targets.fats, fibre: targets.fibre, water_ml: targets.waterMl }, start, ends, note, instructions,
+        items: rows!.map(({ role: _r, ...r }) => r) })
+      const review = check.review(findings)
+      if (review.length) await savePlanReview(planId, 'diet', review).catch(() => toast('Sent. The plan check answers couldn’t be saved; the database needs part 51.'))
+      return planId
+    },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['member-plans', memberId] }); qc.invalidateQueries({ queryKey: ['coach-clients'] }); toast(`Diet sent to ${first}`); setRows(null); check.reset() },
     onError: (e: Error) => toast(e.message),
   })
   const set = <K extends keyof DietProfile>(k: K, v: DietProfile[K]) => setP((x) => ({ ...x, [k]: v }))
@@ -569,14 +663,16 @@ function DietStudio({ memberId, first, brief, sex, age, kg, cm }: { memberId: st
             </div>
             <label className="flex flex-col gap-1 text-[13px] font-semibold" htmlFor="ds-note">Your note to {first}<textarea id="ds-note" className="input" rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Swap any meal for one at the same calories. Send me a photo of your plate once a day." /></label>
             <label className="flex flex-col gap-1 text-[13px] font-semibold" htmlFor="ds-instr">Guidance and supplements (shown with the diet)<textarea id="ds-instr" className="input" rows={4} maxLength={3000} value={instructions} onChange={(e) => setInstructions(e.target.value)} /></label>
-            <button type="button" className="btn-gold self-start px-8" disabled={send.isPending} onClick={() => send.mutate()} data-send-diet>{send.isPending ? 'Sending…' : `Send to ${first}`}</button>
+            <PlanCheckPanel findings={findings} answers={check.answers} setAnswers={check.setAnswers} seen={check.seen} onFix={fixCheck} who={first} />
+            <button type="button" className="btn-gold self-start px-8" disabled={send.isPending || !ready} onClick={() => send.mutate()} data-send-diet>{send.isPending ? 'Sending…' : `Send to ${first}`}</button>
+            {!ready && <p className="m-0 text-[12px] text-muted" data-send-blocked>Answer the plan check first: fix each point, or keep it and say why.</p>}
           </section>
         </>
       )}
       <Sheet open={swap != null} onClose={() => setSwap(null)} title="Swap food">
         {swap != null && rows?.[swap] && (
           <ul className="m-0 flex list-none flex-col p-0">
-            {swapsFor(pool, { food_id: rows[swap].food_id, calories: rows[swap].calories, meal: rows[swap].meal }, p).slice(0, 12).map((s) => (
+            {swapsFor(pool, { food_id: rows[swap].food_id, calories: rows[swap].calories, meal: rows[swap].meal }, p, undefined, guard).slice(0, 12).map((s) => (
               <li key={s.f.id}><button type="button" className="flex w-full items-center justify-between gap-3 border-b border-line-soft px-1 py-2.5 text-left"
                 onClick={() => { setRows((x) => x!.map((r, j) => (j === swap ? { ...s.row, weekday: r.weekday, meal: r.meal, meal_time: r.meal_time } : r))); setSwap(null) }}>
                 <span><b>{s.f.name}</b><span className="block text-[12px] text-muted">{s.qty} {s.f.unit} · {Math.round(s.row.calories)} kcal · P {s.row.protein}</span></span><Icon name="shuffle" size={15} /></button></li>

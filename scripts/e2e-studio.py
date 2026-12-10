@@ -36,6 +36,13 @@ def watch(pg):
     pg.on("dialog", lambda d: d.accept())
 
 
+def answer_check(page):
+    """The plan check (part 51): keep any open point with a reason, so the plan can be sent."""
+    for li in page.locator("[data-check=warning], [data-check=critical]").all():
+        li.locator("[data-check-keep]").click()
+        li.locator("[data-check-reason]").fill("Reviewed with him in person")
+
+
 def login(page, email, home):
     page.route("**/rpc/booking_track", lambda r: r.fulfill(status=200, body="null", headers={"content-type": "application/json"}))
     page.goto(BASE + "/login")
@@ -52,6 +59,8 @@ def toast(page, text):
 TODAY = sql(f"select app.today('{STUDIO}')")
 ROHIT = sql("select id from members where email = 'member@example.com'")
 sql(f"delete from client_briefs where member_id = '{ROHIT}'")
+# A fresh brief, with his health check done (part 51), so the app opens straight to his pages.
+sql(f"insert into client_briefs (member_id, studio_id, checked_at, risk) select id, studio_id, now(), 'low' from members where id = '{ROHIT}'")
 # A measurement for his BMI.
 sql(f"insert into measurements (studio_id, member_id, measured_on, weight_kg, height_cm) values ('{STUDIO}', '{ROHIT}', '{TODAY}', 82, 172)")
 
@@ -138,6 +147,7 @@ def run(p):
     expect(picker).to_have_count(0)
     page.fill("#ws-note", "Four weeks to build your base. Keep the knee pain-free.")
     shot(page, "workout-studio")
+    answer_check(page)
     page.locator("[data-send-workout]").click()
     toast(page, "Workout sent to Rohit")
     row = sql(f"select w.expires_on || '|' || w.assigned_by || '|' || coalesce(w.coach_note, '') || '|' || (p.for_member_id = w.member_id) from member_workouts w join workout_plans p on p.id = w.plan_id where w.member_id = '{ROHIT}' and w.active")
@@ -159,6 +169,7 @@ def run(p):
     assert not salty, salty
     page.fill("#ds-note", "Send me a photo of your plate once a day.")
     shot(page, "diet-studio")
+    answer_check(page)
     page.locator("[data-send-diet]").click()
     toast(page, "Diet sent to Rohit")
     assert sql(f"select count(*) from member_diets d join diet_plans p on p.id = d.plan_id where d.member_id = '{ROHIT}' and d.active and d.expires_on is not null and p.for_member_id = d.member_id and (p.macros->>'protein')::int > 0") == "1"

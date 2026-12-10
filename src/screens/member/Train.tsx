@@ -13,6 +13,9 @@ import { useToast } from '../../components/toast'
 import { canDo, hasProgram, kitTags, makeSession, poolFor, saveKit, savedKit, sessionMinutes, useLibrary, type Focus, type GoalCode, type KitId, type LevelCode, type SessionItem } from '../../lib/library'
 import { saveMySession } from '../../db/ownPlans'
 import { haptic } from '../../lib/haptics'
+import { safeLibrary } from '../../lib/coaching'
+import { fallbackGoal } from '../../lib/health'
+import { useMakerRules } from '../../components/Tier'
 import { bestsText, exerciseStats, exKey, sessionBests, setsText, type LoggedSet } from '../../db/sets'
 import { ShareButton } from '../../components/ShareCard'
 import { MemberPage } from './Health'
@@ -43,8 +46,13 @@ function Pills<T extends string | number>({ items, value, onChange, label }: { i
 
 export default function TrainNow() {
   const { t } = useTranslation()
-  const lib = useLibrary()
-  const [setup, setSetup] = useState<Setup>(loadSetup)
+  const lib0 = useLibrary()
+  const rules = useMakerRules()
+  // Moves their health check rules out are left out of every session (part 51).
+  const safe = useMemo(() => (lib0.data ? safeLibrary(lib0.data, rules.injuries, rules.conds) : undefined), [lib0.data, rules.injuries, rules.conds])
+  const lib = { data: safe, isLoading: lib0.isLoading || rules.loading }
+  const [setup0, setSetup] = useState<Setup>(loadSetup)
+  const setup = { ...setup0, goal: fallbackGoal(setup0.goal, rules.locked.get(setup0.goal)) }
   const gymKit = useGymKit()
   const [kit, setKit] = useState<KitId[]>(() => savedKit(gymKit ?? undefined))
   const [items, setItems] = useState<SessionItem[] | null>(null)
@@ -55,7 +63,10 @@ export default function TrainNow() {
   const make = () => {
     if (!lib.data) return
     haptic('success')
-    setItems(makeSession(lib.data, { ...setup, tags: kitTags(kit), seed: Date.now() }))
+    setItems(makeSession(lib.data, { ...setup, tags: kitTags(kit), seed: Date.now() }).map((x) => (x.warm ? x : {
+      ...x, reps: x.reps != null && rules.care.minReps != null ? Math.max(x.reps, rules.care.minReps) : x.reps,
+      rest: rules.care.minRest != null ? Math.max(x.rest, rules.care.minRest) : x.rest,
+    })))
   }
   const swap = (idx: number) => setItems((xs) => {
     if (!xs || !lib.data) return xs
@@ -77,7 +88,7 @@ export default function TrainNow() {
       <p className="-mt-2 m-0 text-[14px] text-muted">{t('train.sub')}</p>
       {!items ? (
         <div className="flex flex-col gap-5" data-train-setup>
-          <GoalPicker value={setup.goal} onChange={(v) => set('goal', v)} label={t('train.styleQ')} />
+          <GoalPicker value={setup.goal} onChange={(v) => set('goal', v)} label={t('train.styleQ')} locked={rules.locked} />
           {styled ? <p className="m-0 -mt-2 text-[13px] text-muted" data-style-note>{t('train.styleNote')}</p> : <section className="flex flex-col gap-2">
             <h2 className="m-0 text-[14px] font-bold">{t('train.focusQ')}</h2>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label={t('train.focusQ')}>

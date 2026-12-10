@@ -2,6 +2,7 @@
 against the local test stack (fresh stack).
 Usage: python3 scripts/e2e-center.py <base-url> <out-dir>"""
 import base64
+import subprocess
 import sys
 from pathlib import Path
 
@@ -15,6 +16,10 @@ IMG = OUT / "banner.png"
 IMG.write_bytes(base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFklEQVR42mP8z8Dwn4GBgYGJAQoAADwAA/2l3Q8AAAAASUVORK5CYII="))
 errors: list[str] = []
 step = 0
+
+
+def sql(q: str) -> str:
+    return subprocess.check_output(["psql", "-h", "127.0.0.1", "-p", "54329", "-U", "postgres", "-d", "postgres", "-Atc", q]).decode().strip()
 
 
 def shot(page, name, full=True):
@@ -222,7 +227,12 @@ with sync_playwright() as p:
     expect(page.get_by_role("heading", name="Check your email")).to_be_visible()
     page.request.post(API + "/auth/v1/_test/confirm", data={"email": "ravi.app@example.com"})
     sign_in(page, "ravi.app@example.com", "strongpass1")
-    page.wait_for_url("**/app")
+    # A new client fills the health check first (part 51); here it's marked done to look at the rest.
+    expect(page.get_by_role("heading", name="Your health check")).to_be_visible()
+    sql("insert into client_briefs (member_id, studio_id, checked_at, risk) select id, studio_id, now(), 'low' from members where email = 'ravi.app@example.com' "
+        "on conflict (member_id) do update set checked_at = now()")
+    page.goto(BASE + "/app")
+    page.reload()
     expect(page.get_by_role("img", name="Diwali Offer")).to_be_visible()
     expect(page.get_by_role("button", name="Our Trainers")).to_be_visible()
     expect(page.get_by_role("button", name="Track Diet")).to_be_visible()          # the diet plan is in the app since part 7a

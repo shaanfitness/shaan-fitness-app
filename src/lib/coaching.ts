@@ -16,23 +16,35 @@ export interface Brief {
   habits: Record<string, string | number | null>
   notes: string | null
   updated_at?: string
+  /** From the client's own health check (part 51). */
+  medicines?: string[]; allergies?: string[]; dislikes?: string[]; likes?: string[]; food_notes?: string | null
+  answers?: Record<string, boolean | string>; risk?: 'low' | 'moderate' | 'high' | null; checked_at?: string | null
 }
 export const EMPTY_BRIEF: Brief = { assessment: {}, injuries: [], conditions: [], labs: {}, habits: {}, notes: null }
 
 export const AREAS: { id: string; label: string }[] = [
   { id: 'knee', label: 'Knee' }, { id: 'lower_back', label: 'Lower back' }, { id: 'shoulder', label: 'Shoulder' }, { id: 'neck', label: 'Neck' },
-  { id: 'wrist', label: 'Wrist or elbow' }, { id: 'ankle', label: 'Ankle or foot' }, { id: 'hip', label: 'Hip' },
+  { id: 'wrist', label: 'Wrist or elbow' }, { id: 'ankle', label: 'Ankle or foot' }, { id: 'hip', label: 'Hip' }, { id: 'upper_back', label: 'Upper back' },
 ]
-export const CONDITIONS: { id: string; label: string; group: 'heart' | 'metabolic' | 'hormones' | 'joints' | 'other' }[] = [
+export type ConditionGroup = 'heart' | 'metabolic' | 'hormones' | 'spine' | 'joints' | 'other'
+export const CONDITION_GROUPS: ConditionGroup[] = ['heart', 'metabolic', 'hormones', 'spine', 'joints', 'other']
+export const CONDITIONS: { id: string; label: string; group: ConditionGroup }[] = [
   { id: 'hypertension', label: 'High blood pressure', group: 'heart' }, { id: 'heart', label: 'Heart condition', group: 'heart' },
   { id: 'diabetes', label: 'Diabetes', group: 'metabolic' }, { id: 'prediabetes', label: 'Prediabetes', group: 'metabolic' },
   { id: 'high_cholesterol', label: 'High cholesterol', group: 'metabolic' }, { id: 'fatty_liver', label: 'Fatty liver', group: 'metabolic' },
   { id: 'gout', label: 'Gout or high uric acid', group: 'metabolic' }, { id: 'kidney', label: 'Kidney condition', group: 'metabolic' },
   { id: 'hypothyroid', label: 'Hypothyroid', group: 'hormones' }, { id: 'hyperthyroid', label: 'Hyperthyroid', group: 'hormones' },
   { id: 'pcos', label: 'PCOS', group: 'hormones' }, { id: 'pregnancy', label: 'Pregnant', group: 'hormones' }, { id: 'postpartum', label: 'Postpartum', group: 'hormones' },
-  { id: 'arthritis', label: 'Arthritis', group: 'joints' }, { id: 'osteoporosis', label: 'Osteoporosis', group: 'joints' },
-  { id: 'asthma', label: 'Asthma', group: 'other' }, { id: 'lactose', label: 'Lactose intolerant', group: 'other' }, { id: 'celiac', label: 'Gluten intolerant', group: 'other' },
-  { id: 'acidity', label: 'Acidity or IBS', group: 'other' },
+  { id: 'cervical_spondylosis', label: 'Cervical spondylosis (neck)', group: 'spine' }, { id: 'lumbar_spondylosis', label: 'Lumbar spondylosis (lower back)', group: 'spine' },
+  { id: 'disc_herniation', label: 'Slipped or bulging disc', group: 'spine' }, { id: 'sciatica', label: 'Sciatica', group: 'spine' },
+  { id: 'ankylosing_spondylitis', label: 'Ankylosing spondylitis', group: 'spine' }, { id: 'scoliosis', label: 'Scoliosis', group: 'spine' },
+  { id: 'osteoarthritis_knee', label: 'Knee osteoarthritis', group: 'joints' }, { id: 'osteoarthritis_hip', label: 'Hip osteoarthritis', group: 'joints' },
+  { id: 'rheumatoid_arthritis', label: 'Rheumatoid arthritis', group: 'joints' }, { id: 'arthritis', label: 'Arthritis (other)', group: 'joints' },
+  { id: 'osteoporosis', label: 'Osteoporosis', group: 'joints' }, { id: 'frozen_shoulder', label: 'Frozen shoulder', group: 'joints' },
+  { id: 'asthma', label: 'Asthma', group: 'other' }, { id: 'hernia', label: 'Hernia', group: 'other' }, { id: 'vertigo', label: 'Vertigo or balance problems', group: 'other' },
+  { id: 'recent_surgery', label: 'Surgery in the last 6 months', group: 'other' }, { id: 'anaemia', label: 'Anaemia', group: 'other' },
+  { id: 'kidney_stones', label: 'Kidney stones', group: 'other' }, { id: 'lactose', label: 'Lactose intolerant', group: 'other' },
+  { id: 'celiac', label: 'Gluten intolerant (celiac)', group: 'other' }, { id: 'acidity', label: 'Acidity or IBS', group: 'other' },
 ]
 export const conditionLabel = (id: string) => CONDITIONS.find((c) => c.id === id)?.label ?? id
 
@@ -78,6 +90,15 @@ export function allConditions(b: Brief, sex: 'male' | 'female' | 'other' = 'male
   if (f.has('creatinine')) set.add('kidney')
   if (f.get('tsh')?.state === 'high') set.add('hypothyroid')
   if (f.get('tsh')?.state === 'low') set.add('hyperthyroid')
+  if (f.has('hb')) set.add('anaemia')
+  // A "yes" in the client's medical questions counts too.
+  const a = b.answers ?? {}
+  if (a.heart === true) set.add('heart')
+  if (a.high_bp === true) set.add('hypertension')
+  if (a.diabetes === true) set.add('diabetes')
+  if (a.asthma === true) set.add('asthma')
+  if (a.pregnant === true) set.add('pregnancy')
+  if (a.surgery === true) set.add('recent_surgery')
   return set
 }
 
@@ -86,6 +107,12 @@ const NAME = (e: LibExercise) => `${e.name} ${e.alias.join(' ')}`.toLowerCase()
 const JUMPY = (e: LibExercise) => e.type === 'plyometric' || /jump|burpee|skater|bound|hop|skip|sprint|box/.test(NAME(e))
 const CRUNCH = (e: LibExercise) => /crunch|sit.?up|v.?up|leg raise|toe touch|bicycle/.test(NAME(e))
 const OVERHEAD = (e: LibExercise) => e.anim.m === 'press' || /overhead|military|push press|snatch|jerk|thruster/.test(NAME(e))
+const TWIST = (e: LibExercise) => /russian twist|wood ?chop|oblique twist|windmill|landmine twist|bicycle/.test(NAME(e))
+const HEADDOWN = (e: LibExercise) => /burpee|get.?up|roll|handstand|headstand|devil press|decline|inversion|sprawl/.test(NAME(e))
+const BARBELL = (e: LibExercise) => e.equip.includes('barbell')
+/** Heavy load straight down the spine: barbell squats and overhead presses, loaded hinges, Olympic lifts. */
+const AXIAL = (e: LibExercise) => e.anim.m === 'olympic' || (BARBELL(e) && (['squat', 'hinge', 'press'].includes(e.anim.m) || OVERHEAD(e))) || /good morning|trap bar|yoke/.test(NAME(e))
+const HANGING_CORE = (e: LibExercise) => /leg raise|toes.?to.?bar|knees.?to.?(elbow|chest)|v.?up|hanging|dragon flag/.test(NAME(e))
 const sev = (s: Severity) => (s === 'mild' ? 1 : s === 'moderate' ? 2 : 3)
 
 /** Why an exercise is left out for this client, or null when it's fine. */
@@ -128,12 +155,34 @@ export function unsafe(e: LibExercise, injuries: Injury[], conditions: Set<strin
         if (s >= 2 && (m === 'lunge' || m === 'stepUp')) return why
         if (s >= 3 && (m === 'hinge' || m === 'squat')) return why
         break
+      case 'upper_back':
+        if (m === 'olympic' || (s >= 2 && (AXIAL(e) || /shrug|bent.?over|barbell row/.test(NAME(e))))) return why
+        if (s >= 3 && (m === 'row' || m === 'pullUp' || OVERHEAD(e))) return why
+        break
     }
   }
+  // Spine
+  if (conditions.has('disc_herniation') || conditions.has('sciatica')) {
+    const why = conditions.has('disc_herniation') ? 'slipped disc' : 'sciatica'
+    if (AXIAL(e) || (m === 'hinge' && e.equip.length > 0) || CRUNCH(e) || TWIST(e) || JUMPY(e) || HANGING_CORE(e) || /leg press|bent.?over|jefferson|toe touch|sit.?up/.test(NAME(e))) return why
+  }
+  if (conditions.has('lumbar_spondylosis') && (AXIAL(e) || CRUNCH(e) || /bent.?over|barbell row|good morning/.test(NAME(e)))) return 'lumbar spondylosis'
+  if (conditions.has('cervical_spondylosis') && (m === 'olympic' || CRUNCH(e) || /shrug|neck|handstand|headstand|behind the neck/.test(NAME(e)) || (BARBELL(e) && (m === 'squat' || OVERHEAD(e))))) return 'cervical spondylosis'
+  if (conditions.has('ankylosing_spondylitis') && (JUMPY(e) || AXIAL(e))) return 'ankylosing spondylitis'
+  if (conditions.has('scoliosis') && AXIAL(e)) return 'scoliosis'
+  // Joints
+  if (conditions.has('osteoarthritis_knee') && (JUMPY(e) || m === 'olympic' || /pistol|sissy|duck walk|jumping lunge|deep squat|sprint/.test(NAME(e)))) return 'knee osteoarthritis'
+  if (conditions.has('osteoarthritis_hip') && (JUMPY(e) || m === 'olympic' || m === 'sumoSquat' || /pistol|cossack|deep squat|sprint/.test(NAME(e)))) return 'hip osteoarthritis'
+  if (conditions.has('rheumatoid_arthritis') && (JUMPY(e) || m === 'olympic' || /kipping|muscle.?up/.test(NAME(e)))) return 'rheumatoid arthritis'
+  if (conditions.has('frozen_shoulder') && (OVERHEAD(e) || m === 'dip' || m === 'pullUp' || m === 'olympic' || /upright row|muscle.?up|handstand|behind the neck/.test(NAME(e)))) return 'frozen shoulder'
+  // Other
+  if (conditions.has('hernia') && (m === 'olympic' || AXIAL(e) || CRUNCH(e) || HANGING_CORE(e) || (m === 'hinge' && BARBELL(e)))) return 'hernia'
+  if (conditions.has('vertigo') && (JUMPY(e) || HEADDOWN(e) || m === 'olympic')) return 'vertigo'
+  if (conditions.has('recent_surgery') && (JUMPY(e) || e.type === 'hiit' || m === 'olympic' || CRUNCH(e) || BARBELL(e) || /sled/.test(NAME(e)))) return 'recent surgery'
   if ((conditions.has('heart') || conditions.has('pregnancy')) && (JUMPY(e) || e.type === 'hiit' || m === 'olympic')) return conditions.has('heart') ? 'heart condition' : 'pregnancy'
   if (conditions.has('hypertension') && m === 'olympic') return 'high blood pressure'
   if ((conditions.has('pregnancy') || conditions.has('postpartum')) && CRUNCH(e)) return conditions.has('pregnancy') ? 'pregnancy' : 'postpartum'
-  if (conditions.has('osteoporosis') && (JUMPY(e) || CRUNCH(e) || m === 'olympic')) return 'osteoporosis'
+  if (conditions.has('osteoporosis') && (JUMPY(e) || CRUNCH(e) || TWIST(e) || m === 'olympic' || /toe touch|jefferson|good morning/.test(NAME(e)))) return 'osteoporosis'
   if (conditions.has('arthritis') && JUMPY(e)) return 'arthritis'
   return null
 }
@@ -150,8 +199,37 @@ export function workoutCare(conditions: Set<string>, injuries: Injury[]): { minR
   if (conditions.has('asthma')) notes.push('Asthma: keep the inhaler nearby, warm up longer, ease off in cold or dusty air.')
   if (conditions.has('osteoporosis')) notes.push('Osteoporosis: steady loaded strength work helps; avoid jumping, twisting under load and rounding the back.')
   if (conditions.has('hypothyroid')) notes.push('Hypothyroid: energy can dip; build volume slowly.')
+  if (conditions.has('disc_herniation') || conditions.has('sciatica')) { maxRpe = Math.min(maxRpe ?? 10, 7); notes.push('Disc or sciatica: neutral spine always; core by bird dog, side plank and curl-up; walking helps; no loaded bending or twisting; stop at pain, tingling or numbness down the leg.') }
+  if (conditions.has('lumbar_spondylosis')) notes.push('Lumbar spondylosis: brace and keep the back neutral; light hip hinges only; glute and core strength first.')
+  if (conditions.has('cervical_spondylosis')) notes.push('Cervical spondylosis: neutral neck, no bar resting on the neck (goblet or front-loaded squats instead); chin tucks and upper-back work.')
+  if (conditions.has('ankylosing_spondylitis')) notes.push('Ankylosing spondylitis: daily back-extension and mobility work, posture and breathing drills; low-impact cardio; no heavy load on the spine.')
+  if (conditions.has('scoliosis')) notes.push('Scoliosis: one-arm and one-leg work for balance between sides; no heavy bar on the back or overhead.')
+  if (conditions.has('osteoarthritis_knee')) notes.push('Knee osteoarthritis: strong thighs and hips protect the knee; partial range that is pain-free; cycling, walking or swimming over running and jumping.')
+  if (conditions.has('osteoarthritis_hip')) notes.push('Hip osteoarthritis: hip strength in a pain-free range; no deep or wide squats; low-impact cardio.')
+  if (conditions.has('rheumatoid_arthritis')) notes.push('Rheumatoid arthritis: on flare days only gentle mobility; never train a hot or swollen joint; light loads, more reps.')
+  if (conditions.has('frozen_shoulder')) notes.push('Frozen shoulder: pain-free range only; pendulums, wall walks and band rotations; nothing overhead.')
+  if (conditions.has('hernia')) { maxRpe = Math.min(maxRpe ?? 10, 6); notes.push('Hernia: doctor’s OK first; breathe out on every effort, no breath-holding or heavy straining; no crunches or hanging leg raises.') }
+  if (conditions.has('vertigo')) notes.push('Vertigo: no quick head turns or getting up fast from lying down; stand near support; seated and steady moves.')
+  if (conditions.has('recent_surgery')) { maxRpe = Math.min(maxRpe ?? 10, 5); minRest = Math.max(minRest ?? 0, 90); notes.push('Recent surgery: only with the surgeon’s clearance; light work, nothing near the operated area.') }
   for (const i of injuries) if (i.severity !== 'mild') notes.push(`${AREAS.find((a) => a.id === i.area)?.label ?? i.area}${i.side ? ` (${i.side})` : ''}: pain-free range only; stop at sharp pain${i.severity === 'severe' ? '; get it checked by a physio or doctor' : ''}.`)
   return { minReps, minRest, maxRpe, notes }
+}
+
+/** The exercises left for this client, and the caps for their sets. */
+export function safeLibrary(lib: LibExercise[], injuries: Injury[], conditions: Set<string>) {
+  return lib.filter((e) => !unsafe(e, injuries, conditions))
+}
+/** A made item with the care caps applied (warm-ups and stretches as they are). */
+export function withCare<T extends { reps: number | null; rest_secs: number | null; rpe?: number | null; block?: string | null; exercise_type?: string | null }>(
+  it: T, care: { minReps: number | null; minRest: number | null; maxRpe: number | null },
+): T {
+  if (/warm|cool|stretch|mobility/i.test(it.block ?? '') || it.exercise_type === 'Stretching') return it
+  return {
+    ...it,
+    reps: it.reps != null && care.minReps != null ? Math.max(it.reps, care.minReps) : it.reps,
+    rest_secs: it.rest_secs != null && care.minRest != null ? Math.max(it.rest_secs, care.minRest) : it.rest_secs,
+    ...(it.rpe !== undefined ? { rpe: it.rpe != null && care.maxRpe != null ? Math.min(it.rpe, care.maxRpe) : it.rpe } : {}),
+  }
 }
 
 // Diet ----------------------------------------------------------------------------------------------------------------------

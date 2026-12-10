@@ -28,6 +28,8 @@ import { BeforeAfter, MeasurementTrend, Streaks } from '../../components/Progres
 import { exerciseStats, exKey } from '../../db/sets'
 import { myCoachPlans } from '../../db/coaching'
 import { CoachCover, CoachEnded } from '../../components/CoachCover'
+import { saveFoodPrefs, useHealthCheck } from '../../db/healthCheck'
+import { parse } from '../../lib/assistant'
 
 // Member app › Plan: today's workout (tick each exercise off), the diet for each day of the week,
 // and progress (measurements, weight chart, photos). App Settings › On/Off Permission decide what shows.
@@ -120,6 +122,7 @@ export default function MemberPlan() {
           {tab === 'diet' && (
             <>
               {cd && <CoachCover plan={cd} kind="diet" />}
+              {cd && <CoachFoodNotes coach={cd.coach} />}
               {d ? <DietWeek key={d.plan_id} memberId={memberId} planId={d.plan_id} macros={app.show_calories_breakdown !== false} pdf={app.show_diet_pdf === true} covered={!!cd} />
                 : <><CoachEnded plans={coach.data} kind="diet" /><Empty text={t('plan.noDiet')} /><TodayOtherFood memberId={memberId} title={t('food.today')} /></>}
               <OwnCta title={o?.diet ? t('own.editDiet') : t('own.makeDiet')} sub={o?.diet ? o.diet.name : t('own.dietSub')} action={o?.diet ? t('own.edit') : t('own.start')}
@@ -349,5 +352,42 @@ function Progress({ memberId }: { memberId: string }) {
         {adding && <MeasurementForm memberId={memberId} onDone={() => setAdding(false)} />}
       </Sheet>
     </div>
+  )
+}
+
+/** Under a coach's diet: the client tells their coach about food (allergies, foods they don't eat or love, anything else).
+ *  Allergies and dislikes go into their health check, so every plan keeps to them; the coach reads it all in the brief. */
+function CoachFoodNotes({ coach }: { coach: string | null }) {
+  const { t } = useTranslation()
+  const qc = useQueryClient()
+  const hc = useHealthCheck()
+  const [text, setText] = useState('')
+  const [done, setDone] = useState<string | null>(null)
+  const save = useMutation({
+    mutationFn: async (said: string) => {
+      const h = hc.data
+      const p: Parameters<typeof saveFoodPrefs>[0] = {}
+      for (const a of parse(said)) {
+        if (a.kind === 'allergy') p.allergies = [...new Set([...(p.allergies ?? h?.allergies ?? []), ...a.words])]
+        else if (a.kind === 'dislike') p.dislikes = [...new Set([...(p.dislikes ?? h?.dislikes ?? []), ...a.words])]
+        else if (a.kind === 'like') p.likes = [...new Set([...(p.likes ?? h?.likes ?? []), ...a.words])]
+      }
+      p.food_notes = [h?.food_notes, said].filter(Boolean).join('\n').slice(0, 1000)
+      await saveFoodPrefs(p)
+    },
+    onSuccess: async () => { setText(''); setDone(t('plan.foodNoteSaved', { coach: coach ?? t('coach.yourCoach') })); await qc.invalidateQueries({ queryKey: ['health-check'] }) },
+    onError: (e: Error) => setDone(e.message),
+  })
+  if (!hc.data) return null
+  return (
+    <form className="card flex flex-col gap-2 p-4" data-coach-food-notes onSubmit={(e) => { e.preventDefault(); if (text.trim()) save.mutate(text.trim()) }}>
+      <label htmlFor="cfn" className="text-[14px] font-bold">{t('plan.foodNoteQ', { coach: coach ?? t('coach.yourCoach') })}</label>
+      <p className="m-0 text-[12px] text-muted">{t('plan.foodNoteHint')}</p>
+      <div className="flex gap-2">
+        <input id="cfn" className="input h-11 min-w-0 flex-1" maxLength={300} value={text} onChange={(e) => { setText(e.target.value); setDone(null) }} placeholder={t('plan.foodNotePh')} />
+        <button type="submit" className="btn btn-sm shrink-0" disabled={save.isPending || !text.trim()} data-food-note-send>{t('ai.send')}</button>
+      </div>
+      {done && <p className="m-0 text-[13px] text-green" role="status">{done}</p>}
+    </form>
   )
 }
