@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { supabase } from '../lib/supabase'
+import { olderDb, supabase } from '../lib/supabase'
 import { TextInput } from './controls'
 import { useToast } from './toast'
 
@@ -13,7 +13,7 @@ interface Row {
 }
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const days = (d: number[]) => (d.length === 7 ? 'every day' : d.map((x) => DAYS[x - 1]).join(', '))
-const older = (m: string) => /could not find the function|schema cache/i.test(m)
+const older = (m: string) => olderDb(m)
 
 export function DeviceTimePeriods({ studioId, canEdit }: { studioId: string; canEdit: boolean }) {
   const qc = useQueryClient()

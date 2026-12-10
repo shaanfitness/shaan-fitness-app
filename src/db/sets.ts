@@ -1,4 +1,4 @@
-import { supabase } from '../lib/supabase'
+import { olderDb, supabase } from '../lib/supabase'
 
 // The workout logger (part 42): sets as kg × reps (or seconds), last time, personal bests and each exercise's history.
 export interface LoggedSet { kg: number | null; reps: number | null; secs: number | null }
@@ -10,7 +10,7 @@ export interface BestRow { name: string; kg: number | null; e1rm: number | null;
 const rpc = async <T>(fn: string, args: Record<string, unknown> = {}) => {
   const res = await supabase.rpc(fn, args)
   if (res.error) {
-    if (/could not find the function|schema cache/i.test(res.error.message)) throw new Error('older')
+    if (olderDb(res.error.message)) throw new Error('older')
     throw new Error(res.error.message)
   }
   return res.data as T

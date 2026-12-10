@@ -300,7 +300,7 @@ export function QrCard({ title, text, url, file }: { title: string; text: string
       <h2 className="eyebrow">{title}</h2>
       <div className="flex flex-wrap items-center gap-4">
         <div role="img" aria-label={`QR code for ${url}`} className="h-[180px] w-[180px] flex-none overflow-hidden rounded-xl bg-white p-2 [&>svg]:h-full [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: svg }} />
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <div className="flex min-w-[200px] flex-1 flex-col gap-2">
           <p className="m-0 text-[13px] leading-relaxed text-ink-soft">{text}</p>
           <code className="truncate text-[12px] text-muted">{url}</code>
           <button type="button" className="btn btn-sm self-start" onClick={download}><Icon name="download" size={16} />Download PNG</button>

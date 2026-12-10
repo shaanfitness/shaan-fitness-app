@@ -386,8 +386,8 @@ function FollowUpsTab({ memberId, name, notes, kind }: { memberId: string; name:
       <div className="card p-4 text-[13px]"><span className="eyebrow">Remarks</span><p className="m-0 mt-1">{notes ?? '—'}</p></div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="eyebrow">Member Follow Up History</h2>
-        <div className="flex gap-2">
-          <Select small ariaLabel="Follow-up type" value={type} onChange={setType} placeholder="All Followup" options={opts((lists?.followup_type ?? []).map((i) => i.label))} className="w-auto" />
+        <div className="flex max-w-full flex-wrap gap-2">
+          <Select small ariaLabel="Follow-up type" value={type} onChange={setType} placeholder="All Followup" options={opts((lists?.followup_type ?? []).map((i) => i.label))} className="w-auto max-w-full min-w-0" />
           <button type="button" className="btn-gold min-h-[38px] px-3 text-[13px]" onClick={() => setDialog({ memberId, memberName: name, defaultType: kind === 'member' ? 'Feedback' : 'Enquiry' })}>Add Follow up</button>
         </div>
       </div>

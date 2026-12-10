@@ -565,8 +565,8 @@ export function BiometricManager({ extended }: { extended?: boolean }) {
           <div className="grid gap-3 md:grid-cols-2">
             {(devices.data ?? []).map((d) => (
               <article key={d.id} className="card flex flex-col gap-3 p-5">
-                <div className="flex items-start justify-between gap-3">
-                  <div><h3 className="m-0 text-[16px] font-bold">{d.name}</h3><div className="text-[13px] text-muted">{d.serial}</div></div>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0"><h3 className="m-0 break-words text-[16px] font-bold">{d.name}</h3><div className="break-all text-[13px] text-muted">{d.serial}</div></div>
                   <span className={`chip ${deviceState(d)[1]}`}>{deviceState(d)[0]}</span>
                 </div>
                 <dl className="m-0 grid grid-cols-2 gap-2 text-[13px]">

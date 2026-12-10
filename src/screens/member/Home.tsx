@@ -76,7 +76,7 @@ export default function MemberHome() {
         <BrandMark logo={look === 'clinic'} />
         <div className="flex items-center gap-2.5">
           <NotificationBell />
-          <LangToggle />
+          <div className="hidden min-[380px]:block"><LangToggle /></div>
           <span className="me-avatar" aria-hidden="true">{initials(me.name)}</span>
         </div>
       </header>
@@ -223,8 +223,8 @@ function ClubHome({ c, first, next, t, onCheckIn }: LookProps) {
             {next ? (
               <>
                 <div className="flex items-end gap-3">
-                  <span className="font-display text-[68px] leading-[.82] font-extrabold">{fmtClock(next.time).replace(/ (AM|PM)$/, '')}</span>
-                  <span className="flex flex-col gap-0.5 pb-0.5">
+                  <span className="font-display text-[clamp(50px,17vw,68px)] leading-[.82] font-extrabold whitespace-nowrap">{fmtClock(next.time).replace(/ (AM|PM)$/, '')}</span>
+                  <span className="flex min-w-0 flex-col gap-0.5 pb-0.5">
                     <span className="font-display text-[22px] font-bold">{fmtClock(next.time).slice(-2)}</span>
                     <span className="text-[14px] text-muted">{next.batch.name}</span>
                   </span>

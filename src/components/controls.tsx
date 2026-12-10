@@ -1,3 +1,4 @@
+import type React from 'react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Icon } from './ui'
 
@@ -53,7 +54,7 @@ export function Checkbox({ checked, onChange, label, id }: { checked: boolean; o
   return (
     <label htmlFor={id ?? auto} className="flex min-h-9 cursor-pointer items-center gap-2.5 text-[14px] text-ink">
       <input id={id ?? auto} type="checkbox" className="check" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      <span>{label}</span>
+      <span className="min-w-0 break-words">{label}</span>
     </label>
   )
 }
@@ -64,7 +65,7 @@ export function CheckboxGroup({ legend, options, values, onChange, columns = 2 }
   return (
     <fieldset className="m-0 min-w-0 border-0 p-0">
       <legend className="mb-1.5 p-0 text-[12px] font-semibold text-muted">{legend}</legend>
-      <div className="grid gap-x-4" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+      <div className="cbx-grid" style={{ '--cols': columns } as React.CSSProperties}>
         {options.map((o) => (
           <Checkbox key={o.value} label={o.label} checked={values.includes(o.value)}
             onChange={(on) => onChange(on ? [...values, o.value] : values.filter((v) => v !== o.value))} />

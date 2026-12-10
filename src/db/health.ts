@@ -1,4 +1,4 @@
-import { supabase } from '../lib/supabase'
+import { olderDb, supabase } from '../lib/supabase'
 import { throwIf } from './studio'
 import type { Food, Recipe } from './training'
 
@@ -27,7 +27,7 @@ const rpc = async <T>(fn: string, args: Record<string, unknown>) => {
 
 // Saved meals (part 45) and recent foods ------------------------------------------------------------------------------
 export interface SavedMeal { id: string; name: string; items: { name: string; calories: number }[]; created_at: string }
-const older = (m: string) => /could not find the function|schema cache|relation .* does not exist|saved_meals/i.test(m)
+const older = (m: string) => olderDb(m) || /saved_meals/i.test(m)
 export async function savedMeals(memberId: string) {
   const r = await supabase.from('saved_meals').select('id, name, items, created_at').eq('member_id', memberId).order('created_at', { ascending: false }).limit(50)
   if (r.error) { if (older(r.error.message)) return [] as SavedMeal[]; throw new Error(r.error.message) }

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { supabase } from '../lib/supabase'
+import { olderDb, supabase } from '../lib/supabase'
 import { fmtClock } from '../lib/clock'
 import { fmtDate, money } from '../lib/format'
 import { fmtDateTime } from '../lib/dates'
@@ -22,7 +22,7 @@ interface DeskTimes {
   options: Option[]
   history: { at: string; from: string | null; to: string | null; by: string | null; note: string | null; price_from: number | null; price_to: number | null }[]
 }
-const older = (m: string) => /could not find the function|schema cache/i.test(m)
+const older = (m: string) => olderDb(m)
 
 function diffText(o: Option) {
   if (o.current) return 'Their time now'

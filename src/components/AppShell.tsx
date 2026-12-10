@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { openAlertCount } from '../db/memberApp'
 import { useTranslation } from 'react-i18next'
 import { useStudio } from '../db/studio'
 import { setCurrency } from '../lib/format'
-import { ROLE_LABEL, useAuth, useMe } from '../auth'
+import { ROLE_LABEL, homeFor, useAuth, useMe } from '../auth'
 import { containsPath, navFor, nodeKey, type NavNode } from '../nav'
 import { useAccess } from '../access'
 import type { Role } from '../db/types'
@@ -136,16 +136,84 @@ function AlertsLink() {
   )
 }
 
+// Switching between the apps a person has (owner's dashboard, coach app, member app...) opens that app's home.
+export function useOpenAs() {
+  const { switchRole } = useAuth()
+  const navigate = useNavigate()
+  return (role: Role) => { switchRole(role); navigate(homeFor(role), { replace: true }) }
+}
+
 function RoleSwitch() {
-  const { user, switchRole } = useAuth()
+  const { user } = useAuth()
+  const openAs = useOpenAs()
   if (!user || user.roles.length < 2) return null
   return (
     <label className="flex flex-col gap-1 text-[11px] font-semibold text-muted">
       Open as
-      <select className="input input-sm" value={user.role} onChange={(e) => switchRole(e.target.value as Role)}>
+      <select className="input input-sm" value={user.role} onChange={(e) => openAs(e.target.value as Role)}>
         {user.roles.map((r) => <option key={r.role} value={r.role}>{ROLE_LABEL[r.role]}</option>)}
       </select>
     </label>
+  )
+}
+
+// The phone's Menu tab: who's signed in, switching to their other apps, notifications, the website, then the full menu.
+export function MenuPage() {
+  const me = useMe()
+  const { user, signOut } = useAuth()
+  const openAs = useOpenAs()
+  const { t } = useTranslation()
+  const links = useQuery({ queryKey: ['staff-links', me.studioId], queryFn: () => staffBookingLinks(me.studioId), enabled: !!me.studioId, staleTime: 300_000 })
+  const myCode = links.data?.find((x) => x.me)?.code
+  const others = (user?.roles ?? []).filter((r) => r.role !== me.role)
+  return (
+    <div className="flex flex-col gap-4 px-4 pt-4 pb-6" data-menu-page>
+      <NavLink to="/more" className="card flex items-center gap-3 p-4 no-underline hover:border-gold" data-menu-account>
+        <Avatar name={me.name} size={44} gold />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[16px] font-bold text-ink">{me.name}</div>
+          <div className="text-[13px] text-muted">{ROLE_LABEL[me.role]} · settings and sign out</div>
+        </div>
+        <Icon name="chevronRight" size={18} />
+      </NavLink>
+      {others.length > 0 && (
+        <div className="flex flex-col gap-2" data-open-as>
+          {others.map((r) => (
+            <button key={r.role} type="button" className="card flex min-h-[56px] items-center gap-3 border-gold/60 px-4 text-left text-ink hover:border-gold" onClick={() => openAs(r.role)} data-switch-to={r.role}>
+              <span className="text-gold"><Icon name={r.role === 'coach' ? 'dumbbell' : r.role === 'member' ? 'person' : r.role === 'doctor' ? 'list' : 'chart'} size={20} /></span>
+              <span className="min-w-0 flex-1 text-[15px] font-semibold">Switch to the {r.role === 'owner' ? 'dashboard' : r.role === 'front_desk' ? 'front desk' : `${ROLE_LABEL[r.role].toLowerCase()} app`}</span>
+              <Icon name="chevronRight" size={18} />
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="flex flex-col gap-1 px-1">
+        {(me.role === 'owner' || me.role === 'front_desk') && <AlertsLink />}
+        <a href={myCode ? `/?ref=${encodeURIComponent(myCode)}` : '/'} target="_blank" rel="noreferrer" className="flex min-h-10 items-center justify-between text-[13px] font-semibold text-muted no-underline hover:text-ink">
+          Open the website <Icon name="chevronRight" size={14} />
+        </a>
+      </div>
+      <StaffMenu />
+      <button type="button" className="btn justify-start" onClick={() => signOut()}><Icon name="logout" size={18} />{t('common.signOut')}</button>
+    </div>
+  )
+}
+
+// The app is newer than the database: tell the owner and the desk which step is left (once per visit, until hidden).
+function DbBehindBanner() {
+  const [what, setWhat] = useState<string | null>(() => { try { return sessionStorage.getItem('sf.dbBehind') } catch { return null } })
+  const [hidden, setHidden] = useState(() => { try { return sessionStorage.getItem('sf.dbBehindHidden') === '1' } catch { return false } })
+  useEffect(() => {
+    const on = (e: Event) => { const d = String((e as CustomEvent).detail ?? '') || 'a new part'; setWhat(d); try { sessionStorage.setItem('sf.dbBehind', d) } catch { /* this visit only */ } }
+    window.addEventListener('sf:db-behind', on)
+    return () => window.removeEventListener('sf:db-behind', on)
+  }, [])
+  if (!what || hidden) return null
+  return (
+    <div className="mx-4 mt-3 flex flex-wrap items-start gap-3 rounded-2xl border border-gold/60 bg-accent-tint p-4 text-[14px] lg:mx-8" role="status" data-db-behind>
+      <p className="m-0 min-w-0 flex-1">Some new parts of the app aren’t switched on yet. Paste the latest <b>Database update SQL</b> into Supabase › SQL Editor and click Run. It’s safe to run again.</p>
+      <button type="button" className="btn btn-sm" onClick={() => { setHidden(true); try { sessionStorage.setItem('sf.dbBehindHidden', '1') } catch { /* this visit only */ } }}>Hide</button>
+    </div>
   )
 }
 
@@ -195,6 +263,7 @@ export function AppShell() {
 
       <main className="min-w-0 flex-1 pb-28 lg:pb-12">
         <div className="mx-auto max-w-[1280px]">
+          {(me.role === 'owner' || me.role === 'front_desk') && <DbBehindBanner />}
           <Outlet />
         </div>
       </main>
@@ -204,7 +273,7 @@ export function AppShell() {
         {items.map((it) => (
           <NavLink key={it.to} to={it.to}
             className={({ isActive }) => `tab ${isActive ? 'active' : ''}`}>
-            <span className="tab-icon"><Icon name={it.icon} /></span>{it.label}
+            <span className="tab-icon"><Icon name={it.icon} /></span><span className="tab-label">{it.label}</span>
           </NavLink>
         ))}
       </nav>

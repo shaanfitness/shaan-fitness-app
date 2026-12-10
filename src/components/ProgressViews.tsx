@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { supabase } from '../lib/supabase'
+import { olderDb, supabase } from '../lib/supabase'
 import { fmtDay, plusDays } from '../lib/dates'
 import { isoWeekday } from '../lib/format'
 import { memberPhotos, photoLink, TEXT_MEASUREMENTS, measurementUnit, type Measurement } from '../db/training'
@@ -63,7 +63,7 @@ export function Streaks() {
     queryKey: ['training-days'], retry: false,
     queryFn: async () => {
       const r = await supabase.rpc('my_training_days', { p_days: 400 })
-      if (r.error) { if (/could not find the function|schema cache/i.test(r.error.message)) return null; throw new Error(r.error.message) }
+      if (r.error) { if (olderDb(r.error.message)) return null; throw new Error(r.error.message) }
       return r.data as { today: string | null; from: string; days: Day[] }
     },
   })

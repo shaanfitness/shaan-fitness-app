@@ -104,7 +104,7 @@ export function CoachClient() {
   return (
     <>
       <PageHeader title={c.full_name} sub={[age ? `${age} years` : null, sex !== 'other' ? sex : null, kg ? `${Number(kg)} kg` : null, cm ? `${Number(cm)} cm` : null,
-        bmi ? `BMI ${bmi} (${bmiBand(bmi)})` : null].filter(Boolean).join(' · ') || 'Add a measurement for BMI'} />
+        bmi ? `BMI ${bmi}, ${bmiBand(bmi).toLowerCase()}` : null].filter(Boolean).join(' · ') || 'Add a measurement for BMI'} />
       <div className="flex flex-col gap-4 px-5 pt-3 pb-10 lg:px-8" data-coach-client-page>
         {(brief.data.injuries.length > 0 || conds.size > 0) && (
           <div className="flex flex-wrap gap-1.5" data-flags>

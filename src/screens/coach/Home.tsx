@@ -91,8 +91,8 @@ export default function CoachHome() {
           <div className="flex flex-col gap-2.5">
             {c.classes.length === 0 && <div className="card p-5 text-[14px] text-muted">No classes today.</div>}
             {c.classes.map((b) => (
-              <div key={b.id} className="card flex items-center gap-3 p-4">
-                <div className="w-[76px] flex-none font-display text-[18px]">{fmtClock(b.start_time)}</div>
+              <div key={b.id} className="card flex flex-wrap items-center gap-3 p-4">
+                <div className="w-[84px] flex-none whitespace-nowrap font-display text-[18px]">{fmtClock(b.start_time)}</div>
                 <div className="min-w-0 flex-1">
                   <div className="text-[15px] font-bold">{b.name}</div>
                   <div className="text-[13px] text-muted">{b.present} of {b.expected} in{b.capacity ? ` · capacity ${b.capacity}` : ''}</div>

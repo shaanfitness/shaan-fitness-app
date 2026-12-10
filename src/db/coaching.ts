@@ -1,11 +1,11 @@
-import { supabase } from '../lib/supabase'
+import { olderDb, supabase } from '../lib/supabase'
 import { EMPTY_BRIEF, type Brief } from '../lib/coaching'
 
 // The coach studio (part 48): clients' briefs, plans for one client with an end date, and what the client sees.
 const rpc = async <T>(fn: string, args: Record<string, unknown> = {}) => {
   const res = await supabase.rpc(fn, args)
   if (res.error) {
-    if (/could not find the function|schema cache/i.test(res.error.message)) throw new Error('The coach studio needs the latest database update (part 48).')
+    if (olderDb(res.error.message)) throw new Error('The coach studio needs the latest database update (part 48).')
     throw new Error(res.error.message)
   }
   return res.data as T
@@ -17,7 +17,7 @@ export const coachClients = () => rpc<CoachClient[]>('coach_clients')
 
 export async function clientBrief(memberId: string): Promise<Brief> {
   const r = await supabase.from('client_briefs').select('*').eq('member_id', memberId).maybeSingle()
-  if (r.error) { if (/does not exist|schema cache/i.test(r.error.message)) return EMPTY_BRIEF; throw new Error(r.error.message) }
+  if (r.error) { if (olderDb(r.error.message)) return EMPTY_BRIEF; throw new Error(r.error.message) }
   return r.data ? { ...EMPTY_BRIEF, ...(r.data as Partial<Brief>) } as Brief : EMPTY_BRIEF
 }
 export const saveBrief = (memberId: string, b: Brief) =>

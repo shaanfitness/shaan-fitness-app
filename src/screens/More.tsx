@@ -8,6 +8,7 @@ import { setLanguage } from '../i18n'
 import { GROUP_LABEL, THEMES, groupOf, useTheme, type ThemeGroup, type ThemeId } from '../theme'
 import { useToast } from '../components/toast'
 import { Avatar, Icon, PageHeader, Section, Sheet } from '../components/ui'
+import { useOpenAs } from '../components/AppShell'
 import { DoorScanner } from '../components/DoorScanner'
 import { MyBookingLink } from '../components/BookingLinks'
 import { haptic, hapticsOn, setHaptics } from '../lib/haptics'
@@ -16,7 +17,8 @@ import { haptic, hapticsOn, setHaptics } from '../lib/haptics'
 export default function More() {
   const me = useMe()
   const [scan, setScan] = useState(false)
-  const { signOut, switchRole } = useAuth()
+  const { signOut } = useAuth()
+  const openAs = useOpenAs()
   const toast = useToast()
   const { t, i18n } = useTranslation()
   const isMember = me.role === 'member'
@@ -51,7 +53,7 @@ export default function More() {
         {me.roles.length > 1 && (
           <div className="flex flex-wrap gap-2">
             {me.roles.map((r) => (
-              <button key={r.role} type="button" aria-pressed={r.role === me.role} onClick={() => switchRole(r.role)}
+              <button key={r.role} type="button" aria-pressed={r.role === me.role} onClick={() => openAs(r.role)}
                 className={`min-h-11 rounded-xl border px-4 text-[13px] font-semibold ${r.role === me.role ? 'border-gold bg-gold text-on-gold' : 'border-line text-ink'}`}>
                 Open as {ROLE_LABEL[r.role]}
               </button>

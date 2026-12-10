@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { supabase } from '../lib/supabase'
+import { olderDb, supabase } from '../lib/supabase'
 import { digitsOnly, prettyPhone, telLink, useSite, whatsappLink } from '../db/site'
 import { money } from '../lib/format'
 import { Field, Notice, Select, TextInput } from '../components/controls'
@@ -298,7 +298,7 @@ export function ForgotPassword() {
     try {
       // Until the database has the code reset (update.sql), an email gets Supabase's own link as before.
       const r = await passwordResetStart(login.trim()).catch((e: Error) => {
-        if (/could not find the function|schema cache/i.test(e.message)) return { sent: false, token: undefined, to: undefined, email_link: EMAIL_RE.test(login.trim()) }
+        if (olderDb(e.message)) return { sent: false, token: undefined, to: undefined, email_link: EMAIL_RE.test(login.trim()) }
         // The gym's WhatsApp couldn't send (an older database says so as an error): the front desk, not the service's details.
         if (/couldn.t be sent on (WhatsApp|email): /i.test(e.message)) return { sent: false, token: undefined, to: undefined, email_link: false }
         throw e

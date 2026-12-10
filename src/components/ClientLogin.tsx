@@ -1,3 +1,4 @@
+import { olderDb } from '../lib/supabase'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { clientLogin, clientLoginLink, sendClientLoginLink } from '../db/booking'
@@ -49,7 +50,7 @@ export function ClientLoginCard({ memberId, name }: { memberId: string; name: st
       if (r.connected) toast(r.queued ? 'Sent on the gym’s WhatsApp' : 'Already sent on the gym’s WhatsApp')
       else openHere('The gym’s WhatsApp isn’t connected (WhatsApp › QR Manager), so WhatsApp on this device opened with the message ready.')
     },
-    onError: (e: Error) => openHere(/schema cache|could not find the function/i.test(e.message)
+    onError: (e: Error) => openHere(olderDb(e.message)
       ? 'The gym’s WhatsApp can’t send this yet (the database update isn’t in), so WhatsApp on this device opened with the message ready.'
       : `The gym’s WhatsApp couldn’t send it (${e.message}), so WhatsApp on this device opened with the message ready.`),
   })

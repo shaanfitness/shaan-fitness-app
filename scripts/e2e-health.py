@@ -127,7 +127,8 @@ def run(p):
     dialog().get_by_role("button", name="Add", exact=True).click()
     expect(dialog().get_by_role("alert")).to_have_text("Choose a food, or type one in.")
     dialog().get_by_label("Search foods and recipes").fill("pesar")
-    dialog().get_by_role("button", name=re.compile(r"^Pesarattu")).click()
+    # The gym's own Pesarattu (160 kcal), not the general list's (140), and not the recent-food tap
+    dialog().get_by_role("list", name="Matches").get_by_role("button", name=re.compile(r"^Pesarattu")).filter(has_text="160 kcal").click()
     dialog().get_by_label(re.compile(r"^Amount")).fill("2")
     expect(dialog()).to_contain_text("320 kcal")
     dialog().get_by_role("button", name="Add", exact=True).click()

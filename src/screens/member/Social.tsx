@@ -367,12 +367,12 @@ export function SocialHome() {
   }, [feed.hasNextPage, feed.isFetchingNextPage]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="pb-8 lg:mx-auto lg:max-w-[560px] lg:pt-4" data-social>
-      <header className="sticky top-0 z-30 flex items-center gap-2 bg-ground/90 px-5 pt-5 pb-3 backdrop-blur lg:static lg:bg-transparent">
-        <h1 className="title m-0 flex-1 text-[30px]">{t('community.title')}</h1>
+      <header className="sticky top-0 z-30 flex items-center gap-1.5 bg-ground/90 px-4 pt-5 pb-3 backdrop-blur sm:gap-2 sm:px-5 lg:static lg:bg-transparent">
+        <h1 className="title m-0 min-w-0 flex-1 truncate text-[clamp(22px,7.5vw,30px)]">{t('community.title')}</h1>
         <button type="button" className="icon-btn" aria-label={t('social.newPost')} onClick={() => setCompose('post')} data-new-post><Icon name="plus" size={20} /></button>
         <Link to="/app/challenges" className="icon-btn" aria-label={t('community.challenges')}><Icon name="trophy" size={19} /></Link>
         <Link to="/app/community/me" className="icon-btn" aria-label={t('social.myProfile')}><Icon name="person" size={19} /></Link>
-        <Link to="/app/chat" className="icon-btn" aria-label={t('nav.chat')}><Icon name="chat" size={19} /></Link>
+        <Link to="/app/chat" className="icon-btn hidden lg:inline-flex" aria-label={t('nav.chat')}><Icon name="chat" size={19} /></Link>
       </header>
       <StoriesRow studioId={studioId} myName={me.name} links={links} onOpen={setStory} onAdd={() => setCompose('story')} />
       <div role="tablist" aria-label={t('social.feedTabs')} className="mx-5 mb-3 flex gap-1 rounded-2xl border border-line bg-surface p-1">

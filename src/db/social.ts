@@ -1,4 +1,4 @@
-import { supabase } from '../lib/supabase'
+import { olderDb, supabase } from '../lib/supabase'
 import { packImage } from '../lib/image'
 
 // The gym's community, like Instagram: posts with up to 10 photos, likes, comments, stories for 24 hours, profiles.
@@ -23,13 +23,13 @@ export const socialFeed = (studioId: string, before?: string | null, person?: st
 /** The people they follow, and theirs (part 46). An older database without it gives an empty list. */
 export async function socialFollowingFeed(studioId: string, before?: string | null) {
   const res = await supabase.rpc('social_following_feed', { p_studio: studioId, p_before: before ?? null, p_limit: 12 })
-  if (res.error) { if (/could not find the function|schema cache/i.test(res.error.message)) return [] as SocialPost[]; throw new Error(res.error.message) }
+  if (res.error) { if (olderDb(res.error.message)) return [] as SocialPost[]; throw new Error(res.error.message) }
   return res.data as SocialPost[]
 }
 export interface FollowCounts { followers: number; following: number; followed: boolean }
 export async function followCounts(studioId: string, person?: string | null) {
   const res = await supabase.rpc('social_follow_counts', { p_studio: studioId, p_person: person ?? null })
-  if (res.error) { if (/could not find the function|schema cache/i.test(res.error.message)) return null; throw new Error(res.error.message) }
+  if (res.error) { if (olderDb(res.error.message)) return null; throw new Error(res.error.message) }
   return res.data as FollowCounts
 }
 export const follow = (studioId: string, person: string, on: boolean) => rpc<{ followed: boolean; followers: number }>('social_follow', { p_studio: studioId, p_person: person, p_on: on })

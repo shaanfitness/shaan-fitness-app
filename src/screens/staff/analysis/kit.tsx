@@ -104,14 +104,14 @@ export function RangeControl({ value, onChange, keys = ['today', 'this_month', '
     return { value: k, label: `${RANGE_LABEL[k]} (${format(parseISO(r.from), 'dd MMM')} - ${format(parseISO(r.to), 'dd MMM yyyy')})` }
   }), { value: 'custom', label: 'Custom' }]
   return (
-    <div className="flex flex-wrap items-end gap-2">
-      <div className="flex flex-col gap-1">
+    <div className="flex max-w-full flex-wrap items-end gap-2">
+      <div className="flex min-w-0 max-w-full flex-col gap-1">
         <label htmlFor={id} className="text-[12px] font-semibold text-muted">{label}</label>
-        <Select id={id} small value={value.key} options={options} className="w-auto min-w-[230px]"
+        <Select id={id} small value={value.key} options={options} className="w-auto max-w-full sm:min-w-[230px]"
           onChange={(k) => onChange(k === 'custom' ? { ...value, key: 'custom' } : rangeFor(k))} />
       </div>
       {value.key === 'custom' && (
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <TextInput small type="date" value={value.from} className="w-auto" onChange={(v) => v && onChange({ ...value, from: v, to: v > value.to ? v : value.to })} />
           <span className="text-[13px] text-muted">to</span>
           <TextInput small type="date" value={value.to} className="w-auto" onChange={(v) => v && onChange({ ...value, to: v, from: v < value.from ? v : value.from })} />

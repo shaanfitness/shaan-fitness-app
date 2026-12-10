@@ -64,11 +64,11 @@ export function MemberShell() {
           <span key={it.to} className="contents">
             {i === 2 && (
               <button type="button" className="tab tab-scan" onClick={() => setScan(true)} aria-label={t('nav.scanLabel')} aria-haspopup="dialog">
-                <span className="tab-scan-disc"><Icon name="qr" size={24} stroke={2} /></span>{t('nav.scan')}
+                <span className="tab-scan-disc"><Icon name="qr" size={24} stroke={2} /></span><span className="tab-label">{t('nav.scan')}</span>
               </button>
             )}
             <NavLink to={it.to} end={it.end} className={({ isActive }) => `tab ${isActive ? 'active' : ''}`}>
-              <span className="tab-icon"><Icon name={it.icon} /></span>{it.label}
+              <span className="tab-icon"><Icon name={it.icon} /></span><span className="tab-label">{it.label}</span>
             </NavLink>
           </span>
         ))}

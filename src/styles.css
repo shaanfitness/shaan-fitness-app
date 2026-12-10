@@ -302,3 +302,28 @@
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
 @keyframes scan-sweep { 0%, 100% { transform: translateY(-44px); opacity: .5; } 50% { transform: translateY(44px); opacity: 1; } }
+
+/* Phones -------------------------------------------------------------------------------------------------------------------
+   iPhone zooms into any field whose text is under 16 px, and the page then stays zoomed past the screen's edges: fields are
+   16 px on touch screens. (Outside the layers on purpose, so it wins over smaller text set on a field.) */
+@media (pointer: coarse), (max-width: 1023px) {
+  .input, .input-sm, textarea, select,
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]) { font-size: 16px; }
+}
+/* An iPhone app added to the home screen while the status bar was see-through still draws under it: keep clear of it. */
+body { padding-top: env(safe-area-inset-top, 0px); }
+.sticky.top-0 { top: env(safe-area-inset-top, 0px); }
+/* Bottom bar labels fit narrow phones and large text. */
+.tab { min-width: 0; }
+.tab-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 1px; }
+@media (max-width: 400px) {
+  .tab, .tab-scan { font-size: clamp(9px, 2.85vw, 11px); }
+  :root[data-theme="club"] .tab { letter-spacing: 0; text-transform: none; }
+}
+.kpi { min-width: 0; }
+.kpi-value { font-size: clamp(18px, 6vw, 24px); overflow-wrap: anywhere; }
+/* A drop-down is never wider than the space it's in (its longest choice used to push the page sideways). */
+select, select.input { max-width: 100%; }
+/* Tick-box groups: the columns asked for, or as many as fit on a phone. */
+.cbx-grid { display: grid; column-gap: 16px; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); }
+@media (max-width: 640px) { .cbx-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 132px), 1fr)); } }

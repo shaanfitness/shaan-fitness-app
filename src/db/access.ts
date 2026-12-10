@@ -1,3 +1,4 @@
+import { olderDb } from '../lib/supabase'
 import { getSupabase, publicRpc } from '../lib/rest'
 import { packImage } from '../lib/image'
 
@@ -32,7 +33,7 @@ export const whatsappLinkStatus = (studioId: string) => rpc<WaLink>('whatsapp_li
 export interface WaFault { since: string; last_at: string; error: string | null; down: boolean }
 /** Whether the gym's WhatsApp has been failing to send (null when it's fine, or the database is older than this). */
 export const whatsappFault = (studioId: string) => rpc<WaFault | null>('whatsapp_fault', { p_studio: studioId })
-  .catch((e: Error) => { if (/could not find the function|schema cache/i.test(e.message)) return null; throw e })
+  .catch((e: Error) => { if (olderDb(e.message)) return null; throw e })
 /** The service's reason, in plain words. */
 export function plainWaError(e: string | null | undefined) {
   const m = e ?? ''

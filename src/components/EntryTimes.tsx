@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { supabase } from '../lib/supabase'
+import { olderDb, supabase } from '../lib/supabase'
 import { Notice, Select } from './controls'
 import { useToast } from './toast'
 
@@ -14,7 +14,7 @@ interface EntryStatus {
 }
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const PENDING: Record<string, string> = { block: 'blocking now…', unblock: 'unblocking now…', add: 'being added…', re_add: 'being added again…', delete: 'being removed…' }
-const older = (e: Error) => /could not find the function|schema cache/i.test(e.message)
+const older = (e: Error) => olderDb(e.message)
 
 export function EntryTimes({ memberId, canEdit }: { memberId: string; canEdit: boolean }) {
   const qc = useQueryClient()

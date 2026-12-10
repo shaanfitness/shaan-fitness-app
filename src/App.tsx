@@ -1,7 +1,7 @@
 import './strings'
 import { Link, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { Suspense, lazy, type ComponentType, type ReactNode } from 'react'
-import { AppShell, StaffMenu } from './components/AppShell'
+import { AppShell, MenuPage } from './components/AppShell'
 import { homeFor, startAuth, useAuth } from './auth'
 import type { Role } from './db/types'
 import { ALL_PAGES, pageFor } from './nav'
@@ -510,7 +510,7 @@ export default function App() {
           <Route path="/app-settings/quick-actions/:id/edit" element={<Only roles={DESK} right={['app_settings', 'on']}><ActionForm kind="quick" /></Only>} />
           <Route path="/app-settings/banners/:id/edit" element={<Only roles={DESK} right={['app_settings', 'on']}><BannerForm /></Only>} />
           {ALL_PAGES.filter((p) => !BUILT[p.path]).map((p) => <Route key={p.path} path={p.path} element={<Only roles={p.roles}><InProgress /></Only>} />)}
-          <Route path="/menu" element={<Only roles={STAFF}><PageHeader title="Menu" /><div className="px-3 pt-3"><StaffMenu /></div></Only>} />
+          <Route path="/menu" element={<Only roles={STAFF}><MenuPage /></Only>} />
           <Route path="/coach" element={<Only roles={['coach']}><CoachHome /></Only>} />
           <Route path="/coach/clients" element={<Only roles={['coach', 'owner']}><Lazy c={COACH.clients} /></Only>} />
           <Route path="/coach/clients/:id" element={<Only roles={['coach', 'owner']}><Lazy c={COACH.client} /></Only>} />
