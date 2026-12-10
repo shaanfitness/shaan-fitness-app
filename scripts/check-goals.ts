@@ -2,7 +2,7 @@
 // with the kit, no day is empty or repeats an exercise, and the Hyrox stations and their stand-ins come out as expected.
 // Run: npx esbuild scripts/check-goals.ts --bundle --platform=node --format=esm --outfile=/tmp/check-goals.mjs && node /tmp/check-goals.mjs
 import { EXERCISES } from '../src/data/exercises'
-import { GOALS, KIT_PRESETS, canDo, kitTags, makeSession, makeWeek, type GoalCode, type KitId, type LevelCode } from '../src/lib/library'
+import { GOALS, KIT_PRESETS, canDo, kitTags, makeSession, makeWeek, makeWeekGoals, type GoalCode, type KitId, type LevelCode } from '../src/lib/library'
 import { programIds } from '../src/lib/programs'
 
 const fails: string[] = []
@@ -44,6 +44,25 @@ for (const id of ['back-squat', 'thruster', 'pull-up', 'wall-ball']) if (!cf.has
 const low = makeWeek(EXERCISES, 'lowimpact', 'Intermediate', 4, kitTags(KIT_PRESETS.gym), 3)
 for (const i of low) if (/jump|burpee|sprint/.test(i.library_key ?? '')) fails.push(`low impact has ${i.library_key}`)
 // Train now: a session for each style fits roughly in the time.
+// Two or three goals together (part 52): every day has work, nothing repeats, everything fits the kit.
+const MIXES: GoalCode[][] = [['recomp', 'strength'], ['fat', 'mobility'], ['muscle', 'core'], ['hyrox', 'strength', 'mobility'], ['recomp', 'running', 'core'], ['glutes', 'fat'], ['powerlifting', 'hybrid'], ['ageing', 'mobility', 'core']]
+let mixes = 0
+for (const gs of MIXES) for (const [kitName, kit] of Object.entries(KITS)) for (const level of LEVELS) for (const days of [3, 4, 5]) {
+  const tags = kitTags(kit)
+  const week = makeWeekGoals(EXERCISES, gs, level, days, tags, 7)
+  mixes++
+  const where = `${gs.join('+')}/${kitName}/${level}/${days}d`
+  for (let d = 1; d <= days; d++) {
+    const items = week.filter((i) => i.day === d)
+    const main = items.filter((i) => i.block !== 'Warm-up' && i.block !== 'Cool-down')
+    if (main.length < 2 && !(main.length === 1 && main[0].time_unit === 'mins')) fails.push(`${where}: day ${d} has ${main.length} exercises`)
+    const keys = items.filter((i) => i.exercise_type !== 'Cardio' || i.time_unit !== 'mins').map((i) => i.library_key)
+    if (new Set(keys).size !== keys.length) fails.push(`${where}: day ${d} repeats ${keys.filter((k, j) => keys.indexOf(k) !== j).join(', ')}`)
+  }
+  for (const i of week) { const e = EXERCISES.find((x) => x.id === i.library_key); if (!e || !canDo(e, tags)) fails.push(`${where}: ${i.exercise_name} doesn't fit`) }
+}
+console.log(`${mixes} mixed-goal weeks checked`)
+
 for (const goal of GOALS) {
   const s = makeSession(EXERCISES, { focus: 'full', minutes: 30, goal, level: 'Intermediate', tags: kitTags(KIT_PRESETS.gym), seed: 5 })
   if (s.length < 3) fails.push(`train now ${goal}: ${s.length} exercises`)

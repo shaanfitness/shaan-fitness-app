@@ -247,7 +247,7 @@ export function weigh(r: Recipe, t: MealTarget, off: Set<number> = new Set()): M
 
 /** Recipes for a meal: basic ones on the free app; Premium ranks the best first, by how near they come, protein quality,
  *  their blood report and likes. */
-export function recipesFor(meal: 'b' | 'l' | 'd' | 's', t: MealTarget, o: { eats: Eats; guard: Guard | null; premium: boolean; cuisines?: string[] }): Made[] {
+export function recipesFor(meal: 'b' | 'l' | 'd' | 's', t: MealTarget, o: { eats: Eats; guard: Guard | null; premium: boolean; cuisines?: string[]; prefer?: string[] }): Made[] {
   const list = RECIPES.filter((r) => r.meals.includes(meal) && (o.premium || !r.best)).map((r) => ({ r, off: recipeFit(r, o.eats, o.guard) })).filter((x) => x.off)
   return list.map(({ r, off }) => {
     const m = weigh(r, t, off!)
@@ -260,6 +260,77 @@ export function recipesFor(meal: 'b' | 'l' | 'd' | 's', t: MealTarget, o: { eats
       if (o.guard?.likes.some((l) => asFoods(r).some((f) => matches(f, l)))) s -= 0.05
       if (o.cuisines?.length && r.cuisine !== 'global' && !o.cuisines.includes(r.cuisine)) s += 0.04
     }
+    // Recipes with the meal's own foods (chicken, dal, rice …) first.
+    if (o.prefer?.length) {
+      const words = o.prefer.join(' ').toLowerCase()
+      const hits = r.parts.filter((p) => { const w = ING[p.ing].name.split(/[,(]/)[0].trim().toLowerCase().split(' ')[0]; return w.length > 2 && words.includes(w) }).length
+      s -= hits * 0.05
+    }
     return { ...m, score: s }
   }).sort((a, b) => a.score - b.score)
+}
+
+// Building a recipe from the foods someone has (part 52) -------------------------------------------------------------------------
+type Kind = 'meat' | 'fish' | 'egg' | 'dairy' | 'soy' | 'pulse' | 'grain' | 'flour' | 'veg' | 'fruit' | 'fat' | 'nut' | 'extra' | 'drink' | 'powder'
+const KIND: Record<keyof typeof ING, Kind> = {
+  rice: 'grain', brown_rice: 'grain', millet: 'grain', atta: 'flour', oats: 'grain', besan: 'flour', ragi: 'flour', rava: 'grain',
+  moong_dal: 'pulse', moong_whole: 'pulse', masoor: 'pulse', toor: 'pulse', urad: 'pulse', rajma: 'pulse', chana: 'pulse', soya: 'soy',
+  paneer: 'dairy', tofu: 'soy', egg: 'egg', egg_white: 'egg', chicken: 'meat', fish: 'fish', prawns: 'fish', mutton: 'meat',
+  curd: 'dairy', hung_curd: 'dairy', milk: 'drink', whey: 'powder', oil: 'fat', ghee: 'fat', peanuts: 'nut', almonds: 'nut', chia: 'nut', pumpkin_seeds: 'nut',
+  onion: 'veg', tomato: 'veg', spinach: 'veg', capsicum: 'veg', carrot: 'veg', beans: 'veg', peas: 'veg', cucumber: 'veg', broccoli: 'veg',
+  ginger_garlic: 'extra', lemon: 'extra', amla: 'extra', banana: 'fruit', apple: 'fruit', guava: 'fruit', orange: 'fruit', berries: 'fruit',
+}
+/** The foods to build from, grouped for the picker. */
+export const BUILD_GROUPS: { id: string; ings: (keyof typeof ING)[] }[] = [
+  { id: 'protein', ings: ['chicken', 'fish', 'prawns', 'mutton', 'egg', 'egg_white', 'paneer', 'tofu', 'soya', 'curd', 'hung_curd', 'milk', 'whey'] },
+  { id: 'pulses', ings: ['moong_dal', 'moong_whole', 'masoor', 'toor', 'urad', 'rajma', 'chana', 'besan'] },
+  { id: 'grains', ings: ['rice', 'brown_rice', 'millet', 'atta', 'oats', 'ragi', 'rava'] },
+  { id: 'veg', ings: ['onion', 'tomato', 'spinach', 'capsicum', 'carrot', 'beans', 'peas', 'cucumber', 'broccoli'] },
+  { id: 'fruit', ings: ['banana', 'apple', 'guava', 'orange', 'berries'] },
+  { id: 'fats', ings: ['oil', 'ghee', 'peanuts', 'almonds', 'chia', 'pumpkin_seeds'] },
+  { id: 'extras', ings: ['ginger_garlic', 'lemon', 'amla'] },
+]
+/** Can this person use this food (how they eat, their health rules)? */
+export function ingOk(id: keyof typeof ING, eats: Eats, g: Guard | null) {
+  const x = ING[id]
+  return !eatsOut(new Set(x.tags ?? []), eats) && (!g || allowed({ name: x.name, tags: x.tags ?? [] }, g))
+}
+const START: Record<Kind, [number, number, number, Role]> = {   // grams to start, least, most, role
+  meat: [150, 60, 300, 'protein'], fish: [150, 60, 300, 'protein'], egg: [100, 50, 300, 'protein'], dairy: [100, 30, 300, 'protein'], soy: [100, 20, 250, 'protein'],
+  pulse: [50, 20, 120, 'protein'], powder: [30, 10, 45, 'protein'], drink: [200, 100, 400, 'protein'], grain: [60, 20, 180, 'carb'], flour: [60, 20, 150, 'carb'],
+  fruit: [100, 50, 200, 'carb'], veg: [60, 30, 200, 'veg'], fat: [5, 2, 20, 'fat'], nut: [10, 0, 30, 'fat'], extra: [10, 5, 15, 'fixed'],
+}
+/** A recipe from the foods chosen, weighed to the gram for the meal, with a method from what each food is. */
+export function buildRecipe(ids: (keyof typeof ING)[], t: MealTarget): Made | null {
+  const list = [...new Set(ids)].slice(0, 8)
+  // A meal needs a food to build on, not only oil, nuts or lemon.
+  if (!list.some((id) => !['fat', 'nut', 'extra'].includes(KIND[id]))) return null
+  const parts: Part[] = list.map((id) => {
+    const k = KIND[id]
+    const [g, min, max, role] = START[k]
+    const piece = ING[id].piece
+    return P(id, piece ? Math.max(piece.g, Math.round(g / piece.g) * piece.g) : g, piece ? piece.g : min, max, role, piece ? piece.g : role === 'fat' ? 1 : 5)
+  })
+  const has = (k: Kind) => list.some((id) => KIND[id] === k)
+  const name = (id: keyof typeof ING) => ING[id].name.split(/[,(]/)[0].trim().toLowerCase()
+  const main = list.filter((id) => ['meat', 'fish', 'egg', 'dairy', 'soy', 'pulse'].includes(KIND[id])).map(name)
+  const base = list.filter((id) => ['grain', 'flour'].includes(KIND[id])).map(name)
+  const title = [...main, ...base].slice(0, 3)
+  const steps: string[] = []
+  const pulses = list.filter((id) => KIND[id] === 'pulse' && id !== 'besan')
+  if (pulses.some((id) => ['rajma', 'chana', 'moong_whole', 'urad'].includes(id))) steps.push(`Soak the ${pulses.filter((id) => ['rajma', 'chana', 'moong_whole', 'urad'].includes(id)).map(name).join(' and ')} 6–8 hours and throw the water away (less gas, more minerals absorbed).`)
+  if (pulses.length) steps.push(`Pressure-cook the ${pulses.map(name).join(' and ')} with turmeric until soft.`)
+  for (const id of list.filter((x) => KIND[x] === 'grain')) steps.push(id === 'oats' ? 'Cook the oats in water (or the milk) for 5 minutes.' : id === 'rava' ? 'Dry-roast the rava, then cook it in 2½ times its volume of hot water.' : `Rinse and cook the ${name(id)} in about 2½ times water.`)
+  for (const id of list.filter((x) => KIND[x] === 'flour')) steps.push(id === 'atta' ? 'Knead the atta with water and make phulkas.' : id === 'besan' ? 'Whisk the besan into a batter and make thin chillas on a hot tawa.' : id === 'ragi' ? 'Cook the ragi flour in boiling water, stirring, into mudde, or make a dosa batter.' : `Cook the ${name(id)}.`)
+  const fat = list.find((x) => x === 'oil' || x === 'ghee')
+  const veg = list.filter((x) => KIND[x] === 'veg' || x === 'ginger_garlic')
+  if (veg.length) steps.push(`Heat ${fat ? `the ${name(fat)}` : 'a pan'}, add ${veg.map(name).join(', ')} with salt and spices, and cook 4–5 minutes.`)
+  for (const id of list.filter((x) => ['meat', 'fish'].includes(KIND[x]))) steps.push(`Add the ${name(id)} and cook through (${KIND[id] === 'meat' ? '15–20' : '6–8'} minutes) until no longer pink inside.`)
+  for (const id of list.filter((x) => KIND[x] === 'egg')) steps.push(`Cook the ${name(id)} (scrambled, boiled or as an omelette) until set.`)
+  for (const id of list.filter((x) => x === 'paneer' || x === 'tofu' || x === 'soya')) steps.push(id === 'soya' ? 'Soak the soya chunks in hot water 10 minutes, squeeze dry and cook them in.' : `Add the ${name(id)} and cook 2–3 minutes.`)
+  for (const id of list.filter((x) => ['dairy', 'drink', 'powder', 'fruit', 'nut'].includes(KIND[x]) && x !== 'paneer')) steps.push(KIND[id] === 'powder' ? `Mix the ${name(id)} in water or the milk.` : `Serve with the ${name(id)}.`)
+  if (list.includes('lemon') || list.includes('amla')) steps.push('Finish with lemon or amla: their vitamin C helps the body take up iron.')
+  const r: Recipe = { id: `own-${list.join('-')}`, name: title.length ? `${title.map((x, i) => (i === 0 ? x[0].toUpperCase() + x.slice(1) : x)).join(', ')}${has('veg') ? ' and vegetables' : ''}` : 'Your recipe',
+    meals: 'blds', cuisine: 'global', mins: 25, parts, steps }
+  return weigh(r, t)
 }

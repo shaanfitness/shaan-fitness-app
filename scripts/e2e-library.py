@@ -61,6 +61,19 @@ sql(f"delete from workout_plans where owner_member_id = '{ROHIT}'")
 sql(f"delete from food_logs where member_id = '{ROHIT}' and name ilike any (array['%oats%', '%protein crunch%'])")
 sql(f"delete from foods where barcode in ('{KNOWN}', '{UNKNOWN}')")
 
+
+def only_goal(scope, g):
+    """Leaves one goal picked in the goals picker (part 52: up to three)."""
+    pk = scope.locator("[data-goals-picker]").first
+    b = pk.locator(f"[data-goal={g}]")
+    expect(b).to_be_visible(timeout=20000)
+    if b.get_attribute("aria-pressed") != "true":
+        b.click()
+    for other in pk.locator("[data-goal][aria-pressed=true]").evaluate_all("els => els.map(e => e.dataset.goal)"):
+        if other != g:
+            pk.locator(f"[data-goal={other}]").click()
+    expect(pk.locator("[data-goal][aria-pressed=true]")).to_have_count(1)
+
 with sync_playwright() as p:
     browser = p.chromium.launch()
     ctx = browser.new_context(viewport={"width": 390, "height": 844}, user_agent=ANDROID, is_mobile=True, has_touch=True)
@@ -144,7 +157,7 @@ with sync_playwright() as p:
     page.goto(BASE + "/app/plan?tab=workout")
     page.locator("[data-own-cta='workout']").get_by_role("button", name=re.compile("^(Make your own|My) workout plan")).click()
     b = page.locator("[data-workout-builder]")
-    b.locator("[data-goal-select]").select_option("muscle")
+    only_goal(b, "muscle")
     b.get_by_role("button", name=re.compile("^Home kit")).click()
     b.locator("[data-make-plan]").click()
     expect(b.locator("[data-own-item]").first).to_be_visible()

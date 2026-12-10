@@ -63,14 +63,14 @@ def run(p):
     login(page, "coach@example.com", "/coach")
     page.goto(BASE + f"/coach/clients/{ROHIT}?tab=workout")
     studio = page.locator("[data-workout-studio]")
-    goal = studio.locator("[data-goal-select]")
+    goal = studio.locator("[data-goals-picker]")
     expect(goal).to_be_visible(timeout=20000)
-    # The goals come in groups, with the new styles.
-    labels = goal.locator("option").evaluate_all("els => els.map(e => e.textContent)")
-    for x in ["Hybrid training", "Hyrox", "CrossFit", "Powerlifting", "Calisthenics", "Kettlebell", "Running", "Mobility and flexibility"]:
-        assert x in labels, (x, labels)
-    assert goal.locator("optgroup").count() == 4
-    goal.select_option("hyrox")
+    # The goals come in groups, with the new styles (and Body Recomposition).
+    labels = goal.locator("[data-goal]").evaluate_all("els => els.map(e => e.textContent)")
+    for x in ["Hybrid training", "Hyrox", "CrossFit", "Powerlifting", "Calisthenics", "Kettlebell", "Running", "Mobility and flexibility", "recomposition"]:
+        assert any(x in l for l in labels), (x, labels)
+    assert len(labels) == 25, len(labels)
+    only_goal(studio, "hyrox")
     expect(studio.locator("[data-goal-how]")).to_contain_text("eight Hyrox stations")
     studio.locator('[data-kit-preset="gym"]').click()
     page.select_option("#ws-days", "4")
@@ -132,7 +132,7 @@ def run(p):
     # His own CrossFit week, for a CrossFit box.
     page.locator("[data-own-cta='workout']").get_by_role("button").click()
     b = page.locator("[data-workout-builder]")
-    b.locator("[data-goal-select]").select_option("crossfit")
+    only_goal(b, "crossfit")
     b.locator('[data-kit-preset="box"]').click()
     b.locator("[data-make-plan]").click()
     expect(b.locator("[data-own-block]").first).to_be_visible()
@@ -151,6 +151,19 @@ def run(p):
     ctx.close()
     browser.close()
 
+
+
+def only_goal(scope, g):
+    """Leaves one goal picked in the goals picker (part 52: up to three)."""
+    pk = scope.locator("[data-goals-picker]").first
+    b = pk.locator(f"[data-goal={g}]")
+    expect(b).to_be_visible(timeout=20000)
+    if b.get_attribute("aria-pressed") != "true":
+        b.click()
+    for other in pk.locator("[data-goal][aria-pressed=true]").evaluate_all("els => els.map(e => e.dataset.goal)"):
+        if other != g:
+            pk.locator(f"[data-goal={other}]").click()
+    expect(pk.locator("[data-goal][aria-pressed=true]")).to_have_count(1)
 
 with sync_playwright() as p:
     try:

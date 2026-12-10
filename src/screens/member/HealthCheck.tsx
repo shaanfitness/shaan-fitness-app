@@ -18,16 +18,19 @@ import { Pills } from './OwnPlans'
 
 type Step = 'you' | 'medical' | 'body' | 'blood' | 'food'
 const STEPS: Step[] = ['you', 'medical', 'body', 'blood', 'food']
-const GOALS = ['lose', 'muscle', 'fit', 'strong', 'health', 'sport'] as const
-/** The goal as the coach reads it in the brief (in English, like the rest of the coach studio). */
-const GOAL_TEXT: Record<(typeof GOALS)[number], string> = { lose: 'Lose fat', muscle: 'Build muscle', fit: 'Get fitter', strong: 'Get stronger', health: 'Manage a health condition', sport: 'Train for a sport' }
-const goalFrom = (v: unknown) => (GOALS as readonly string[]).includes(String(v)) ? String(v) : (Object.entries(GOAL_TEXT).find(([, x]) => x === v)?.[0] ?? '')
+const GOALS = ['lose', 'recomp', 'muscle', 'gain', 'fit', 'strong', 'mobility', 'health', 'sport'] as const
+/** The goals as the coach reads them in the brief (in English, like the rest of the coach studio), main goal first. */
+const GOAL_TEXT: Record<(typeof GOALS)[number], string> = {
+  lose: 'Lose fat', recomp: 'Lose fat and build muscle (recomposition)', muscle: 'Build muscle', gain: 'Gain weight', fit: 'Get fitter', strong: 'Get stronger',
+  mobility: 'Move better, less pain', health: 'Manage a health condition', sport: 'Train for a sport',
+}
+const goalsFrom = (v: unknown): string[] => String(v ?? '').split(/\s*;\s*/).map((x) => (GOALS as readonly string[]).includes(x) ? x : Object.entries(GOAL_TEXT).find(([, t]) => t === x)?.[0] ?? '').filter(Boolean).slice(0, 3)
 const EATS = ['anything', 'nonveg', 'egg', 'veg', 'vegan', 'pescatarian', 'jain', 'halal'] as const
 const COMMON_ALLERGY = ['peanut', 'nut', 'milk', 'egg', 'gluten', 'soy', 'fish', 'shellfish', 'sesame'] as const
 const num = (v: string) => (v.trim() === '' || Number.isNaN(Number(v)) ? null : Number(v))
 
 interface Form {
-  dob: string; gender: 'male' | 'female' | 'other' | ''; height: string; weight: string; goal: string; activity: string
+  dob: string; gender: 'male' | 'female' | 'other' | ''; height: string; weight: string; goals: string[]; activity: string
   answers: Record<string, boolean | string>; medicines: string[]
   conditions: string[]; condNone: boolean; injuries: Injury[]; injNone: boolean
   labs: Record<string, string>; labOn: string; noReport: boolean
@@ -39,7 +42,7 @@ function startForm(h: HealthCheck | null): Form {
   const hb = (k: string) => (h?.habits?.[k] == null ? '' : String(h.habits[k]))
   return {
     dob: h?.dob ?? '', gender: h?.gender ?? '', height: h?.height_cm ? String(Math.round(h.height_cm)) : '', weight: h?.weight_kg ? String(h.weight_kg) : '',
-    goal: goalFrom(h?.assessment?.goal), activity: hb('activity') || 'light',
+    goals: goalsFrom(h?.assessment?.goal), activity: hb('activity') || 'light',
     answers: { ...(h?.answers ?? {}) }, medicines: h?.medicines ?? [],
     conditions: h?.conditions ?? [], condNone: done && !(h?.conditions.length), injuries: h?.injuries ?? [], injNone: done && !(h?.injuries.length),
     labs: Object.fromEntries(Object.entries(h?.labs ?? {}).map(([k, v]) => [k, v?.value == null ? '' : String(v.value)])), labOn: '', noReport: done && !Object.keys(h?.labs ?? {}).length,
@@ -76,7 +79,7 @@ function HealthCheckForm({ initial }: { initial: HealthCheck | null }) {
       if (!f.gender) return t('hc.need.gender')
       if (h == null || h < 90 || h > 250) return t('hc.need.height')
       if (w == null || w < 25 || w > 300) return t('hc.need.weight')
-      if (!f.goal) return t('hc.need.goal')
+      if (!f.goals.length) return t('hc.need.goal')
     }
     if (s === 'medical') {
       if (questions.some((q) => typeof f.answers[q.id] !== 'boolean')) return t('hc.need.answers')
@@ -115,7 +118,7 @@ function HealthCheckForm({ initial }: { initial: HealthCheck | null }) {
       if (num(f.sleep) != null) habits.sleep = num(f.sleep)!; if (num(f.water) != null) habits.water = num(f.water)!; if (num(f.tea) != null) habits.tea_coffee = num(f.tea)!
       if (f.alcohol) habits.alcohol = f.alcohol; if (f.stress) habits.stress = f.stress
       return saveHealthCheck({
-        dob: f.dob, gender: f.gender || null, height_cm: num(f.height), weight_kg: num(f.weight), goal: GOAL_TEXT[f.goal as keyof typeof GOAL_TEXT] ?? f.goal, answers,
+        dob: f.dob, gender: f.gender || null, height_cm: num(f.height), weight_kg: num(f.weight), goal: f.goals.map((g) => GOAL_TEXT[g as keyof typeof GOAL_TEXT] ?? g).join('; '), answers,
         conditions: f.condNone ? [] : f.conditions, injuries: f.injNone ? [] : f.injuries, medicines: answers.medication === true ? f.medicines : [], labs, habits,
         allergies: f.allergyNone ? [] : f.allergies, dislikes: f.dislikes, likes: f.likes, food_notes: f.notes.trim(),
       })
@@ -182,8 +185,21 @@ function HealthCheckForm({ initial }: { initial: HealthCheck | null }) {
             </div>
             <section className="flex flex-col gap-2"><h3 className={label}>{t('hc.gender')}</h3>
               <Pills items={(['male', 'female', 'other'] as const).map((g) => ({ v: g, label: t(`hc.${g}`) }))} value={f.gender as 'male'} onChange={(v) => set('gender', v)} label={t('hc.gender')} /></section>
-            <section className="flex flex-col gap-2"><h3 className={label}>{t('hc.goalQ')}</h3>
-              <Pills items={GOALS.map((g) => ({ v: g, label: t(`hc.goals.${g}`) }))} value={f.goal} onChange={(v) => set('goal', v)} label={t('hc.goalQ')} /></section>
+            <section className="flex flex-col gap-2" data-hc-goals><h3 className={label}>{t('hc.goalQ')}</h3>
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('hc.goalQ')}>
+                {GOALS.map((g) => {
+                  const at = f.goals.indexOf(g)
+                  return (
+                    <button key={g} type="button" aria-pressed={at >= 0} data-hc-goal={g}
+                      onClick={() => { haptic('select'); set('goals', at >= 0 ? f.goals.filter((x) => x !== g) : f.goals.length >= 3 ? f.goals : [...f.goals, g]) }}
+                      className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[14px] font-semibold ${at >= 0 ? 'border-gold bg-gold text-on-gold' : 'border-line bg-surface'} ${at < 0 && f.goals.length >= 3 ? 'opacity-50' : ''}`}>
+                      {at >= 0 && <span className="grid size-5 place-items-center rounded-full bg-on-gold/20 text-[11px] tabular-nums">{at + 1}</span>}{t(`hc.goals.${g}`)}
+                    </button>
+                  )
+                })}
+              </div>
+              {f.goals.length > 0 && <p className="m-0 text-[12px] text-muted">{t('hc.main')}: {t(`hc.goals.${f.goals[0]}`)}</p>}
+            </section>
             <section className="flex flex-col gap-2"><h3 className={label}>{t('hc.activityQ')}</h3>
               <Pills items={(['sedentary', 'light', 'moderate', 'active', 'athlete'] as const).map((a) => ({ v: a, label: t(`tools.act.${a}`) }))} value={f.activity} onChange={(v) => set('activity', v)} label={t('hc.activityQ')} /></section>
           </div>

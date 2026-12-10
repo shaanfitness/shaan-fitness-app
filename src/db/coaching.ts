@@ -36,7 +36,22 @@ export interface CoachFood { weekday: number; meal: string; meal_time: string | 
 export const sendDiet = (memberId: string, p: { name: string; goal: string; calories: number; macros: { protein: number; carbs: number; fats: number; fibre: number; water_ml: number }; start: string; ends: string; note: string; instructions: string; items: CoachFood[] }) =>
   rpc<string>('coach_diet_save', { p_member: memberId, p })
 
-export interface CoachPlan { plan_id: string; name: string; start: string; ends: string | null; note: string | null; instructions: string | null; coach: string | null; coach_photo: string | null; title: string; macros?: Record<string, number> | null; calories?: number | null }
+export interface CoachPlan { plan_id: string; name: string; start: string; ends: string | null; note: string | null; instructions: string | null; coach: string | null; coach_photo: string | null; title: string; macros?: Record<string, number> | null; calories?: number | null; extras?: PlanExtras | null }
+
+/** What a coach adds to a plan beyond its items (part 52). */
+export interface RecipeExtra { name: string; kcal: number; protein: number; carbs: number; fats: number; lines: { name: string; label: string; kcal: number; protein: number; carbs: number; fats: number }[]; steps: string[]; why?: string | null }
+export interface DayTargetsExtra { calories: number; protein: number; carbs: number; fats: number }
+export interface PlanExtras {
+  /** Workout: how it moves on each week, and its goals. */ progression?: { scheme: string; deload: number } | null; goals?: string[]
+  /** Diet: */ recipes?: Record<string, RecipeExtra>; supplements?: { id: string; name: string; dose: string; when: string }[]
+  cycling?: { train_days: number[]; train: DayTargetsExtra; rest: DayTargetsExtra } | null
+  timing?: { workout_at: string; pre: string | null; post: string | null } | null
+  prefs?: Record<string, unknown>
+}
+export const savePlanExtras = async (planId: string, kind: 'workout' | 'diet', extras: PlanExtras) => {
+  const res = await supabase.rpc('coach_plan_extras_save', { p_plan: planId, p_kind: kind, p_extras: extras })
+  if (res.error) throw new Error(res.error.message)
+}
 export interface MyCoachPlans { workout: CoachPlan | null; diet: CoachPlan | null; ended: { kind: 'workout' | 'diet'; name: string; ended: string; coach: string | null }[] }
 export async function myCoachPlans(): Promise<MyCoachPlans | null> {
   try { return await rpc<MyCoachPlans | null>('my_coach_plans') } catch { return null }

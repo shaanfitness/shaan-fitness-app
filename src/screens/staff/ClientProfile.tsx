@@ -18,6 +18,7 @@ import { Field, Notice, RadioGroup, Select, TextArea, TextInput, opts } from '..
 import { FollowUpDialog, statusChip, type FollowUpTarget } from '../../components/FollowUp'
 import { useToast } from '../../components/toast'
 import { ClientLoginCard } from '../../components/ClientLogin'
+import { PremiumCard } from '../../components/PremiumCard'
 import { EntryTimes } from '../../components/EntryTimes'
 import { DeskStartTime } from '../../components/DeskStartTime'
 import { Avatar, Icon, Loading, Sheet } from '../../components/ui'
@@ -308,6 +309,7 @@ function InfoTab({ client: c, subs, loading, medical, billing, onMedical, isDesk
       </div>
 
       {isDesk && <ClientLoginCard memberId={c.id} name={c.full_name} />}
+      {isDesk && <PremiumCard memberId={c.id} name={c.full_name} />}
     </div>
   )
 }

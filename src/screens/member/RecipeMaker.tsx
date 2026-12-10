@@ -7,7 +7,7 @@ import { logFood } from '../../db/health'
 import { myDietStart } from '../../db/ownPlans'
 import { useAppTier, useHealthCheck } from '../../db/healthCheck'
 import { guardFrom, TIER_RANK } from '../../lib/health'
-import { RECIPES, recipesFor, type Eats, type Made, type MealTarget } from '../../lib/recipes'
+import { BUILD_GROUPS, buildRecipe, ING, ingOk, RECIPES, recipesFor, type Eats, type Made, type MealTarget } from '../../lib/recipes'
 import { studioToday } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
 import { Notice, TextInput } from '../../components/controls'
@@ -61,7 +61,16 @@ function Maker() {
   const guard = useMemo(() => guardFrom(h, { sex: start.data?.gender ?? undefined, weightKg: start.data?.weight ?? null }), [h, start.data])
   const eats = (String(h?.habits?.eats ?? start.data?.profile?.eats ?? 'anything')) as Eats
   const cuisines = (start.data?.profile?.cuisines ?? []) as string[]
-  const list = useMemo(() => (target ? recipesFor(kind, target, { eats, guard, premium, cuisines }) : []), [target, kind, eats, guard, premium, cuisines])
+  // From the diet (part 52): the meal's foods come along, so recipes with them rank first and the builder starts with them.
+  const prefer = useMemo(() => (sp.get('foods') ?? '').split('|').map((x) => x.trim()).filter(Boolean), [sp])
+  const list = useMemo(() => (target ? recipesFor(kind, target, { eats, guard, premium, cuisines, prefer }) : []), [target, kind, eats, guard, premium, cuisines, prefer])
+  const [mode, setMode] = useState<'ready' | 'own'>(() => (sp.get('mode') === 'own' ? 'own' : 'ready'))
+  const okIng = (id: string) => ingOk(id, eats, guard)
+  const [picked, setPicked] = useState<string[]>(() => {
+    const words = prefer.join(' ').toLowerCase()
+    return words ? Object.keys(ING).filter((id) => { const w = ING[id].name.split(/[,(]/)[0].trim().toLowerCase(); return w.length > 2 && words.includes(w) && ingOk(id, eats, guard) }).slice(0, 6) : []
+  })
+  const built = useMemo(() => (target && picked.length ? buildRecipe(picked, target) : null), [target, picked])
   const lockedBest = premium ? 0 : RECIPES.filter((r) => r.best && r.meals.includes(kind)).length
   const shown = list.slice(0, premium ? 8 : 6)
 
@@ -81,6 +90,41 @@ function Maker() {
           <p className="col-span-4 m-0 text-[11px] text-muted">{goals?.calories ? t('rm.fromTargets') : t('rm.noTargets')}</p>
         </section>
         {!target && <Notice tone="error">{t('rm.badTarget')}</Notice>}
+        {prefer.length > 0 && <p className="m-0 text-[12px] text-muted" data-rm-from-diet>{t('rm.fromDiet', { foods: prefer.slice(0, 4).join(', ') })}</p>}
+        <Pills items={[{ v: 'ready' as const, label: t('rm.mode.ready') }, { v: 'own' as const, label: t('rm.mode.own') }]} value={mode} onChange={setMode} label={t('rm.title')} />
+        {mode === 'own' ? (
+          <section className="flex flex-col gap-3" data-rm-own>
+            <p className="m-0 text-[13px] text-muted">{t('rm.pick')}</p>
+            {BUILD_GROUPS.map((g) => {
+              const ids = g.ings.filter(okIng)
+              if (!ids.length) return null
+              return (
+                <div key={g.id} className="flex flex-col gap-1.5">
+                  <h3 className="m-0 text-[13px] font-bold">{t(`rm.groups.${g.id}`)}</h3>
+                  <div className="flex flex-wrap gap-1.5">
+                    {ids.map((id) => {
+                      const on = picked.includes(id)
+                      return <button key={id} type="button" aria-pressed={on} data-rm-ing={id} disabled={!on && picked.length >= 8}
+                        className={`chip ${on ? 'border-gold bg-gold/15 font-semibold' : ''}`}
+                        onClick={() => { haptic('tap'); setPicked((x) => (on ? x.filter((y) => y !== id) : [...x, id])) }}>{ING[id].name.split(/[,(]/)[0].trim()}</button>
+                    })}
+                  </div>
+                </div>
+              )
+            })}
+            {target && !built && <Notice>{t('rm.pickMore')}</Notice>}
+            {built && target && (
+              <button type="button" className="card flex w-full items-center justify-between gap-3 p-3.5 text-left" onClick={() => { haptic('tap'); setOpen(built) }} data-rm-built>
+                <span className="min-w-0">
+                  <span className="text-[15px] font-semibold">{built.recipe.name}</span>
+                  <span className="block text-[12px] tabular-nums text-muted">{built.kcal} kcal · P {built.protein} · C {built.carbs} · F {built.fats}</span>
+                  {Math.abs(built.protein - target.protein) > Math.max(6, target.protein * 0.2) && <span className="block text-[12px] text-amber">{t(built.protein < target.protein ? 'rm.lowP' : 'rm.highP')}</span>}
+                </span>
+                <Icon name="chevronRight" size={16} />
+              </button>
+            )}
+          </section>
+        ) : <>
         {target && shown.length === 0 && <Notice>{t('rm.none')}</Notice>}
         <ul className="m-0 flex list-none flex-col gap-2 p-0" data-rm-list>
           {shown.map((m) => {
@@ -99,6 +143,7 @@ function Maker() {
           })}
         </ul>
         {lockedBest > 0 && <LockNote />}
+        </>}
         <p className="m-0 text-[12px] text-muted">{t('rm.raw')}</p>
       </div>
       <RecipeSheet made={open} meal={MEALS.find((m) => m.k === kind)!.meal} premium={premium} onClose={() => setOpen(null)} />

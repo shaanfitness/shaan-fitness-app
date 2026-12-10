@@ -77,6 +77,19 @@ sql(f"delete from diet_plans where owner_member_id = '{ROHIT}'")
 sql(f"delete from member_diets where member_id = '{ROHIT}'")
 TODAY = datetime.now(ZoneInfo("Asia/Kolkata")).isoweekday()
 
+
+def only_goal(scope, g):
+    """Leaves one goal picked in the goals picker (part 52: up to three)."""
+    pk = scope.locator("[data-goals-picker]").first
+    b = pk.locator(f"[data-goal={g}]")
+    expect(b).to_be_visible(timeout=20000)
+    if b.get_attribute("aria-pressed") != "true":
+        b.click()
+    for other in pk.locator("[data-goal][aria-pressed=true]").evaluate_all("els => els.map(e => e.dataset.goal)"):
+        if other != g:
+            pk.locator(f"[data-goal={other}]").click()
+    expect(pk.locator("[data-goal][aria-pressed=true]")).to_have_count(1)
+
 with sync_playwright() as p:
     browser = p.chromium.launch()
     phone = browser.new_context(viewport={"width": 390, "height": 844}, user_agent=ANDROID, is_mobile=True, has_touch=True)
@@ -118,7 +131,7 @@ with sync_playwright() as p:
     cta.get_by_role("button").click()
     b = page.locator("[data-workout-builder]")
     expect(b).to_be_visible()
-    b.locator("[data-goal-select]").select_option("muscle")
+    only_goal(b, "muscle")
     expect(b).to_contain_text("4 sets of 10")
     b.get_by_role("button", name="4 days").click()
     days = {1: "Mon", 2: "Tue", 3: "Wed", 4: "Thu", 5: "Fri", 6: "Sat", 7: "Sun"}
@@ -180,7 +193,7 @@ with sync_playwright() as p:
     d.get_by_role("textbox", name="Height, feet").fill("5")
     d.get_by_role("textbox", name="Height, inches").fill("9")                # 175.3 cm
     d.get_by_role("button", name="Active", exact=True).click()
-    d.get_by_role("button", name="Build muscle").click()
+    d.get_by_role("button", name="Build muscle", exact=True).click()
     d.get_by_role("button", name="Eggetarian").click()
     d.get_by_role("button", name="High protein").click()
     d.get_by_role("button", name="Peanuts").click()

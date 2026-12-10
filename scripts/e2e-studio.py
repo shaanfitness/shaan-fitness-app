@@ -121,7 +121,7 @@ def run(p):
     expect(left).to_contain_text("Left out for Rohit", timeout=30000)
     left.locator("summary").click()
     expect(left).to_contain_text("knee")
-    page.locator("[data-workout-studio] [data-goal-select]").select_option("fat")
+    only_goal(page.locator("[data-workout-studio]"), "fat")
     page.select_option("#ws-days", "3")
     page.select_option("#ws-weeks", "4")
     ends = page.locator("#ws-ends").input_value()
@@ -160,7 +160,7 @@ def run(p):
     page.locator('[data-coach-tab="diet"]').click()
     expect(page.locator("#ds-w")).to_have_value("82")
     expect(page.locator("[data-diet-care]")).to_contain_text("no salty foods")
-    page.select_option("#ds-goal", "lose")
+    page.locator("[data-chips=ds-goal] [data-chip=lose]").click()
     page.locator("[data-generate-diet]").click()
     expect(page.locator("[data-meal]").first).to_be_visible()
     expect(page.locator("[data-diet-sum]")).to_contain_text("kcal")
@@ -231,6 +231,19 @@ def run(p):
     ctx.close()
     browser.close()
 
+
+
+def only_goal(scope, g):
+    """Leaves one goal picked in the goals picker (part 52: up to three)."""
+    pk = scope.locator("[data-goals-picker]").first
+    b = pk.locator(f"[data-goal={g}]")
+    expect(b).to_be_visible(timeout=20000)
+    if b.get_attribute("aria-pressed") != "true":
+        b.click()
+    for other in pk.locator("[data-goal][aria-pressed=true]").evaluate_all("els => els.map(e => e.dataset.goal)"):
+        if other != g:
+            pk.locator(f"[data-goal={other}]").click()
+    expect(pk.locator("[data-goal][aria-pressed=true]")).to_have_count(1)
 
 with sync_playwright() as p:
     try:

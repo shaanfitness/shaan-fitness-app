@@ -6,7 +6,7 @@ import type { Food } from '../../db/training'
 import { pickFoods } from '../../db/health'
 import { MEAL_TIME, myDietStart, r1, saveDietProfile, saveMyDiet, type DietStart, type OwnDiet, type OwnDietItem } from '../../db/ownPlans'
 import {
-  ACTIVITY, ageFrom, dietTargets, fits, makeDiet, matchQty, swapsFor,
+  ACTIVITY, ageFrom, dietTargets, goalPlan, fits, makeDiet, matchQty, swapsFor,
   type Activity, type Avoid, type Cuisine, type DietGoal, type DietProfile, type Eats, type Pace, type Sex, type Special, type Style, type Targets,
 } from '../../lib/diet'
 import { BarcodeAdd } from '../../components/BarcodeFood'
@@ -30,7 +30,7 @@ import { saveFoodPrefs } from '../../db/healthCheck'
 // day; swap any food for a like one at the same calories, change amounts, add your own). Saving keeps the targets for Track.
 
 const ACTIVITIES = Object.keys(ACTIVITY) as Activity[]
-const GOALS: DietGoal[] = ['lose', 'maintain', 'muscle', 'gain']
+const GOALS: DietGoal[] = ['lose', 'recomp', 'maintain', 'muscle', 'gain']
 const PACES: Pace[] = ['slow', 'steady', 'fast']
 const EATS: Eats[] = ['anything', 'nonveg', 'egg', 'veg', 'vegan', 'pescatarian', 'jain', 'halal']
 const STYLES: Style[] = ['balanced', 'highprotein', 'lowcarb', 'keto', 'mediterranean', 'lowgi', 'paleo']
@@ -38,9 +38,9 @@ const AVOIDS: Avoid[] = ['gluten', 'dairy', 'nuts', 'peanut', 'soy', 'egg', 'fis
 const CUISINES: Cuisine[] = ['south', 'north', 'global']
 const SEXES: Sex[] = ['male', 'female', 'other']
 const MEAL_ORDER = ['Early Morning', 'Breakfast', 'Mid Morning', 'Lunch', 'Evening Snack', 'Dinner', 'Bed Time']
-const PLAN_GOAL: Record<DietGoal, string> = { lose: 'Fat Loss', maintain: 'General Fitness', muscle: 'Muscle Gain', gain: 'Weight Gain' }
+const PLAN_GOAL: Record<DietGoal, string> = { lose: 'Fat Loss', recomp: 'Body Recomposition', maintain: 'General Fitness', muscle: 'Muscle Gain', gain: 'Weight Gain' }
 const goalFromPlan = (g: string | null | undefined): DietGoal | null =>
-  /fat|loss/i.test(g ?? '') ? 'lose' : /muscle/i.test(g ?? '') ? 'muscle' : /gain/i.test(g ?? '') ? 'gain' : g ? 'maintain' : null
+  /recomp/i.test(g ?? '') ? 'recomp' : /fat|loss/i.test(g ?? '') ? 'lose' : /muscle/i.test(g ?? '') ? 'muscle' : /gain/i.test(g ?? '') ? 'gain' : g ? 'maintain' : null
 const num = (v: string) => (v.trim() === '' || Number.isNaN(Number(v)) ? null : Number(v))
 const toggle = <T,>(xs: T[], x: T) => (xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x])
 
@@ -287,10 +287,14 @@ function DietMaker({ initial, start, foods, onDone, rules }: { initial: OwnDiet 
             <Pills items={PACES.map((p) => ({ v: p, label: t(`dm.pace.${p}`) }))} value={form.pace} onChange={(v) => set('pace', v)} label={t('dm.paceQ')} />
             <p className="m-0 text-[12px] text-muted">{t(`dm.paceHow.${form.goal}.${form.pace}`)}</p>
           </>}
-          {form.goal !== 'maintain' && (
-            <label className="flex items-center gap-2 text-[13px] font-semibold">{t('dm.targetKg')}
-              <TextInput small inputMode="decimal" className="w-24" value={form.target} onChange={(v) => set('target', v)} ariaLabel={t('dm.targetKg')} placeholder="kg" /></label>
-          )}
+          <label className="flex items-center gap-2 text-[13px] font-semibold">{t('dm.targetKg')}
+            <TextInput small inputMode="decimal" className="w-24" value={form.target} onChange={(v) => set('target', v)} ariaLabel={t('dm.targetKg')} placeholder="kg" /></label>
+          {(() => {
+            // What the goal weight means for the goal, said before the numbers are made (67 kg to 60 kg while building muscle = a lean cut).
+            const w = num(form.weight), tk = num(form.target)
+            const gp = w && tk ? goalPlan({ goal: form.goal, pace: form.pace, weightKg: w, targetKg: tk }) : null
+            return gp?.note && gp.note !== 'recomp' ? <p className="m-0 rounded-xl border border-gold/40 bg-gold/10 px-3 py-2 text-[12px] leading-snug" data-goal-plan={gp.note}>{t(`dm.notes.${gp.note}`)}</p> : null
+          })()}
         </section>
         <section className="flex flex-col gap-2">
           <h3 className={label}>{t('dm.eatsQ')}</h3>
@@ -438,7 +442,7 @@ function DietMaker({ initial, start, foods, onDone, rules }: { initial: OwnDiet 
     if (fd.fix === 'swap') setRows((xs) => xs.flatMap((r, i) => (at.has(i) ? (swapOut(r) ? [swapOut(r)!] : []) : [r])))
   }
   // A recipe for a meal, weighed for its calories and macros.
-  const recipeLink = (m: string, x: ReturnType<typeof sum>) => `/app/recipe-maker?meal=${encodeURIComponent(m)}&kcal=${Math.round(x.calories)}&p=${Math.round(x.protein)}&c=${Math.round(x.carbs)}&f=${Math.round(x.fats)}`
+  const recipeLink = (m: string, x: ReturnType<typeof sum>, names: string[]) => `/app/recipe-maker?meal=${encodeURIComponent(m)}&kcal=${Math.round(x.calories)}&p=${Math.round(x.protein)}&c=${Math.round(x.carbs)}&f=${Math.round(x.fats)}&foods=${encodeURIComponent(names.join('|').slice(0, 300))}`
   return (
     <div className="flex flex-col gap-5" data-diet-builder data-diet-step="plan">
       {stepper}
@@ -475,7 +479,7 @@ function DietMaker({ initial, start, foods, onDone, rules }: { initial: OwnDiet 
             <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-4 py-3">
               <h3 className="m-0 text-[15px] font-bold">{m}</h3>
               <span className="text-[12px] tabular-nums text-muted">{Math.round(s.calories)} kcal · {r1(s.protein)} g {t('own.proteinShort')}</span>
-              <Link to={recipeLink(m, s)} className="w-full text-[12px] font-semibold text-gold no-underline" data-meal-recipe={m}>{t('rm.forMeal')}</Link>
+              <Link to={recipeLink(m, s, mine.map((r) => r.item_name))} className="w-full text-[12px] font-semibold text-gold no-underline" data-meal-recipe={m}>{t('rm.forMeal')}</Link>
             </div>
             <ul className="m-0 flex list-none flex-col p-0">
               {mine.map((r) => {

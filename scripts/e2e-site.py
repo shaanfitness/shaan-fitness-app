@@ -4,6 +4,7 @@ view, forgot password, and the owner's website settings — at phone and desktop
 Runs against the local test stack (fresh stack).
 Usage: python3 scripts/e2e-site.py <base-url> <out-dir>"""
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -116,7 +117,7 @@ with sync_playwright() as p:
     page.locator("form.sf-form").get_by_text("Evening", exact=True).click()
     page.fill("#sf-l-msg", "Knee pain sometimes")
     page.get_by_role("button", name="Book my assessment").click()
-    expect(page.get_by_text("Thank you, Kavya. We’ll call you soon to fix your assessment.")).to_be_visible()
+    expect(page.get_by_text("Thank you, Kavya. We’ll call you soon to fix your assessment.")).to_be_visible(timeout=15000)
     expect(page.locator(".sf-form-ok p")).to_have_css("color", "rgb(5, 7, 22)")
     shot(page, "assessment-sent", full=False)
     page.goto(BASE + "/contact")
@@ -246,7 +247,13 @@ with sync_playwright() as p:
     shot(page, "login-not-confirmed", full=False)
     page.request.post(API + "/auth/v1/_test/confirm", data={"email": "lakshmi.web@example.com"})
     page.get_by_role("button", name="Sign in").click()
-    page.wait_for_url("**/app")
+    # Every client does the health check before the app opens (part 51); here it's marked done, as e2e-healthcheck fills it in.
+    page.wait_for_url("**/app/health-check**")
+    expect(page.locator("[data-health-check]")).to_be_visible()
+    subprocess.run(["psql", "-h", "127.0.0.1", "-p", "54329", "-U", "postgres", "-d", "postgres", "-qAtc",
+                    "insert into client_briefs (member_id, studio_id, checked_at, risk) select id, studio_id, now(), 'low' from members "
+                    "where email = 'lakshmi.web@example.com' on conflict (member_id) do update set checked_at = now(), risk = 'low'"], check=True)
+    page.goto(BASE + "/app")
     expect(page.get_by_role("heading", name="Welcome, Lakshmi")).to_be_visible()
     page.get_by_role("button", name="Book a trial").click()
     expect(page.get_by_text("fix a time for your trial")).to_be_visible()

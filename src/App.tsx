@@ -129,6 +129,7 @@ const MoveFromYdl = lazy(() => import('./screens/staff/MoveFromYdl'))
 const BookingReceipt = lazy(() => import('./site/book/Receipt'))
 const onlineBooking = () => import('./screens/staff/OnlineBooking')
 const OB = { settings: lazy(onlineBooking), list: page(onlineBooking, 'OnlineBookingsList') }
+const AppPremiumPage = lazy(() => import('./screens/staff/AppPremium'))
 const importsP = () => import('./screens/staff/Imports')
 const DoorPage = lazy(() => import('./screens/Door'))
 const MA = {
@@ -353,6 +354,7 @@ const BUILT: Record<string, { el: ReactNode; roles: Role[] }> = {
   '/settings/website': { el: <WebsiteSettings />, roles: ['owner'] },
   '/settings/online-booking': { el: <Lazy c={OB.settings} />, roles: ['owner'] },
   '/online-bookings': { el: <Lazy c={OB.list} />, roles: DESK },
+  '/premium': { el: <Lazy c={AppPremiumPage} />, roles: DESK },
 }
 
 function Splash() {

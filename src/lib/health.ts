@@ -1,4 +1,4 @@
-import type { GoalCode } from './library'
+import { GOALS, type GoalCode } from './library'
 import { AREAS, CONDITIONS, allConditions, bmiOf, labFlags, type Brief, type Injury, type Lab } from './coaching'
 import { openGuard, type Guard } from './nutrition'
 
@@ -86,7 +86,7 @@ export const cleared = (h: Pick<HealthCheck, 'assessment' | 'checked_at'>) => {
 
 // Training styles by level ---------------------------------------------------------------------------------------------------
 /** The general goals of the free app; the others come with Premium or coaching. */
-export const BASIC_GOALS = new Set<GoalCode>(['fat', 'toning', 'lowimpact', 'muscle', 'strength', 'endurance', 'general', 'mobility', 'core', 'ageing'])
+export const BASIC_GOALS = new Set<GoalCode>(['fat', 'recomp', 'toning', 'lowimpact', 'muscle', 'strength', 'endurance', 'general', 'mobility', 'core', 'ageing'])
 /** Hard styles that wait for a coach when the body needs care. */
 const HARD = new Set<GoalCode>(['hiit', 'crossfit', 'hyrox', 'olympic', 'powerlifting', 'boxing', 'athletic', 'hybrid', 'running', 'calisthenics', 'strength', 'kettlebell'])
 const NEEDS_COACH = ['heart', 'pregnancy', 'recent_surgery', 'disc_herniation', 'sciatica', 'osteoporosis', 'hernia', 'vertigo', 'ankylosing_spondylitis', 'rheumatoid_arthritis']
@@ -101,9 +101,7 @@ export function lockedGoals(tier: Tier, h: HealthCheck | null, sex: 'male' | 'fe
   const conds = h ? allConditions(briefOf(h), sex) : new Set<string>()
   const redNow = !!h && riskOf(h).red.length > 0 && !cleared(h)
   const careful = NEEDS_COACH.some((c) => conds.has(c)) || (h?.injuries ?? []).some((i) => i.severity === 'severe')
-  const all: GoalCode[] = ['fat', 'toning', 'hiit', 'lowimpact', 'muscle', 'bodybuilding', 'gain', 'glutes', 'strength', 'powerlifting', 'olympic', 'hybrid', 'hyrox',
-    'crossfit', 'athletic', 'endurance', 'running', 'boxing', 'kettlebell', 'calisthenics', 'general', 'mobility', 'core', 'ageing']
-  for (const g of all) {
+  for (const g of GOALS) {
     if (redNow && !LIGHT.has(g)) out.set(g, 'coach')
     else if (careful && HARD.has(g)) out.set(g, 'coach')
     else if (tier === 'basic' && !BASIC_GOALS.has(g)) out.set(g, 'premium')
@@ -111,6 +109,14 @@ export function lockedGoals(tier: Tier, h: HealthCheck | null, sex: 'male' | 'fe
   return out
 }
 
+/** The goals a client chose in their health check ("Lose fat; Build muscle"), as workout goals; the first is the main one. */
+export function goalsFromCheck(text: unknown, fallback: GoalCode = 'fat'): GoalCode[] {
+  const map: [RegExp, GoalCode][] = [[/recomposition/i, 'recomp'], [/lose fat/i, 'fat'], [/build muscle/i, 'muscle'], [/gain weight/i, 'gain'], [/stronger/i, 'strength'],
+    [/fitter/i, 'general'], [/move better|pain/i, 'mobility'], [/health condition/i, 'lowimpact'], [/sport/i, 'athletic']]
+  const out: GoalCode[] = []
+  for (const part of String(text ?? '').split(/\s*;\s*/)) { const hit = map.find(([re]) => re.test(part)); if (hit && !out.includes(hit[1])) out.push(hit[1]) }
+  return out.length ? out.slice(0, 3) : [fallback]
+}
 /** The nearest open goal to a locked one. */
 export function fallbackGoal(g: GoalCode, why: GoalLock['why'] | undefined): GoalCode {
   if (!why) return g

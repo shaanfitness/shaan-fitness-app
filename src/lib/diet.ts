@@ -8,7 +8,7 @@ import { allowed, favour, proteinQuality, usableProtein, type Guard } from './nu
 
 export type Sex = 'male' | 'female' | 'other'
 export type Activity = 'sedentary' | 'light' | 'moderate' | 'active' | 'athlete'
-export type DietGoal = 'lose' | 'maintain' | 'muscle' | 'gain'
+export type DietGoal = 'lose' | 'recomp' | 'maintain' | 'muscle' | 'gain'
 export type Pace = 'slow' | 'steady' | 'fast'
 export type Eats = 'anything' | 'nonveg' | 'pescatarian' | 'egg' | 'veg' | 'vegan' | 'jain' | 'halal'
 export type Style = 'balanced' | 'highprotein' | 'lowcarb' | 'keto' | 'mediterranean' | 'lowgi' | 'paleo'
@@ -23,10 +23,26 @@ export interface Targets { bmr: number; tdee: number; calories: number; protein:
 
 export const ACTIVITY: Record<Activity, number> = { sedentary: 1.2, light: 1.375, moderate: 1.55, active: 1.725, athlete: 1.9 }
 const DELTA: Record<DietGoal, Record<Pace, number>> = {
-  lose: { slow: -250, steady: -500, fast: -750 }, maintain: { slow: 0, steady: 0, fast: 0 },
+  lose: { slow: -250, steady: -500, fast: -750 }, recomp: { slow: -150, steady: -250, fast: -350 }, maintain: { slow: 0, steady: 0, fast: 0 },
   muscle: { slow: 150, steady: 250, fast: 400 }, gain: { slow: 250, steady: 400, fast: 600 },
 }
-const PROTEIN_PER_KG: Record<DietGoal, number> = { lose: 1.8, maintain: 1.4, muscle: 1.8, gain: 1.6 }
+const PROTEIN_PER_KG: Record<DietGoal, number> = { lose: 1.8, recomp: 2.2, maintain: 1.4, muscle: 1.8, gain: 1.6 }
+/** Building muscle on the way down to a lower goal weight: a lean cut (deficits like losing fat, protein high). */
+const LEAN_CUT: Record<Pace, number> = { slow: -250, steady: -400, fast: -550 }
+
+/** The goal the numbers follow, from the goal and the goal weight: building muscle with a goal weight below the
+ *  current one is a lean cut that keeps building muscle; losing fat with a higher goal weight is a recomposition; and
+ *  so on. Notes say why, so the screen can explain it. */
+export function goalPlan(p: Pick<DietProfile, 'goal' | 'pace' | 'weightKg' | 'targetKg'>): { goal: DietGoal; delta: number; note: string | null } {
+  const tk = p.targetKg && p.targetKg >= 25 && p.targetKg <= 300 ? p.targetKg : null
+  const diff = tk == null ? 0 : tk - p.weightKg
+  if (tk != null && p.goal === 'muscle' && diff < -1) return { goal: 'recomp', delta: LEAN_CUT[p.pace], note: 'muscleCut' }
+  if (tk != null && p.goal === 'recomp' && diff < -3) return { goal: 'recomp', delta: LEAN_CUT[p.pace], note: 'recompCut' }
+  if (tk != null && p.goal === 'lose' && diff > 1) return { goal: 'recomp', delta: DELTA.recomp[p.pace], note: 'loseUp' }
+  if (tk != null && p.goal === 'gain' && diff < -1) return { goal: 'lose', delta: DELTA.lose[p.pace], note: 'gainDown' }
+  if (tk != null && p.goal === 'maintain' && Math.abs(diff) > 1) return diff < 0 ? { goal: 'lose', delta: DELTA.lose.slow, note: 'maintainMove' } : { goal: 'muscle', delta: DELTA.muscle.slow, note: 'maintainMove' }
+  return { goal: p.goal, delta: DELTA[p.goal][p.pace], note: p.goal === 'recomp' ? 'recomp' : null }
+}
 const r10 = (n: number) => Math.round(n / 10) * 10
 
 /** Daily targets. Notes say what was held back and why (under 18, pregnancy, a safe floor). */
@@ -35,7 +51,9 @@ export function dietTargets(p: DietProfile): Targets {
   const s = p.sex === 'male' ? 5 : p.sex === 'female' ? -161 : -78
   const bmr = Math.round(10 * p.weightKg + 6.25 * p.heightCm - 5 * p.age + s)
   const tdee = Math.round(bmr * ACTIVITY[p.activity])
-  let delta = DELTA[p.goal][p.pace]
+  const plan = goalPlan(p)
+  let delta = plan.delta
+  if (plan.note) notes.push(plan.note)
   if (p.age < 18 && delta < 0) { delta = 0; notes.push('teen') }
   if (p.special !== 'none') {
     if (delta < 0) delta = 0
@@ -49,7 +67,7 @@ export function dietTargets(p: DietProfile): Targets {
   // Protein by a healthy reference weight when body weight is well above it (BMI over 27).
   const h = p.heightCm / 100
   const refW = p.weightKg / (h * h) > 27 ? 25 * h * h : p.weightKg
-  let gkg = PROTEIN_PER_KG[p.goal]
+  let gkg = PROTEIN_PER_KG[plan.goal]
   if (p.style === 'highprotein') gkg = Math.min(2.2, gkg + 0.4)
   if (p.style === 'keto') gkg = Math.min(gkg, 1.8)
   if (p.special !== 'none') gkg = Math.max(gkg, 1.2)

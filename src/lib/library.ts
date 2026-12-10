@@ -80,14 +80,14 @@ export const kitTags = (kit: KitId[]) => new Set<Equip>(KIT.filter((k) => kit.in
 export const canDo = (e: LibExercise, tags: Set<Equip>) => e.equip.every((t) => tags.has(t))
 
 // Making workouts -------------------------------------------------------------------------------------------------------------
-export type GoalCode = 'fat' | 'toning' | 'hiit' | 'lowimpact'
+export type GoalCode = 'fat' | 'recomp' | 'toning' | 'hiit' | 'lowimpact'
   | 'muscle' | 'bodybuilding' | 'gain' | 'glutes' | 'strength' | 'powerlifting' | 'olympic'
   | 'hybrid' | 'hyrox' | 'crossfit' | 'athletic' | 'endurance' | 'running' | 'boxing' | 'kettlebell' | 'calisthenics'
   | 'general' | 'mobility' | 'core' | 'ageing'
 export type LevelCode = 'Beginner' | 'Intermediate' | 'Advanced'
 /** Goals in groups, for pickers. */
 export const GOAL_GROUPS: { id: 'lose' | 'build' | 'perform' | 'well'; goals: GoalCode[] }[] = [
-  { id: 'lose', goals: ['fat', 'toning', 'hiit', 'lowimpact'] },
+  { id: 'lose', goals: ['fat', 'recomp', 'toning', 'hiit', 'lowimpact'] },
   { id: 'build', goals: ['muscle', 'bodybuilding', 'gain', 'glutes', 'strength', 'powerlifting', 'olympic'] },
   { id: 'perform', goals: ['hybrid', 'hyrox', 'crossfit', 'athletic', 'endurance', 'running', 'boxing', 'kettlebell', 'calisthenics'] },
   { id: 'well', goals: ['general', 'mobility', 'core', 'ageing'] },
@@ -95,22 +95,29 @@ export const GOAL_GROUPS: { id: 'lose' | 'build' | 'perform' | 'well'; goals: Go
 export const GOALS: GoalCode[] = GOAL_GROUPS.flatMap((g) => g.goals)
 /** The goal as stored on a plan (the gym's goal names). */
 export const GOAL_NAME: Record<GoalCode, string> = {
-  fat: 'Fat Loss', toning: 'Lean Toning', hiit: 'HIIT', lowimpact: 'Low Impact', muscle: 'Muscle Gain', bodybuilding: 'Bodybuilding', gain: 'Weight Gain',
+  fat: 'Fat Loss', recomp: 'Body Recomposition', toning: 'Lean Toning', hiit: 'HIIT', lowimpact: 'Low Impact', muscle: 'Muscle Gain', bodybuilding: 'Bodybuilding', gain: 'Weight Gain',
   glutes: 'Glutes & Legs', strength: 'Strength', powerlifting: 'Powerlifting', olympic: 'Olympic Lifting', hybrid: 'Hybrid Training', hyrox: 'Hyrox',
   crossfit: 'CrossFit', athletic: 'Sports Performance', endurance: 'Endurance', running: 'Running', boxing: 'Boxing Conditioning', kettlebell: 'Kettlebell',
   calisthenics: 'Calisthenics', general: 'General Fitness', mobility: 'Mobility', core: 'Core & Posture', ageing: 'Active Ageing',
 }
 const GOAL_ALIAS: Record<string, GoalCode> = {
   'strength building': 'strength', 'stamina building': 'endurance', 'marathon training': 'running', 'over all fitness': 'general', 'overall fitness': 'general',
-  'maintain weight': 'general', 'sports specific': 'athletic', abs: 'core', 'crossfit workout': 'crossfit', 'cross fit': 'crossfit', 'hybrid': 'hybrid',
+  'maintain weight': 'general', 'sports specific': 'athletic', 'body composition': 'recomp', recomposition: 'recomp', 'lose fat and build muscle': 'recomp', abs: 'core', 'crossfit workout': 'crossfit', 'cross fit': 'crossfit', 'hybrid': 'hybrid',
 }
-/** A stored goal name back to its code (the gym's older names too). */
-export const goalCode = (name: string | null | undefined): GoalCode => {
-  const n = (name ?? '').trim().toLowerCase()
-  return (Object.entries(GOAL_NAME).find(([, v]) => v.toLowerCase() === n)?.[0] as GoalCode) ?? GOAL_ALIAS[n] ?? 'general'
+/** A stored goal name back to its code (the gym's older names too). Several goals are stored as "Fat Loss + Strength". */
+export const goalCode = (name: string | null | undefined): GoalCode => goalCodes(name)[0]
+export const goalCodes = (name: string | null | undefined): GoalCode[] => {
+  const one = (x: string): GoalCode | null => {
+    const n = x.trim().toLowerCase()
+    return (Object.entries(GOAL_NAME).find(([, v]) => v.toLowerCase() === n)?.[0] as GoalCode) ?? GOAL_ALIAS[n] ?? null
+  }
+  const out = (name ?? '').split(/\s*\+\s*/).map(one).filter((g): g is GoalCode => !!g)
+  return out.length ? [...new Set(out)].slice(0, 3) : ['general']
 }
+/** Several goals as stored on a plan. */
+export const goalsName = (gs: GoalCode[]) => gs.map((g) => GOAL_NAME[g]).join(' + ')
 export const DOSE: Record<GoalCode, { sets: number; reps: number; rest: number; cardio: number }> = {
-  fat: { sets: 3, reps: 12, rest: 60, cardio: 20 }, toning: { sets: 3, reps: 15, rest: 45, cardio: 10 }, hiit: { sets: 4, reps: 12, rest: 20, cardio: 0 },
+  fat: { sets: 3, reps: 12, rest: 60, cardio: 20 }, recomp: { sets: 4, reps: 10, rest: 75, cardio: 15 }, toning: { sets: 3, reps: 15, rest: 45, cardio: 10 }, hiit: { sets: 4, reps: 12, rest: 20, cardio: 0 },
   lowimpact: { sets: 3, reps: 12, rest: 60, cardio: 20 }, muscle: { sets: 4, reps: 10, rest: 90, cardio: 0 }, bodybuilding: { sets: 4, reps: 12, rest: 75, cardio: 0 },
   gain: { sets: 4, reps: 8, rest: 120, cardio: 0 }, glutes: { sets: 4, reps: 12, rest: 75, cardio: 0 }, strength: { sets: 5, reps: 5, rest: 150, cardio: 0 },
   powerlifting: { sets: 5, reps: 5, rest: 180, cardio: 0 }, olympic: { sets: 6, reps: 2, rest: 120, cardio: 0 }, hybrid: { sets: 4, reps: 6, rest: 120, cardio: 25 },
@@ -219,6 +226,45 @@ export function makeWeek(lib: LibExercise[], goal: GoalCode, level: LevelCode, d
       if (cardio.length) out.push({ ...planItem(cardio[(i + Math.floor(rand() * cardio.length)) % cardio.length], day, goal, level), sets: 1, time: DOSE[goal].cardio, time_unit: 'mins', reps: null, rest_secs: null, block: 'Cardio' })
     }
   })
+  return out
+}
+
+/** Goals that add a short part to every day rather than days of their own. */
+const ADD_ON = new Set<GoalCode>(['mobility', 'core'])
+/** A week for several goals (up to three). The first is the main goal: the days are shared between the training goals
+ *  in turn, starting with it (4 days for muscle + endurance: muscle, endurance, muscle, endurance); mobility and core add
+ *  a short part to every day. */
+export function makeWeekGoals(lib: LibExercise[], goals: GoalCode[], level: LevelCode, days: number, tags: Set<Equip>, seed = Date.now()): PlanItem[] {
+  const gs = [...new Set(goals)].slice(0, 3)
+  if (gs.length <= 1) return makeWeek(lib, gs[0] ?? 'general', level, days, tags, seed)
+  const main = gs.filter((g) => !ADD_ON.has(g))
+  const adds = gs.filter((g) => ADD_ON.has(g))
+  let out: PlanItem[]
+  if (main.length <= 1 || days < 2) out = makeWeek(lib, main[0] ?? adds[0] ?? 'general', level, days, tags, seed)
+  else {
+    const share = main.map(() => 0)
+    for (let d = 0; d < days; d++) share[d % main.length]++
+    const weeks = main.map((g, i) => makeWeek(lib, g, level, share[i], tags, seed + i * 7919))
+    const next = main.map(() => 1)
+    out = []
+    for (let d = 0; d < days; d++) {
+      const gi = d % main.length, local = next[gi]++
+      for (const it of weeks[gi].filter((x) => x.day === local)) out.push({ ...it, day: d + 1, block: `${GOAL_NAME[main[gi]]} · ${it.block ?? 'Main'}`.slice(0, 80) })
+    }
+  }
+  const rand = rng(seed + 31)
+  for (const g of main.length ? adds : []) {
+    for (let d = 1; d <= days; d++) {
+      const used = new Set(out.filter((x) => x.day === d).map((x) => x.library_key ?? ''))
+      const pool = g === 'core'
+        ? [...poolFor(lib, 'Abs', tags, level, used, rand), ...poolFor(lib, 'Lower Back', tags, level, used, rand).slice(0, 2)]
+        : lib.filter((e) => (e.type === 'stretch' || e.type === 'mobility') && canDo(e, tags)).sort(() => rand() - 0.5)
+      // Never a move the day already has (the main goal's core work, or the other add-on).
+      const pick: LibExercise[] = []
+      for (const e of pool) { if (pick.length >= 3) break; if (!used.has(e.id)) { used.add(e.id); pick.push(e) } }
+      for (const e of pick) out.push({ ...planItem(e, d, g, level), block: GOAL_NAME[g] })
+    }
+  }
   return out
 }
 

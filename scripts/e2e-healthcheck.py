@@ -48,7 +48,7 @@ sql(f"update members set photo_url = coalesce(photo_url, studio_id || '/' || id 
     f"emergency_relationship = coalesce(emergency_relationship, 'Brother') where id = '{ROHIT}'")
 # An existing client who hasn't done the health check yet.
 sql(f"update client_briefs set checked_at = null, risk = null, answers = '{{}}', conditions = '{{}}', injuries = '[]', medicines = '{{}}', allergies = '{{}}', "
-    f"dislikes = '{{}}', likes = '{{}}', labs = '{{}}', habits = '{{}}' where member_id = '{ROHIT}'")
+    f"dislikes = '{{}}', likes = '{{}}', labs = '{{}}', habits = '{{}}', assessment = '{{}}' where member_id = '{ROHIT}'")
 sql("delete from staff_alerts where kind = 'health'")
 
 with sync_playwright() as p:
@@ -71,7 +71,10 @@ with sync_playwright() as p:
     page.get_by_label("Height (cm)").fill("172")
     page.get_by_label("Weight (kg)").fill("84")
     page.get_by_role("group", name="Gender").get_by_role("button", name="Male", exact=True).click()
-    page.get_by_role("group", name="What do you want most?").get_by_role("button", name="Lose fat").click()
+    page.locator("[data-hc-goal=lose]").click()
+    page.locator("[data-hc-goal=recomp]").click()
+    expect(page.locator("[data-hc-goal=recomp]")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("[data-hc-goal=lose]")).to_have_attribute("aria-pressed", "true")
     page.locator("[data-hc-next]").click()
     # 2. Medical: pregnancy isn't asked of men; every question needs an answer.
     expect(page.locator("[data-hc-q=pregnant]")).to_have_count(0)
@@ -114,24 +117,42 @@ with sync_playwright() as p:
     assert brief["risk"] == "high" and "disc_herniation" in brief["c"] and brief["m"] == ["bp_tablet"] and brief["a"] == ["shellfish"], brief
     assert brief["d"] == ["brinjal"] and brief["l"] == ["paneer"] and brief["labs"]["vit_d"]["value"] == 14 and brief["inj"][0]["side"] == "left" and brief["eats"] == "nonveg", brief
     assert sql(f"select (answers->>'back_pain_or_joints_pain') from member_medical where member_id = '{ROHIT}'") == "true", "PAR-Q filled from it"
+    goal = sql(f"select assessment->>'goal' from client_briefs where member_id = '{ROHIT}'")
+    assert goal.startswith("Lose fat;") and "recomposition" in goal, goal
     page.locator("[data-hc-continue]").click()
     page.wait_for_url("**/app/plan")
 
     # 2. Basic: general plans; styles locked, unsafe moves left out ---------------------------------------------------------------
-    sql(f"update subscriptions set plan_id = '00000000-0000-4000-8000-0000000000b1', kind = 'gym' where member_id = '{ROHIT}'")
+    sql("insert into plans (id, studio_id, name, kind, tenure_value, tenure_unit, price) values ('00000000-0000-4000-8000-0000000000b9', "
+        "'00000000-0000-4000-8000-000000000001', 'Day Club (test)', 'gym', 28, 'days', 1999) on conflict (id) do nothing")
+    sql(f"update subscriptions set plan_id = '00000000-0000-4000-8000-0000000000b9', kind = 'gym' where member_id = '{ROHIT}'")
+    sql(f"delete from app_premium where member_id = '{ROHIT}'")
     sql(f"update member_workouts set active = false where member_id = '{ROHIT}'; update member_diets set active = false where member_id = '{ROHIT}'")
     assert sql(f"select app.member_tier('{ROHIT}')") == "basic"
     page.goto(BASE + "/app/upgrade")
     expect(page.locator("[data-tier-card=basic] [data-tier-current]")).to_be_visible()
     expect(page.locator("[data-tier-card=coaching] [data-tier-recommended]")).to_be_visible()
+    for code in ["advanced-4w", "advanced-12w", "elite-4w", "elite-12w", "vip-4w", "vip-12w"]:
+        expect(page.locator(f"[data-coaching-term={code}]")).to_be_visible()
+    assert "program=elite&length=12w" in page.locator("[data-book=elite-12w]").get_attribute("href")
+    expect(page.get_by_text("Advanced Training [1 Month]")).to_have_count(0)
+    expect(page.locator("[data-tier-card=premium]")).to_contain_text("Not a coach")
+    for code in ["1m", "3m", "12m"]:
+        expect(page.locator(f"[data-premium-term='{code}']")).to_be_visible()
     shot(page, "levels", full=True)
     page.goto(BASE + "/app/plan")
     page.locator("[data-own-cta='workout'] button.shrink-0").click()
     builder = page.locator("[data-workout-builder]")
     expect(builder).to_be_visible()
     expect(builder.locator("[data-general-plan]")).to_be_visible()
-    assert builder.locator("option[value=hyrox]").get_attribute("data-locked") == "coach", "hard styles wait for the coach (slipped disc)"
-    assert builder.locator("option[value=bodybuilding]").get_attribute("data-locked") == "premium"
+    assert builder.locator("[data-goal=hyrox]").get_attribute("data-locked") == "coach", "hard styles wait for the coach (slipped disc)"
+    assert builder.locator("[data-goal=bodybuilding]").get_attribute("data-locked") == "premium"
+    # The two goals from the health check (fat loss, then body recomposition) come in; mobility is added as a third.
+    expect(builder.locator("[data-goal=fat]")).to_have_attribute("aria-pressed", "true")
+    expect(builder.locator("[data-goal=recomp]")).to_have_attribute("aria-pressed", "true")
+    builder.locator("[data-goal=mobility]").click()
+    expect(builder.locator("[data-goal-how]")).to_contain_text("recomposition")
+    expect(builder.locator("[data-goal-how]")).to_contain_text("Mobility")
     expect(builder.get_by_text("aren’t safe for your health check")).to_be_visible()
     builder.locator("[data-make-plan]").click()
     names = builder.locator("[data-own-item] .text-\\[15px\\]").all_inner_texts()
@@ -149,6 +170,10 @@ with sync_playwright() as p:
     styles = d.get_by_role("group", name="Diet style").get_by_role("button").all_inner_texts()
     assert len(styles) == 2, styles
     d.get_by_label("Age").fill("36")
+    d.get_by_role("group", name="Your goal").get_by_role("button", name="Build muscle", exact=True).click()
+    d.get_by_label("Goal weight (kg, optional)").fill("60")
+    expect(d.locator("[data-goal-plan=muscleCut]")).to_be_visible()
+    shot(page, "muscle-cut", full=True)
     d.locator("[data-diet-next]").click()
     expect(d.get_by_role("group", name="Menu").get_by_role("button")).to_have_count(1) if d.get_by_role("group", name="Menu").count() else None
     d.locator("[data-diet-make]").click()
@@ -198,11 +223,59 @@ with sync_playwright() as p:
     sheet.locator("[data-rm-log]").click()
     expect(sheet.get_by_text("Added to today")).to_be_visible()
     assert sql(f"select count(*) from food_logs where member_id = '{ROHIT}' and calories = {total}") != "0"
+    page.keyboard.press("Escape")
+    rm.get_by_role("button", name="From my foods").click()
+    own = rm.locator("[data-rm-own]")
+    expect(own.locator("[data-rm-ing=prawns]")).to_have_count(0)
+    for ing in ["chicken", "rice", "spinach", "onion", "oil"]:
+        own.locator(f"[data-rm-ing={ing}]").click()
+    own.locator("[data-rm-built]").click()
+    sheet = page.locator("[data-rm-sheet]")
+    total = int(sheet.locator("[data-rm-total] td").nth(2).inner_text())
+    assert 510 <= total <= 690, total
+    expect(sheet.get_by_text("Rinse and cook the rice")).to_be_visible()
+    shot(page, "recipe-own-foods", full=True)
+    page.keyboard.press("Escape")
+    page.goto(BASE + "/app/plan?tab=diet")
+    expect(page.locator("[data-recipes-link]")).to_be_visible()
+    page.locator("[data-meal-recipe-link]").first.click()
+    page.wait_for_url("**/app/recipe-maker?**")
+    expect(page.locator("[data-rm-from-diet]")).to_be_visible()
 
     # 5. Premium: a plan marked "App Premium" opens every style and the best recipes ---------------------------------------------
-    sql("update plans set app_level = 'premium' where id = '00000000-0000-4000-8000-0000000000b1'")
-    page.goto(BASE + "/app/recipe-maker?meal=Lunch&kcal=600&p=40&c=60&f=20")
+    ctx3 = browser.new_context(viewport={"width": 1280, "height": 900})
+    o = ctx3.new_page()
+    o.route("**/rpc/booking_track", lambda r: r.fulfill(status=200, body="null", content_type="application/json"))
+    watch(o)
+    login(o, "shaanfitnessgym@gmail.com", "/dashboard")
+    o.goto(BASE + "/premium")
+    ps = o.locator("[data-premium-settings]")
+    expect(ps).to_contain_text("starting prices")
+    ps.locator("[data-premium-row='1m']").get_by_label("Price").fill("549")
+    ps.locator("[data-premium-save]").click()
+    expect(o.get_by_text("App Premium saved")).to_be_visible()
+    assert sql("select settings->'premium'->'terms'->0->>'price' from studios where id = '00000000-0000-4000-8000-000000000001'") == "549"
+    o.goto(BASE + f"/clients/{ROHIT}")
+    cp = o.locator("[data-client-premium]")
+    expect(cp.locator("[data-premium-state]")).to_contain_text("Not on Premium")
+    cp.locator("[data-premium-give]").click()
+    cp.get_by_label("Amount").fill("549")
+    shot(o, "desk-give-premium", full=True)
+    cp.locator("[data-premium-confirm]").click()
+    expect(o.get_by_text("App Premium on for")).to_be_visible()
+    expect(cp.locator("[data-premium-state]")).to_contain_text("On until")
+    assert sql(f"select app.member_tier('{ROHIT}')") == "premium"
+    assert sql(f"select count(*) from app_premium where member_id = '{ROHIT}' and status = 'paid' and method = 'cash' and amount = 549") == "1"
+    o.goto(BASE + "/premium")
+    expect(o.locator("[data-premium-active]")).to_have_text("1")
+    shot(o, "premium-admin", full=True)
+    page.goto(BASE + "/app/upgrade")
     page.reload()
+    expect(page.locator("[data-tier-card=premium] [data-tier-current]")).to_be_visible()
+    expect(page.locator("[data-premium-until]")).to_be_visible()
+    expect(page.locator("[data-premium-term='1m']")).to_contain_text("549")
+    shot(page, "levels-premium", full=True)
+    page.goto(BASE + "/app/recipe-maker?meal=Lunch&kcal=600&p=40&c=60&f=20")
     rm = page.locator("[data-recipe-maker]")
     expect(rm).to_have_attribute("data-premium", "yes")
     expect(rm.get_by_text("Best", exact=True).first).to_be_visible()
@@ -212,8 +285,8 @@ with sync_playwright() as p:
     page.goto(BASE + "/app/plan")
     page.locator("[data-own-cta='workout'] button.shrink-0").click()
     builder = page.locator("[data-workout-builder]")
-    assert builder.locator("option[value=bodybuilding]").get_attribute("data-locked") is None, "premium opens bodybuilding"
-    assert builder.locator("option[value=hyrox]").get_attribute("data-locked") == "coach", "but not hard styles with a slipped disc"
+    assert builder.locator("[data-goal=bodybuilding]").get_attribute("data-locked") is None, "premium opens bodybuilding"
+    assert builder.locator("[data-goal=hyrox]").get_attribute("data-locked") == "coach", "but not hard styles with a slipped disc"
     expect(builder.locator("[data-general-plan]")).to_have_count(0)
     page.keyboard.press("Escape")
 
@@ -229,6 +302,11 @@ with sync_playwright() as p:
     expect(c.locator("[data-food-notes]")).to_contain_text("8 pm")
     shot(c, "coach-brief")
     c.locator("[data-coach-tab=workout]").click()
+    # The coach starts from the client's health-check goals, can mix up to three, and sets how the plan moves on each week.
+    gp = c.locator("[data-workout-studio] [data-goals-picker]")
+    expect(gp.locator("[data-goal=recomp]")).to_have_attribute("aria-pressed", "true")
+    expect(gp.locator("[data-goal=fat]")).to_have_attribute("aria-pressed", "true")
+    c.locator("[data-scheme=wave]").click()
     c.locator("[data-generate-workout]").click()
     expect(c.locator("[data-plan-check]")).to_be_visible()
     # A red flag isn't cleared yet, so the check asks; and a hard effort the coach typed.
@@ -251,12 +329,30 @@ with sync_playwright() as p:
     review = json.loads(sql(f"select coalesce(review, '[]') from workout_plans where for_member_id = '{ROHIT}' order by created_at desc limit 1"))
     assert any(r["decision"] == "changed" and r["id"].startswith("rpe:") for r in review), review
     assert all(r["decision"] == "changed" or len(r.get("reason", "")) >= 3 for r in review), review
+    wx = json.loads(sql(f"select extras from workout_plans where for_member_id = '{ROHIT}' order by created_at desc limit 1"))
+    assert wx["progression"]["scheme"] == "wave" and "Body Recomposition" in wx["goals"], wx
     # Diet: made with his allergies and dislikes; a food he's allergic to, added by hand, is critical.
     c.locator("[data-coach-tab=diet]").click()
+    ds = c.locator("[data-diet-studio]")
+    # Everything the client's diet maker has, and more: halal, diet styles, regional food, carb cycling, timing, supplements.
+    ds.locator("[data-chips=ds-eats] [data-chip=halal]").click()
+    ds.locator("[data-chips=ds-style] [data-chip=highprotein]").click()
+    ds.locator("[data-chips=ds-goal] [data-chip=recomp]").click()
+    ds.get_by_label("Goal weight").fill("78")
+    expect(ds.locator("[data-goal-plan]")).to_be_visible()
+    ds.locator("[data-cycle-on]").check()
+    ds.locator("#ds-wat").fill("18:00")
+    expect(ds.locator("[data-supp=vitd] [data-supp-suggested]")).to_be_visible()
+    ds.locator("[data-supp=vitd] input[type=checkbox]").check()
     c.locator("[data-generate-diet]").click()
+    expect(ds.locator("[data-timing]")).to_be_visible()
+    ds.locator("[data-meal-recipe]").first.click()
+    c.locator("[data-recipe-option]").first.click()
+    expect(ds.locator("[data-attached-recipe]").first).to_be_visible()
+    shot(c, "coach-diet-studio", full=True)
     expect(c.locator("[data-diet-care]")).to_contain_text("shellfish")
     diet_names = c.locator("[data-meal] .text-\\[14px\\].font-semibold").all_inner_texts()
-    assert diet_names and not any(any(w in n.lower() for w in ["prawn", "crab", "peanut", "brinjal"]) for n in diet_names), diet_names
+    assert diet_names and not any(any(w in n.lower() for w in ["prawn", "crab", "peanut", "brinjal", "pork", "ham "]) for n in diet_names), diet_names
     for li in c.locator("[data-check=warning], [data-check=critical]").all():
         if li.locator("[data-check-fix]").count():
             li.locator("[data-check-fix]").click()
@@ -268,6 +364,9 @@ with sync_playwright() as p:
     shot(c, "diet-check", full=True)
     c.locator("[data-send-diet]").click()
     expect(c.get_by_text("Diet sent to Rohit")).to_be_visible()
+    dx = json.loads(sql(f"select extras from diet_plans where for_member_id = '{ROHIT}' order by created_at desc limit 1"))
+    assert [x["id"] for x in dx["supplements"]] == ["vitd"] and dx["recipes"] and dx["cycling"]["train_days"], dx
+    assert dx["timing"]["workout_at"] == "18:00" and dx["prefs"]["eats"] == "halal" and dx["prefs"]["style"] == "highprotein" and dx["prefs"]["goal"] == "recomp", dx["prefs"]
     assert sql(f"select review is not null from diet_plans where for_member_id = '{ROHIT}' order by created_at desc limit 1") in ("t", "f")
     assert sql(f"select app.member_tier('{ROHIT}')") == "coaching", "a running coach plan makes it coaching"
     # The client tells the coach about food under the coach's diet.
@@ -279,6 +378,21 @@ with sync_playwright() as p:
     expect(notes.get_by_role("status")).to_contain_text("sees it in your brief")
     assert "mushroom" in sql(f"select array_to_string(allergies, ',') from client_briefs where member_id = '{ROHIT}'")
     shot(page, "coach-diet-notes")
+    # The client sees what the coach added: supplements, today's training or rest targets, timing, the recipe for a meal.
+    ext = page.locator("[data-diet-extras]")
+    expect(ext.locator("[data-today-targets]")).to_be_visible()
+    expect(ext.locator("[data-coach-timing]")).to_contain_text("18:00")
+    expect(ext.locator("[data-coach-supps]")).to_contain_text("Supplement")
+    key = next(iter(dx["recipes"].keys()))
+    wd = int(key.split("|")[0]) if "|" in key else None
+    if wd:
+        page.get_by_role("tablist", name="Diet").get_by_role("tab").nth(wd - 1).click()
+    expect(page.locator("[data-coach-recipe]").first).to_be_visible()
+    page.locator("[data-coach-recipe] summary").first.click()
+    shot(page, "client-coach-extras", full=True)
+    page.goto(BASE + "/app/plan")
+    expect(page.locator("[data-week-line]")).to_be_visible()
+    shot(page, "client-week-line")
 
     print("OK" if not errors else "ERRORS:\n" + "\n".join(errors[:20]))
     browser.close()

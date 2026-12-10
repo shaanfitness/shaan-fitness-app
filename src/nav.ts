@@ -181,6 +181,7 @@ export const NAV: NavNode[] = [
     p('Website', '/settings/website', '(public website: words, contact, what it shows)', O, { built: true, extra: true }),
     p('Online booking', '/settings/online-booking', '(Razorpay, programs, prices and start times sold on the website)', O, { built: true, extra: true }),
     p('Online bookings', '/online-bookings', '(who booked and paid on the website, or started to)', D, { built: true, extra: true }),
+    p('App Premium', '/premium', '(the app plans precisely around each client: prices, who bought or was given it)', D, { built: true, extra: true }),
     p('Move from YDL', '/migrate', '(bring members, plans sold, receipts and history over from YDL’s CSV exports)', O, { built: true, extra: true }),
   ], 'settings'),
   g('Staff', [

@@ -1,22 +1,22 @@
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import type { LibExercise } from '../../data/exercises'
 import {
-  GOAL_NAME, goalCode, myMuscleWeek, saveMyWorkout,
+  myMuscleWeek, saveMyWorkout,
   type GoalCode, type LevelCode, type OwnWorkout, type OwnWorkoutItem,
 } from '../../db/ownPlans'
-import { canDo, findExercise, kitTags, makeWeek, planItem, plannedSets, saveKit, savedKit, spreadDays, useLibrary, type KitId } from '../../lib/library'
+import { canDo, findExercise, goalCodes, goalsName, kitTags, makeWeekGoals, planItem, plannedSets, saveKit, savedKit, spreadDays, useLibrary, type KitId } from '../../lib/library'
 import { MoveFigure } from '../../components/MoveFigure'
 import { ExerciseSheet } from '../../components/ExerciseSheet'
 import { KitPicker, useGymKit } from '../../components/KitPicker'
-import { GoalPicker } from '../../components/GoalPicker'
 import { Notice, TextInput } from '../../components/controls'
 import { Icon, Loading } from '../../components/ui'
 import { haptic } from '../../lib/haptics'
 import { safeLibrary, withCare } from '../../lib/coaching'
-import { fallbackGoal } from '../../lib/health'
+import { fallbackGoal, goalsFromCheck } from '../../lib/health'
 import { TierBadge, useMakerRules } from '../../components/Tier'
+import { GoalsPicker } from '../../components/GoalsPicker'
 
 // Member app › Plan: the client's own workout plan (goal, level, days → a week made for them, then theirs to change) and
 // the week's sets by muscle. The diet maker is in DietMaker.tsx.
@@ -123,8 +123,15 @@ export function WorkoutBuilder({ initial, onDone }: { initial: OwnWorkout | null
   const gymKit = useGymKit()
   const [kit, setKit] = useState<KitId[]>(() => savedKit(gymKit ?? undefined))
   const [how, setHow] = useState<LibExercise | null>(null)
-  const [goal0, setGoal] = useState<GoalCode>(goalCode(initial?.goal))
-  const goal = fallbackGoal(goal0, rules.locked.get(goal0))
+  // Up to three goals; the first is the main one (part 52). Locked ones fall back to the nearest open goal.
+  // A first workout starts from the goals in their health check.
+  const [goals0, setGoals] = useState<GoalCode[]>(() => (initial?.goal ? goalCodes(initial.goal) : goalsFromCheck(rules.h?.assessment?.goal, 'general')))
+  // The health check can arrive after the first draw; until they pick goals themselves, follow it.
+  const picked = useRef(false)
+  const checkGoal = rules.h?.assessment?.goal
+  useEffect(() => { if (!initial?.goal && !picked.current && checkGoal) setGoals(goalsFromCheck(checkGoal, 'general')) }, [checkGoal, initial?.goal])
+  const goals = [...new Set(goals0.map((g) => fallbackGoal(g, rules.locked.get(g))))]
+  const goal = goals[0] ?? 'general'
   const [level, setLevel] = useState<LevelCode>((initial?.level as LevelCode) || 'Intermediate')
   const [days, setDays] = useState<number[]>(initial?.weekdays?.length ? initial.weekdays : [1, 3, 5])
   const [name, setName] = useState(initial?.name ?? '')
@@ -134,7 +141,7 @@ export function WorkoutBuilder({ initial, onDone }: { initial: OwnWorkout | null
   const [err, setErr] = useState<string | null>(null)
   const n = days.length
   const save = useMutation({
-    mutationFn: () => saveMyWorkout({ id: initial?.id, name: name.trim() || t('own.myWorkoutName', { goal: t(`own.goalShort.${goal}`) }), goal: GOAL_NAME[goal], level, weekdays: [...days].sort(), items: items.filter((i) => i.day <= n) }),
+    mutationFn: () => saveMyWorkout({ id: initial?.id, name: name.trim() || t('own.myWorkoutName', { goal: t(`own.goalShort.${goal}`) }), goal: goalsName(goals), level, weekdays: [...days].sort(), items: items.filter((i) => i.day <= n) }),
     onSuccess: async () => {
       haptic('success')
       await Promise.all([qc.invalidateQueries({ queryKey: ['member-plans'] }), qc.invalidateQueries({ queryKey: ['my-own-plans'] }), qc.invalidateQueries({ queryKey: ['workout-plan'] })])
@@ -143,7 +150,7 @@ export function WorkoutBuilder({ initial, onDone }: { initial: OwnWorkout | null
     onError: (e: Error) => { haptic('error'); setErr(e.message) },
   })
   const make = () => {
-    const made = makeWeek(library, goal, level, n, kitTags(kit)).map((it) => withCare(it, rules.care))
+    const made = makeWeekGoals(library, goals, level, n, kitTags(kit)).map((it) => withCare(it, rules.care))
     setItems(made); setDay(1); haptic('success')
   }
   const toggleDay = (d: number) => setDays((x) => (x.includes(d) ? (x.length > 1 ? x.filter((y) => y !== d) : x) : x.length >= 6 ? x : [...x, d].sort()))
@@ -160,7 +167,7 @@ export function WorkoutBuilder({ initial, onDone }: { initial: OwnWorkout | null
   return (
     <div className="flex flex-col gap-5" data-workout-builder data-tier={rules.tier}>
       {!rules.premium && <p className="m-0 flex items-center gap-2 text-[12px] text-muted" data-general-plan><TierBadge tier={rules.tier} />{t('up.generalNote')}</p>}
-      <GoalPicker value={goal} onChange={setGoal} locked={rules.locked} />
+      <GoalsPicker value={goals} onChange={(g) => { picked.current = true; setGoals(g) }} locked={rules.locked} />
       {leftOut > 0 && <Notice>{t('up.safeNote', { count: leftOut })}{rules.care.notes.length > 0 && <span className="mt-1 block text-[12px]">{rules.care.notes[0]}</span>}</Notice>}
       <section className="flex flex-col gap-2">
         <h3 className="m-0 text-[14px] font-bold">{t('own.levelQ')}</h3>

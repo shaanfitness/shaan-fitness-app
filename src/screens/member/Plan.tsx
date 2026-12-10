@@ -29,6 +29,7 @@ import { exerciseStats, exKey } from '../../db/sets'
 import { myCoachPlans } from '../../db/coaching'
 import { CoachCover, CoachEnded } from '../../components/CoachCover'
 import { saveFoodPrefs, useHealthCheck } from '../../db/healthCheck'
+import type { RecipeExtra } from '../../db/coaching'
 import { parse } from '../../lib/assistant'
 
 // Member app › Plan: today's workout (tick each exercise off), the diet for each day of the week,
@@ -121,9 +122,14 @@ export default function MemberPlan() {
           )}
           {tab === 'diet' && (
             <>
+              <Link to="/app/recipe-maker" className="card flex items-center gap-3 p-3.5 no-underline" data-recipes-link>
+                <Icon name="plate" size={18} className="text-gold" />
+                <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold text-ink">{t('rm.title')}</span><span className="block text-[12px] leading-snug text-muted">{t('rm.cardSub')}</span></span>
+                <Icon name="chevronRight" size={16} />
+              </Link>
               {cd && <CoachCover plan={cd} kind="diet" />}
               {cd && <CoachFoodNotes coach={cd.coach} />}
-              {d ? <DietWeek key={d.plan_id} memberId={memberId} planId={d.plan_id} macros={app.show_calories_breakdown !== false} pdf={app.show_diet_pdf === true} covered={!!cd} />
+              {d ? <DietWeek key={d.plan_id} memberId={memberId} planId={d.plan_id} macros={app.show_calories_breakdown !== false} pdf={app.show_diet_pdf === true} covered={!!cd} recipes={cd?.extras?.recipes ?? null} />
                 : <><CoachEnded plans={coach.data} kind="diet" /><Empty text={t('plan.noDiet')} /><TodayOtherFood memberId={memberId} title={t('food.today')} /></>}
               <OwnCta title={o?.diet ? t('own.editDiet') : t('own.makeDiet')} sub={o?.diet ? o.diet.name : t('own.dietSub')} action={o?.diet ? t('own.edit') : t('own.start')}
                 onOpen={() => setBuild('diet')} strong={!d} kind="diet"
@@ -253,7 +259,7 @@ function TodayOtherFood({ memberId, title }: { memberId: string; title: string }
   return <section className="card p-4"><FoodList memberId={memberId} date={today} rows={(logs.data ?? []).filter((l) => !l.plan_item_id)} canAdd={canAdd} title={title} /></section>
 }
 
-function DietWeek({ memberId, planId, macros, pdf, covered }: { memberId: string; planId: string; macros: boolean; pdf: boolean; covered?: boolean }) {
+function DietWeek({ memberId, planId, macros, pdf, covered, recipes }: { memberId: string; planId: string; macros: boolean; pdf: boolean; covered?: boolean; recipes?: Record<string, RecipeExtra> | null }) {
   const { t } = useTranslation()
   const toast = useToast()
   const qc = useQueryClient()
@@ -322,6 +328,29 @@ function DietWeek({ memberId, planId, macros, pdf, covered }: { memberId: string
               </li>
             ))}
           </ul>
+          {(() => {
+            // The coach's recipe for this meal (part 52), and a recipe weighed for the meal's numbers.
+            const rec = recipes?.[`${w}|${m.meal}`] ?? recipes?.[m.meal]
+            const mt = totals(m.items)
+            return (
+              <div className="flex flex-col gap-2 border-t border-line px-4 py-3">
+                {rec && (
+                  <details className="rounded-xl bg-surface-2 px-3 py-2" data-coach-recipe={rec.name}>
+                    <summary className="cursor-pointer text-[14px] font-semibold">{t('plan.coachRecipe', { name: rec.name })}</summary>
+                    <ul className="m-0 mt-2 flex list-none flex-col gap-1 p-0 text-[13px]">
+                      {rec.lines.map((l) => <li key={l.name} className="flex justify-between gap-2"><span>{l.name}</span><b className="tabular-nums">{l.label}</b></li>)}
+                    </ul>
+                    <p className="m-0 mt-1 text-[12px] tabular-nums text-muted">{rec.kcal} kcal · P {rec.protein} · C {rec.carbs} · F {rec.fats}</p>
+                    <ol className="m-0 mt-2 flex list-decimal flex-col gap-1 pl-5 text-[13px]">{rec.steps.map((x) => <li key={x}>{x}</li>)}</ol>
+                    {rec.why && <p className="m-0 mt-2 text-[12px] text-muted">{rec.why}</p>}
+                  </details>
+                )}
+                <Link className="text-[13px] font-semibold text-gold no-underline" data-meal-recipe-link={m.meal}
+                  to={`/app/recipe-maker?meal=${encodeURIComponent(m.meal)}&kcal=${Math.round(mt.calories)}&p=${Math.round(mt.protein)}&c=${Math.round(mt.carbs)}&f=${Math.round(mt.fats)}&foods=${encodeURIComponent(m.items.map((i) => i.item_name).join('|').slice(0, 300))}`}>
+                  {t('rm.forMeal')}</Link>
+              </div>
+            )
+          })()}
         </section>
       ))}
       {isToday && <TodayOtherFood memberId={memberId} title={t('food.other')} />}

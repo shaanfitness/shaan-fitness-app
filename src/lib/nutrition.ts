@@ -196,7 +196,7 @@ const sumOf = (rows: Row[], k: 'calories' | 'protein' | 'carbs' | 'fats' | 'fibr
 const gramsOf = (r: Row, f: F) => (r.unit === 'g' || r.unit === 'ml' ? Number(r.quantity ?? 0) : Number(r.quantity ?? 1) * (f.unit === 'g' || f.unit === 'ml' ? Number(f.quantity ?? 100) : 100))
 
 /** Check a diet (one day's rows, or a week's: each day checked) for this person. Foods are looked up by id or name. */
-export function checkDiet(rows: Row[], g: Guard, foods: Food[], targets?: DayTargets | null): Finding[] {
+export function checkDiet(rows: Row[], g: Guard, foods: Food[], targets0?: DayTargets | null | ((weekday: number) => DayTargets | null)): Finding[] {
   const byId = new Map(foods.map((f) => [f.id, f]))
   const byName = new Map(foods.map((f) => [f.name.toLowerCase(), f]))
   const foodOf = (r: Row): F => (r.food_id ? byId.get(r.food_id) : undefined) ?? byName.get(r.item_name.toLowerCase()) ?? { name: r.item_name }
@@ -229,6 +229,8 @@ export function checkDiet(rows: Row[], g: Guard, foods: Food[], targets?: DayTar
     const tag = days.length ? ` (day ${d})` : ''
     const kcal = sumOf(dayRows, 'calories'), prot = sumOf(dayRows, 'protein'), fats = sumOf(dayRows, 'fats'), carbs = sumOf(dayRows, 'carbs'), fibre = sumOf(dayRows, 'fibre')
     const usable = idx.reduce((a, { r }) => a + usableProtein(foodOf(r), Number(r.protein)), 0)
+    // Each day's own targets when they differ (training and rest days).
+    const targets = typeof targets0 === 'function' ? targets0(d) : targets0
     const floor = g.sex === 'male' ? 1500 : 1200
     const day = days.length ? `day ${d}` : 'a day'
     if (kcal > 0 && kcal < floor && !(pregnant(g) || nursing(g))) perMeal('floor', 'critical', `Below the safe floor of ${floor} kcal a day`, `${day}: ${Math.round(kcal)} kcal`)
