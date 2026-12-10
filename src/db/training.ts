@@ -18,6 +18,8 @@ export interface WorkoutItem {
   id: string; plan_id: string; day: number; seq: number; exercise_id: string | null; exercise_name: string; exercise_type: string | null
   body_part: string | null; sets: number | null; reps: number | null; time: number | null; time_unit: TimeUnit; weight_kg: number | null
   rest_secs: number | null; notes: string | null; library_key?: string | null
+  /** Set by a coach for one client: effort out of 10 and the tempo ("3-1-1-0"). */
+  rpe?: number | null; tempo?: string | null
 }
 export interface Food {
   id: string; studio_id: string | null; name: string; quantity: number; unit: string; calories: number; protein: number; fats: number
@@ -41,8 +43,8 @@ export interface DietItem {
   id: string; plan_id: string; weekday: number; meal: string; meal_time: string | null; seq: number; food_id: string | null; recipe_id: string | null
   item_name: string; quantity: number | null; unit: string | null; calories: number; protein: number; fats: number; carbs: number; fibre: number; notes: string | null
 }
-export interface MemberWorkout { id: string; member_id: string; plan_id: string; weekdays: number[]; start_date: string; end_date: string | null; goal: string | null; level: string | null; active: boolean; assigned_by: string | null; created_at: string }
-export interface MemberDiet { id: string; member_id: string; plan_id: string; start_date: string; end_date: string | null; active: boolean; assigned_by: string | null; created_at: string }
+export interface MemberWorkout { id: string; member_id: string; plan_id: string; weekdays: number[]; start_date: string; end_date: string | null; goal: string | null; level: string | null; active: boolean; assigned_by: string | null; created_at: string; expires_on?: string | null; coach_note?: string | null }
+export interface MemberDiet { id: string; member_id: string; plan_id: string; start_date: string; end_date: string | null; active: boolean; assigned_by: string | null; created_at: string; expires_on?: string | null; coach_note?: string | null }
 export interface WorkoutLog { id: string; member_id: string; item_id: string; date: string; sets_done: number | null; reps_done: number | null; weight_kg: number | null }
 export interface Measurement {
   id: string; member_id: string; measured_on: string; vals: Record<string, number | string>; weight_kg: number | null; height_cm: number | null
@@ -87,7 +89,7 @@ export async function setExerciseHidden(studioId: string, ids: string[], hidden:
 
 // Workout plans --------------------------------------------------------------------------------
 export async function listWorkoutPlans(studioId: string) {
-  return throwIf(await supabase.from('workout_plans').select('*').eq('studio_id', studioId).is('owner_member_id', null).order('created_at', { ascending: false }).limit(2000)) as WorkoutPlan[]
+  return throwIf(await supabase.from('workout_plans').select('*').eq('studio_id', studioId).is('owner_member_id', null).is('for_member_id', null).order('created_at', { ascending: false }).limit(2000)) as WorkoutPlan[]
 }
 export async function getWorkoutPlan(id: string) {
   const [p, items] = await Promise.all([
@@ -117,7 +119,7 @@ export const duplicatePlan = (kind: 'workout' | 'diet', plan: string, name?: str
 
 // Diet plans -----------------------------------------------------------------------------------
 export async function listDietPlans(studioId: string) {
-  return throwIf(await supabase.from('diet_plans').select('*').eq('studio_id', studioId).is('owner_member_id', null).order('created_at', { ascending: false }).limit(2000)) as DietPlan[]
+  return throwIf(await supabase.from('diet_plans').select('*').eq('studio_id', studioId).is('owner_member_id', null).is('for_member_id', null).order('created_at', { ascending: false }).limit(2000)) as DietPlan[]
 }
 export async function getDietPlan(id: string) {
   const [p, items] = await Promise.all([

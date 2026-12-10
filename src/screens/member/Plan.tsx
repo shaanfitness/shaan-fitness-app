@@ -26,6 +26,8 @@ import { ExerciseSheet } from '../../components/ExerciseSheet'
 import { ExerciseLine, SetLogger } from '../../components/SetLogger'
 import { BeforeAfter, MeasurementTrend, Streaks } from '../../components/ProgressViews'
 import { exerciseStats, exKey } from '../../db/sets'
+import { myCoachPlans } from '../../db/coaching'
+import { CoachCover, CoachEnded } from '../../components/CoachCover'
 
 // Member app › Plan: today's workout (tick each exercise off), the diet for each day of the week,
 // and progress (measurements, weight chart, photos). App Settings › On/Off Permission decide what shows.
@@ -63,12 +65,13 @@ export default function MemberPlan() {
   const memberId = me.memberId ?? ''
   const plans = useQuery({ queryKey: ['member-plans', memberId], queryFn: () => memberPlans(memberId), enabled: !!memberId })
   const own = useQuery({ queryKey: ['my-own-plans'], queryFn: myOwnPlans, enabled: !!memberId })
+  const coach = useQuery({ queryKey: ['my-coach-plans'], queryFn: myCoachPlans, enabled: !!memberId })
   const [build, setBuild] = useState<'workout' | 'diet' | null>(null)
   const qc = useQueryClient()
   // One plan to follow at a time: their own, or back to their coach's.
   const follow = useMutation({
     mutationFn: (v: { kind: 'workout' | 'diet'; plan: string }) => followPlan(v.kind, v.plan),
-    onSuccess: async () => { await Promise.all([qc.invalidateQueries({ queryKey: ['member-plans'] }), qc.invalidateQueries({ queryKey: ['my-own-plans'] })]); toastOwn(t('own.switched')) },
+    onSuccess: async () => { await Promise.all([qc.invalidateQueries({ queryKey: ['member-plans'] }), qc.invalidateQueries({ queryKey: ['my-own-plans'] }), qc.invalidateQueries({ queryKey: ['my-coach-plans'] })]); toastOwn(t('own.switched')) },
     onError: (e: Error) => toastOwn(e.message),
   })
   if (!memberId) return <div className="px-5 pt-6"><Notice>{t('plan.noMember')}</Notice></div>
@@ -80,6 +83,9 @@ export default function MemberPlan() {
   const w = plans.data?.workouts.find((x) => x.active)
   const d = plans.data?.diets.find((x) => x.active)
   const o = own.data
+  // A plan the coach made for them in the coach studio (an end date or a note) gets the coach's cover.
+  const cw = coach.data?.workout && w && coach.data.workout.plan_id === w.plan_id && (coach.data.workout.ends || coach.data.workout.note) ? coach.data.workout : null
+  const cd = coach.data?.diet && d && coach.data.diet.plan_id === d.plan_id && (coach.data.diet.ends || coach.data.diet.note) ? coach.data.diet : null
   // The other plan they could follow instead of today's: their own, or their coach's last one.
   const altW = o?.workout && !o.workout.active ? { plan: o.workout.id!, label: t('own.followMine') }
     : o?.coach_workout && !o.coach_workout.active ? { plan: o.coach_workout.plan_id, label: t('own.backToCoach') } : null
@@ -103,7 +109,9 @@ export default function MemberPlan() {
                   <span className="text-[12px] leading-snug text-muted">{t('lib.cardSub')}</span>
                 </Link>
               </div>
-              {w ? <WorkoutToday key={w.plan_id} memberId={memberId} planId={w.plan_id} weekdays={w.weekdays} pdf={app.show_workout_pdf === true} /> : <Empty text={t('plan.noWorkout')} />}
+              {cw && <CoachCover plan={cw} kind="workout" />}
+              {w ? <WorkoutToday key={w.plan_id} memberId={memberId} planId={w.plan_id} weekdays={w.weekdays} pdf={app.show_workout_pdf === true} covered={!!cw} />
+                : <><CoachEnded plans={coach.data} kind="workout" /><Empty text={t('plan.noWorkout')} /></>}
               <OwnCta title={o?.workout ? t('own.editWorkout') : t('own.makeWorkout')} sub={o?.workout ? o.workout.name : t('own.workoutSub')} action={o?.workout ? t('own.edit') : t('own.start')}
                 onOpen={() => setBuild('workout')} strong={!w} kind="workout"
                 alt={altW && <button type="button" className="link-btn text-[13px]" disabled={follow.isPending} onClick={() => follow.mutate({ kind: 'workout', plan: altW.plan })}>{altW.label}</button>} />
@@ -111,8 +119,9 @@ export default function MemberPlan() {
           )}
           {tab === 'diet' && (
             <>
-              {d ? <DietWeek key={d.plan_id} memberId={memberId} planId={d.plan_id} macros={app.show_calories_breakdown !== false} pdf={app.show_diet_pdf === true} />
-                : <><Empty text={t('plan.noDiet')} /><TodayOtherFood memberId={memberId} title={t('food.today')} /></>}
+              {cd && <CoachCover plan={cd} kind="diet" />}
+              {d ? <DietWeek key={d.plan_id} memberId={memberId} planId={d.plan_id} macros={app.show_calories_breakdown !== false} pdf={app.show_diet_pdf === true} covered={!!cd} />
+                : <><CoachEnded plans={coach.data} kind="diet" /><Empty text={t('plan.noDiet')} /><TodayOtherFood memberId={memberId} title={t('food.today')} /></>}
               <OwnCta title={o?.diet ? t('own.editDiet') : t('own.makeDiet')} sub={o?.diet ? o.diet.name : t('own.dietSub')} action={o?.diet ? t('own.edit') : t('own.start')}
                 onOpen={() => setBuild('diet')} strong={!d} kind="diet"
                 alt={altD && <button type="button" className="link-btn text-[13px]" disabled={follow.isPending} onClick={() => follow.mutate({ kind: 'diet', plan: altD.plan })}>{altD.label}</button>} />
@@ -148,7 +157,7 @@ function OwnCta({ title, sub, action, onOpen, strong, kind, alt }: {
 
 const Empty = ({ text }: { text: string }) => <div className="card px-5 py-8 text-center text-[14px] text-muted">{text}</div>
 
-function WorkoutToday({ memberId, planId, weekdays, pdf }: { memberId: string; planId: string; weekdays: number[]; pdf: boolean }) {
+function WorkoutToday({ memberId, planId, weekdays, pdf, covered }: { memberId: string; planId: string; weekdays: number[]; pdf: boolean; covered?: boolean }) {
   const { t } = useTranslation()
   const toast = useToast()
   const qc = useQueryClient()
@@ -182,9 +191,9 @@ function WorkoutToday({ memberId, planId, weekdays, pdf }: { memberId: string; p
   return (
     <div className="flex flex-col gap-4">
       <div className="card flex flex-col gap-1 p-4">
-        <h2 className="m-0 text-[18px] font-bold">{plan.name}</h2>
-        <p className="m-0 text-[13px] text-muted">{t('plan.yourDays', { days: [...weekdays].sort().map((x) => t(`plan.${WD[x - 1]}`)).join(' · ') })}</p>
-        {plan.instructions && <p className="m-0 mt-1 text-[13px]">{plan.instructions}</p>}
+        {!covered && <h2 className="m-0 text-[18px] font-bold">{plan.name}</h2>}
+        <p className={`m-0 text-[13px] ${covered ? 'font-semibold' : 'text-muted'}`}>{t('plan.yourDays', { days: [...weekdays].sort().map((x) => t(`plan.${WD[x - 1]}`)).join(' · ') })}</p>
+        {!covered && plan.instructions && <p className="m-0 mt-1 text-[13px]">{plan.instructions}</p>}
         {pdf && <a className="link-btn mt-1 self-start text-[13px]" href={`/print/workout/${plan.id}`} target="_blank" rel="noreferrer">{t('plan.pdf')}</a>}
       </div>
       {!todayDay && <Notice>{t('plan.restDay')}</Notice>}
@@ -208,6 +217,7 @@ function WorkoutToday({ memberId, planId, weekdays, pdf }: { memberId: string; p
                 <div className="min-w-0 flex-1">
                   <div className={`font-semibold ${on ? 'line-through' : ''}`}>{i.exercise_name}</div>
                   <div className="text-[13px] text-muted">{what}{i.body_part ? ` · ${t(`part.${i.body_part}`, { defaultValue: i.body_part })}` : ''}</div>
+                  {(i.rpe || i.tempo) && <div className="text-[12px] font-semibold text-gold" data-coach-dose>{[i.rpe ? t('plan.effort', { n: i.rpe }) : '', i.tempo ? t('plan.tempo', { v: i.tempo }) : '', i.rest_secs ? t('plan.restSecs', { n: i.rest_secs }) : ''].filter(Boolean).join(' · ')}</div>}
                   {i.notes && <div className="text-[12px] text-muted">{i.notes}</div>}
                   <ExerciseLine stats={stats.data?.[exKey(i.exercise_name)]} />
                 </div>
@@ -239,7 +249,7 @@ function TodayOtherFood({ memberId, title }: { memberId: string; title: string }
   return <section className="card p-4"><FoodList memberId={memberId} date={today} rows={(logs.data ?? []).filter((l) => !l.plan_item_id)} canAdd={canAdd} title={title} /></section>
 }
 
-function DietWeek({ memberId, planId, macros, pdf }: { memberId: string; planId: string; macros: boolean; pdf: boolean }) {
+function DietWeek({ memberId, planId, macros, pdf, covered }: { memberId: string; planId: string; macros: boolean; pdf: boolean; covered?: boolean }) {
   const { t } = useTranslation()
   const toast = useToast()
   const qc = useQueryClient()
@@ -271,12 +281,14 @@ function DietWeek({ memberId, planId, macros, pdf }: { memberId: string; planId:
     t('plan.macros', { kcal: Math.round(Number(x.calories)), p: n1(x.protein), c: n1(x.carbs), f: n1(x.fats) })
   return (
     <div className="flex flex-col gap-4">
-      <div className="card flex flex-col gap-1 p-4">
-        <h2 className="m-0 text-[18px] font-bold">{plan.name}</h2>
-        {macros && plan.calories_target && <p className="m-0 text-[13px] text-muted">{t('plan.target', { kcal: plan.calories_target })}</p>}
-        {plan.instructions && <p className="m-0 mt-1 text-[13px]">{plan.instructions}</p>}
-        {pdf && <a className="link-btn mt-1 self-start text-[13px]" href={`/print/diet/${plan.id}`} target="_blank" rel="noreferrer">{t('plan.pdf')}</a>}
-      </div>
+      {(!covered || pdf) && (
+        <div className="card flex flex-col gap-1 p-4">
+          {!covered && <h2 className="m-0 text-[18px] font-bold">{plan.name}</h2>}
+          {!covered && macros && plan.calories_target && <p className="m-0 text-[13px] text-muted">{t('plan.target', { kcal: plan.calories_target })}</p>}
+          {!covered && plan.instructions && <p className="m-0 mt-1 text-[13px]">{plan.instructions}</p>}
+          {pdf && <a className="link-btn mt-1 self-start text-[13px]" href={`/print/diet/${plan.id}`} target="_blank" rel="noreferrer">{t('plan.pdf')}</a>}
+        </div>
+      )}
       <Chips items={WD.map((k, i) => ({ v: i + 1, label: t(`plan.${k}`) }))} value={w} onChange={setW} label={t('plan.diet')} mark={todayW} markLabel={t('plan.today')} fill />
       {macros && list.length > 0 && <p className="m-0 text-[14px] font-semibold">{line(tot)}</p>}
       {isToday && (

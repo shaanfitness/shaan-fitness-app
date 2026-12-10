@@ -78,6 +78,8 @@ const AN = {
 const workouts = () => import('./screens/staff/training/Workouts')
 const diets = () => import('./screens/staff/training/Diets')
 const library = () => import('./screens/staff/training/Library')
+const coachStudio = () => import('./screens/coach/Clients')
+const COACH = { clients: page(coachStudio, 'CoachClients'), client: page(coachStudio, 'CoachClient') }
 const TR = {
   workoutList: page(workouts, 'WorkoutPlanList'), workoutForm: page(workouts, 'WorkoutPlanForm'), workoutDays: page(workouts, 'WorkoutPlanDays'),
   printWorkout: page(workouts, 'PrintWorkout'), dietList: page(diets, 'DietPlanList'), dietForm: page(diets, 'DietPlanForm'), dietMeals: page(diets, 'DietPlanMeals'),
@@ -510,6 +512,8 @@ export default function App() {
           {ALL_PAGES.filter((p) => !BUILT[p.path]).map((p) => <Route key={p.path} path={p.path} element={<Only roles={p.roles}><InProgress /></Only>} />)}
           <Route path="/menu" element={<Only roles={STAFF}><PageHeader title="Menu" /><div className="px-3 pt-3"><StaffMenu /></div></Only>} />
           <Route path="/coach" element={<Only roles={['coach']}><CoachHome /></Only>} />
+          <Route path="/coach/clients" element={<Only roles={['coach', 'owner']}><Lazy c={COACH.clients} /></Only>} />
+          <Route path="/coach/clients/:id" element={<Only roles={['coach', 'owner']}><Lazy c={COACH.client} /></Only>} />
           <Route path="/doctor" element={<Only roles={['doctor']}><DoctorHome /></Only>} />
           <Route path="/chat" element={<Only roles={['doctor']}><ComingSoon title="Chat" note="Care chat between members, coaches and doctors comes next, with online status and phone notifications." /></Only>} />
           <Route path="/more" element={<Only roles={STAFF}><More /></Only>} />

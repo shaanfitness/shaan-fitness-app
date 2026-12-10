@@ -1,0 +1,208 @@
+import type { LibExercise } from '../data/exercises'
+import type { Food } from '../db/training'
+
+// The coach studio's rules (part 48): what a client's injuries and health conditions rule out or change in a workout,
+// what their blood report says, and what that means for their diet. Plain rules a coach can read and override; they
+// guide, they don't diagnose.
+
+export type Severity = 'mild' | 'moderate' | 'severe'
+export interface Injury { area: string; side?: string; severity: Severity; since?: string; notes?: string }
+export interface Lab { value: number | null; on?: string }
+export interface Brief {
+  assessment: Record<string, string | number | null>
+  injuries: Injury[]
+  conditions: string[]
+  labs: Record<string, Lab>
+  habits: Record<string, string | number | null>
+  notes: string | null
+  updated_at?: string
+}
+export const EMPTY_BRIEF: Brief = { assessment: {}, injuries: [], conditions: [], labs: {}, habits: {}, notes: null }
+
+export const AREAS: { id: string; label: string }[] = [
+  { id: 'knee', label: 'Knee' }, { id: 'lower_back', label: 'Lower back' }, { id: 'shoulder', label: 'Shoulder' }, { id: 'neck', label: 'Neck' },
+  { id: 'wrist', label: 'Wrist or elbow' }, { id: 'ankle', label: 'Ankle or foot' }, { id: 'hip', label: 'Hip' },
+]
+export const CONDITIONS: { id: string; label: string; group: 'heart' | 'metabolic' | 'hormones' | 'joints' | 'other' }[] = [
+  { id: 'hypertension', label: 'High blood pressure', group: 'heart' }, { id: 'heart', label: 'Heart condition', group: 'heart' },
+  { id: 'diabetes', label: 'Diabetes', group: 'metabolic' }, { id: 'prediabetes', label: 'Prediabetes', group: 'metabolic' },
+  { id: 'high_cholesterol', label: 'High cholesterol', group: 'metabolic' }, { id: 'fatty_liver', label: 'Fatty liver', group: 'metabolic' },
+  { id: 'gout', label: 'Gout or high uric acid', group: 'metabolic' }, { id: 'kidney', label: 'Kidney condition', group: 'metabolic' },
+  { id: 'hypothyroid', label: 'Hypothyroid', group: 'hormones' }, { id: 'hyperthyroid', label: 'Hyperthyroid', group: 'hormones' },
+  { id: 'pcos', label: 'PCOS', group: 'hormones' }, { id: 'pregnancy', label: 'Pregnant', group: 'hormones' }, { id: 'postpartum', label: 'Postpartum', group: 'hormones' },
+  { id: 'arthritis', label: 'Arthritis', group: 'joints' }, { id: 'osteoporosis', label: 'Osteoporosis', group: 'joints' },
+  { id: 'asthma', label: 'Asthma', group: 'other' }, { id: 'lactose', label: 'Lactose intolerant', group: 'other' }, { id: 'celiac', label: 'Gluten intolerant', group: 'other' },
+  { id: 'acidity', label: 'Acidity or IBS', group: 'other' },
+]
+export const conditionLabel = (id: string) => CONDITIONS.find((c) => c.id === id)?.label ?? id
+
+// Blood report ------------------------------------------------------------------------------------------------------------
+export interface Marker { id: string; label: string; unit: string; low?: number; high?: number; lowF?: number; highF?: number; lowText?: string; highText?: string }
+export const MARKERS: Marker[] = [
+  { id: 'hb', label: 'Haemoglobin', unit: 'g/dL', low: 13, lowF: 12, lowText: 'Low (anaemia)' },
+  { id: 'ferritin', label: 'Ferritin', unit: 'ng/mL', low: 30, lowText: 'Low iron stores' },
+  { id: 'vit_d', label: 'Vitamin D', unit: 'ng/mL', low: 30, lowText: 'Low' },
+  { id: 'b12', label: 'Vitamin B12', unit: 'pg/mL', low: 200, lowText: 'Low' },
+  { id: 'calcium', label: 'Calcium', unit: 'mg/dL', low: 8.5, high: 10.5 },
+  { id: 'hba1c', label: 'HbA1c', unit: '%', high: 5.7, highText: 'Raised (5.7–6.4 prediabetes, 6.5+ diabetes range)' },
+  { id: 'fbs', label: 'Fasting sugar', unit: 'mg/dL', high: 100, highText: 'Raised' },
+  { id: 'tsh', label: 'TSH', unit: 'mIU/L', low: 0.4, high: 4.5 },
+  { id: 'chol', label: 'Total cholesterol', unit: 'mg/dL', high: 200 },
+  { id: 'ldl', label: 'LDL', unit: 'mg/dL', high: 130 },
+  { id: 'hdl', label: 'HDL', unit: 'mg/dL', low: 40, lowF: 50 },
+  { id: 'tg', label: 'Triglycerides', unit: 'mg/dL', high: 150 },
+  { id: 'creatinine', label: 'Creatinine', unit: 'mg/dL', high: 1.3, highF: 1.1 },
+  { id: 'uric', label: 'Uric acid', unit: 'mg/dL', high: 7, highF: 6 },
+]
+export interface Flag { id: string; label: string; value: number; unit: string; state: 'low' | 'high'; text: string }
+export function labFlags(labs: Record<string, Lab>, sex: 'male' | 'female' | 'other' = 'male'): Flag[] {
+  const out: Flag[] = []
+  for (const m of MARKERS) {
+    const v = labs[m.id]?.value
+    if (v == null || Number.isNaN(Number(v))) continue
+    const low = sex === 'female' ? (m.lowF ?? m.low) : m.low
+    const high = sex === 'female' ? (m.highF ?? m.high) : m.high
+    if (low != null && v < low) out.push({ id: m.id, label: m.label, value: v, unit: m.unit, state: 'low', text: m.lowText ?? 'Low' })
+    else if (high != null && v >= high) out.push({ id: m.id, label: m.label, value: v, unit: m.unit, state: 'high', text: m.highText ?? 'High' })
+  }
+  return out
+}
+/** Conditions read from the blood report, added to what the coach ticked. */
+export function allConditions(b: Brief, sex: 'male' | 'female' | 'other' = 'male') {
+  const set = new Set(b.conditions)
+  const f = new Map(labFlags(b.labs, sex).map((x) => [x.id, x]))
+  const hba1c = b.labs.hba1c?.value
+  if (hba1c != null && hba1c >= 6.5) set.add('diabetes'); else if (f.has('hba1c') || f.has('fbs')) set.add('prediabetes')
+  if (f.has('ldl') || f.has('chol') || f.has('tg')) set.add('high_cholesterol')
+  if (f.has('uric')) set.add('gout')
+  if (f.has('creatinine')) set.add('kidney')
+  if (f.get('tsh')?.state === 'high') set.add('hypothyroid')
+  if (f.get('tsh')?.state === 'low') set.add('hyperthyroid')
+  return set
+}
+
+// Workouts ------------------------------------------------------------------------------------------------------------------
+const NAME = (e: LibExercise) => `${e.name} ${e.alias.join(' ')}`.toLowerCase()
+const JUMPY = (e: LibExercise) => e.type === 'plyometric' || /jump|burpee|skater|bound|hop|skip|sprint|box/.test(NAME(e))
+const CRUNCH = (e: LibExercise) => /crunch|sit.?up|v.?up|leg raise|toe touch|bicycle/.test(NAME(e))
+const OVERHEAD = (e: LibExercise) => e.anim.m === 'press' || /overhead|military|push press|snatch|jerk|thruster/.test(NAME(e))
+const sev = (s: Severity) => (s === 'mild' ? 1 : s === 'moderate' ? 2 : 3)
+
+/** Why an exercise is left out for this client, or null when it's fine. */
+export function unsafe(e: LibExercise, injuries: Injury[], conditions: Set<string>): string | null {
+  const m = e.anim.m
+  for (const i of injuries) {
+    const s = sev(i.severity)
+    const area = AREAS.find((a) => a.id === i.area)?.label.toLowerCase() ?? i.area
+    const why = `${i.side ? `${i.side} ` : ''}${area} (${i.severity})`
+    switch (i.area) {
+      case 'knee':
+        if (JUMPY(e) || m === 'olympic') return why
+        if (s >= 2 && (['squat', 'sumoSquat', 'lunge', 'stepUp'].includes(m) || /wall ball|thruster|pistol|sissy|step.?up|lunge|squat jump/.test(NAME(e)))) return why
+        if (s >= 3 && (e.part === 'Quadriceps' || m === 'machine' && e.part === 'Quadriceps')) return why
+        break
+      case 'lower_back':
+        if (m === 'hinge' || m === 'olympic' || /good morning|deadlift|bent.?over|barbell row/.test(NAME(e))) return why
+        if (s >= 2 && (CRUNCH(e) || (m === 'squat' && e.equip.includes('barbell')) || (OVERHEAD(e) && e.equip.includes('barbell')))) return why
+        if (s >= 3 && (JUMPY(e) || m === 'row' || m === 'lunge')) return why
+        break
+      case 'shoulder':
+        if (OVERHEAD(e) || m === 'dip' || m === 'olympic' || /upright row/.test(NAME(e))) return why
+        if (s >= 2 && (['pullUp', 'fly', 'raise'].includes(m) || (m === 'benchPress' && e.equip.includes('barbell')))) return why
+        if (s >= 3 && (m === 'pushup' || m === 'benchPress' || e.part === 'Shoulder' || e.part === 'Chest')) return why
+        break
+      case 'neck':
+        if (m === 'olympic' || /shrug|neck/.test(NAME(e)) || CRUNCH(e)) return why
+        if (s >= 2 && (OVERHEAD(e) || (m === 'squat' && e.equip.includes('barbell')))) return why
+        break
+      case 'wrist':
+        if (m === 'pushup' || m === 'dip' || m === 'olympic') return why
+        if (s >= 2 && (['curl', 'triceps', 'benchPress', 'press'].includes(m) || m === 'plank')) return why
+        break
+      case 'ankle':
+        if (JUMPY(e) || (e.type === 'cardio' && /run|jog|sprint|skip|stair/.test(NAME(e)))) return why
+        if (s >= 2 && ['lunge', 'stepUp', 'calfRaise'].includes(m)) return why
+        break
+      case 'hip':
+        if (JUMPY(e) || m === 'olympic' || m === 'sumoSquat') return why
+        if (s >= 2 && (m === 'lunge' || m === 'stepUp')) return why
+        if (s >= 3 && (m === 'hinge' || m === 'squat')) return why
+        break
+    }
+  }
+  if ((conditions.has('heart') || conditions.has('pregnancy')) && (JUMPY(e) || e.type === 'hiit' || m === 'olympic')) return conditions.has('heart') ? 'heart condition' : 'pregnancy'
+  if (conditions.has('hypertension') && m === 'olympic') return 'high blood pressure'
+  if ((conditions.has('pregnancy') || conditions.has('postpartum')) && CRUNCH(e)) return conditions.has('pregnancy') ? 'pregnancy' : 'postpartum'
+  if (conditions.has('osteoporosis') && (JUMPY(e) || CRUNCH(e) || m === 'olympic')) return 'osteoporosis'
+  if (conditions.has('arthritis') && JUMPY(e)) return 'arthritis'
+  return null
+}
+
+/** How the sets change for these conditions, and what the coach should keep in mind. */
+export function workoutCare(conditions: Set<string>, injuries: Injury[]): { minReps: number | null; minRest: number | null; maxRpe: number | null; notes: string[] } {
+  let minReps: number | null = null; let minRest: number | null = null; let maxRpe: number | null = null
+  const notes: string[] = []
+  if (conditions.has('hypertension')) { minReps = 10; minRest = 60; maxRpe = 7; notes.push('High blood pressure: no breath-holding (breathe out on the effort), 10–15 reps, effort 7 of 10 at most, no heavy single lifts.') }
+  if (conditions.has('heart')) { minReps = 12; minRest = 90; maxRpe = 6; notes.push('Heart condition: only with the doctor’s clearance; easy to moderate effort (6 of 10), long warm-up and cool-down, stop at chest pain, dizziness or unusual breathlessness.') }
+  if (conditions.has('diabetes') || conditions.has('prediabetes')) notes.push('Diabetes: check sugar before training if on medicine or insulin, keep a quick snack nearby, and don’t train fasted on insulin.')
+  if (conditions.has('pregnancy')) { maxRpe = Math.min(maxRpe ?? 10, 6); notes.push('Pregnancy: doctor’s okay first; nothing lying flat on the back after the first trimester, no jumping or crunches, talk-test effort.') }
+  if (conditions.has('postpartum')) notes.push('Postpartum: start with breathing and pelvic floor work; check for a gap in the stomach muscles before core work.')
+  if (conditions.has('asthma')) notes.push('Asthma: keep the inhaler nearby, warm up longer, ease off in cold or dusty air.')
+  if (conditions.has('osteoporosis')) notes.push('Osteoporosis: steady loaded strength work helps; avoid jumping, twisting under load and rounding the back.')
+  if (conditions.has('hypothyroid')) notes.push('Hypothyroid: energy can dip; build volume slowly.')
+  for (const i of injuries) if (i.severity !== 'mild') notes.push(`${AREAS.find((a) => a.id === i.area)?.label ?? i.area}${i.side ? ` (${i.side})` : ''}: pain-free range only; stop at sharp pain${i.severity === 'severe' ? '; get it checked by a physio or doctor' : ''}.`)
+  return { minReps, minRest, maxRpe, notes }
+}
+
+// Diet ----------------------------------------------------------------------------------------------------------------------
+const SALTY = /pickle|papad|achar|chips|namkeen|salted|soy sauce|instant noodle|sausage|bacon|ham\b|salami|cheese spread|processed/i
+const RED_MEAT = /mutton|lamb|beef|pork|keema|goat/i
+const RICH = /ghee|butter|makhani|cream|malai|coconut milk|fried/i
+const PURINE = /liver|kidney|brain|mutton|beef|lamb|prawn|shrimp|crab|sardine|mackerel|anchov|beer/i
+/** Foods the conditions rule out of a made diet. */
+export function foodOut(f: Food, conditions: Set<string>): boolean {
+  const n = f.name
+  if ((conditions.has('hypertension') || conditions.has('kidney') || conditions.has('heart')) && SALTY.test(n)) return true
+  if ((conditions.has('high_cholesterol') || conditions.has('fatty_liver') || conditions.has('heart')) && (RED_MEAT.test(n) || RICH.test(n))) return true
+  if (conditions.has('gout') && PURINE.test(n)) return true
+  if (conditions.has('fatty_liver') && /alcohol|beer|wine|whisky/i.test(n)) return true
+  return false
+}
+/** In words, the foods foodOut leaves out for these conditions. */
+export function foodOutRules(conditions: Set<string>): string[] {
+  const r: string[] = []
+  if (conditions.has('hypertension') || conditions.has('kidney') || conditions.has('heart')) r.push('no salty foods (pickles, papad, chips)')
+  if (conditions.has('high_cholesterol') || conditions.has('fatty_liver') || conditions.has('heart')) r.push('no red meat or fried and rich foods')
+  if (conditions.has('gout')) r.push('no organ meat, shellfish or other high-purine foods')
+  if (conditions.has('fatty_liver')) r.push('no alcohol')
+  return r
+}
+/** The diet maker's style and foods to leave out, and the coach's notes, from the conditions and the blood report. */
+export function dietCare(b: Brief, sex: 'male' | 'female' | 'other', weightKg: number) {
+  const c = allConditions(b, sex)
+  const flags = labFlags(b.labs, sex)
+  const has = (id: string) => flags.some((x) => x.id === id)
+  const avoid: string[] = []
+  if (c.has('lactose')) avoid.push('dairy')
+  if (c.has('celiac')) avoid.push('gluten')
+  const lowGi = c.has('diabetes') || c.has('prediabetes') || c.has('pcos')
+  const proteinCap = c.has('kidney') ? Math.round(weightKg * 0.8) : null
+  const notes: string[] = []
+  if (lowGi) notes.push('Low glycaemic: whole grains, dal and vegetables at every meal, no sugar or sweets, fruit whole (not juice), protein with every meal.')
+  if (c.has('hypertension')) notes.push('Low salt: no pickles, papad or packaged snacks; under one teaspoon of salt a day in all; plenty of vegetables, fruit and curd.')
+  if (c.has('high_cholesterol') || c.has('fatty_liver')) notes.push('Heart-friendly fats: little ghee and butter, no fried food, fish or chicken over red meat, oats, nuts and seeds in small amounts.')
+  if (c.has('fatty_liver')) notes.push('Fatty liver: no alcohol, no sugary drinks; steady fat loss helps most.')
+  if (c.has('gout')) notes.push('Uric acid: no organ meat, red meat or shellfish; plenty of water (3 litres or more); limit alcohol.')
+  if (c.has('kidney')) notes.push(`Kidney: protein kept to about ${proteinCap} g a day, low salt, and only with the doctor’s guidance.`)
+  if (c.has('hypothyroid')) notes.push('Hypothyroid: take the thyroid tablet on an empty stomach, 30–60 minutes before tea, coffee or food.')
+  if (c.has('pcos')) notes.push('PCOS: protein and fibre at every meal; regular meal times; strength training helps.')
+  if (c.has('acidity')) notes.push('Acidity: smaller meals, dinner 2–3 hours before bed, go easy on spice, tea and coffee.')
+  if (has('hb') || has('ferritin')) notes.push('Iron: spinach, rajma, chana, dates, ragi, eggs and meat, with a vitamin C food (lemon, amla, orange); tea and coffee an hour away from meals.')
+  if (has('vit_d')) notes.push('Vitamin D: 15–20 minutes of morning sun on arms and face; eggs, fish and fortified milk. Ask the doctor about a supplement.')
+  if (has('b12')) notes.push('Vitamin B12: curd, milk, paneer, eggs, fish or chicken every day. Vegetarians often need a supplement; ask the doctor.')
+  if (has('calcium')) notes.push('Calcium: milk, curd, paneer, ragi and sesame every day.')
+  return { conditions: c, avoid, style: lowGi ? ('lowgi' as const) : null, proteinCap, notes }
+}
+
+export const bmiOf = (kg?: number | null, cm?: number | null) => (kg && cm ? Math.round((kg / (cm / 100) ** 2) * 10) / 10 : null)
+export const bmiBand = (b: number) => (b < 18.5 ? 'Underweight' : b < 23 ? 'Healthy' : b < 25 ? 'Overweight' : b < 30 ? 'Obese (class 1)' : 'Obese (class 2+)')   // Asian bands

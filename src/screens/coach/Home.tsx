@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../../auth'
 import { coachToday } from '../../db/care'
+import { coachClients } from '../../db/coaching'
 import { askLeave, coachDay, coachRoster, recordSession, setAppointmentStatus, type CoachDay } from '../../db/coach'
 import { classCheckIn, staffCheckIn } from '../../db/classes'
 import { cancelLeave, LEAVE_MODE } from '../../db/team'
@@ -33,6 +34,9 @@ export default function CoachHome() {
   const [leave, setLeave] = useState(false)
   const day = useQuery({ queryKey: ['coach-day', me.staffId], queryFn: coachDay, refetchInterval: 120_000 })
   const { data: d, error } = useQuery({ queryKey: ['coach', 'today', me.staffId, today], queryFn: () => coachToday(me.studioId, me.staffId!, today) })
+  const clients = useQuery({ queryKey: ['coach-clients'], queryFn: coachClients })
+  const needPlan = (clients.data ?? []).filter((x) => !x.workout?.coach || !x.diet?.coach).length
+  const endingSoon = (clients.data ?? []).filter((x) => [x.workout, x.diet].some((p) => p?.coach && p.ends && p.ends >= today && p.ends <= plusDays(today, 7))).length
   const refresh = () => qc.invalidateQueries({ queryKey: ['coach-day'] })
   const shift = useMutation({
     mutationFn: (out: boolean) => staffCheckIn(me.staffId!, out),
@@ -69,6 +73,17 @@ export default function CoachHome() {
           {(!s || s.check_out) ? <button type="button" className="btn-gold px-5" disabled={shift.isPending} onClick={() => shift.mutate(false)}>Check in</button>
             : <button type="button" className="btn px-5" disabled={shift.isPending} onClick={() => shift.mutate(true)}>Check out</button>}
         </div>
+      </Section>
+
+      <Section>
+        <Link to="/coach/clients" className="card flex items-center gap-3 p-4 text-ink no-underline hover:border-gold" data-coach-studio-link>
+          <Icon name="dumbbell" size={22} />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[15px] font-bold">My clients</span>
+            <span className="block text-[13px] text-muted">{!clients.data ? 'Briefs, workouts and diets' : `${clients.data.length} ${clients.data.length === 1 ? 'client' : 'clients'}${needPlan ? ` · ${needPlan} need${needPlan === 1 ? 's' : ''} a plan` : ''}${endingSoon ? ` · ${endingSoon} ending this week` : ''}`}</span>
+          </span>
+          <Icon name="chevronRight" size={18} />
+        </Link>
       </Section>
 
       <div className="lg:grid lg:grid-cols-2">

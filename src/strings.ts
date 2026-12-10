@@ -85,6 +85,7 @@ const en = {
   plan: {
     workout: 'Workout', diet: 'Diet', progress: 'Progress', noMember: 'Your plan shows here once the gym links your membership to this login.',
     noWorkout: 'Your coach hasn’t given you a workout plan yet.', noDiet: 'Your coach hasn’t given you a diet plan yet.',
+    effort: 'Effort {{n}}/10', tempo: 'Tempo {{v}}', restSecs: 'Rest {{n}} s',
     yourDays: 'Your days: {{days}}', today: 'Today', day: 'Day {{n}}', restDay: 'Today is a rest day. Here is the rest of your plan.', rest: 'Rest, or nothing planned for this day.',
     ticked: '{{done}} of {{total}} done today', onlyToday: 'You can tick off exercises on the day you do them.', markDone: 'Done',
     sets: '{{n}} sets', reps: '{{n}} reps', pdf: 'Download PDF', target: 'Target: {{kcal}} kcal a day', noMeals: 'No meals for this day.',
@@ -500,6 +501,12 @@ const en = {
     coachPlan: 'Your coach has given you a plan, so a free plan can’t replace it.', askGym: 'You already follow a plan. Ask the gym to change it.',
     replace: 'This replaces your current plan. Start {{name}}?', day: 'Day {{n}}', sampleDay: 'Today’s meals on this plan',
   },
+  coach: {
+    from: 'From your coach', yourCoach: 'Your coach', dayOf: 'Day {{n}} of {{total}}', starts: 'Starts {{date}}', until: 'Until {{date}}', lastDay: 'Last day today',
+    left: '{{n}} days left', leftOne: '1 day left', progress: 'How far through the plan', how: 'How to follow it',
+    m_kcal: 'kcal', m_protein: 'Protein', m_carbs: 'Carbs', m_fats: 'Fats',
+    endedTitle: '“{{name}}” has ended', endedSub: 'It ended on {{date}}. {{coach}} will give you your next plan; you can make your own meanwhile.',
+  },
   analysis: {
     title: 'My analysis', workout: 'Workout', noWorkouts: 'Tick exercises in your plan to see your progress here.', daysPerWeek: 'Days trained each week',
     weekOf: 'Week of {{date}}', trained: 'Days trained', exercisesPerWeek: 'Exercises done each week', exercises: 'Exercises', volume: 'Volume each week (sets × reps × kg)',
@@ -591,6 +598,7 @@ const te: typeof en = {
   plan: {
     workout: 'వర్కౌట్', diet: 'డైట్', progress: 'ప్రోగ్రెస్', noMember: 'జిమ్ మీ మెంబర్‌షిప్‌ను ఈ లాగిన్‌కు జత చేసిన తర్వాత మీ ప్లాన్ ఇక్కడ కనిపిస్తుంది.',
     noWorkout: 'మీ కోచ్ ఇంకా వర్కౌట్ ప్లాన్ ఇవ్వలేదు.', noDiet: 'మీ కోచ్ ఇంకా డైట్ ప్లాన్ ఇవ్వలేదు.',
+    effort: 'శ్రమ {{n}}/10', tempo: 'టెంపో {{v}}', restSecs: 'విశ్రాంతి {{n}} సె',
     yourDays: 'మీ రోజులు: {{days}}', today: 'ఈరోజు', day: 'రోజు {{n}}', restDay: 'ఈరోజు విశ్రాంతి రోజు. మీ మిగతా ప్లాన్ ఇదిగో.', rest: 'విశ్రాంతి, లేదా ఈ రోజుకి ఏమీ లేదు.',
     ticked: 'ఈరోజు {{total}} లో {{done}} పూర్తయ్యాయి', onlyToday: 'వ్యాయామం చేసిన రోజునే టిక్ చేయవచ్చు.', markDone: 'పూర్తయింది',
     sets: '{{n}} సెట్లు', reps: '{{n}} రెప్స్', pdf: 'PDF డౌన్‌లోడ్ చేయండి', target: 'లక్ష్యం: రోజుకు {{kcal}} కేలరీలు', noMeals: 'ఈ రోజుకి భోజనాలు లేవు.',
@@ -1001,6 +1009,12 @@ const te: typeof en = {
     view: 'చూడండి', start: 'ఈ ప్లాన్ మొదలుపెట్టండి', started: 'మొదలైంది. ప్లాన్‌లో చూడవచ్చు.', current: 'మీరు ఈ ప్లాన్‌లో ఉన్నారు',
     coachPlan: 'మీ కోచ్ మీకు ప్లాన్ ఇచ్చారు, కాబట్టి ఉచిత ప్లాన్ దాన్ని మార్చలేదు.', askGym: 'మీరు ఇప్పటికే ఒక ప్లాన్ అనుసరిస్తున్నారు. మార్చమని జిమ్‌ను అడగండి.',
     replace: 'ఇది మీ ప్రస్తుత ప్లాన్ స్థానంలో వస్తుంది. {{name}} మొదలుపెట్టాలా?', day: 'రోజు {{n}}', sampleDay: 'ఈ ప్లాన్‌లో ఈరోజు భోజనాలు',
+  },
+  coach: {
+    from: 'మీ కోచ్ నుండి', yourCoach: 'మీ కోచ్', dayOf: '{{total}} రోజుల్లో {{n}}వ రోజు', starts: '{{date}} నుండి మొదలు', until: '{{date}} వరకు', lastDay: 'ఈరోజే చివరి రోజు',
+    left: 'ఇంకా {{n}} రోజులు', leftOne: 'ఇంకా 1 రోజు', progress: 'ప్లాన్‌లో ఎంత దూరం వచ్చారు', how: 'ఎలా పాటించాలి',
+    m_kcal: 'kcal', m_protein: 'ప్రోటీన్', m_carbs: 'కార్బ్స్', m_fats: 'కొవ్వు',
+    endedTitle: '“{{name}}” ముగిసింది', endedSub: '{{date}}న ముగిసింది. {{coach}} మీ తదుపరి ప్లాన్ ఇస్తారు; అప్పటివరకు మీరే ఒకటి తయారు చేసుకోవచ్చు.',
   },
   analysis: {
     title: 'నా విశ్లేషణ', workout: 'వర్కౌట్', noWorkouts: 'మీ ప్రగతి ఇక్కడ చూడడానికి ప్లాన్‌లో వ్యాయామాలను టిక్ చేయండి.', daysPerWeek: 'ప్రతి వారం ట్రైన్ చేసిన రోజులు',
