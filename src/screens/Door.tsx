@@ -14,8 +14,8 @@ import { supabase } from '../lib/supabase'
 
 // The door QR (/door/<code>): scanned with the phone's camera or in the app. Signed in, it checks the person in (the app
 // knows who from their login), and asks the eSSL device to open the door; the page shows when it has. Signed out, it
-// asks them to sign in and comes back here. The same QR hangs at the exit (part 54): scanned by someone inside, it
-// checks them out and opens the door; when the server can't tell, the page asks "Coming in or leaving?".
+// asks them to sign in and comes back here. The exit has its own QR (part 55): it checks them out and opens the door,
+// whatever their plan or time. Nothing is ever asked.
 // When the owner limits the door to phones at the gym, the page needs the phone's location. A pop-up says why and which
 // answer to pick before the phone asks; there is no "not now" in it. If location is blocked, switched off, only
 // approximate, or the phone is on a VPN, the pop-up says how to fix that on this phone, then tries again.
@@ -181,7 +181,7 @@ export default function Door() {
 
   // asked: the person has just tapped a button in the pop-up, so the phone may ask them straight away (and must, on an
   // iPhone, while the tap is still fresh: nothing is awaited before locate()). Trying again always takes a new position.
-  const run = async (asked = false, fresh = asked, dir?: 'in' | 'out') => {
+  const run = async (asked = false, fresh = asked) => {
     setRes(null); setDoor('waiting'); setGate(null)
     let spot: Spot | null = null
     let vpn: Promise<boolean> = Promise.resolve(false)
@@ -202,7 +202,7 @@ export default function Door() {
     }
     setState('checking')
     try {
-      const r = await doorCheckIn({ code, lat: spot?.lat, lng: spot?.lng, accuracy: spot?.accuracy, dir })
+      const r = await doorCheckIn({ code, lat: spot?.lat, lng: spot?.lng, accuracy: spot?.accuracy })
       if (!r.ok && r.reason === 'far' && spot && spot.accuracy > VAGUE_METRES) {
         setState('locating')
         return setGate((await vpn) ? 'vpn' : 'precise')
@@ -252,8 +252,8 @@ export default function Door() {
           : !session || !user ? (
             <>
               <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-accent-tint text-gold"><Icon name="qr" size={30} /></span>
-              <h1 className="headline m-0 text-[34px]">{t('door.title')}</h1>
-              <p className="m-0 text-[15px] text-muted">{t('door.signInSub')}</p>
+              <h1 className="headline m-0 text-[34px]">{info.data.exit ? t('door.exitTitle') : t('door.title')}</h1>
+              <p className="m-0 text-[15px] text-muted">{info.data.exit ? t('door.exitSignInSub') : t('door.signInSub')}</p>
               <button type="button" className="btn-gold min-h-[54px] w-full text-[15px]" onClick={signIn}>{t('door.signIn')}</button>
             </>
           ) : gate ? (
@@ -264,7 +264,7 @@ export default function Door() {
           ) : state !== 'done' ? (
             <>
               <span className="h-12 w-12 animate-spin rounded-full border-4 border-line border-t-gold" aria-hidden="true" />
-              <p className="m-0 text-[16px] font-semibold">{state === 'locating' ? t('door.locating') : t('door.checking')}</p>
+              <p className="m-0 text-[16px] font-semibold">{state === 'locating' ? t('door.locating') : info.data.exit ? t('door.checkingOut') : t('door.checking')}</p>
             </>
           ) : res?.ok && res.action === 'out' ? (
             <div className="flex w-full flex-col items-center gap-4" data-door-out>
@@ -276,14 +276,6 @@ export default function Door() {
               {door === 'none' && <Notice>{t('door.out.noDoor')}</Notice>}
               {door === 'slow' && <Notice tone="warn">{t('door.slow')}</Notice>}
               <Link to={homeFor(user.role)} className="btn min-h-12 w-full no-underline">{t('door.openApp')}</Link>
-            </div>
-          ) : res?.reason === 'which' ? (
-            <div className="flex w-full flex-col items-center gap-4" data-door-which>
-              <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-accent-tint text-gold"><Icon name="qr" size={30} /></span>
-              <h1 className="headline m-0 text-[30px]">{t('door.which.title')}</h1>
-              {res.checked_in_at && <p className="m-0 text-[15px] text-ink-soft">{t('door.which.sub', { time: fmtTime(res.checked_in_at) })}</p>}
-              <button type="button" className="btn-gold min-h-[54px] w-full text-[15px]" onClick={() => { void run(false, false, 'out') }} data-dir="out">{t('door.which.out')}</button>
-              <button type="button" className="btn min-h-[54px] w-full text-[15px]" onClick={() => { void run(false, false, 'in') }} data-dir="in">{t('door.which.in')}</button>
             </div>
           ) : res?.ok ? (
             <>

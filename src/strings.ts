@@ -408,7 +408,7 @@ const en = {
       opening: 'The door is opening…', opened: 'The door is open.', noDoor: 'You are checked out. Ask the front desk to open the door.',
     },
     back: 'Welcome back, {{name}}!',
-    which: { title: 'Coming in or leaving?', sub: 'You checked in at {{time}}.', out: 'I’m leaving', in: 'I’m coming in' },
+    exitTitle: 'Check out', checkingOut: 'Checking out…', exitSignInSub: 'Sign in with your mobile number (members) or email (team). Then the door opens.',
 
     far: 'You need to be at the gym to open the door.', located: 'Your location is needed',
     // As the eSSL device's screen says it.
@@ -1091,7 +1091,7 @@ const te: typeof en = {
       opening: 'డోర్ తెరుచుకుంటోంది…', opened: 'డోర్ తెరుచుకుంది.', noDoor: 'మీరు చెక్ అవుట్ అయ్యారు. డోర్ తెరవమని ఫ్రంట్ డెస్క్‌ని అడగండి.',
     },
     back: 'మళ్ళీ స్వాగతం, {{name}}!',
-    which: { title: 'లోపలికి వస్తున్నారా, బయటికి వెళ్తున్నారా?', sub: 'మీరు {{time}} కు చెక్ ఇన్ అయ్యారు.', out: 'బయటికి వెళ్తున్నాను', in: 'లోపలికి వస్తున్నాను' },
+    exitTitle: 'చెక్ అవుట్', checkingOut: 'చెక్ అవుట్ చేస్తోంది…', exitSignInSub: 'మీ మొబైల్ నంబర్ (సభ్యులు) లేదా ఈమెయిల్ (సిబ్బంది)తో సైన్ ఇన్ చేయండి. తర్వాత డోర్ తెరుచుకుంటుంది.',
 
     far: 'డోర్ తెరవడానికి మీరు జిమ్ వద్ద ఉండాలి.', located: 'మీ లొకేషన్ అవసరం',
     verdict: {

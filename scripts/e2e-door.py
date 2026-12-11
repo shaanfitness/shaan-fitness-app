@@ -17,6 +17,7 @@ errors: list[str] = []
 step = 0
 STUDIO = "00000000-0000-4000-8000-000000000001"
 DOOR = "e2edoorplace0123456789"
+EXIT = "e2edoorexit01234567890"
 GYM = {"latitude": 16.98765, "longitude": 82.24567}
 FAR = {"latitude": 17.10000, "longitude": 82.30000}   # about 14 km away
 ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
@@ -71,7 +72,7 @@ sql(f"update members set photo_url = coalesce(photo_url, studio_id || '/' || id 
     f"emergency_first_name = coalesce(emergency_first_name, 'Anil'), emergency_phone = coalesce(emergency_phone, '9848000111'), "
     f"emergency_relationship = coalesce(emergency_relationship, 'Brother') where id = '{ROHIT}'")
 sql(f"update studios set settings = jsonb_set(settings, '{{door}}', coalesce(settings->'door', '{{}}') || "
-    f"'{{\"code\": \"{DOOR}\", \"near_meters\": 150, \"lat\": {GYM['latitude']}, \"lng\": {GYM['longitude']}}}') where id = '{STUDIO}'")
+    f"'{{\"code\": \"{DOOR}\", \"exit_code\": \"{EXIT}\", \"near_meters\": 150, \"lat\": {GYM['latitude']}, \"lng\": {GYM['longitude']}}}') where id = '{STUDIO}'")
 assert sql(f"select public.door_info('{DOOR}')->>'near'") == "true"
 WELCOME = "Welcome, Rohit! The door is opening."
 
@@ -105,10 +106,14 @@ with sync_playwright() as p:
     page.goto(BASE + f"/door/{DOOR}")
     expect(page.get_by_role("heading", name=WELCOME)).to_be_visible(timeout=15000)
 
-    # The same QR at the exit (part 54): an hour later, scanning again checks him out and opens the door.
+    # The entrance QR never checks out: an hour later it just opens the door again.
     today = f"member_id = '{ROHIT}' and date = app.today('{STUDIO}')"
     sql(f"update attendance set check_in = now() - interval '65 minutes' where {today}")
     page.goto(BASE + f"/door/{DOOR}")
+    expect(page.get_by_role("heading", name=WELCOME)).to_be_visible(timeout=15000)
+    assert sql(f"select count(*) from attendance where {today} and check_out is null") == "1"
+    # The exit QR (part 55): checks him out with his minutes and opens the door. Nothing is asked.
+    page.goto(BASE + f"/door/{EXIT}")
     out = page.locator("[data-door-out]")
     expect(out.get_by_role("heading", name="See you, Rohit!")).to_be_visible(timeout=15000)
     expect(out.locator("[data-out-time]")).to_contain_text("65 minutes in the gym today")
@@ -116,17 +121,14 @@ with sync_playwright() as p:
     assert sql(f"select check_out_source from attendance where {today} order by check_in desc limit 1") == "qr"
     assert sql("select payload->>'action' from device_operations where operation = 'open_door' order by created_at desc limit 1") == "out"
     shot(page, "door-check-out")
-    # Not sure (the hourly auto check-out closed his visit while he trained on): the phone asks first.
+    # Closed by the hourly auto check-out while he trained on: the exit QR still checks him out at once, with the real time.
     sql(f"update attendance set check_out = null, check_out_source = null, check_in = now() - interval '2 hours' where {today}")
     sql(f"select app.auto_checkout('{STUDIO}')")
     sql("update device_operations set created_at = now() - interval '1 minute' where operation = 'open_door'")
-    page.goto(BASE + f"/door/{DOOR}")
-    which = page.locator("[data-door-which]")
-    expect(which.get_by_role("heading", name="Coming in or leaving?")).to_be_visible(timeout=15000)
-    expect(which).to_contain_text("You checked in at")
-    shot(page, "door-coming-or-leaving")
-    which.get_by_role("button", name="I’m leaving").click()
+    page.goto(BASE + f"/door/{EXIT}")
     expect(page.locator("[data-door-out]").get_by_role("heading", name="See you, Rohit!")).to_be_visible(timeout=15000)
+    expect(page.locator("[data-out-time]")).to_contain_text("120 minutes in the gym today")
+    expect(page.locator("[data-door-which]")).to_have_count(0)
     assert sql(f"select check_out_source from attendance where {today} order by check_in desc limit 1") == "qr"
     sql(f"delete from attendance where {today}")
 
@@ -229,6 +231,15 @@ with sync_playwright() as p:
     login(page, "shaanfitnessgym@gmail.com", "/dashboard")
     page.goto(BASE + "/centers/biometric")
     card = page.locator("[aria-labelledby='door-h']")
+    # Two QRs, each with its own poster (part 55).
+    expect(card.locator("[data-door-qr=entrance]")).to_be_visible()
+    expect(card.locator("[data-door-qr=exit]")).to_be_visible()
+    expect(card.locator("[data-door-url]")).to_contain_text(f"/door/{DOOR}")
+    expect(card.locator("[data-door-exit-url]")).to_contain_text(f"/door/{EXIT}")
+    expect(card.get_by_role("button", name="Print entrance poster")).to_be_visible()
+    expect(card.get_by_role("button", name="Print exit poster")).to_be_visible()
+    card.scroll_into_view_if_needed()
+    shot(page, "door-two-qrs")
     place = card.locator("[data-door-place]")
     expect(place).to_contain_text("The door opens for phones within 150 m of the gym’s place")
     expect(place.locator("[data-door-at]")).to_have_text("16.98765, 82.24567")

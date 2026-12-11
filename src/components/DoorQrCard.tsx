@@ -7,9 +7,9 @@ import { Checkbox, Field, Notice, Select, TextInput } from './controls'
 import { useToast } from './toast'
 import { Icon } from './ui'
 
-// Biometric Manager › Door QR: one QR for the entrance and the exit. Clients and the team scan it (phone camera or the
-// app): coming in it checks them in, and on the way out (part 54) it checks them out; the eSSL device opens the door
-// either way. Print the entrance and exit posters, make a new QR (the old stops working), test the door, and set how
+// Biometric Manager › Door QR: two QRs (part 55). The entrance QR checks clients and the team in; the exit QR checks
+// them out and always opens the door, whatever their plan or time. They scan with the phone camera or the app; the eSSL
+// device opens the door. Print both posters, make new QRs (the printed ones stop working), test the door, and set how
 // long it opens, the session reminder, and whether phones must be at the gym.
 
 function poster(url: string, png: string, gym: string, exit = false) {
@@ -20,10 +20,10 @@ function poster(url: string, png: string, gym: string, exit = false) {
 h1{font-size:44px;letter-spacing:.06em;margin:10mm 0 4mm}p{font-size:18px;margin:2mm 0;color:#333}img{width:120mm;height:120mm;margin:6mm auto;display:block}
 .u{font-size:12px;color:#777;word-break:break-all}</style></head><body>
 ${exit
-  ? `<h1>SCAN TO CHECK OUT</h1><p>${gym}</p><img src="${png}" alt=""><p>Leaving? Scan the same QR with your phone's camera or the Shaan Fitness app.</p>
+  ? `<h1>SCAN TO CHECK OUT</h1><p>${gym}</p><img src="${png}" alt=""><p>Leaving? Scan this QR with your phone's camera or the Shaan Fitness app.</p>
 <p>The door opens and the time you leave is recorded.</p>`
   : `<h1>SCAN TO CHECK IN</h1><p>${gym}</p><img src="${png}" alt=""><p>Open your phone's camera or the Shaan Fitness app and scan.</p>
-<p>The door opens and your visit is recorded. Scan again at the exit when you leave.</p>`}<p class="u">${url}</p><script>setTimeout(function(){print()},400)</script></body></html>`)
+<p>The door opens and your visit is recorded. Scan the exit QR when you leave.</p>`}<p class="u">${url}</p><script>setTimeout(function(){print()},400)</script></body></html>`)
   w.document.close()
 }
 
@@ -73,14 +73,16 @@ export function DoorQrCard({ studioId, owner, gym }: { studioId: string; owner: 
   const toast = useToast()
   const q = useQuery({ queryKey: ['door-admin', studioId], queryFn: () => doorAdmin(studioId), refetchInterval: 10_000 })
   const [png, setPng] = useState<string | null>(null)
+  const [exitPng, setExitPng] = useState<string | null>(null)
   const d = q.data
   const url = d?.code ? doorUrl(d.code) : null
+  const exitUrl = d?.code && d.exit_code ? doorUrl(d.exit_code) : null
   useEffect(() => {
-    if (!url) { setPng(null); return }
     let live = true
-    void QRCode.toDataURL(url, { width: 900, margin: 2, errorCorrectionLevel: 'M' }).then((x) => { if (live) setPng(x) })
+    if (!url) setPng(null); else void QRCode.toDataURL(url, { width: 900, margin: 2, errorCorrectionLevel: 'M' }).then((x) => { if (live) setPng(x) })
+    if (!exitUrl) setExitPng(null); else void QRCode.toDataURL(exitUrl, { width: 900, margin: 2, errorCorrectionLevel: 'M' }).then((x) => { if (live) setExitPng(x) })
     return () => { live = false }
-  }, [url])
+  }, [url, exitUrl])
   const save = useMutation({
     mutationFn: (p: Record<string, unknown>) => saveDoor(studioId, p),
     onSuccess: (x) => { qc.setQueryData(['door-admin', studioId], (old: DoorAdmin | undefined) => ({ ...(old ?? x), ...x })); toast('Door QR saved') },
@@ -119,7 +121,6 @@ export function DoorQrCard({ studioId, owner, gym }: { studioId: string; owner: 
       ? 'A short share link doesn’t include the place. In Google Maps, right-click the gym’s entrance (on a phone, press and hold it) and copy the numbers shown, like 16.98765, 82.24567.'
       : 'Paste the numbers Google Maps shows for the gym’s entrance, like 16.98765, 82.24567, or a full Google Maps link.')
   }
-  const file = `shaan-fitness-door-qr.png`
   return (
     <section className="card flex flex-col gap-4 p-5" aria-labelledby="door-h">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -127,28 +128,43 @@ export function DoorQrCard({ studioId, owner, gym }: { studioId: string; owner: 
         {d?.code && <span className="chip chip-green">On</span>}
       </div>
       <p className="m-0 text-[13px] leading-relaxed text-ink-soft">
-        One QR for the entrance and the exit. Clients and the team scan it with the phone camera or the app. Coming in, they are checked in from their own
-        login (attendance with date and time) and the eSSL device opens the door; clients need an active membership and their details (photo, address,
-        emergency contact). On the way out the same QR checks them out and opens the door, whatever their plan or time.
+        Two QRs: one outside at the entrance, one inside at the exit. Clients and the team scan with the phone camera or the app. The entrance QR checks
+        them in from their own login (attendance with date and time) and the eSSL device opens the door; clients need an active membership and their
+        details (photo, address, emergency contact). The exit QR checks them out with the real time and opens the door, whatever their plan or time.
       </p>
       {q.isLoading ? <p className="m-0 text-[13px] text-muted">Loading…</p> : !d ? null : !d.code ? (
         owner ? <button type="button" className="btn-gold self-start px-5" onClick={() => save.mutate({ new_code: true })} disabled={save.isPending}>Turn on the door QR</button>
           : <Notice>The owner turns the door QR on.</Notice>
       ) : (
         <>
-          <div className="flex flex-wrap items-start gap-5">
-            {png && <img src={png} alt="Door QR" width={200} height={200} className="rounded-xl bg-white p-2" data-door-qr />}
-            <div className="flex min-w-[240px] flex-1 flex-col gap-2">
-              <code className="text-[12px] break-all" data-door-url>{url}</code>
-              <div className="flex flex-wrap gap-2">
-                {png && <a className="btn btn-sm no-underline" href={png} download={file}><Icon name="download" size={14} />Download PNG</a>}
-                {png && url && <button type="button" className="btn btn-sm" onClick={() => poster(url, png, gym)}><Icon name="doc" size={14} />Print entrance poster</button>}
-                {png && url && <button type="button" className="btn btn-sm" onClick={() => poster(url, png, gym, true)} data-exit-poster><Icon name="doc" size={14} />Print exit poster</button>}
-                <button type="button" className="btn btn-sm" onClick={() => test.mutate()} disabled={test.isPending}><Icon name="lock" size={14} />Open the door now</button>
-                {owner && <button type="button" className="btn btn-sm" onClick={() => { if (window.confirm('Make a new door QR? The printed one stops working.')) save.mutate({ new_code: true }) }}>New QR</button>}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {[
+              { k: 'entrance', title: 'Entrance QR', note: 'Outside, by the door. Checks in.', u: url, img: png, file: 'shaan-fitness-entrance-qr.png', exit: false },
+              { k: 'exit', title: 'Exit QR', note: 'Inside, by the door. Checks out and always opens.', u: exitUrl, img: exitPng, file: 'shaan-fitness-exit-qr.png', exit: true },
+            ].map((x) => (
+              <div key={x.k} className="flex flex-col gap-2 rounded-xl border border-line p-4" data-door-qr-box={x.k}>
+                <div><h3 className="m-0 text-[15px] font-bold">{x.title}</h3><p className="m-0 text-[12px] text-muted">{x.note}</p></div>
+                {x.img ? <img src={x.img} alt={x.title} width={180} height={180} className="rounded-xl bg-white p-2" data-door-qr={x.k} />
+                  : x.exit && owner ? <button type="button" className="btn-gold btn-sm self-start" onClick={() => save.mutate({ new_exit_code: true })} disabled={save.isPending} data-make-exit>Make the exit QR</button>
+                  : x.exit ? <Notice>The owner makes the exit QR.</Notice> : null}
+                {x.u && <code className="text-[12px] break-all" {...(x.exit ? { 'data-door-exit-url': '' } : { 'data-door-url': '' })}>{x.u}</code>}
+                {x.img && x.u && (
+                  <div className="flex flex-wrap gap-2">
+                    <a className="btn btn-sm no-underline" href={x.img} download={x.file}><Icon name="download" size={14} />Download PNG</a>
+                    <button type="button" className="btn btn-sm" onClick={() => poster(x.u!, x.img!, gym, x.exit)} {...(x.exit ? { 'data-exit-poster': '' } : {})}>
+                      <Icon name="doc" size={14} />Print {x.exit ? 'exit' : 'entrance'} poster</button>
+                    {owner && x.exit && <button type="button" className="btn btn-sm" onClick={() => { if (window.confirm('Make a new exit QR? The printed exit poster stops working.')) save.mutate({ new_exit_code: true }) }}>New exit QR</button>}
+                  </div>
+                )}
               </div>
-              <Notice>After turning the QR on, restart the eSSL device once (Biometric Device Operations › Restart), so it checks for the door every 3 seconds.</Notice>
+            ))}
+          </div>
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn btn-sm" onClick={() => test.mutate()} disabled={test.isPending}><Icon name="lock" size={14} />Open the door now</button>
+              {owner && <button type="button" className="btn btn-sm" onClick={() => { if (window.confirm('Make new entrance and exit QRs? Both printed posters stop working.')) save.mutate({ new_code: true }) }}>New QRs</button>}
             </div>
+              <Notice>After turning the QR on, restart the eSSL device once (Biometric Device Operations › Restart), so it checks for the door every 3 seconds.</Notice>
           </div>
           {owner && (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
