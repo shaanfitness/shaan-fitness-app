@@ -402,12 +402,19 @@ const en = {
     scan: 'Scan the door QR', scanSub: 'Point the camera at the QR at the entrance.', scanning: 'Looking for the QR…', noCamera: 'The camera couldn’t be opened. Allow camera access, or scan the QR with your phone’s camera app.',
     myCode: 'My member code', locating: 'Checking you’re at the gym…',
     session: 'Session ends at {{time}}', left: '{{n}} min left', ended: 'Your session time is over', inGym: 'You’re checked in',
+    // The same QR at the exit (part 54).
+    out: {
+      title: 'See you, {{name}}!', sub: 'Checked out at {{time}}. {{mins}} minutes in the gym today.', at: 'Checked out at {{time}}.',
+      opening: 'The door is opening…', opened: 'The door is open.', noDoor: 'You are checked out. Ask the front desk to open the door.',
+    },
+    back: 'Welcome back, {{name}}!',
+    which: { title: 'Coming in or leaving?', sub: 'You checked in at {{time}}.', out: 'I’m leaving', in: 'I’m coming in' },
 
     far: 'You need to be at the gym to open the door.', located: 'Your location is needed',
     // As the eSSL device's screen says it.
     verdict: {
       verify: 'Verify : QR', time: 'Error! Invalid time period', membership: 'Error! Membership not active', failed: 'Failed to verify.',
-      ok: 'Verified. Welcome, {{name}}', user: 'User ID', noAria: 'Refused: failed to verify', okAria: 'Verified',
+      ok: 'Verified. Welcome, {{name}}', bye: 'Verified. Goodbye, {{name}}', user: 'User ID', noAria: 'Refused: failed to verify', okAria: 'Verified',
     },
     // Outside the client's start time: a pop-up to call the front desk, who can let them in.
     time: {
@@ -1079,11 +1086,17 @@ const te: typeof en = {
     scan: 'డోర్ QR స్కాన్ చేయండి', scanSub: 'ఎంట్రన్స్ వద్ద ఉన్న QR వైపు కెమెరా చూపించండి.', scanning: 'QR కోసం చూస్తోంది…', noCamera: 'కెమెరా తెరవలేకపోయాం. కెమెరా అనుమతి ఇవ్వండి, లేదా ఫోన్ కెమెరా యాప్‌తో QR స్కాన్ చేయండి.',
     myCode: 'నా మెంబర్ కోడ్', locating: 'మీరు జిమ్ వద్ద ఉన్నారో చూస్తోంది…',
     session: 'సెషన్ {{time}} కు ముగుస్తుంది', left: '{{n}} నిమిషాలు మిగిలాయి', ended: 'మీ సెషన్ సమయం ముగిసింది', inGym: 'మీరు చెక్ ఇన్ అయ్యారు',
+    out: {
+      title: 'మళ్ళీ కలుద్దాం, {{name}}!', sub: '{{time}} కు చెక్ అవుట్. ఈరోజు జిమ్‌లో {{mins}} నిమిషాలు.', at: '{{time}} కు చెక్ అవుట్.',
+      opening: 'డోర్ తెరుచుకుంటోంది…', opened: 'డోర్ తెరుచుకుంది.', noDoor: 'మీరు చెక్ అవుట్ అయ్యారు. డోర్ తెరవమని ఫ్రంట్ డెస్క్‌ని అడగండి.',
+    },
+    back: 'మళ్ళీ స్వాగతం, {{name}}!',
+    which: { title: 'లోపలికి వస్తున్నారా, బయటికి వెళ్తున్నారా?', sub: 'మీరు {{time}} కు చెక్ ఇన్ అయ్యారు.', out: 'బయటికి వెళ్తున్నాను', in: 'లోపలికి వస్తున్నాను' },
 
     far: 'డోర్ తెరవడానికి మీరు జిమ్ వద్ద ఉండాలి.', located: 'మీ లొకేషన్ అవసరం',
     verdict: {
       verify: 'ధృవీకరణ : QR', time: 'లోపం! ఇది మీ సమయం కాదు', membership: 'లోపం! మెంబర్‌షిప్ యాక్టివ్‌గా లేదు', failed: 'ధృవీకరణ విఫలమైంది.',
-      ok: 'ధృవీకరించబడింది. స్వాగతం, {{name}}', user: 'యూజర్ ID', noAria: 'తిరస్కరించబడింది: ధృవీకరణ విఫలమైంది', okAria: 'ధృవీకరించబడింది',
+      ok: 'ధృవీకరించబడింది. స్వాగతం, {{name}}', bye: 'ధృవీకరించబడింది. మళ్ళీ కలుద్దాం, {{name}}', user: 'యూజర్ ID', noAria: 'తిరస్కరించబడింది: ధృవీకరణ విఫలమైంది', okAria: 'ధృవీకరించబడింది',
     },
     time: {
       title: 'ఇది మీ సమయం కాదు', titleNone: 'ఈ రోజు మీకు సెషన్ లేదు',

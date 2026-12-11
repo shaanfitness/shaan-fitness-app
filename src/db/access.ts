@@ -64,13 +64,16 @@ export async function uploadSelfie(studioId: string, memberId: string, file: Blo
 
 // The door QR --------------------------------------------------------------------------------------------------------------
 export interface DoorResult {
-  ok: boolean; reason?: 'signin' | 'code' | 'location' | 'far' | 'unknown' | 'details' | 'membership' | 'time'; message?: string
+  ok: boolean; reason?: 'signin' | 'code' | 'location' | 'far' | 'unknown' | 'details' | 'membership' | 'time' | 'which'; message?: string
+  /** Part 54: the same QR at the exit. in: checked in; out: checked out (with their minutes today); back: in again soon after leaving.
+   *  reason 'which': not sure, so the page asks "Coming in or leaving?" and scans again with dir. */
+  action?: 'in' | 'out' | 'back'; checked_out_at?: string; minutes?: number
   name?: string; kind?: 'member' | 'staff'; checked_in_at?: string; op?: string | null; door?: boolean; missing?: string[]
   /** reason 'time': their start time today (or their usual one), when the door opens for them, and the request the desk sees. */
   start?: string; from?: string; to?: string; today?: boolean; request?: string; can_change?: boolean
 }
 export const doorInfo = (code: string) => publicRpc<{ studio: string; near: boolean } | null>('door_info', { p_code: code })
-export const doorCheckIn = (p: { code: string; lat?: number; lng?: number; accuracy?: number }) => rpc<DoorResult>('door_check_in', { p })
+export const doorCheckIn = (p: { code: string; lat?: number; lng?: number; accuracy?: number; dir?: 'in' | 'out' }) => rpc<DoorResult>('door_check_in', { p })
 /** Waiting at the door outside their time: whether the front desk let them in. */
 export const doorRequestStatus = (id: string) => rpc<{ status: 'waiting' | 'let_in' | 'declined'; op: string | null } | null>('door_request_status', { p_request: id })
 export interface DoorWaiting { id: string; member_id: string; name: string; phone: string | null; detail: string | null; at: string }

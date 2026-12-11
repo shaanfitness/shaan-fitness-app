@@ -14,7 +14,8 @@ import { supabase } from '../lib/supabase'
 
 // The door QR (/door/<code>): scanned with the phone's camera or in the app. Signed in, it checks the person in (the app
 // knows who from their login), and asks the eSSL device to open the door; the page shows when it has. Signed out, it
-// asks them to sign in and comes back here.
+// asks them to sign in and comes back here. The same QR hangs at the exit (part 54): scanned by someone inside, it
+// checks them out and opens the door; when the server can't tell, the page asks "Coming in or leaving?".
 // When the owner limits the door to phones at the gym, the page needs the phone's location. A pop-up says why and which
 // answer to pick before the phone asks; there is no "not now" in it. If location is blocked, switched off, only
 // approximate, or the phone is on a VPN, the pop-up says how to fix that on this phone, then tries again.
@@ -76,7 +77,7 @@ function TimeGate({ res, onLetIn, onClose }: { res: DoorResult; onLetIn: (op: st
 // and two beeps, as when a finger or card is refused there; a green ✓ when the door opens for them.
 const two = (n: number) => String(n).padStart(2, '0')
 const deviceClock = (d: Date) => `${two(d.getFullYear() % 100)}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`
-function DeviceVerdict({ kind, code, name }: { kind: 'time' | 'membership' | 'ok'; code: string | null; name: string }) {
+function DeviceVerdict({ kind, code, name, bye }: { kind: 'time' | 'membership' | 'ok'; code: string | null; name: string; bye?: boolean }) {
   const { t } = useTranslation()
   const [at] = useState(() => new Date())
   useEffect(() => {
@@ -97,7 +98,7 @@ function DeviceVerdict({ kind, code, name }: { kind: 'time' | 'membership' | 'ok
         </span>
         <div className="flex flex-col gap-1 text-[14px] font-semibold leading-snug">
           <span>{t('door.verdict.verify')}</span>
-          {ok ? <span>{t('door.verdict.ok', { name })}</span> : <span>{kind === 'time' ? t('door.verdict.time') : t('door.verdict.membership')}</span>}
+          {ok ? <span>{t(bye ? 'door.verdict.bye' : 'door.verdict.ok', { name })}</span> : <span>{kind === 'time' ? t('door.verdict.time') : t('door.verdict.membership')}</span>}
           {!ok && <span>{t('door.verdict.failed')}</span>}
         </div>
       </div>
@@ -180,7 +181,7 @@ export default function Door() {
 
   // asked: the person has just tapped a button in the pop-up, so the phone may ask them straight away (and must, on an
   // iPhone, while the tap is still fresh: nothing is awaited before locate()). Trying again always takes a new position.
-  const run = async (asked = false, fresh = asked) => {
+  const run = async (asked = false, fresh = asked, dir?: 'in' | 'out') => {
     setRes(null); setDoor('waiting'); setGate(null)
     let spot: Spot | null = null
     let vpn: Promise<boolean> = Promise.resolve(false)
@@ -201,7 +202,7 @@ export default function Door() {
     }
     setState('checking')
     try {
-      const r = await doorCheckIn({ code, lat: spot?.lat, lng: spot?.lng, accuracy: spot?.accuracy })
+      const r = await doorCheckIn({ code, lat: spot?.lat, lng: spot?.lng, accuracy: spot?.accuracy, dir })
       if (!r.ok && r.reason === 'far' && spot && spot.accuracy > VAGUE_METRES) {
         setState('locating')
         return setGate((await vpn) ? 'vpn' : 'precise')
@@ -265,13 +266,32 @@ export default function Door() {
               <span className="h-12 w-12 animate-spin rounded-full border-4 border-line border-t-gold" aria-hidden="true" />
               <p className="m-0 text-[16px] font-semibold">{state === 'locating' ? t('door.locating') : t('door.checking')}</p>
             </>
+          ) : res?.ok && res.action === 'out' ? (
+            <div className="flex w-full flex-col items-center gap-4" data-door-out>
+              {res.kind === 'member' && <DeviceVerdict kind="ok" bye code={myCode.data ?? null} name={first} />}
+              <h1 className="headline m-0 text-[30px]">{t('door.out.title', { name: first })}</h1>
+              {res.checked_out_at && <p className="m-0 text-[15px] text-ink-soft" data-out-time>
+                {res.minutes ? t('door.out.sub', { time: fmtTime(res.checked_out_at), mins: res.minutes }) : t('door.out.at', { time: fmtTime(res.checked_out_at) })}</p>}
+              <p className="m-0 text-[14px] font-semibold" data-door={door}>{door === 'open' ? t('door.out.opened') : door === 'waiting' ? t('door.out.opening') : ''}</p>
+              {door === 'none' && <Notice>{t('door.out.noDoor')}</Notice>}
+              {door === 'slow' && <Notice tone="warn">{t('door.slow')}</Notice>}
+              <Link to={homeFor(user.role)} className="btn min-h-12 w-full no-underline">{t('door.openApp')}</Link>
+            </div>
+          ) : res?.reason === 'which' ? (
+            <div className="flex w-full flex-col items-center gap-4" data-door-which>
+              <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-accent-tint text-gold"><Icon name="qr" size={30} /></span>
+              <h1 className="headline m-0 text-[30px]">{t('door.which.title')}</h1>
+              {res.checked_in_at && <p className="m-0 text-[15px] text-ink-soft">{t('door.which.sub', { time: fmtTime(res.checked_in_at) })}</p>}
+              <button type="button" className="btn-gold min-h-[54px] w-full text-[15px]" onClick={() => { void run(false, false, 'out') }} data-dir="out">{t('door.which.out')}</button>
+              <button type="button" className="btn min-h-[54px] w-full text-[15px]" onClick={() => { void run(false, false, 'in') }} data-dir="in">{t('door.which.in')}</button>
+            </div>
           ) : res?.ok ? (
             <>
               {res.kind === 'member' && <DeviceVerdict kind="ok" code={myCode.data ?? null} name={first} />}
               <span className={`flex h-20 w-20 items-center justify-center rounded-full ${door === 'open' || door === 'waiting' ? 'bg-green/15 text-green' : 'bg-amber/15 text-amber'} ${res.kind === 'member' ? 'hidden' : ''}`} data-door={door}>
                 <Icon name="check" size={42} />
               </span>
-              <h1 className="headline m-0 text-[30px]">{door === 'open' ? t('door.opened') : t('door.opening', { name: first })}</h1>
+              <h1 className="headline m-0 text-[30px]">{res.action === 'back' ? t('door.back', { name: first }) : door === 'open' ? t('door.opened') : t('door.opening', { name: first })}</h1>
               {res.checked_in_at && <p className="m-0 text-[14px] text-muted">{t('door.checkedAt', { time: fmtTime(res.checked_in_at) })}</p>}
               {byDesk && <p className="m-0 text-[14px] font-semibold text-green" data-by-desk>{t('door.time.letIn')}</p>}
               {door === 'none' && <Notice>{t('door.noDoor')}</Notice>}

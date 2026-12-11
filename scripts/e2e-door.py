@@ -105,6 +105,31 @@ with sync_playwright() as p:
     page.goto(BASE + f"/door/{DOOR}")
     expect(page.get_by_role("heading", name=WELCOME)).to_be_visible(timeout=15000)
 
+    # The same QR at the exit (part 54): an hour later, scanning again checks him out and opens the door.
+    today = f"member_id = '{ROHIT}' and date = app.today('{STUDIO}')"
+    sql(f"update attendance set check_in = now() - interval '65 minutes' where {today}")
+    page.goto(BASE + f"/door/{DOOR}")
+    out = page.locator("[data-door-out]")
+    expect(out.get_by_role("heading", name="See you, Rohit!")).to_be_visible(timeout=15000)
+    expect(out.locator("[data-out-time]")).to_contain_text("65 minutes in the gym today")
+    expect(page.locator("[data-verdict=ok]")).to_contain_text("Verified. Goodbye, Rohit")
+    assert sql(f"select check_out_source from attendance where {today} order by check_in desc limit 1") == "qr"
+    assert sql("select payload->>'action' from device_operations where operation = 'open_door' order by created_at desc limit 1") == "out"
+    shot(page, "door-check-out")
+    # Not sure (the hourly auto check-out closed his visit while he trained on): the phone asks first.
+    sql(f"update attendance set check_out = null, check_out_source = null, check_in = now() - interval '2 hours' where {today}")
+    sql(f"select app.auto_checkout('{STUDIO}')")
+    sql("update device_operations set created_at = now() - interval '1 minute' where operation = 'open_door'")
+    page.goto(BASE + f"/door/{DOOR}")
+    which = page.locator("[data-door-which]")
+    expect(which.get_by_role("heading", name="Coming in or leaving?")).to_be_visible(timeout=15000)
+    expect(which).to_contain_text("You checked in at")
+    shot(page, "door-coming-or-leaving")
+    which.get_by_role("button", name="I’m leaving").click()
+    expect(page.locator("[data-door-out]").get_by_role("heading", name="See you, Rohit!")).to_be_visible(timeout=15000)
+    assert sql(f"select check_out_source from attendance where {today} order by check_in desc limit 1") == "qr"
+    sql(f"delete from attendance where {today}")
+
     # Far away, with an exact location: not at the gym. No pop-up.
     ctx.set_geolocation({**FAR, "accuracy": 20})
     page.goto(BASE + f"/door/{DOOR}")
