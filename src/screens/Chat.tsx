@@ -11,7 +11,7 @@ import { haptic } from '../lib/haptics'
 import { useToast } from '../components/toast'
 import { Icon, Loading, Sheet } from '../components/ui'
 import { Notice } from '../components/controls'
-import { ago, Face, useLinks } from './member/Social'
+import { ago, Face, useLinks } from './member/socialBits'
 
 // Chat, for clients (/app/chat) and the team (/chat): a list of conversations with requests apart, a picker to start
 // one (the team first), and the conversation itself with bubbles by day, "Seen", sending in place, and a hold (or

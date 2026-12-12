@@ -155,6 +155,14 @@ const en = {
     cancelledToast: 'Booking cancelled', liveNow: 'Live', everyDay: 'Every day', join: 'Join now',
     blocked: { gender: 'Not for your group', no_membership: 'Your membership doesn’t include this class', frozen: 'Your membership is frozen that day' },
   },
+  reels: {
+    tab: 'Reels', title: 'Reels', newReel: 'New reel', reel: 'Reel', reelBy: 'Reel by {{name}}', back: 'Back', more: 'More reels',
+    empty: 'No reels yet', emptySub: 'Share a lift, a form check or a finish line, up to 60 seconds.', first: 'Make the first reel',
+    choose: 'Choose a video (up to {{n}} seconds)', packing: 'Making your video smaller… {{pct}}%', packingNote: 'This happens on your phone, so it uploads quickly.',
+    trimmed: 'Only the first {{n}} seconds are kept.', sizes: '{{from}} → {{to}}', change: 'Choose another', caption: 'Write a caption (optional)',
+    share: 'Share reel', uploading: 'Uploading… {{pct}}%', posted: 'Your reel is up', sound: 'Sound on', mute: 'Sound off',
+    confirmDelete: 'Delete your reel?', report: 'Report this reel',
+  },
   chat: {
     title: 'Chat', titleStaff: 'Messages', newMessage: 'New message', chats: 'Chats', requests: 'Requests', tabs: 'Chats and requests',
     empty: 'No messages yet', emptySub: 'Ask your coach about your plan, or message the front desk.', emptyStaff: 'When a client messages you, it shows here.',
@@ -855,6 +863,14 @@ const te: typeof en = {
     confirmCancel: 'ఈ బుకింగ్ రద్దు చేయాలా?', started: 'మొదలైంది', bookedToast: 'బుక్ అయింది. అక్కడ కలుద్దాం!', waitingToast: 'మీరు వెయిటింగ్ లిస్ట్‌లో ఉన్నారు. స్థలం దొరికితే చెబుతాం.',
     cancelledToast: 'బుకింగ్ రద్దయింది', liveNow: 'లైవ్', everyDay: 'ప్రతిరోజు', join: 'ఇప్పుడు చేరండి',
     blocked: { gender: 'మీ గ్రూప్‌కు కాదు', no_membership: 'మీ మెంబర్‌షిప్‌లో ఈ క్లాస్ లేదు', frozen: 'ఆ రోజు మీ మెంబర్‌షిప్ ఫ్రీజ్‌లో ఉంది' },
+  },
+  reels: {
+    tab: 'రీల్స్', title: 'రీల్స్', newReel: 'కొత్త రీల్', reel: 'రీల్', reelBy: '{{name}} రీల్', back: 'వెనక్కి', more: 'మరిన్ని రీల్స్',
+    empty: 'ఇంకా రీల్స్ లేవు', emptySub: 'మీ లిఫ్ట్, ఫార్మ్ చెక్ లేదా ఫినిష్ లైన్‌ని 60 సెకన్ల వరకు షేర్ చేయండి.', first: 'మొదటి రీల్ చేయండి',
+    choose: 'వీడియో ఎంచుకోండి ({{n}} సెకన్ల వరకు)', packing: 'మీ వీడియోని చిన్నదిగా చేస్తోంది… {{pct}}%', packingNote: 'ఇది మీ ఫోన్‌లోనే జరుగుతుంది, కాబట్టి త్వరగా అప్‌లోడ్ అవుతుంది.',
+    trimmed: 'మొదటి {{n}} సెకన్లు మాత్రమే ఉంచబడతాయి.', sizes: '{{from}} → {{to}}', change: 'మరొకటి ఎంచుకోండి', caption: 'క్యాప్షన్ రాయండి (ఐచ్ఛికం)',
+    share: 'రీల్ షేర్ చేయండి', uploading: 'అప్‌లోడ్ అవుతోంది… {{pct}}%', posted: 'మీ రీల్ పోస్ట్ అయింది', sound: 'సౌండ్ ఆన్', mute: 'సౌండ్ ఆఫ్',
+    confirmDelete: 'మీ రీల్‌ని తొలగించాలా?', report: 'ఈ రీల్‌ని రిపోర్ట్ చేయండి',
   },
   chat: {
     title: 'చాట్', titleStaff: 'మెసేజ్‌లు', newMessage: 'కొత్త మెసేజ్', chats: 'చాట్‌లు', requests: 'రిక్వెస్ట్‌లు', tabs: 'చాట్‌లు, రిక్వెస్ట్‌లు',

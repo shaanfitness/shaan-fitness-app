@@ -4,54 +4,21 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../../auth'
 import {
-  addComment, addStory, commentList, deleteComment, deleteSocialPost, deleteStory, follow, followCounts, reportPost, saveSocialProfile, setLike, signedLinks, socialFeed,
+  addStory, deleteSocialPost, deleteStory, follow, followCounts, reportPost, saveSocialProfile, setLike, socialFeed,
   socialFollowingFeed, socialPost,
-  socialProfile, storyRings, storySeen, uploadSocialPhoto, type Person, type Photo, type SocialPost, type StoryRing,
+  socialProfile, storyRings, storySeen, uploadSocialPhoto, isVideo, type Photo, type SocialPost, type StoryRing,
 } from '../../db/social'
 import { haptic } from '../../lib/haptics'
 import { chatBase } from '../../db/chat'
 import { useToast } from '../../components/toast'
-import { Avatar, Icon, Loading, Sheet } from '../../components/ui'
+import { Icon, Loading, Sheet } from '../../components/ui'
 import { Notice } from '../../components/controls'
+import { ago, Comments, Face, Pic, useLinks, type T } from './socialBits'
+import { FeedVideo, ReelsGrid } from './Reels'
 
 // Member app › Community, like Instagram but only for the gym: stories at the top (24 hours), a feed of posts with up
 // to 10 photos (swipe), double-tap to like, comments, and each person's profile with their posts and training this
 // month. Pictures are made small before upload and shown through links that last an hour.
-
-type T = (k: string, o?: Record<string, unknown>) => string
-
-export function ago(iso: string, t: T) {
-  const s = Math.max(1, (Date.now() - new Date(iso).getTime()) / 1000)
-  if (s < 60) return t('social.now')
-  if (s < 3600) return t('social.m', { n: Math.floor(s / 60) })
-  if (s < 86400) return t('social.h', { n: Math.floor(s / 3600) })
-  if (s < 604800) return t('social.d', { n: Math.floor(s / 86400) })
-  return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
-}
-
-export function useLinks(paths: (string | null | undefined)[]) {
-  const list = useMemo(() => [...new Set(paths.filter(Boolean) as string[])].sort(), [paths])
-  const q = useQuery({ queryKey: ['social-links', list], queryFn: () => signedLinks(list), enabled: list.length > 0, staleTime: 50 * 60_000 })
-  return q.data ?? {}
-}
-
-export function Face({ p, url, size = 36, ring }: { p: Pick<Person, 'name'>; url?: string; size?: number; ring?: 'new' | 'seen' }) {
-  const inner = url
-    ? <img src={url} alt="" width={size} height={size} className="rounded-full object-cover" style={{ width: size, height: size }} decoding="async" />
-    : <Avatar name={p.name} size={size} />
-  if (!ring) return inner
-  return (
-    <span className={`inline-flex rounded-full p-[2.5px] ${ring === 'new' ? 'story-ring' : 'bg-line'}`}>
-      <span className="inline-flex rounded-full bg-ground p-[2px]">{inner}</span>
-    </span>
-  )
-}
-
-/** A picture that fades in once loaded (no hard pop-in). */
-function Pic({ src, alt, className, style }: { src?: string; alt: string; className?: string; style?: React.CSSProperties }) {
-  const [ok, setOk] = useState(false)
-  return <img src={src} alt={alt} decoding="async" loading="lazy" onLoad={() => setOk(true)} className={`transition-opacity duration-500 ${ok ? 'opacity-100' : 'opacity-0'} ${className ?? ''}`} style={style} />
-}
 
 // Stories -------------------------------------------------------------------------------------------------------------
 function StoriesRow({ studioId, myName, links, onOpen, onAdd }: { studioId: string; myName: string; links: Record<string, string>; onOpen: (i: number) => void; onAdd: () => void }) {
@@ -218,7 +185,8 @@ function PostCard({ p, links, onComments, onChanged }: { p: SocialPost; links: R
         </Link>
         <button type="button" className="ml-auto flex h-10 w-10 items-center justify-center text-muted" aria-label={t('social.more')} onClick={() => setMenu(true)}><Icon name="more" size={20} /></button>
       </header>
-      {p.media.length > 0 && <Carousel media={p.media} links={links} onDouble={() => toggle(true)} label={t('social.photos', { count: p.media.length })} />}
+      {isVideo(p.media[0]) ? <FeedVideo post={p} m={p.media[0]} links={links} />
+        : p.media.length > 0 && <Carousel media={p.media} links={links} onDouble={() => toggle(true)} label={t('social.photos', { count: p.media.length })} />}
       <div className={`flex items-center gap-1 px-2 ${p.media.length > 1 ? 'pt-6' : 'pt-2'}`}>
         <button type="button" className={`flex h-11 w-11 items-center justify-center ${liked ? 'text-red' : ''}`} aria-pressed={liked} aria-label={t('social.like')} onClick={() => toggle()} disabled={p.status !== 'active'} data-like>
           <Icon name="heart" size={24} />
@@ -245,46 +213,6 @@ function PostCard({ p, links, onComments, onChanged }: { p: SocialPost; links: R
         </div>
       </Sheet>
     </article>
-  )
-}
-
-function Comments({ post, links, onClose }: { post: SocialPost; links: Record<string, string>; onClose: () => void }) {
-  const { t } = useTranslation()
-  const qc = useQueryClient()
-  const q = useQuery({ queryKey: ['comments', post.id], queryFn: () => commentList(post.id) })
-  const [text, setText] = useState('')
-  const avatars = useLinks((q.data ?? []).map((c) => c.author.avatar))
-  const add = useMutation({
-    mutationFn: () => addComment(post.id, text),
-    onSuccess: (d) => { qc.setQueryData(['comments', post.id], d); setText(''); haptic('success'); void qc.invalidateQueries({ queryKey: ['social-feed'] }) },
-  })
-  const del = useMutation({ mutationFn: (id: string) => deleteComment(id), onSuccess: () => { void q.refetch(); void qc.invalidateQueries({ queryKey: ['social-feed'] }) } })
-  const all = { ...links, ...avatars }
-  return (
-    <Sheet open onClose={onClose} title={t('social.comments')}>
-      <div className="flex flex-col gap-4" data-comments>
-        {q.isLoading ? <Loading /> : (q.data ?? []).length === 0 ? <p className="m-0 text-[14px] text-muted">{t('social.noComments')}</p> : (
-          <ul className="m-0 flex list-none flex-col gap-3.5 p-0">
-            {q.data!.map((c) => (
-              <li key={c.id} className="flex gap-3">
-                <Face p={c.author} url={c.author.avatar ? all[c.author.avatar] : undefined} size={32} />
-                <div className="min-w-0 flex-1">
-                  <p className="m-0 text-[14px] leading-snug"><span className="mr-1.5 font-bold">{c.author.name}</span>{c.body}</p>
-                  <span className="text-[12px] text-muted">{ago(c.at, t as T)}</span>
-                  {c.mine && <button type="button" className="ml-3 text-[12px] text-muted" onClick={() => del.mutate(c.id)}>{t('social.delete')}</button>}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-        <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (text.trim()) add.mutate() }}>
-          <textarea className="input min-h-11 flex-1 resize-none py-2.5" rows={1} maxLength={1000} placeholder={t('social.addComment')} aria-label={t('social.addComment')}
-            value={text} onChange={(e) => setText(e.target.value)} />
-          <button type="submit" className="btn-gold min-h-11 px-4" disabled={!text.trim() || add.isPending}>{t('social.send')}</button>
-        </form>
-        {add.error && <Notice tone="error">{(add.error as Error).message}</Notice>}
-      </div>
-    </Sheet>
   )
 }
 
@@ -345,16 +273,17 @@ export function SocialHome() {
   const me = useMe()
   const studioId = me.studioId
   const qc = useQueryClient()
-  const [which, setWhich] = useState<'all' | 'following'>('all')
+  const [which, setWhich] = useState<'all' | 'following' | 'reels'>('all')
   const feed = useInfiniteQuery({
     queryKey: ['social-feed', studioId, null, which],
     queryFn: ({ pageParam }) => (which === 'following' ? socialFollowingFeed(studioId, pageParam as string | null) : socialFeed(studioId, pageParam as string | null)),
+    enabled: which !== 'reels',
     initialPageParam: null as string | null,
     getNextPageParam: (last) => (last.length >= 12 ? last[last.length - 1].at : undefined),
   })
   const rings = useQuery({ queryKey: ['story-rings', studioId], queryFn: () => storyRings(studioId) })
   const posts = feed.data?.pages.flat() ?? []
-  const links = useLinks([...posts.flatMap((p) => [...p.media.map((m) => m.path), p.author.avatar]), ...(rings.data ?? []).map((r) => r.author.avatar)])
+  const links = useLinks([...posts.flatMap((p) => [...p.media.flatMap((m) => [m.path, m.poster]), p.author.avatar]), ...(rings.data ?? []).map((r) => r.author.avatar)])
   const [compose, setCompose] = useState<'post' | 'story' | null>(null)
   const [comments, setComments] = useState<SocialPost | null>(null)
   const [story, setStory] = useState<number | null>(null)
@@ -377,13 +306,13 @@ export function SocialHome() {
       </header>
       <StoriesRow studioId={studioId} myName={me.name} links={links} onOpen={setStory} onAdd={() => setCompose('story')} />
       <div role="tablist" aria-label={t('social.feedTabs')} className="mx-5 mb-3 flex gap-1 rounded-2xl border border-line bg-surface p-1">
-        {(['all', 'following'] as const).map((k) => (
+        {(['all', 'following', 'reels'] as const).map((k) => (
           <button key={k} type="button" role="tab" aria-selected={which === k} onClick={() => setWhich(k)} data-feed-tab={k}
-            className={`flex-1 rounded-xl px-3 py-2 text-[13px] font-semibold ${which === k ? 'bg-surface-3 text-gold' : 'text-muted'}`}>{t(k === 'all' ? 'social.everyone' : 'social.following')}</button>
+            className={`flex-1 rounded-xl px-3 py-2 text-[13px] font-semibold ${which === k ? 'bg-surface-3 text-gold' : 'text-muted'}`}>{t(k === 'all' ? 'social.everyone' : k === 'following' ? 'social.following' : 'reels.tab')}</button>
         ))}
       </div>
       <div className="flex flex-col gap-2 lg:gap-5">
-        {feed.isLoading ? <Loading /> : posts.length === 0 && which === 'following' ? (
+        {which === 'reels' ? <ReelsGrid studioId={studioId} /> : feed.isLoading ? <Loading /> : posts.length === 0 && which === 'following' ? (
           <p className="mx-5 rounded-2xl border border-dashed border-line-strong p-6 text-center text-[14px] text-muted" data-following-empty>{t('social.followingEmpty')}</p>
         ) : posts.length === 0 ? (
           <div className="mx-5 flex flex-col items-center gap-3 rounded-2xl border border-dashed border-line-strong p-8 text-center">
@@ -424,7 +353,7 @@ export function SocialProfilePage() {
     },
     onError: (e: Error) => toast(e.message),
   })
-  const links = useLinks([prof.data?.avatar, ...(posts.data ?? []).flatMap((p) => [p.media[0]?.path, p.author.avatar])])
+  const links = useLinks([prof.data?.avatar, ...(posts.data ?? []).flatMap((p) => [p.media[0]?.poster ?? p.media[0]?.path, p.author.avatar])])
   const [edit, setEdit] = useState(false)
   const [bio, setBio] = useState('')
   const [open, setOpen] = useState<SocialPost | null>(null)
@@ -472,8 +401,9 @@ export function SocialProfilePage() {
       <div className="grid grid-cols-3 gap-1" data-grid>
         {(posts.data ?? []).map((x) => (
           <button key={x.id} type="button" className="relative aspect-square overflow-hidden bg-surface-2" onClick={() => setOpen(x)} aria-label={x.body ?? t('social.post')}>
-            {x.media[0] ? <Pic src={links[x.media[0].path]} alt="" className="h-full w-full object-cover" /> : <span className="flex h-full w-full items-center p-2 text-left text-[12px] leading-snug">{x.body}</span>}
+            {x.media[0] ? <Pic src={links[x.media[0].poster ?? x.media[0].path]} alt="" className="h-full w-full object-cover" /> : <span className="flex h-full w-full items-center p-2 text-left text-[12px] leading-snug">{x.body}</span>}
             {x.media.length > 1 && <span className="absolute top-1.5 right-1.5 text-white drop-shadow"><Icon name="copy" size={16} /></span>}
+            {isVideo(x.media[0]) && <span className="absolute top-1.5 right-1.5 text-white drop-shadow"><Icon name="play" size={16} /></span>}
           </button>
         ))}
       </div>

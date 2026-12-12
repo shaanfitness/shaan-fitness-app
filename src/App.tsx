@@ -99,6 +99,7 @@ const challenges = () => import('./screens/staff/community/Challenges')
 const memberCommunity = () => import('./screens/member/Community')
 const memberSocial = () => import('./screens/member/Social')
 const CHAT = { inbox: page(() => import('./screens/Chat'), 'ChatInbox'), thread: page(() => import('./screens/Chat'), 'ChatThreadPage') }
+const REELS = lazy(() => import('./screens/member/Reels'))
 const CM = {
   community: page(community, 'CommunityPage'), list: page(challenges, 'ChallengeList'), form: page(challenges, 'ChallengeForm'), tasks: page(challenges, 'ChallengeTasks'),
   view: page(challenges, 'ChallengeView'), teams: page(challenges, 'TeamList'), teamForm: page(challenges, 'TeamForm'), teamMembers: page(challenges, 'TeamMembers'),
@@ -441,6 +442,7 @@ export default function App() {
           <Route path="community" element={<Lazy c={CM.feed} />} />
           <Route path="community/me" element={<Lazy c={CM.profile} />} />
           <Route path="community/p/:key" element={<Lazy c={CM.profile} />} />
+          <Route path="community/reels" element={<Lazy c={REELS} />} />
           <Route path="challenges" element={<Lazy c={CM.myChallenges} />} />
           <Route path="challenges/:id" element={<Lazy c={CM.myChallenge} />} />
           <Route path="store" element={<Lazy c={MO.shop} />} />

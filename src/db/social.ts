@@ -11,7 +11,8 @@ async function rpc<T>(fn: string, args: Record<string, unknown>) {
 }
 
 export interface Person { key: string; name: string; avatar: string | null; staff: boolean; mine: boolean }
-export interface Photo { path: string; w?: number; h?: number }
+export interface Photo { path: string; w?: number; h?: number; kind?: 'video'; poster?: string; duration?: number }
+export const isVideo = (m?: Photo | null) => m?.kind === 'video'
 export interface SocialPost { id: string; author: Person; body: string | null; media: Photo[]; likes: number; liked: boolean; comments: number; status: 'pending' | 'active' | 'declined'; at: string }
 export interface SocialComment { id: string; author: Person; body: string; at: string; mine: boolean }
 export interface StoryItem { id: string; path: string; w: number | null; h: number | null; caption: string | null; at: string; status: string; views: number | null }
@@ -50,6 +51,33 @@ export const deleteStory = (id: string) => rpc<void>('story_delete', { p_story: 
 export const socialProfile = (studioId: string, person?: string | null) => rpc<Profile | null>('social_profile', { p_studio: studioId, p_person: person ?? null })
 export const saveSocialProfile = (studioId: string, p: { avatar?: string | null; bio?: string | null }) =>
   rpc<Profile>('save_social_profile', { p_studio: studioId, p_avatar: p.avatar ?? null, p_bio: p.bio ?? null, p_clear_avatar: false })
+
+/** Reels (part 57): community posts with one short video. An older database without them gives an empty list. */
+export async function socialReels(studioId: string, before?: string | null) {
+  const res = await supabase.rpc('social_reels', { p_studio: studioId, p_before: before ?? null, p_limit: 12 })
+  if (res.error) { if (olderDb(res.error.message)) return [] as SocialPost[]; throw new Error(res.error.message) }
+  return res.data as SocialPost[]
+}
+
+/** Upload a reel made small on the phone (lib/video), with its still, then post it. */
+export async function postReel(studioId: string, v: { blob: Blob; poster: Blob | null; width: number; height: number; duration: number }, caption: string,
+  onUpload?: (share: number) => void) {
+  const id = crypto.randomUUID()
+  const path = `${studioId}/${id}.mp4`
+  onUpload?.(0.05)
+  let poster: string | null = null
+  if (v.poster) {
+    const up = await supabase.storage.from('community-media').upload(`${studioId}/${id}.jpg`, v.poster, { contentType: 'image/jpeg', upsert: false, cacheControl: '31536000' })
+    if (!up.error) poster = `${studioId}/${id}.jpg`
+  }
+  onUpload?.(0.15)
+  const up = await supabase.storage.from('community-media').upload(path, v.blob, { contentType: v.blob.type || 'video/mp4', upsert: false, cacheControl: '31536000' })
+  if (up.error) throw new Error(`The video couldn't be uploaded: ${up.error.message}`)
+  onUpload?.(0.95)
+  return rpc<{ id: string; status: string }>('social_reel', {
+    p_studio: studioId, p_body: caption, p_video: { path, poster, w: v.width, h: v.height, duration: Math.round(v.duration * 10) / 10, size: v.blob.size },
+  })
+}
 
 /** A picture for the community, made small first (see lib/image). */
 export async function uploadSocialPhoto(studioId: string, file: File, use: 'photo' | 'avatar' = 'photo'): Promise<Photo> {
