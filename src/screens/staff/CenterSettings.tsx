@@ -51,6 +51,8 @@ const CENTER_ROWS: SRow[] = [
   { label: 'Auto Approve', later: APP, items: [
     { key: 'auto_approve_challenge', type: 'yesno', label: 'Auto Approve ( Challenge Posts )' },
     { key: 'auto_approve_community', type: 'yesno', label: 'Auto Approve ( Community Posts )' }] },
+  { label: 'Messages', hint: 'Members can always message the team. A message from someone they don’t follow arrives as a request.', items: [
+    { key: 'member_messages', type: 'yesno', label: 'Members can message each other' }] },
   { label: 'Dashboard Homepage Design', hint: 'This app has one dashboard design; your choice is kept for later layouts.', items: [
     { key: 'dashboard_design', type: 'select', label: 'Design', options: opts([['D', 'Old UI/Default UI'], ['H', 'Old UI/Default UI- with Missed Follow-ups'], ['N', 'New UI'],
       ['S', 'New UI with Summaries'], ['S2', 'New UI with Summaries Type 2'], ['E', 'UI with Enquiry,Tasks,Transaction,FollowUP'], ['P', 'UI with Prospects,Trials,Paid Clients'],
@@ -74,7 +76,7 @@ const CENTER_ROWS: SRow[] = [
 ]
 
 export function CenterSettings() {
-  return <SettingsPage title="Fitness Center Settings" section="center" rows={CENTER_ROWS}
+  return <SettingsPage title="Fitness Center Settings" section="center" rows={CENTER_ROWS} defaults={{ member_messages: true }}
     intro={<Notice>Settings marked with a grey tag take effect when that part of the system arrives; your choices are kept until then.</Notice>} />
 }
 

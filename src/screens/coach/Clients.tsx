@@ -1,4 +1,5 @@
 import { Fragment, useMemo, useState } from 'react'
+import { MessageClientButton } from '../../components/MessageButton'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -118,7 +119,8 @@ export function CoachClient() {
   return (
     <>
       <PageHeader title={c.full_name} sub={[age ? `${age} years` : null, sex !== 'other' ? sex : null, kg ? `${Number(kg)} kg` : null, cm ? `${Number(cm)} cm` : null,
-        bmi ? `BMI ${bmi}, ${bmiBand(bmi).toLowerCase()}` : null].filter(Boolean).join(' · ') || 'Add a measurement for BMI'} />
+        bmi ? `BMI ${bmi}, ${bmiBand(bmi).toLowerCase()}` : null].filter(Boolean).join(' · ') || 'Add a measurement for BMI'}
+        actions={c.user_id ? <MessageClientButton memberId={id} /> : undefined} />
       <div className="flex flex-col gap-4 px-5 pt-3 pb-10 lg:px-8" data-coach-client-page>
         {(brief.data.injuries.length > 0 || conds.size > 0) && (
           <div className="flex flex-wrap gap-1.5" data-flags>

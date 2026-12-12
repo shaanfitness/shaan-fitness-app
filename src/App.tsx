@@ -38,7 +38,6 @@ import MemberHome from './screens/member/Home'
 import CoachHome from './screens/coach/Home'
 import DoctorHome from './screens/doctor/Home'
 import More from './screens/More'
-import ComingSoon from './screens/ComingSoon'
 import { PageHeader } from './components/ui'
 import { MemberShell } from './components/MemberShell'
 import Website from './site/Website'
@@ -99,6 +98,7 @@ const community = () => import('./screens/staff/community/Community')
 const challenges = () => import('./screens/staff/community/Challenges')
 const memberCommunity = () => import('./screens/member/Community')
 const memberSocial = () => import('./screens/member/Social')
+const CHAT = { inbox: page(() => import('./screens/Chat'), 'ChatInbox'), thread: page(() => import('./screens/Chat'), 'ChatThreadPage') }
 const CM = {
   community: page(community, 'CommunityPage'), list: page(challenges, 'ChallengeList'), form: page(challenges, 'ChallengeForm'), tasks: page(challenges, 'ChallengeTasks'),
   view: page(challenges, 'ChallengeView'), teams: page(challenges, 'TeamList'), teamForm: page(challenges, 'TeamForm'), teamMembers: page(challenges, 'TeamMembers'),
@@ -448,7 +448,9 @@ export default function App() {
           <Route path="wallet" element={<Lazy c={MO.wallet} />} />
           <Route path="appointments" element={<Lazy c={MO.appointments} />} />
           <Route path="videos" element={<Lazy c={MO.memberVideos} />} />
-          <Route path="chat" element={<ComingSoon title="Chat" note="Care chat between members, coaches and doctors comes next, with online status and phone notifications." />} />
+          <Route path="chat" element={<Lazy c={CHAT.inbox} />} />
+          <Route path="chat/with/:key" element={<Lazy c={CHAT.thread} />} />
+          <Route path="chat/:id" element={<Lazy c={CHAT.thread} />} />
           <Route path="profile" element={<More />} />
           <Route path="notices" element={<AppNotices key="notices" kind="notices" />} />
           <Route path="rules" element={<AppNotices key="rules" kind="rules" />} />
@@ -522,7 +524,9 @@ export default function App() {
           <Route path="/coach/clients" element={<Only roles={['coach', 'owner']}><Lazy c={COACH.clients} /></Only>} />
           <Route path="/coach/clients/:id" element={<Only roles={['coach', 'owner']}><Lazy c={COACH.client} /></Only>} />
           <Route path="/doctor" element={<Only roles={['doctor']}><DoctorHome /></Only>} />
-          <Route path="/chat" element={<Only roles={['doctor']}><ComingSoon title="Chat" note="Care chat between members, coaches and doctors comes next, with online status and phone notifications." /></Only>} />
+          <Route path="/chat" element={<Only roles={STAFF}><Lazy c={CHAT.inbox} /></Only>} />
+          <Route path="/chat/with/:key" element={<Only roles={STAFF}><Lazy c={CHAT.thread} /></Only>} />
+          <Route path="/chat/:id" element={<Only roles={STAFF}><Lazy c={CHAT.thread} /></Only>} />
           <Route path="/more" element={<Only roles={STAFF}><More /></Only>} />
         </Route>
       </Route>

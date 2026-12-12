@@ -176,6 +176,10 @@
   .story-ring { background: conic-gradient(from 210deg, var(--color-gold), #e8434f, #f5a524, var(--color-gold)); }
   .heart-burst { animation: heart-burst 900ms cubic-bezier(.2,.8,.2,1) forwards; filter: drop-shadow(0 6px 18px rgba(0,0,0,.45)); }
   .heart-burst svg { fill: currentColor; }
+  /* Loading placeholders: the shape of what's coming, with a slow sheen (still for people who turn motion off). */
+  .skeleton { display: block; background: linear-gradient(100deg, var(--color-surface-2) 30%, color-mix(in srgb, var(--color-surface-2) 55%, var(--color-line-strong)) 50%, var(--color-surface-2) 70%) 0 0 / 300% 100%; animation: skeleton 1.4s ease-in-out infinite; }
+  @keyframes skeleton { from { background-position: 100% 0; } to { background-position: 0 0; } }
+  @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
   @keyframes heart-burst { 0% { opacity: 0; transform: scale(.3); } 18% { opacity: 1; transform: scale(1.15); } 32% { transform: scale(.95); } 46% { transform: scale(1.02); } 80% { opacity: 1; } 100% { opacity: 0; transform: scale(1); } }
   .story-bar { width: 0; animation-name: story-fill; animation-timing-function: linear; animation-fill-mode: forwards; }
   @keyframes story-fill { from { width: 0; } to { width: 100%; } }

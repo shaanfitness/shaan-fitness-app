@@ -12,6 +12,7 @@ import type { Role } from '../db/types'
 import { Avatar, BrandMark, Icon } from './ui'
 import { staffBookingLinks } from '../db/booking'
 import { DoorWaiting } from './DoorWaiting'
+import { useChatUnread } from '../db/chat'
 
 interface BarItem { to: string; label: string; icon: string }
 
@@ -31,6 +32,7 @@ function barFor(role: Role, t: (k: string) => string): BarItem[] {
       return [
         { to: '/coach', label: t('nav.today'), icon: 'home' },
         { to: '/coach/clients', label: 'My clients', icon: 'dumbbell' },
+        { to: '/chat', label: t('nav.chat'), icon: 'chat' },
         { to: '/follow-ups', label: t('nav.followUps'), icon: 'list' },
         { to: '/menu', label: 'Menu', icon: 'more' },
       ]
@@ -136,6 +138,18 @@ function AlertsLink() {
   )
 }
 
+// Chat with clients and the team, with the count of conversations that have something new.
+function MessagesLink({ big }: { big?: boolean }) {
+  const me = useMe()
+  const n = useChatUnread(me.studioId)
+  return (
+    <NavLink to="/chat" className={({ isActive }) => `flex items-center justify-between rounded-xl px-1 ${big ? 'min-h-10 text-[13px]' : 'text-[12px]'} font-semibold no-underline ${isActive ? 'text-gold' : 'text-muted hover:text-ink'}`} data-messages-link>
+      <span className="flex items-center gap-2"><Icon name="chat" size={15} />Messages</span>
+      {n > 0 && <span className="rounded-full bg-gold px-2 py-0.5 text-[11px] font-bold text-on-gold" aria-label={`${n} new`}>{n > 99 ? '99+' : n}</span>}
+    </NavLink>
+  )
+}
+
 // Switching between the apps a person has (owner's dashboard, coach app, member app...) opens that app's home.
 export function useOpenAs() {
   const { switchRole } = useAuth()
@@ -189,6 +203,7 @@ export function MenuPage() {
       )}
       <div className="flex flex-col gap-1 px-1">
         {(me.role === 'owner' || me.role === 'front_desk') && <AlertsLink />}
+        {(me.role === 'owner' || me.role === 'front_desk') && <MessagesLink big />}
         <a href={myCode ? `/?ref=${encodeURIComponent(myCode)}` : '/'} target="_blank" rel="noreferrer" className="flex min-h-10 items-center justify-between text-[13px] font-semibold text-muted no-underline hover:text-ink">
           Open the website <Icon name="chevronRight" size={14} />
         </a>
@@ -224,6 +239,12 @@ export function AppShell() {
   const { t } = useTranslation()
   const items = barFor(me.role, t)
   const staff = me.role !== 'member' && me.role !== 'doctor'
+  const { pathname } = useLocation()
+  const unread = useChatUnread(me.studioId)
+  // Inside a conversation the tab bar steps aside for the message box.
+  const inChat = /^\/chat\/.+/.test(pathname)
+  // The chat count shows on the Chat tab, or on Menu where Messages sits in the menu.
+  const badgeOn = items.some((it) => it.to === '/chat') ? '/chat' : '/menu'
   // The website, opened from the dashboard with this team member's own booking link: a client booked from here is
   // signed and credited to them.
   const links = useQuery({ queryKey: ['staff-links', me.studioId], queryFn: () => staffBookingLinks(me.studioId), enabled: staff && !!me.studioId, staleTime: 300_000 })
@@ -248,6 +269,7 @@ export function AppShell() {
         <div className="flex flex-col gap-3 border-t border-line p-4">
           <RoleSwitch />
           {(me.role === 'owner' || me.role === 'front_desk') && <AlertsLink />}
+          {me.role !== 'doctor' && <MessagesLink />}
           <a href={websiteHref} target="_blank" rel="noreferrer" className="flex items-center justify-between rounded-xl px-1 text-[12px] font-semibold text-muted no-underline hover:text-ink">
             Open the website <Icon name="chevronRight" size={14} />
           </a>
@@ -261,22 +283,24 @@ export function AppShell() {
         </div>
       </aside>
 
-      <main className="min-w-0 flex-1 pb-28 lg:pb-12">
+      <main className={`min-w-0 flex-1 ${inChat ? '' : 'pb-28 lg:pb-12'}`}>
         <div className="mx-auto max-w-[1280px]">
           {(me.role === 'owner' || me.role === 'front_desk') && <DbBehindBanner />}
           <Outlet />
         </div>
       </main>
 
-      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 grid border-t border-line bg-nav/95 px-2 pt-2 pb-[calc(10px+env(safe-area-inset-bottom))] backdrop-blur lg:hidden"
+      {!inChat && <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 grid border-t border-line bg-nav/95 px-2 pt-2 pb-[calc(10px+env(safe-area-inset-bottom))] backdrop-blur lg:hidden"
         style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
         {items.map((it) => (
           <NavLink key={it.to} to={it.to}
             className={({ isActive }) => `tab ${isActive ? 'active' : ''}`}>
-            <span className="tab-icon"><Icon name={it.icon} /></span><span className="tab-label">{it.label}</span>
+            <span className="tab-icon relative"><Icon name={it.icon} />
+              {it.to === badgeOn && unread > 0 && <span className="absolute -top-1 -right-2 min-w-[18px] rounded-full bg-gold px-1 text-center text-[10px] leading-[18px] font-bold text-on-gold" data-chat-badge>{unread > 9 ? '9+' : unread}</span>}
+            </span><span className="tab-label">{it.label}</span>
           </NavLink>
         ))}
-      </nav>
+      </nav>}
       {(me.role === 'owner' || me.role === 'front_desk') && <DoorWaiting studioId={me.studioId} />}
     </div>
   )

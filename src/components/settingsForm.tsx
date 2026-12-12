@@ -106,11 +106,11 @@ function ImagePick({ id, value, onChange }: { id: string; value: string | null; 
 }
 
 /** A whole settings page for one section, with a Save button. */
-export function SettingsPage({ title, section, rows, intro, extra }: { title: string; section: string; rows: SRow[]; intro?: ReactNode; extra?: ReactNode }) {
+export function SettingsPage({ title, section, rows, intro, extra, defaults }: { title: string; section: string; rows: SRow[]; intro?: ReactNode; extra?: ReactNode; defaults?: Record<string, unknown> }) {
   const { data: studio } = useStudio()
   if (!studio) return <Loading />
   return <SettingsPageInner key={studio.id} title={title} section={section} rows={rows} intro={intro} extra={extra}
-    initial={((studio.settings as unknown as Record<string, Record<string, unknown>>)[section]) ?? {}} sub={studioLine(studio)} />
+    initial={{ ...defaults, ...((studio.settings as unknown as Record<string, Record<string, unknown>>)[section]) }} sub={studioLine(studio)} />
 }
 
 function SettingsPageInner({ title, section, rows, intro, extra, initial, sub }: { title: string; section: string; rows: SRow[]; intro?: ReactNode; extra?: ReactNode; initial: Record<string, unknown>; sub: string }) {

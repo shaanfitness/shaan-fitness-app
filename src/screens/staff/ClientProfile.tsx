@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { MessageClientButton } from '../../components/MessageButton'
 import { Link, NavLink, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../../auth'
@@ -107,6 +108,7 @@ export default function ClientProfile() {
                 {c.checked_in_now
                   ? <button type="button" className="btn btn-sm" disabled={checkIn.isPending} onClick={() => checkIn.mutate(true)}>Check Out</button>
                   : <button type="button" className="btn btn-sm" disabled={checkIn.isPending} onClick={() => checkIn.mutate(false)}>Check in</button>}
+                {c.user_id && <MessageClientButton memberId={c.id} />}
                 <button type="button" className="btn btn-sm" onClick={() => setNotify(true)}><Icon name="bell" size={16} />Send Notification</button>
                 {c.phone && <button type="button" className="btn btn-sm" onClick={() => setWhatsapp(true)}><Icon name="whatsapp" size={16} />Send WhatsApp Message</button>}
                 <Link to={`/store/orders/new?client=${c.id}`} className="btn btn-sm">Place Order</Link>

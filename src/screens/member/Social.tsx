@@ -9,6 +9,7 @@ import {
   socialProfile, storyRings, storySeen, uploadSocialPhoto, type Person, type Photo, type SocialPost, type StoryRing,
 } from '../../db/social'
 import { haptic } from '../../lib/haptics'
+import { chatBase } from '../../db/chat'
 import { useToast } from '../../components/toast'
 import { Avatar, Icon, Loading, Sheet } from '../../components/ui'
 import { Notice } from '../../components/controls'
@@ -19,7 +20,7 @@ import { Notice } from '../../components/controls'
 
 type T = (k: string, o?: Record<string, unknown>) => string
 
-function ago(iso: string, t: T) {
+export function ago(iso: string, t: T) {
   const s = Math.max(1, (Date.now() - new Date(iso).getTime()) / 1000)
   if (s < 60) return t('social.now')
   if (s < 3600) return t('social.m', { n: Math.floor(s / 60) })
@@ -28,13 +29,13 @@ function ago(iso: string, t: T) {
   return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
 }
 
-function useLinks(paths: (string | null | undefined)[]) {
+export function useLinks(paths: (string | null | undefined)[]) {
   const list = useMemo(() => [...new Set(paths.filter(Boolean) as string[])].sort(), [paths])
   const q = useQuery({ queryKey: ['social-links', list], queryFn: () => signedLinks(list), enabled: list.length > 0, staleTime: 50 * 60_000 })
   return q.data ?? {}
 }
 
-function Face({ p, url, size = 36, ring }: { p: Pick<Person, 'name'>; url?: string; size?: number; ring?: 'new' | 'seen' }) {
+export function Face({ p, url, size = 36, ring }: { p: Pick<Person, 'name'>; url?: string; size?: number; ring?: 'new' | 'seen' }) {
   const inner = url
     ? <img src={url} alt="" width={size} height={size} className="rounded-full object-cover" style={{ width: size, height: size }} decoding="async" />
     : <Avatar name={p.name} size={size} />
@@ -459,9 +460,14 @@ export function SocialProfilePage() {
         {p.bio && <p className="m-0 text-[14px] leading-relaxed">{p.bio}</p>}
       </div>
       {p.mine && <button type="button" className="btn min-h-11 w-full" onClick={() => { setBio(p.bio ?? ''); setEdit(true) }}>{t('social.editProfile')}</button>}
-      {!p.mine && fc.data && (
-        <button type="button" className={`${fc.data.followed ? 'btn' : 'btn-gold'} min-h-11 w-full`} disabled={toggle.isPending} onClick={() => toggle.mutate(!fc.data!.followed)}
-          aria-pressed={fc.data.followed} data-follow>{fc.data.followed ? t('social.followingBtn') : t('social.follow')}</button>
+      {!p.mine && (
+        <div className="flex gap-2">
+          {fc.data && (
+            <button type="button" className={`${fc.data.followed ? 'btn' : 'btn-gold'} min-h-11 flex-1`} disabled={toggle.isPending} onClick={() => toggle.mutate(!fc.data!.followed)}
+              aria-pressed={fc.data.followed} data-follow>{fc.data.followed ? t('social.followingBtn') : t('social.follow')}</button>
+          )}
+          <Link to={`${chatBase(me.role)}/with/${encodeURIComponent(p.key)}`} className="btn min-h-11 flex-1" data-message-person><Icon name="chat" size={17} />{t('chat.message')}</Link>
+        </div>
       )}
       <div className="grid grid-cols-3 gap-1" data-grid>
         {(posts.data ?? []).map((x) => (

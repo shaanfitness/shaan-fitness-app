@@ -9,6 +9,7 @@ import { setCurrency } from '../lib/format'
 import { useMe } from '../auth'
 import { Avatar, BrandMark, Icon, Loading, Sheet } from './ui'
 import { NotificationBell } from '../screens/member/Notifications'
+import { useChatUnread } from '../db/chat'
 
 // The member app (/app): phone-first with tabs along the bottom; on a computer the same
 // tabs sit in a top bar and the pages stay in a comfortable reading width.
@@ -29,6 +30,11 @@ export function MemberShell() {
   setCurrency(studio?.currency)
   const { t } = useTranslation()
   const [scan, setScan] = useState(false)
+  const unread = useChatUnread(me.studioId)
+  // Inside a conversation the tab bar steps aside for the message box (as in any messaging app).
+  const inChat = /^\/app\/chat\/.+/.test(pathname)
+  const badge = (to: string) => (to === '/app/chat' && unread > 0
+    ? <span className="absolute -top-1 -right-2 min-w-[18px] rounded-full bg-gold px-1 text-center text-[10px] leading-[18px] font-bold text-on-gold" data-chat-badge>{unread > 9 ? '9+' : unread}</span> : null)
   const items = [
     { to: '/app', label: t('nav.home'), icon: 'home', end: true },
     { to: '/app/community', label: t('nav.community'), icon: 'people' },
@@ -51,7 +57,7 @@ export function MemberShell() {
             {items.map((it) => (
               <NavLink key={it.to} to={it.to} end={it.end}
                 className={({ isActive }) => `flex min-h-10 items-center gap-2 rounded-xl px-3.5 text-[14px] font-semibold no-underline ${isActive ? 'bg-surface-2 text-gold' : 'text-muted hover:text-ink'}`}>
-                <Icon name={it.icon} size={18} />{it.label}
+                <span className="relative inline-flex"><Icon name={it.icon} size={18} />{badge(it.to)}</span>{it.label}
               </NavLink>
             ))}
           </nav>
@@ -63,10 +69,10 @@ export function MemberShell() {
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-[1100px] pb-28 lg:pb-14">
+      <main className={`mx-auto max-w-[1100px] ${inChat ? '' : 'pb-28 lg:pb-14'}`}>
         <Outlet />
       </main>
-      <nav aria-label="App" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-line bg-nav/95 px-1 pt-2 pb-[calc(10px+env(safe-area-inset-bottom))] backdrop-blur lg:hidden">
+      {!inChat && <nav aria-label="App" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-line bg-nav/95 px-1 pt-2 pb-[calc(10px+env(safe-area-inset-bottom))] backdrop-blur lg:hidden">
         {items.map((it, i) => (
           <span key={it.to} className="contents">
             {i === 2 && (
@@ -75,11 +81,11 @@ export function MemberShell() {
               </button>
             )}
             <NavLink to={it.to} end={it.end} className={({ isActive }) => `tab ${isActive ? 'active' : ''}`}>
-              <span className="tab-icon"><Icon name={it.icon} /></span><span className="tab-label">{it.label}</span>
+              <span className="tab-icon relative"><Icon name={it.icon} />{badge(it.to)}</span><span className="tab-label">{it.label}</span>
             </NavLink>
           </span>
         ))}
-      </nav>
+      </nav>}
       <Sheet open={scan} onClose={() => setScan(false)} title={t('member.checkIn')}>
         {scan && <Suspense fallback={<Loading />}><CheckInSheet onDone={() => setScan(false)} /></Suspense>}
       </Sheet>

@@ -9,7 +9,8 @@ select set_config('request.jwt.claim.sub', '', false);
 create temp table t_f (k text primary key, v text);
 grant all on t_f to anon, authenticated;
 insert into t_f select 'slot', id::text from public.online_slots where studio_id = :studio and program = 'dayclub' and start_time = '10:00';
-insert into t_f values ('d1', (app.today(:studio) + 1)::text);
+-- The next day the gym is open (it's closed on Sundays).
+insert into t_f values ('d1', (app.today(:studio) + case when extract(dow from app.today(:studio) + 1) = 0 then 2 else 1 end)::text);
 -- WhatsApp is down here (as on the live site now), so the booking doesn't wait for a WhatsApp code.
 insert into app.channel_faults (studio_id, channel, error) values (:studio, 'whatsapp', 'test') on conflict (studio_id, channel) do update set last_at = now();
 update public.studios set settings = jsonb_set(settings, '{booking,programs}', (select jsonb_agg(p - 'sale_from') from jsonb_array_elements(app.booking_settings(id)->'programs') p))
