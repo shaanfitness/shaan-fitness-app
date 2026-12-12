@@ -348,7 +348,7 @@ const en = {
     level: { beginner: 'Beginner', intermediate: 'Intermediate', advanced: 'Advanced' },
     figure: 'How {{name}} moves', slow: 'Slow motion', normal: 'Normal speed', goldIs: 'Gold: the muscles working', works: 'Works', helps: 'Helps', try: 'Try',
     trySecs: '{{n}} {{unit}}', tryReps: '3 sets of 10–12', min: 'min', sec: 'seconds', how: 'How to do it', tips: 'Tips', avoid: 'Watch out for',
-    english: 'Steps are in English for now.', howFor: 'How to do {{name}}', howShort: 'How to', browse: 'Browse the exercise library', cardSub: 'Every move, animated',
+    english: 'This exercise’s steps are in English for now.', howFor: 'How to do {{name}}', howShort: 'How to', browse: 'Browse the exercise library', cardSub: 'Every move, animated',
   },
   train: {
     title: 'Train now', short: 'Train now', sub: 'A workout made for you now, with whatever you have: a full gym, a few dumbbells, or nothing at all.', cardSub: 'A workout for now, with what you have',
@@ -1056,7 +1056,7 @@ const te: typeof en = {
     level: { beginner: 'ప్రారంభ', intermediate: 'మధ్యస్థ', advanced: 'అడ్వాన్స్‌డ్' },
     figure: '{{name}} ఎలా కదులుతుంది', slow: 'నెమ్మదిగా', normal: 'సాధారణ వేగం', goldIs: 'బంగారు రంగు: పని చేసే కండరాలు', works: 'పని చేసేవి', helps: 'సహాయం', try: 'ప్రయత్నించండి',
     trySecs: '{{n}} {{unit}}', tryReps: '10–12 రెప్స్‌తో 3 సెట్లు', min: 'నిమి.', sec: 'సెకన్లు', how: 'ఎలా చేయాలి', tips: 'చిట్కాలు', avoid: 'జాగ్రత్త',
-    english: 'ప్రస్తుతానికి స్టెప్స్ ఇంగ్లీష్‌లో ఉన్నాయి.', howFor: '{{name}} ఎలా చేయాలి', howShort: 'ఎలా', browse: 'వ్యాయామాల లైబ్రరీ చూడండి', cardSub: 'ప్రతి కదలిక, యానిమేషన్‌తో',
+    english: 'ఈ వ్యాయామం స్టెప్స్ ఇంకా ఇంగ్లీష్‌లోనే ఉన్నాయి.', howFor: '{{name}} ఎలా చేయాలి', howShort: 'ఎలా', browse: 'వ్యాయామాల లైబ్రరీ చూడండి', cardSub: 'ప్రతి కదలిక, యానిమేషన్‌తో',
   },
   train: {
     title: 'ఇప్పుడు ట్రైన్ అవ్వండి', short: 'ఇప్పుడే', sub: 'మీ దగ్గర ఉన్నదానితో ఇప్పుడే మీ కోసం తయారైన వర్కౌట్: పూర్తి జిమ్, కొన్ని డంబెల్స్, లేదా ఏమీ లేకపోయినా.', cardSub: 'మీ దగ్గర ఉన్నదానితో ఇప్పటి వర్కౌట్',

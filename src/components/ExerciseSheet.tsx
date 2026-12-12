@@ -1,13 +1,25 @@
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useQuery } from '@tanstack/react-query'
 import type { LibExercise } from '../data/exercises'
+import { loadTeHowTo } from '../data/exercisesTe'
 import { MoveFigure } from './MoveFigure'
 import { Icon, Sheet } from './ui'
 import { haptic } from '../lib/haptics'
 
+/** The steps, tips and mistakes in the app's language (Telugu when chosen, English otherwise or when missing). */
+function useHowTo(ex: LibExercise) {
+  const { i18n } = useTranslation()
+  const te = (i18n.language ?? '').startsWith('te')
+  const q = useQuery({ queryKey: ['exercises-te'], queryFn: loadTeHowTo, enabled: te, staleTime: Infinity, gcTime: Infinity })
+  const tr = te ? q.data?.[ex.id] : undefined
+  return { steps: tr?.s ?? ex.steps, cues: tr?.c ?? ex.cues, mistakes: tr?.m ?? ex.mistakes, english: te && !!q.data && !tr }
+}
+
 /** The moving figure and the how-to for an exercise: muscles, equipment, steps, tips, mistakes. */
 export function ExerciseDetail({ ex, footer }: { ex: LibExercise; footer?: ReactNode }) {
   const { t } = useTranslation()
+  const how = useHowTo(ex)
   const [slow, setSlow] = useState(false)
   const muscles = (xs: string[]) => xs.filter((m) => m !== 'cardio').map((m) => t(`muscle.${m}`, { defaultValue: m })).join(', ')
   return (
@@ -31,7 +43,7 @@ export function ExerciseDetail({ ex, footer }: { ex: LibExercise; footer?: React
       <section aria-labelledby={`how-${ex.id}`} className="flex flex-col gap-2">
         <h3 id={`how-${ex.id}`} className="m-0 text-[16px] font-bold">{t('lib.how')}</h3>
         <ol className="m-0 flex list-none flex-col gap-2.5 p-0">
-          {ex.steps.map((s, i) => (
+          {how.steps.map((s, i) => (
             <li key={i} className="flex gap-3 text-[15px] leading-relaxed">
               <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent-tint text-[12px] font-bold text-gold">{i + 1}</span>{s}
             </li>
@@ -41,14 +53,14 @@ export function ExerciseDetail({ ex, footer }: { ex: LibExercise; footer?: React
       <section className="grid gap-3 sm:grid-cols-2">
         <div className="card flex flex-col gap-2 p-4">
           <h3 className="m-0 flex items-center gap-2 text-[14px] font-bold"><Icon name="check" size={16} className="text-gold" />{t('lib.tips')}</h3>
-          <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-[14px] leading-snug text-ink-soft">{ex.cues.map((c) => <li key={c}>{c}</li>)}</ul>
+          <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-[14px] leading-snug text-ink-soft">{how.cues.map((c) => <li key={c}>{c}</li>)}</ul>
         </div>
         <div className="card flex flex-col gap-2 p-4">
           <h3 className="m-0 flex items-center gap-2 text-[14px] font-bold"><Icon name="alert" size={16} className="text-red" />{t('lib.avoid')}</h3>
-          <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-[14px] leading-snug text-ink-soft">{ex.mistakes.map((c) => <li key={c}>{c}</li>)}</ul>
+          <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-[14px] leading-snug text-ink-soft">{how.mistakes.map((c) => <li key={c}>{c}</li>)}</ul>
         </div>
       </section>
-      {ex.steps.length > 0 && <p className="m-0 text-[12px] text-muted">{t('lib.english')}</p>}
+      {how.english && <p className="m-0 text-[12px] text-muted">{t('lib.english')}</p>}
       {footer}
     </div>
   )
