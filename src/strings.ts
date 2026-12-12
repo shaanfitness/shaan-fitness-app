@@ -18,7 +18,7 @@ const en = {
     cycleEndsOn: 'Your cycle ends {{date}}', renewKeep: 'Your {{plan}} plan ends {{date}}. Renew to keep your slot.', renewPlain: 'Renew {{plan}} to keep your slot.',
     renewSent: 'Done. The front desk will call you to renew {{plan}}.', checkInShort: 'Check in', yourCode: 'Your member code', showAtDesk: 'Show this at the front desk to check in.',
   },
-  common: { signOut: 'Sign out', language: 'Language', comingSoon: 'Coming soon' },
+  common: { signOut: 'Sign out', language: 'Language', comingSoon: 'Coming soon', loading: 'Loading…' },
   site: {
     plans: 'Plans', timings: 'Timings', coaches: 'Coaches', results: 'Results', contact: 'Contact', login: 'Log in', join: 'Join now',
     openApp: 'Open my app', openDashboard: 'Open dashboard', menu: 'Menu', close: 'Close',
@@ -155,6 +155,9 @@ const en = {
     cancelledToast: 'Booking cancelled', liveNow: 'Live', everyDay: 'Every day', join: 'Join now',
     blocked: { gender: 'Not for your group', no_membership: 'Your membership doesn’t include this class', frozen: 'Your membership is frozen that day' },
   },
+  // Meal names are saved in English (the coach reads them); the app shows them in the chosen language (lib/mealName).
+  mealName: { 'Early Morning': 'Early Morning', Breakfast: 'Breakfast', 'Mid Morning': 'Mid Morning', Lunch: 'Lunch', 'Evening Snack': 'Evening Snack',
+    Dinner: 'Dinner', 'Bed Time': 'Bed Time', Snack: 'Snack', 'Pre Workout': 'Pre Workout', 'Post Workout': 'Post Workout' },
   reels: {
     tab: 'Reels', title: 'Reels', newReel: 'New reel', reel: 'Reel', reelBy: 'Reel by {{name}}', back: 'Back', more: 'More reels',
     empty: 'No reels yet', emptySub: 'Share a lift, a form check or a finish line, up to 60 seconds.', first: 'Make the first reel',
@@ -727,7 +730,7 @@ const te: typeof en = {
     cycleEndsOn: 'మీ సైకిల్ {{date}} న ముగుస్తుంది', renewKeep: 'మీ {{plan}} ప్లాన్ {{date}} న ముగుస్తుంది. మీ స్లాట్ కొనసాగించడానికి రెన్యూ చేయండి.', renewPlain: 'మీ స్లాట్ కొనసాగించడానికి {{plan}} రెన్యూ చేయండి.',
     renewSent: 'సరే. {{plan}} రెన్యూ చేయడానికి ఫ్రంట్ డెస్క్ మీకు కాల్ చేస్తుంది.', checkInShort: 'చెక్ ఇన్', yourCode: 'మీ మెంబర్ కోడ్', showAtDesk: 'చెక్-ఇన్ కోసం దీన్ని ఫ్రంట్ డెస్క్‌లో చూపించండి.',
   },
-  common: { signOut: 'సైన్ అవుట్', language: 'భాష', comingSoon: 'త్వరలో' },
+  common: { signOut: 'సైన్ అవుట్', language: 'భాష', comingSoon: 'త్వరలో', loading: 'లోడ్ అవుతోంది…' },
   site: {
     plans: 'ప్లాన్‌లు', timings: 'సమయాలు', coaches: 'కోచ్‌లు', results: 'ఫలితాలు', contact: 'సంప్రదించండి', login: 'లాగిన్', join: 'ఇప్పుడే చేరండి',
     openApp: 'నా యాప్ తెరవండి', openDashboard: 'డాష్‌బోర్డ్ తెరవండి', menu: 'మెనూ', close: 'మూసివేయండి',
@@ -864,6 +867,8 @@ const te: typeof en = {
     cancelledToast: 'బుకింగ్ రద్దయింది', liveNow: 'లైవ్', everyDay: 'ప్రతిరోజు', join: 'ఇప్పుడు చేరండి',
     blocked: { gender: 'మీ గ్రూప్‌కు కాదు', no_membership: 'మీ మెంబర్‌షిప్‌లో ఈ క్లాస్ లేదు', frozen: 'ఆ రోజు మీ మెంబర్‌షిప్ ఫ్రీజ్‌లో ఉంది' },
   },
+  mealName: { 'Early Morning': 'తెల్లవారుజాము', Breakfast: 'టిఫిన్', 'Mid Morning': 'మధ్యాహ్నం ముందు', Lunch: 'మధ్యాహ్న భోజనం', 'Evening Snack': 'సాయంత్రం స్నాక్',
+    Dinner: 'రాత్రి భోజనం', 'Bed Time': 'పడుకునే ముందు', Snack: 'స్నాక్', 'Pre Workout': 'వర్కౌట్ ముందు', 'Post Workout': 'వర్కౌట్ తర్వాత' },
   reels: {
     tab: 'రీల్స్', title: 'రీల్స్', newReel: 'కొత్త రీల్', reel: 'రీల్', reelBy: '{{name}} రీల్', back: 'వెనక్కి', more: 'మరిన్ని రీల్స్',
     empty: 'ఇంకా రీల్స్ లేవు', emptySub: 'మీ లిఫ్ట్, ఫార్మ్ చెక్ లేదా ఫినిష్ లైన్‌ని 60 సెకన్ల వరకు షేర్ చేయండి.', first: 'మొదటి రీల్ చేయండి',

@@ -1,4 +1,5 @@
 import { Fragment, useState, type ReactNode } from 'react'
+import { mealName } from '../../lib/mealName'
 import { Link, useLocation } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -309,9 +310,9 @@ function DietWeek({ memberId, planId, macros, pdf, covered, recipes }: { memberI
       )}
       {!isToday && list.length > 0 && <p className="m-0 text-[13px] text-muted">{t('food.onlyToday')}</p>}
       {list.length === 0 ? <Empty text={t('plan.noMeals')} /> : groupMeals(list, lists.meals).map((m) => (
-        <section key={m.meal} className="card overflow-hidden" aria-label={m.meal}>
+        <section key={m.meal} className="card overflow-hidden" aria-label={mealName(m.meal)}>
           <div className="flex items-baseline justify-between gap-2 border-b border-line px-4 py-3">
-            <h3 className="m-0 text-[15px] font-bold">{m.meal}</h3>
+            <h3 className="m-0 text-[15px] font-bold">{mealName(m.meal)}</h3>
             {m.time && <span className="text-[13px] text-muted">{clock(m.time)}</span>}
           </div>
           <ul className="m-0 flex list-none flex-col p-0">

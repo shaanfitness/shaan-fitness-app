@@ -12,7 +12,7 @@ import { fmtDay, fmtTime, plusDays, studioToday } from '../../lib/dates'
 import { money, telLink, waLink } from '../../lib/format'
 import { Field, Notice, TextArea, TextInput } from '../../components/controls'
 import { useToast } from '../../components/toast'
-import { Avatar, Icon, Loading, Sheet } from '../../components/ui'
+import { Avatar, Icon, Loading, Pic, Sheet } from '../../components/ui'
 import type { SubscriptionOverview } from '../../db/types'
 import { AskForm } from './Services'
 
@@ -308,7 +308,7 @@ export function MemberCoaches() {
           {q.data.map((c) => (
             <li key={c.id} className="card flex flex-col gap-3 p-4">
               <div className="flex items-center gap-4">
-                {c.photo_url ? <img src={c.photo_url} alt="" className="h-16 w-16 rounded-2xl border border-line object-cover" /> : <Avatar name={c.name} size={64} gold />}
+                {c.photo_url ? <Pic src={c.photo_url} alt="" className="h-16 w-16 rounded-2xl border border-line object-cover" /> : <Avatar name={c.name} size={64} gold />}
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <strong className="text-[17px]">{c.name}</strong>
                   <span className="text-[13px] text-gold">{c.designation}{c.years_experience ? ` · ${t('account.years', { count: c.years_experience })}` : ''}</span>

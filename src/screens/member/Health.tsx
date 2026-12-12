@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { mealName } from '../../lib/mealName'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -11,7 +12,7 @@ import {
 import { getDietPlan, memberPlans, scaled, totals, workoutLogs, type Food, type Recipe } from '../../db/training'
 import { PAR_Q } from '../../db/billing'
 import { fmtDay, plusDays, studioToday } from '../../lib/dates'
-import { Field, Notice, Select, TextArea, TextInput, opts } from '../../components/controls'
+import { Field, Notice, Select, TextArea, TextInput } from '../../components/controls'
 import { useToast } from '../../components/toast'
 import { Icon, Loading, Sheet } from '../../components/ui'
 import { BarcodeAdd } from '../../components/BarcodeFood'
@@ -378,7 +379,7 @@ export function FoodList({ memberId, date, rows, canAdd, title }: { memberId: st
           {rows.map((r) => (
             <li key={r.id} className="flex items-center justify-between gap-3 border-b border-line-soft py-2 last:border-b-0">
               <span className="min-w-0 text-[14px]"><span className="font-semibold">{r.name}</span>
-                <span className="block text-[12px] text-muted">{r.meal}{r.quantity ? ` · ${Number(r.quantity)} ${r.unit ?? ''}` : ''} · {kcal(r.calories)} kcal{r.plan_item_id ? ` · ${t('food.fromPlan')}` : ''}</span></span>
+                <span className="block text-[12px] text-muted">{mealName(r.meal)}{r.quantity ? ` · ${Number(r.quantity)} ${r.unit ?? ''}` : ''} · {kcal(r.calories)} kcal{r.plan_item_id ? ` · ${t('food.fromPlan')}` : ''}</span></span>
               <button type="button" className="icon-btn shrink-0" aria-label={t('track.removeItem', { name: r.name })} disabled={del.isPending}
                 onClick={() => { if (window.confirm(t('track.confirmRemove', { name: r.name }))) del.mutate(r.id) }}><Icon name="trash" size={16} /></button>
             </li>
@@ -417,7 +418,7 @@ function SaveMeal({ memberId, date, meals, onDone }: { memberId: string; date: s
   return (
     <form className="flex flex-col gap-4" noValidate onSubmit={(e) => { e.preventDefault(); setError(null); if (!name.trim()) return setError(t('meals.needName')); save.mutate() }}>
       <p className="m-0 text-[13px] text-muted">{t('meals.saveHint')}</p>
-      <Field label={t('food.meal')} id="sm-meal"><Select id="sm-meal" value={meal} onChange={(v) => { setMeal(v); setName(t('meals.defaultName', { meal: v })) }} options={opts(meals)} /></Field>
+      <Field label={t('food.meal')} id="sm-meal"><Select id="sm-meal" value={meal} onChange={(v) => { setMeal(v); setName(t('meals.defaultName', { meal: mealName(v) })) }} options={meals.map((v) => ({ value: v, label: mealName(v) }))} /></Field>
       <Field label={t('meals.name')} id="sm-name"><TextInput id="sm-name" value={name} maxLength={60} onChange={setName} /></Field>
       {error && <Notice tone="error">{error}</Notice>}
       <button type="submit" className="btn-gold" disabled={save.isPending} data-save-meal>{t('meals.save')}</button>
@@ -537,7 +538,7 @@ export function FoodForm({ memberId, date, preset, onDone }: { memberId: string;
       }
       save.mutate()
     }}>
-      <Field label={t('food.meal')} id="fd-meal"><Select id="fd-meal" value={meal} onChange={setMeal} options={opts(lists.meals)} /></Field>
+      <Field label={t('food.meal')} id="fd-meal"><Select id="fd-meal" value={meal} onChange={setMeal} options={lists.meals.map((v) => ({ value: v, label: mealName(v) }))} /></Field>
       {!manual ? (
         <>
           {pick ? (

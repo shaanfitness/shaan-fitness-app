@@ -9,7 +9,7 @@ import { fmtDay } from '../../lib/dates'
 import { moneyExact } from '../../lib/format'
 import { Notice, TextArea } from '../../components/controls'
 import { useToast } from '../../components/toast'
-import { Icon, Loading, Sheet } from '../../components/ui'
+import { Icon, Loading, Pic, Sheet } from '../../components/ui'
 
 // Member app: the gym's store (browse, a cart, order and collect at the gym, pay at the counter) and My orders.
 
@@ -59,7 +59,7 @@ export function MemberStore() {
         <h1 className="title text-[36px]">{t('shop.title')}</h1>
         <Link to="/app/orders" className="btn btn-sm no-underline"><Icon name="receipt" size={16} />{t('shop.myOrders')}</Link>
       </div>
-      {banner && <img src={banner} alt="" className="max-h-40 w-full rounded-2xl object-cover" />}
+      {banner && <Pic src={banner} alt="" className="max-h-40 w-full rounded-2xl object-cover" />}
       {q.isLoading ? <Loading /> : !store ? <div className="card px-5 py-8 text-center text-[14px] text-muted">{t('shop.closed')}</div> : (
         <>
           {stores.length > 1 && (
@@ -82,7 +82,7 @@ export function MemberStore() {
                 const n = cart[p.id] ?? 0
                 return (
                   <li key={p.id} className="card flex flex-col overflow-hidden">
-                    {p.image_url ? <img src={p.image_url} alt="" loading="lazy" className="aspect-square w-full object-cover" /> : <div className="flex aspect-square w-full items-center justify-center bg-surface-2 text-muted"><Icon name="receipt" size={28} /></div>}
+                    {p.image_url ? <Pic src={p.image_url} alt="" className="aspect-square w-full object-cover" /> : <div className="flex aspect-square w-full items-center justify-center bg-surface-2 text-muted"><Icon name="receipt" size={28} /></div>}
                     <div className="flex flex-1 flex-col gap-1 p-3">
                       <h2 className="m-0 line-clamp-2 text-[14px] font-bold">{p.name}</h2>
                       <div className="text-[14px]"><strong>{moneyExact(p.price)}</strong>{p.mrp && Number(p.mrp) > Number(p.price) ? <span className="ml-1.5 text-[12px] text-muted line-through">{moneyExact(p.mrp)}</span> : null}</div>

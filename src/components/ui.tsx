@@ -1,4 +1,5 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import i18n from '../i18n'
 import { initials as toInitials } from '../lib/format'
 export type RiskLevel = 'red' | 'amber' | 'green'
 
@@ -156,8 +157,26 @@ export function Empty({ children }: { children: ReactNode }) {
   return <div className="card px-5 py-8 text-center text-[14px] text-muted">{children}</div>
 }
 
-export function Loading() {
-  return <div className="px-5 py-10 text-center text-[14px] text-muted lg:px-8" role="status">Loading…</div>
+/** While something loads: the rough shape of a list, which fades in only if loading takes a moment (no flash). */
+export function Loading({ rows = 3 }: { rows?: number }) {
+  return (
+    <div className="loading-in flex flex-col gap-4 px-5 py-6 lg:px-8" role="status" data-loading>
+      <span className="sr-only">{i18n.t('common.loading')}</span>
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="flex items-center gap-3" aria-hidden="true">
+          <span className="skeleton h-11 w-11 flex-none rounded-2xl" />
+          <span className="flex flex-1 flex-col gap-2"><span className="skeleton h-3.5 rounded" style={{ width: `${72 - i * 14}%` }} /><span className="skeleton h-3 w-4/5 rounded" /></span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** A picture that fades in once it has loaded, instead of popping in. */
+export function Pic({ src, alt, className, style, eager }: { src?: string; alt: string; className?: string; style?: React.CSSProperties; eager?: boolean }) {
+  const [ok, setOk] = useState(false)
+  return <img src={src} alt={alt} decoding="async" loading={eager ? 'eager' : 'lazy'} onLoad={() => setOk(true)} onError={() => setOk(true)}
+    className={`transition-opacity duration-500 ${ok ? 'opacity-100' : 'opacity-0'} ${className ?? ''}`} style={style} />
 }
 
 // A bottom sheet on phones, a centred dialog on wider screens.

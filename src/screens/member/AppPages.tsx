@@ -11,7 +11,7 @@ import { fmtDateTime } from '../../lib/dates'
 import { HoursList } from '../../site/Website'
 import { SalePlans } from './Plans'
 import { Notice, TextArea } from '../../components/controls'
-import { Avatar, Icon, Loading } from '../../components/ui'
+import { Avatar, Icon, Loading, Pic } from '../../components/ui'
 
 // Member app screens fed by App Settings (action items, banners) and the Fitness Center
 // (notices, rules, feedback, plans, coaches, contact).
@@ -104,7 +104,7 @@ export function HomeExtras({ paid, pt }: { paid: boolean; pt: boolean }) {
       {top.length > 0 && (
         <div className="-mx-5 flex snap-x gap-3 overflow-x-auto px-5 pb-1">
           {top.map((b) => {
-            const body = <img src={b.image_url} alt={b.name} className="h-[150px] w-[300px] max-w-[85vw] rounded-2xl border border-line object-cover" />
+            const body = <Pic src={b.image_url} alt={b.name} className="h-[150px] w-[300px] max-w-[85vw] rounded-2xl border border-line object-cover" />
             return b.web_url && /^https:\/\//.test(b.web_url)
               ? <a key={b.id} href={b.web_url} target="_blank" rel="noreferrer" className="flex-none snap-start">{body}</a>
               : live(b) ? <button key={b.id} type="button" className="flex-none snap-start border-0 bg-transparent p-0" onClick={() => open(b.link, null)}>{body}</button>
@@ -218,7 +218,7 @@ export function AppCoaches() {
     <Page title={t('app.coaches')}>
       {site.trainers.map((c) => (
         <article key={c.id} className="card flex items-center gap-4 p-4">
-          {c.photo_url ? <img src={c.photo_url} alt="" className="h-16 w-16 rounded-2xl border border-line object-cover" /> : <Avatar name={c.name} size={64} gold />}
+          {c.photo_url ? <Pic src={c.photo_url} alt="" className="h-16 w-16 rounded-2xl border border-line object-cover" /> : <Avatar name={c.name} size={64} gold />}
           <div className="flex min-w-0 flex-col gap-1"><strong className="text-[17px]">{c.name}</strong><span className="text-[13px] text-gold">{c.title || c.designation}</span>
             {c.services.length > 0 && <span className="text-[12px] text-muted">{c.services.slice(0, 4).join(' · ')}</span>}</div>
         </article>
@@ -235,7 +235,7 @@ export function AppResults() {
     <Page title={t('app.results')}>
       {!site.results.length ? <div className="card p-5 text-[14px] text-muted">{t('app.soon')}</div> : site.results.map((r) => (
         <article key={r.id} className="card overflow-hidden">
-          {r.image_url && <img src={r.image_url} alt={`${r.client_name}: ${r.title}`} className="aspect-[4/3] w-full object-cover" />}
+          {r.image_url && <Pic src={r.image_url} alt={`${r.client_name}: ${r.title}`} className="aspect-[4/3] w-full object-cover" />}
           <div className="flex flex-col gap-1 p-4"><strong>{r.title}</strong><span className="text-[13px] text-muted">{r.client_name}</span><p className="m-0 text-[14px] text-ink-soft">{r.description}</p></div>
         </article>
       ))}

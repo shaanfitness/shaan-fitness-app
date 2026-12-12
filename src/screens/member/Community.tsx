@@ -11,7 +11,7 @@ import { fmtDay, studioToday } from '../../lib/dates'
 import { Checkbox, Notice, TextArea, TextInput } from '../../components/controls'
 import { checkMedia, MediaPicker, PostCard, useMediaLinks } from '../../components/posts'
 import { useToast } from '../../components/toast'
-import { Icon, Loading, Sheet } from '../../components/ui'
+import { Icon, Loading, Pic, Sheet } from '../../components/ui'
 
 // Member app: the gym's community (posts, claps, a new post) and challenges (join, today's tasks,
 // leaderboards, challenge posts). Other members show by first name only.
@@ -124,7 +124,7 @@ export function MemberChallenges() {
           {q.data.map((c) => (
             <li key={c.id}>
               <Link to={`/app/challenges/${c.id}`} className="card flex flex-col overflow-hidden text-ink no-underline">
-                {c.image_url && <img src={c.image_url} alt="" className="h-36 w-full object-cover" />}
+                {c.image_url && <Pic src={c.image_url} alt="" className="h-36 w-full object-cover" />}
                 <div className="flex flex-col gap-1 p-4">
                   <div className="flex items-start justify-between gap-2"><h2 className="m-0 text-[17px] font-bold">{c.name}</h2>{when(c, t)}</div>
                   <p className="m-0 text-[13px] text-muted">{t('community.dates', { from: fmtDay(c.start_date, 'd MMM'), to: fmtDay(c.end_date, 'd MMM yyyy') })} · {t('community.participants', { n: c.participants })}</p>
@@ -182,7 +182,7 @@ export function MemberChallenge() {
   return (
     <div className="flex flex-col gap-4 px-5 pt-6 pb-6 lg:mx-auto lg:max-w-[640px]">
       <Link to="/app/challenges" className="flex items-center gap-1 self-start text-[13px] font-semibold no-underline"><Icon name="chevronLeft" size={16} />{t('community.challenges')}</Link>
-      {c.image_url && <img src={c.image_url} alt="" className="max-h-48 w-full rounded-2xl object-cover" />}
+      {c.image_url && <Pic src={c.image_url} alt="" className="max-h-48 w-full rounded-2xl object-cover" />}
       <div className="flex flex-col gap-1">
         <div className="flex items-start justify-between gap-2"><h1 className="title text-[32px]">{c.name}</h1>{when(c, t)}</div>
         <p className="m-0 text-[13px] text-muted">{t('community.dates', { from: fmtDay(c.start_date, 'd MMM'), to: fmtDay(c.end_date, 'd MMM yyyy') })} · {t('community.participants', { n: c.participants })}</p>

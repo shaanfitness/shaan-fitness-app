@@ -12,7 +12,7 @@ import { fmtDay, plusDays, studioToday } from '../../lib/dates'
 import { isoWeekday } from '../../lib/format'
 import { Checkbox, Field, Notice, RadioGroup, Select, TextArea, TextInput } from '../../components/controls'
 import { useToast } from '../../components/toast'
-import { Icon, Loading, Sheet } from '../../components/ui'
+import { Icon, Loading, Pic, Sheet } from '../../components/ui'
 import { BarList, ColumnChart } from '../staff/analysis/kit'
 import { useTrainingLists } from '../staff/training/common'
 import { useMeasurements, WeightChart } from '../staff/training/progress'
@@ -128,7 +128,7 @@ export function MemberRecipes() {
           {list.map((r) => (
             <li key={r.id}>
               <Link to={`/app/recipes/${r.id}`} className="card flex h-full gap-3 overflow-hidden p-0 text-ink no-underline hover:border-gold">
-                {r.image_url && /^https:\/\//.test(r.image_url) ? <img src={r.image_url} alt="" className="h-auto w-24 shrink-0 object-cover" /> : null}
+                {r.image_url && /^https:\/\//.test(r.image_url) ? <Pic src={r.image_url} alt="" className="h-auto w-24 shrink-0 object-cover" /> : null}
                 <span className="flex min-w-0 flex-col gap-1 p-3">
                   <strong className="text-[15px]">{r.name}</strong>
                   <span className="text-[12px] text-muted">{Math.round(Number(r.calories))} kcal · {Number(r.quantity)} {r.unit}{r.prep_time_mins ? ` · ${t('recipes.mins', { n: r.prep_time_mins })}` : ''}</span>
@@ -215,7 +215,7 @@ export function MemberRecipe() {
   return (
     <MemberPage title={r.name} back="/app/recipes">
       <Link to="/app/recipes" className="link-btn hidden self-start text-[13px] lg:inline-flex">{t('recipes.all')}</Link>
-      {r.image_url && /^https:\/\//.test(r.image_url) && <img src={r.image_url} alt={r.name} className="aspect-[4/3] w-full rounded-2xl border border-line object-cover" />}
+      {r.image_url && /^https:\/\//.test(r.image_url) && <Pic src={r.image_url} alt={r.name} className="aspect-[4/3] w-full rounded-2xl border border-line object-cover" />}
       <div className="flex flex-wrap gap-1.5">
         <span className={`chip ${r.is_veg ? 'chip-green' : 'chip-amber'}`}>{r.is_veg ? t('recipes.veg') : t('recipes.nonVeg')}</span>
         {r.prep_time_mins ? <span className="chip chip-muted">{t('recipes.mins', { n: r.prep_time_mins })}</span> : null}

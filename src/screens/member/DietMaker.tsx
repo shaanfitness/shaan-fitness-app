@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { mealName } from '../../lib/mealName'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../../auth'
@@ -477,7 +478,7 @@ function DietMaker({ initial, start, foods, onDone, rules }: { initial: OwnDiet 
         return (
           <section key={m} className="card overflow-hidden" aria-label={m} data-own-meal={m}>
             <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-4 py-3">
-              <h3 className="m-0 text-[15px] font-bold">{m}</h3>
+              <h3 className="m-0 text-[15px] font-bold">{mealName(m)}</h3>
               <span className="text-[12px] tabular-nums text-muted">{Math.round(s.calories)} kcal · {r1(s.protein)} g {t('own.proteinShort')}</span>
               <Link to={recipeLink(m, s, mine.map((r) => r.item_name))} className="w-full text-[12px] font-semibold text-gold no-underline" data-meal-recipe={m}>{t('rm.forMeal')}</Link>
             </div>
@@ -524,7 +525,7 @@ function DietMaker({ initial, start, foods, onDone, rules }: { initial: OwnDiet 
         onPrefs={(k, words) => setExtra((e) => ({ ...e, [k]: [...new Set([...e[k], ...words])] }))} />
       <section className="flex flex-col gap-2">
         <h3 className="m-0 text-[14px] font-bold">{weekly ? t('dm.addToDay', { day: t(`plan.wd${day}`) }) : t('own.addTo')}</h3>
-        <Pills items={lists.meals.map((m) => ({ v: m, label: m }))} value={meal} onChange={setMeal} label={t('own.addTo')} />
+        <Pills items={lists.meals.map((m) => ({ v: m, label: mealName(m) }))} value={meal} onChange={setMeal} label={t('own.addTo')} />
         <div className="flex items-center gap-2">
           <TextInput value={q} onChange={setQ} placeholder={t('own.searchFood')} ariaLabel={t('own.searchFood')} />
           <button type="button" className="icon-btn shrink-0" aria-label={t('scan.title')} onClick={() => setScanning((v) => !v)} data-scan-food><Icon name="barcode" size={18} /></button>
@@ -654,7 +655,7 @@ function DietAssistant({ foods, guard, rules, rows, setRows, prefs, day, swapOut
           const cats = near[f.category ?? ''] ?? [f.category ?? '']
           const idx = cur.findIndex((r) => inDay(r) && cats.includes(r.base?.category ?? '') && r.food_id !== f.id)
           if (idx < 0) continue
-          done.push(`${f.name} (${cur[idx].meal})`)
+          done.push(`${f.name} (${mealName(cur[idx].meal)})`)
           cur = cur.map((r, i) => (i === idx ? put(r, f) : r))
         }
         replies.push(done.length ? t('ai.likeIn', { foods: done.join(', ') }) : t('ai.like', { words: a.words.join(', ') }))

@@ -23,7 +23,7 @@ def shot(page, name):
 def open_page(page, path, heading):
     page.goto(BASE + "/analysis/" + path)
     expect(page.get_by_role("heading", name=heading, exact=True).first).to_be_visible(timeout=10000)
-    expect(page.get_by_text("Loading…")).to_have_count(0, timeout=10000)
+    expect(page.locator("[data-loading]")).to_have_count(0, timeout=10000)
     expect(page.get_by_role("alert")).to_have_count(0)
 
 

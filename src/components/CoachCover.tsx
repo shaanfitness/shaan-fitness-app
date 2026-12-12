@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { Pic } from './ui'
 import type { CoachPlan, MyCoachPlans } from '../db/coaching'
 import { fmtDay, studioToday } from '../lib/dates'
 import { isoWeekday } from '../lib/format'
@@ -25,7 +26,7 @@ export function CoachCover({ plan, kind }: { plan: CoachPlan; kind: 'workout' | 
       <div className="flex flex-col gap-4 p-5">
         <div className="flex items-center gap-3">
           {plan.coach_photo
-            ? <img src={plan.coach_photo} alt="" className="h-12 w-12 shrink-0 rounded-full border border-gold/60 object-cover" />
+            ? <Pic src={plan.coach_photo} alt="" className="h-12 w-12 shrink-0 rounded-full border border-gold/60 object-cover" />
             : <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-gold/60 bg-accent-tint font-display text-[17px] text-gold" aria-hidden="true">{initials(plan.coach ?? 'C')}</span>}
           <div className="min-w-0">
             <div className="text-[13px] text-muted">{t('coach.from')}</div>

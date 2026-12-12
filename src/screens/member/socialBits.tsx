@@ -37,11 +37,8 @@ export function Face({ p, url, size = 36, ring }: { p: Pick<Person, 'name'>; url
   )
 }
 
-/** A picture that fades in once loaded (no hard pop-in). */
-export function Pic({ src, alt, className, style }: { src?: string; alt: string; className?: string; style?: React.CSSProperties }) {
-  const [ok, setOk] = useState(false)
-  return <img src={src} alt={alt} decoding="async" loading="lazy" onLoad={() => setOk(true)} className={`transition-opacity duration-500 ${ok ? 'opacity-100' : 'opacity-0'} ${className ?? ''}`} style={style} />
-}
+export { Pic } from '../../components/ui'
+
 
 export function Comments({ post, links, onClose }: { post: SocialPost; links: Record<string, string>; onClose: () => void }) {
   const { t } = useTranslation()
