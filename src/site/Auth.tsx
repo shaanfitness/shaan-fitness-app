@@ -481,7 +481,7 @@ export function WorkoutsJoin() {
         <section className="card flex flex-col gap-2 p-4">
           <h2 className="m-0 text-[16px] font-bold">{t('wa.freeTitle')}</h2>
           <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-[13px] text-ink-soft">
-            {(['free1', 'free2', 'free3', 'free4'] as const).map((k) => <li key={k} className="flex gap-2"><Icon name="check" size={15} className="mt-0.5 flex-none text-gold" />{t(`wa.${k}`)}</li>)}
+            {(['free0', 'free1', 'free2', 'free3', 'free4'] as const).map((k) => <li key={k} className={`flex gap-2 ${k === 'free0' ? 'font-semibold text-ink' : ''}`}><Icon name="check" size={15} className="mt-0.5 flex-none text-gold" />{t(`wa.${k}`)}</li>)}
           </ul>
         </section>
         <section className="card flex flex-col gap-2 border-accent-line p-4" data-wa-premium>

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../../auth'
 import { premiumAdmin, premiumSettingsSave, type PremiumRegion, type PremiumRow, type PremiumTerm } from '../../db/healthCheck'
 import { countryName } from '../../db/worldwide'
+import { challengeStats, type ChallengeStats } from '../../db/challenge'
 import { fmtDateTime, fmtDay } from '../../lib/dates'
 import { moneyIn } from '../../lib/format'
 import { Checkbox, Notice, Select, TextInput } from '../../components/controls'
@@ -41,6 +42,7 @@ export default function AppPremiumPage() {
               {q.data.countries.map((c) => <span key={c.country} className="chip">{countryName(c.country)} · {c.members}</span>)}
             </p>
           )}
+          <ChallengeStatsCard />
           {me.role === 'owner' && <Settings enabled={q.data.enabled} terms={q.data.terms} saved={q.data.saved} />}
           {me.role === 'owner' && q.data.regions && <Worldwide worldwide={q.data.worldwide !== false} regions={q.data.regions} />}
           <section className="card flex flex-col gap-3 p-5" aria-label="Sold and given">
@@ -113,7 +115,7 @@ function Settings({ enabled, terms, saved }: { enabled: boolean; terms: PremiumT
 
 // Worldwide (part 59): anyone can sign up at /workouts; App Premium abroad is priced by tier. A tier has its countries
 // (two-letter codes; * catches every country not listed), a currency, and a monthly and a yearly price.
-const CURRENCIES = ['USD', 'EUR', 'GBP', 'AED', 'SAR', 'QAR', 'SGD', 'AUD', 'CAD', 'NZD', 'MYR', 'HKD', 'CHF']
+const CURRENCIES = ['USD', 'EUR', 'GBP', 'AED', 'SAR', 'QAR', 'KWD', 'BHD', 'OMR', 'SGD', 'AUD', 'CAD', 'NZD', 'MYR', 'HKD', 'CHF']
 type Tier = { code: string; name: string; currency: string; month: string; year: string; countries: string }
 const toTiers = (rs: PremiumRegion[]): Tier[] => rs.map((r) => ({ code: r.code, name: r.name, currency: r.currency, month: String(r.month), year: String(r.year), countries: r.countries.join(', ') }))
 
@@ -157,11 +159,41 @@ function Worldwide({ worldwide, regions }: { worldwide: boolean; regions: Premiu
         ))}
       </div>
       <div className="flex flex-wrap gap-2">
-        {tiers.length < 12 && <button type="button" className="btn btn-sm" onClick={() => setTiers((xs) => [...xs, { code: nextCode(), name: '', currency: 'USD', month: '', year: '', countries: '' }])}>Add a tier</button>}
+        {tiers.length < 40 && <button type="button" className="btn btn-sm" onClick={() => setTiers((xs) => [...xs, { code: nextCode(), name: '', currency: 'USD', month: '', year: '', countries: '' }])}>Add a tier</button>}
         <button type="button" className="btn-gold btn-sm" disabled={save.isPending} onClick={() => save.mutate()} data-worldwide-save>Save</button>
         <a href="/workouts" target="_blank" rel="noreferrer" className="btn btn-sm no-underline">Open the sign-up page</a>
       </div>
       <Notice tone="warn">Payments in other currencies need Razorpay’s international payments switched on (Razorpay Dashboard › Account &amp; Settings › International payments). Until then, members abroad are told payment from their country isn’t on yet, and you get a notification.</Notice>
+    </section>
+  )
+}
+
+// The free 66-Day Hybrid Challenge (part 60): the way in for app members. Who started, who's active, who finished.
+function ChallengeStatsCard() {
+  const me = useMe()
+  const q = useQuery({ queryKey: ['challenge-stats', me.studioId], queryFn: () => challengeStats(me.studioId), refetchInterval: 120_000 })
+  if (q.isLoading || q.error || !q.data) return null
+  const s = q.data
+  return (
+    <section className="card flex flex-col gap-3 p-5" aria-label="66-Day Hybrid Challenge" data-challenge-stats>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="m-0 text-[16px] font-bold">66-Day Hybrid Challenge (free in the app)</h2>
+        <span className="text-[13px] text-muted">{s.started} started · {s.active_week} active this week · {s.finished} finished · {s.app_members} app members</span>
+      </div>
+      <DataTable<ChallengeStats['rows'][number]> rows={s.rows.slice(0, 20)} rowKey={(r) => r.member_id} caption="Latest on the 66-Day Hybrid Challenge"
+        empty="No one has started yet. It's on every client's home screen and on www.shaanfitness.com/workouts."
+        columns={[
+          { key: 'who', header: 'Client', cell: (r) => <Link to={`/clients/${r.member_id}`} className="font-semibold">{r.name}{r.code ? ` · ${r.code}` : ''}</Link> },
+          { key: 'where', header: 'Where', cell: (r) => (r.app_only ? `App · ${countryName(r.country)}` : 'Gym') },
+          { key: 'days', header: 'Days done', cell: (r) => <span className="tabular-nums">{r.days_done} / 66{r.finished_at ? ' · finished' : ''}</span> },
+          { key: 'last', header: 'Last day ticked', cell: (r) => (r.last_done_at ? <span className="whitespace-nowrap">{fmtDateTime(r.last_done_at)}</span> : '—') },
+        ]}
+        card={(r) => (
+          <div className="flex flex-col gap-0.5">
+            <Link to={`/clients/${r.member_id}`} className="font-semibold">{r.name}</Link>
+            <span className="text-[13px] text-muted">{r.days_done} / 66 days{r.finished_at ? ' · finished' : ''} · {r.app_only ? countryName(r.country) : 'Gym'}</span>
+          </div>
+        )} />
     </section>
   )
 }

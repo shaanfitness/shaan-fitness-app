@@ -20,6 +20,7 @@ import { useStudio } from '../../db/studio'
 import { useTheme } from '../../theme'
 import type { Batch, SubscriptionOverview } from '../../db/types'
 import { HomeExtras } from './AppPages'
+import { ChallengeCard } from '../../components/ChallengeCard'
 import { TodayRings } from './TodayRings'
 import { NotificationBell } from './Notifications'
 
@@ -91,6 +92,7 @@ export default function MemberHome() {
       <SessionCard />
       {c && <TimeCard />}
       <div className="px-5 pt-3"><Suspense fallback={null}><TodayCard /></Suspense></div>
+      {!tier.data?.app_only && !tier.isLoading && <div className="px-5 pt-3"><ChallengeCard /></div>}
       <HomeExtras paid={!!c} pt={pt} appOnly={!!tier.data?.app_only} />
       {!c && !tier.data?.app_only && !tier.isLoading && <Welcome memberId={me.memberId!} />}
       <Sheet open={qr} onClose={() => setQr(false)} title={t('member.checkIn')}>{qr && <CheckInSheet onDone={() => setQr(false)} />}</Sheet>
@@ -397,6 +399,7 @@ function AppWelcome() {
   const premium = tier.data?.tier === 'premium' || tier.data?.tier === 'coaching'
   return (
     <section className="flex flex-col gap-3 px-5 pt-4" aria-labelledby="wa-h" data-app-welcome>
+      <ChallengeCard />
       <div className="card flex flex-col gap-3 p-5">
         <h2 id="wa-h" className="m-0 text-[18px] font-bold">{t('wa.homeTitle')}</h2>
         <p className="m-0 text-[14px] text-ink-soft">{t('wa.homeSub')}</p>

@@ -1,6 +1,6 @@
 """The app worldwide (part 59) against the local test stack (fresh stack): someone in Dubai opens /workouts, sees App
-Premium in US dollars, makes a free account in one step and lands in the app (health check first), sees their free
-workouts and Premium at their price, and buys a year in dollars (Razorpay's stand-in). The owner changes the tiers and
+Premium in UAE dirhams, makes a free account in one step and lands in the app (health check first), sees their free
+workouts and Premium at their price, and buys a year in dirhams (Razorpay's stand-in). The owner changes the tiers and
 sees app members by country. Also India (rupees, gym plans link) and Telugu.
 Usage: python3 scripts/e2e-worldwide.py <base-url> <out-dir>"""
 import json
@@ -56,10 +56,10 @@ with sync_playwright() as p:
     browser = p.chromium.launch()
     page = new_page(browser, {"width": 390, "height": 844}, "AE")
 
-    # The sign-up page from Dubai: Premium in US dollars.
+    # The sign-up page from Dubai: Premium in dirhams (part 60: a price per country).
     page.goto(BASE + "/workouts")
     expect(page.get_by_role("heading", name="Train with Shaan Fitness, anywhere")).to_be_visible(timeout=15000)
-    expect(page.locator("[data-wa-price]")).to_have_text("$9.99 a month or $59.99 a year")
+    expect(page.locator("[data-wa-price]")).to_have_text("AED 19.99 a month or AED 149 a year")
     expect(page.locator("[data-wa-country]")).to_contain_text("Prices for United Arab Emirates")
     shot(page, "join-dubai")
     form = page.locator("[data-wa-form]")
@@ -83,28 +83,28 @@ with sync_playwright() as p:
     page.goto(BASE + "/app")
     welcome = page.locator("[data-app-welcome]")
     expect(welcome).to_contain_text("Your free workouts")
-    expect(page.locator("[data-app-premium-card]")).to_contain_text("Go Premium from $9.99 a month")
+    expect(page.locator("[data-app-premium-card]")).to_contain_text("Go Premium from AED 19.99 a month")
     expect(page.get_by_role("button", name="Book a free trial")).to_have_count(0)
     expect(page.locator("nav.fixed .tab-scan")).to_have_count(0)          # no gym door to scan
     expect(page.get_by_text("Browse Plans")).to_have_count(0)            # no gym-only shortcuts
     assert page.locator("[data-app-welcome]").bounding_box()["y"] < 844, "the free workouts are on the first screen"
     shot(page, "home-app-member")
 
-    # Premium in dollars; coaching points to chat; a year bought through Razorpay in USD.
+    # Premium in dirhams; coaching points to chat; a year bought through Razorpay in AED.
     page.locator("[data-app-premium-card]").click()
     page.wait_for_url("**/app/upgrade")
     terms = page.locator("[data-premium-terms]")
-    expect(terms.locator("[data-premium-term='1m']")).to_contain_text("$9.99")
-    expect(terms.locator("[data-premium-term='12m']")).to_contain_text("$59.99")
+    expect(terms.locator("[data-premium-term='1m']")).to_contain_text("AED 19.99")
+    expect(terms.locator("[data-premium-term='12m']")).to_contain_text("AED 149")
     expect(terms.locator("[data-premium-term='3m']")).to_have_count(0)
     expect(page.locator("[data-want='coaching-chat']")).to_have_attribute("href", "/app/chat")
-    shot(page, "premium-dollars")
+    shot(page, "premium-dirhams")
     page.locator("[data-buy-premium='12m']").click()
     expect(page.locator("[data-premium-until]")).to_be_visible(timeout=15000)
     last = page.evaluate("window.__rzpLast")
-    assert last["currency"] == "USD" and last["amount"] == 5999, last
+    assert last["currency"] == "AED" and last["amount"] == 14900, last
     paid = sql("select currency || ' ' || amount || ' ' || status || ' ' || country from app_premium where member_id = (select id from members where email = 'arjun.dubai@example.com') and status = 'paid'")
-    assert paid == "USD 59.99 paid AE", paid
+    assert paid == "AED 149.00 paid AE", paid
     shot(page, "premium-paid")
 
     # India: rupees, and the gym's plans one tap away.
@@ -124,7 +124,7 @@ with sync_playwright() as p:
     te.evaluate("localStorage.setItem('sf.lang', 'te')")
     te.goto(BASE + "/workouts")
     expect(te.get_by_role("heading", name="ఎక్కడ ఉన్నా షాన్ ఫిట్‌నెస్‌తో ట్రైన్ అవ్వండి")).to_be_visible(timeout=15000)
-    expect(te.locator("[data-wa-price]")).to_contain_text("నెలకు $9.99")
+    expect(te.locator("[data-wa-price]")).to_contain_text("నెలకు $5.99")
     shot(te, "join-telugu")
 
     # The owner: app members by country, and a Gulf tier in dirhams.
@@ -138,7 +138,7 @@ with sync_playwright() as p:
     expect(owner.locator("[data-app-members]")).to_have_text("1", timeout=15000)
     expect(owner.locator("[data-app-countries]")).to_contain_text("United Arab Emirates · 1")
     ws = owner.locator("[data-worldwide-settings]")
-    expect(ws.locator("[data-tier-row]")).to_have_count(3)
+    expect(ws.locator("[data-tier-row]")).to_have_count(13)
     ws.get_by_role("button", name="Add a tier").click()
     new = ws.locator("[data-tier-row]").last
     new.get_by_label("Tier name").fill("Gulf")
@@ -148,12 +148,13 @@ with sync_playwright() as p:
     new.get_by_label("Countries in Gulf").fill("AE, SA, QA")
     ws.locator("[data-worldwide-save]").click()
     expect(owner.get_by_text("AE is in two tiers")).to_be_visible()
-    high = ws.locator("[data-tier-row='high']")
-    box = high.get_by_label("Countries in High-income countries")
-    box.fill(box.input_value().replace("AE, ", "").replace("SA, ", "").replace("QA, ", ""))
+    new.get_by_role("button", name="Remove Gulf").click()
+    ae = ws.locator("[data-tier-row='ae']")
+    ae.get_by_label("Monthly price").fill("29")
+    ae.get_by_label("Yearly price").fill("199")
     ws.locator("[data-worldwide-save]").click()
     expect(owner.get_by_text("Worldwide prices saved")).to_be_visible()
-    expect(owner.locator("[data-premium-admin]")).to_contain_text("$59.99")
+    expect(owner.locator("[data-premium-admin]")).to_contain_text("AED 149")
     shot(owner, "owner-worldwide")
     browser.close()
 
