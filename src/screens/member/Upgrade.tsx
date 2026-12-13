@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../../auth'
 import { requestCallback } from '../../db/site'
@@ -7,7 +8,7 @@ import { failKind, payWithRazorpay } from '../../db/booking'
 import { premiumConfirm, premiumStart, useAppTier, useHealthCheck, type CoachingProgram, type PremiumTerm } from '../../db/healthCheck'
 import { recommend, TIER_RANK, type Tier } from '../../lib/health'
 import { fmtDay } from '../../lib/dates'
-import { money } from '../../lib/format'
+import { money, moneyIn } from '../../lib/format'
 import { shareLink } from '../../components/BookingLinks'
 import { Notice } from '../../components/controls'
 import { Icon, Loading } from '../../components/ui'
@@ -42,6 +43,7 @@ export default function UpgradePage() {
   const buy = useMutation({
     mutationFn: async (term: PremiumTerm) => {
       const p = await premiumStart(term.code)
+      if (p.mode === 'unavailable') throw new Error(p.message)
       let failed: string | null = null
       // A bank that stops the payment gets a calm explanation, not its raw message (part 53).
       const paid = await payWithRazorpay({ ...p, hold_until: '' }, { color: '#C9A227', onFail: (m, e) => { failed = failKind(e) === 'bank' ? t('prem.bankStopped') : m } })
@@ -58,6 +60,8 @@ export default function UpgradePage() {
   if (tier.isLoading || hc.isLoading) return <MemberPage title={t('up.title')}><Loading /></MemberPage>
   const d = tier.data
   const now = d?.tier ?? 'basic'
+  const cur = d?.premium.currency ?? 'INR'
+  const appOnly = !!d?.app_only
   const rec = recommend(hc.data?.risk ?? null)
   const busy = ask.isPending || buy.isPending
   return (
@@ -80,7 +84,8 @@ export default function UpgradePage() {
               <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
                 {FEATURES[k].map((f) => <li key={f} className="flex items-start gap-2 text-[14px]"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-gold" />{t(`up.f.${f}`)}</li>)}
               </ul>
-              {k === 'coaching' && (d?.coaching.length
+              {k === 'coaching' && appOnly && higher && <Link to="/app/chat" className="btn btn-sm self-start no-underline" data-want="coaching-chat"><Icon name="chat" size={16} />{t('wa.coachChat')}</Link>}
+              {k === 'coaching' && !appOnly && (d?.coaching.length
                 ? <div className="flex flex-col gap-3" data-coaching-plans>{d.coaching.map((p) => <CoachingPlan key={p.code} p={p} busy={busy} onAsk={(x) => ask.mutate(x)} />)}</div>
                 : higher && <button type="button" className="btn btn-sm self-start" disabled={busy} onClick={() => ask.mutate(t('up.tier.coaching'))} data-want="coaching">{t('up.askDesk')}</button>)}
               {k === 'premium' && (now === 'premium' || higher) && (
@@ -89,7 +94,7 @@ export default function UpgradePage() {
                       {d.premium.terms.map((x) => (
                         <li key={x.code} className="flex items-center justify-between gap-3 rounded-xl border border-line px-3 py-2.5" data-premium-term={x.code}>
                           <span className="min-w-0"><span className="block text-[14px] font-semibold">{x.label}</span>
-                            <span className="text-[12px] tabular-nums text-muted">{money(Number(x.price))} · {t('prem.perDay', { amount: money(Math.round((Number(x.price) / x.days) * 10) / 10) })}</span></span>
+                            <span className="text-[12px] tabular-nums text-muted">{moneyIn(Number(x.price), cur)} · {t('prem.perDay', { amount: moneyIn(Math.round((Number(x.price) / x.days) * 100) / 100, cur) })}</span></span>
                           {d.premium.pay
                             ? <button type="button" className="btn-gold btn-sm shrink-0" disabled={busy} onClick={() => { setMsg(null); buy.mutate(x) }} data-buy-premium={x.code}>
                                 {now === 'premium' ? t('prem.extend') : t('prem.buy')}</button>

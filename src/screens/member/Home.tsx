@@ -10,7 +10,8 @@ import { fmtClock, fmtDay, fmtTime, studioToday } from '../../lib/dates'
 import { myTimes, mySession } from '../../db/access'
 import { TimesPanel } from './Times'
 import { CheckInSheet } from '../../components/CheckInSheet'
-import { initials, isoWeekday, money } from '../../lib/format'
+import { initials, isoWeekday, money, moneyIn } from '../../lib/format'
+import { useAppTier } from '../../db/healthCheck'
 import { BrandMark, Icon, Loading, Sheet } from '../../components/ui'
 import { Notice } from '../../components/controls'
 import { SalePlans } from './Plans'
@@ -62,6 +63,7 @@ export default function MemberHome() {
   const { data: d, error } = useHomeData()
   const { data: studio } = useStudio()
   const [qr, setQr] = useState(false)
+  const tier = useAppTier()
   if (error) return <div className="p-8 text-red">{(error as Error).message}</div>
   if (!d) return <Loading />
   const c = d.subscriptions.find((s) => s.state === 'active' || s.state === 'frozen') ?? d.subscriptions[0]
@@ -81,6 +83,7 @@ export default function MemberHome() {
         </div>
       </header>
       {look === 'club' ? <ClubHome {...props} /> : look === 'clinic' ? <ClinicHome {...props} /> : <NoirHome {...props} />}
+      {!c && tier.data?.app_only && <AppWelcome />}
       {c && <TodayRings />}
       {c && (studio?.settings.app as Record<string, unknown> | undefined)?.live_gym_traffic !== false && (
         <div className="px-5 pt-3"><Link to="/app/traffic" className="block text-ink no-underline"><Suspense fallback={null}><TrafficCard compact /></Suspense></Link></div>
@@ -88,8 +91,8 @@ export default function MemberHome() {
       <SessionCard />
       {c && <TimeCard />}
       <div className="px-5 pt-3"><Suspense fallback={null}><TodayCard /></Suspense></div>
-      <HomeExtras paid={!!c} pt={pt} />
-      {!c && <Welcome memberId={me.memberId!} />}
+      <HomeExtras paid={!!c} pt={pt} appOnly={!!tier.data?.app_only} />
+      {!c && !tier.data?.app_only && !tier.isLoading && <Welcome memberId={me.memberId!} />}
       <Sheet open={qr} onClose={() => setQr(false)} title={t('member.checkIn')}>{qr && <CheckInSheet onDone={() => setQr(false)} />}</Sheet>
     </div>
   )
@@ -385,6 +388,38 @@ function TimeCard() {
 
 // Someone without a current plan (new from the website, or a past member): ask for a trial or a
 // call, pick a plan, or reach the studio. Each request lands as a follow-up for the front desk.
+/** An app member (signed up from anywhere, no gym plan): their free workouts, and App Premium at their price. */
+function AppWelcome() {
+  const { t } = useTranslation()
+  const tier = useAppTier()
+  const p = tier.data?.premium
+  const month = p?.terms.find((x) => x.code === '1m') ?? p?.terms[0]
+  const premium = tier.data?.tier === 'premium' || tier.data?.tier === 'coaching'
+  return (
+    <section className="flex flex-col gap-3 px-5 pt-4" aria-labelledby="wa-h" data-app-welcome>
+      <div className="card flex flex-col gap-3 p-5">
+        <h2 id="wa-h" className="m-0 text-[18px] font-bold">{t('wa.homeTitle')}</h2>
+        <p className="m-0 text-[14px] text-ink-soft">{t('wa.homeSub')}</p>
+        <div className="grid gap-2 sm:grid-cols-3">
+          <Link to="/app/train" className="btn-gold no-underline"><Icon name="bolt" size={17} />{t('wa.trainNow')}</Link>
+          <Link to="/app/plan" className="btn no-underline"><Icon name="dumbbell" size={17} />{t('wa.myPlan')}</Link>
+          <Link to="/app/library" className="btn no-underline"><Icon name="list" size={17} />{t('wa.library')}</Link>
+        </div>
+      </div>
+      {!premium && p?.enabled && month && (
+        <Link to="/app/upgrade" className="card flex items-center gap-4 border-accent-line p-5 text-ink no-underline" data-app-premium-card>
+          <span className="flex h-12 w-12 flex-none items-center justify-center rounded-2xl bg-accent-tint text-gold" aria-hidden="true"><Icon name="sparkle" size={22} /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[16px] font-bold">{t('wa.homePremium', { price: moneyIn(month.price, p.currency) })}</span>
+            <span className="block text-[13px] text-muted">{t('wa.homePremiumSub')}</span>
+          </span>
+          <Icon name="chevronRight" size={18} className="text-faint" />
+        </Link>
+      )}
+    </section>
+  )
+}
+
 function Welcome({ memberId }: { memberId: string }) {
   const { t } = useTranslation()
   const { data: site } = useSite()

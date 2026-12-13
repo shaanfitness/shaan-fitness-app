@@ -33,6 +33,14 @@ export function setCurrency(code: string | null | undefined) {
   } catch { /* unknown code: keep rupees */ }
 }
 export const money = (n: number) => fmt.format(Math.round(n))
+/** An amount in a given currency (App Premium abroad): $9.99, AED 29, ₹499. Rupees use the usual rupee format. */
+export function moneyIn(n: number, currency: string | null | undefined) {
+  const c = (currency ?? 'INR').toUpperCase()
+  if (c === 'INR') return moneyExact(n)
+  try {
+    return new Intl.NumberFormat('en', { style: 'currency', currency: c, currencyDisplay: 'narrowSymbol', minimumFractionDigits: Number(n) % 1 ? 2 : 0, maximumFractionDigits: 2 }).format(Number(n))
+  } catch { return `${c} ${Number(n).toFixed(2)}` }
+}
 /** An amount with its paise when it has any (store prices and tax): ₹305.08, ₹2,870. */
 export const moneyExact = (n: number) => fmtPaise.format(Math.round(Number(n) * 100) / 100)
 

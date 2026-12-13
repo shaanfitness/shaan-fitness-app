@@ -44,7 +44,7 @@ import Website from './site/Website'
 import { NotFoundPage, SITE_ROUTES, SitePage } from './site/pages'
 import Privacy from './site/Privacy'
 import { Delivery, Refunds, Terms } from './site/Policies'
-import { ForgotPassword, Join, Login, ResetPassword, SetPasswordLink } from './site/Auth'
+import { ForgotPassword, Join, Login, ResetPassword, SetPasswordLink, WorkoutsJoin } from './site/Auth'
 import WebsiteSettings from './screens/staff/WebsiteSettings'
 import { BiometricManager, CenterEdit, CenterList, CenterView, CurrencySetting, EmailManager, InvoiceSettings, OtpManager } from './screens/staff/Center'
 import { AppPermissions, CenterSettings, MeasurementSettings } from './screens/staff/CenterSettings'
@@ -425,6 +425,7 @@ export default function App() {
       <Route element={<Gate />}>
         <Route path="/login" element={<SignedOutOnly><Login /></SignedOutOnly>} />
         <Route path="/join" element={<SignedOutOnly><Join /></SignedOutOnly>} />
+        <Route path="/workouts" element={<SignedOutOnly><WorkoutsJoin /></SignedOutOnly>} />
         <Route path="/forgot-password" element={<SignedOutOnly><ForgotPassword /></SignedOutOnly>} />
         <Route path="/print/invoice/:id" element={<Only roles={[...DESK, 'member']}><Print kind="invoice" /></Only>} />
         <Route path="/print/receipt/:id" element={<Only roles={[...DESK, 'member']}><Print kind="receipt" /></Only>} />

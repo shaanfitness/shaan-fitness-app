@@ -53,7 +53,7 @@ export interface SlotAvailability {
 export interface Availability { start: string; end: string; window: NonNullable<BookingProgram['window']>; founding: Founding; slots: SlotAvailability[] }
 
 export interface PayPayload {
-  mode: 'pay'; token: string; key: string; order_id: string; amount: number; currency: 'INR'; name: string; description: string
+  mode: 'pay'; token: string; key: string; order_id: string; amount: number; currency: string; name: string; description: string
   prefill: { name: string; email: string; contact: string }; hold_until: string
 }
 export type StartResult = PayPayload | { mode: 'request'; token: string | null }

@@ -10,6 +10,7 @@ import { useMe } from '../auth'
 import { Avatar, BrandMark, Icon, Loading, Sheet } from './ui'
 import { NotificationBell } from '../screens/member/Notifications'
 import { useChatUnread } from '../db/chat'
+import { useAppTier } from '../db/healthCheck'
 
 // The member app (/app): phone-first with tabs along the bottom; on a computer the same
 // tabs sit in a top bar and the pages stay in a comfortable reading width.
@@ -31,6 +32,8 @@ export function MemberShell() {
   const { t } = useTranslation()
   const [scan, setScan] = useState(false)
   const unread = useChatUnread(me.studioId)
+  // App members (signed up from anywhere) have no gym door to scan.
+  const gym = !useAppTier().data?.app_only
   // Inside a conversation the tab bar steps aside for the message box (as in any messaging app).
   const inChat = /^\/app\/chat\/.+/.test(pathname)
   const badge = (to: string) => (to === '/app/chat' && unread > 0
@@ -62,7 +65,7 @@ export function MemberShell() {
             ))}
           </nav>
           <div className="flex items-center gap-4">
-            <button type="button" className="btn btn-sm" onClick={() => setScan(true)} aria-label={t('nav.scanLabel')}><Icon name="qr" size={16} />{t('nav.scan')}</button>
+            {gym && <button type="button" className="btn btn-sm" onClick={() => setScan(true)} aria-label={t('nav.scanLabel')}><Icon name="qr" size={16} />{t('nav.scan')}</button>}
             <NotificationBell />
             <Link to="/" className="text-[13px] font-semibold text-muted no-underline hover:text-ink">{t('app.website')}</Link>
             <Link to="/app/profile" aria-label={t('nav.profile')} className="no-underline"><Avatar name={me.name} size={36} gold /></Link>
@@ -72,10 +75,10 @@ export function MemberShell() {
       <main className={`mx-auto max-w-[1100px] ${inChat ? '' : 'pb-28 lg:pb-14'}`}>
         <Outlet />
       </main>
-      {!inChat && <nav aria-label="App" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-line bg-nav/95 px-1 pt-2 pb-[calc(10px+env(safe-area-inset-bottom))] backdrop-blur lg:hidden">
+      {!inChat && <nav aria-label="App" className={`fixed inset-x-0 bottom-0 z-40 grid ${gym ? 'grid-cols-6' : 'grid-cols-5'} border-t border-line bg-nav/95 px-1 pt-2 pb-[calc(10px+env(safe-area-inset-bottom))] backdrop-blur lg:hidden`}>
         {items.map((it, i) => (
           <span key={it.to} className="contents">
-            {i === 2 && (
+            {i === 2 && gym && (
               <button type="button" className="tab tab-scan" onClick={() => setScan(true)} aria-label={t('nav.scanLabel')} aria-haspopup="dialog">
                 <span className="tab-scan-disc"><Icon name="qr" size={24} stroke={2} /></span><span className="tab-label">{t('nav.scan')}</span>
               </button>

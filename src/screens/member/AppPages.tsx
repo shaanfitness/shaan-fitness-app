@@ -40,7 +40,10 @@ function Page({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** Action items, quick action items and banners on the member home. */
-export function HomeExtras({ paid, pt }: { paid: boolean; pt: boolean }) {
+// Shortcuts that only mean something at the gym, hidden for app members (signed up from anywhere, part 59).
+const GYM_ONLY = new Set(['SUBSCRIPTIONS', 'FREE_TRIAL', 'MY_SUBSCRIPTIONS', 'PT_TAB', 'TOTAL_CHECKINS', 'TRAFFIC', 'BROWSE_CLASSES', 'OWN_PROGRAM_LIST', 'APPOINTMENTS', 'FITNESS_RULES', 'FITNESS_NOTICES'])
+
+export function HomeExtras({ paid, pt, appOnly = false }: { paid: boolean; pt: boolean; appOnly?: boolean }) {
   const me = useMe()
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -95,8 +98,9 @@ export function HomeExtras({ paid, pt }: { paid: boolean; pt: boolean }) {
     }
   }
   const live = (a: { link: string | null; link_id?: string | null }) => !!a.link && LIVE_LINKS.has(a.link) && (!['EXTERNAL_WEB', 'WEB'].includes(a.link) || /^https:\/\//.test(a.link_id ?? ''))
-  const acts = (items.data ?? []).filter((a) => a.kind === 'action' && live(a) && visible(a.show_to, paid, pt))
-  const quick = (items.data ?? []).filter((a) => a.kind === 'quick' && live(a) && visible(a.show_to, paid, pt))
+  const gymOk = (a: Action) => !appOnly || !GYM_ONLY.has(a.link ?? '')
+  const acts = (items.data ?? []).filter((a) => a.kind === 'action' && live(a) && visible(a.show_to, paid, pt) && gymOk(a))
+  const quick = (items.data ?? []).filter((a) => a.kind === 'quick' && live(a) && visible(a.show_to, paid, pt) && gymOk(a))
   const top = (banners.data ?? []).filter((b) => visible(b.show_to, paid, pt) && (b.categories.includes('Top Sponsored') || b.categories.includes('Sponsored') || !b.categories.length))
   if (!acts.length && !quick.length && !top.length) return null
   return (

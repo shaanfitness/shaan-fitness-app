@@ -4,7 +4,8 @@ import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { olderDb, supabase } from '../lib/supabase'
 import { digitsOnly, prettyPhone, telLink, useSite, whatsappLink } from '../db/site'
-import { money } from '../lib/format'
+import { money, moneyIn } from '../lib/format'
+import { appOffer, appSignup, countryName, detectCountry } from '../db/worldwide'
 import { Field, Notice, Select, TextInput } from '../components/controls'
 import { Icon } from '../components/ui'
 import { LangToggle, Wordmark, useSiteLook } from './chrome'
@@ -125,7 +126,7 @@ export function Login() {
         <button type="submit" className="btn-gold min-h-[54px] text-[15px]" disabled={busy}>{busy ? t('auth.signingIn') : t('auth.signIn')}</button>
       </form>
       <p className="m-0 border-t border-line pt-5 text-[14px] text-muted">
-        {t('auth.newHere')} <Link to="/join" className="font-semibold">{t('auth.createAccount')}</Link>
+        {t('auth.newHere')} <Link to="/workouts" className="font-semibold">{t('auth.createAccount')}</Link>
       </p>
     </AuthFrame>
   )
@@ -431,6 +432,97 @@ export function SetPasswordLink() {
         {error && <Notice tone="error">{error}</Notice>}
         <button type="submit" className="btn-gold min-h-[54px] text-[15px]" disabled={busy}>{busy ? t('auth.saving') : t('auth.linkSave')}</button>
       </form>
+    </AuthFrame>
+  )
+}
+
+// The app for anyone, anywhere (part 59): free workouts, App Premium at the price for where they live, and a free
+// account in one step (an email and a password; nothing to confirm). Signed in at once, the app opens.
+export function WorkoutsJoin() {
+  const { t, i18n } = useTranslation()
+  const navigate = useNavigate()
+  const [country, setCountry] = useState<string | null | undefined>(undefined)
+  useEffect(() => { void detectCountry().then(setCountry) }, [])
+  const offer = useQuery({ queryKey: ['app-offer', country], queryFn: () => appOffer(country ?? null), enabled: country !== undefined, staleTime: 300_000 })
+  const [f, setF] = useState({ first: '', last: '', email: '', password: '' })
+  const [consent, setConsent] = useState(false)
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }))
+  const o = offer.data?.offer
+  const month = o?.terms.find((x) => x.code === '1m') ?? o?.terms[0]
+  const year = o?.terms.find((x) => x.days >= 360)
+
+  const submit = async () => {
+    setError(null)
+    const e: Record<string, string> = {}
+    if (!f.first.trim()) e.first = t('auth.errName')
+    if (!EMAIL_RE.test(f.email.trim())) e.email = t('auth.errEmail')
+    if (f.password.length < 8) e.password = t('auth.errPwd')
+    if (!consent) e.consent = t('wa.errAgree')
+    setErrors(e)
+    if (Object.keys(e).length) return
+    setBusy(true)
+    try {
+      const r = await appSignup({ first_name: f.first.trim(), last_name: f.last.trim(), email: f.email.trim(), password: f.password, country: country ?? null })
+      const { error: err } = await supabase.auth.signInWithPassword({ email: r.email, password: f.password })
+      if (err) throw new Error(authError(err.message, t))
+      navigate('/app', { replace: true })
+    } catch (x) { setError((x as Error).message) } finally { setBusy(false) }
+  }
+
+  if (offer.data && !offer.data.open) {
+    return <AuthFrame title={t('wa.title')}><Notice>{t('wa.closed')}</Notice><Link to="/login" className="text-[14px] font-semibold no-underline">{t('wa.have')} {t('wa.signIn')}</Link></AuthFrame>
+  }
+  return (
+    <AuthFrame title={t('wa.title')} sub={t('wa.sub')}>
+      <div className="grid gap-3 sm:grid-cols-2" data-wa-offer>
+        <section className="card flex flex-col gap-2 p-4">
+          <h2 className="m-0 text-[16px] font-bold">{t('wa.freeTitle')}</h2>
+          <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-[13px] text-ink-soft">
+            {(['free1', 'free2', 'free3', 'free4'] as const).map((k) => <li key={k} className="flex gap-2"><Icon name="check" size={15} className="mt-0.5 flex-none text-gold" />{t(`wa.${k}`)}</li>)}
+          </ul>
+        </section>
+        <section className="card flex flex-col gap-2 border-accent-line p-4" data-wa-premium>
+          <h2 className="m-0 text-[16px] font-bold">{t('wa.premTitle')}</h2>
+          {month ? (
+            <p className="m-0 text-[15px] font-bold text-gold" data-wa-price>
+              {year ? t('wa.premPrice', { month: moneyIn(month.price, o!.currency), year: moneyIn(year.price, o!.currency) }) : t('wa.premMonth', { month: moneyIn(month.price, o!.currency) })}
+            </p>
+          ) : <span className="skeleton h-4 w-3/4 rounded" aria-hidden="true" />}
+          <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-[13px] text-ink-soft">
+            {(['prem1', 'prem2', 'prem3', 'prem4'] as const).map((k) => <li key={k} className="flex gap-2"><Icon name="check" size={15} className="mt-0.5 flex-none text-gold" />{t(`wa.${k}`)}</li>)}
+          </ul>
+        </section>
+      </div>
+      {o && (
+        <p className="m-0 text-[12px] text-muted" data-wa-country={o.country}>
+          {t('wa.pricesFor', { country: countryName(o.country, i18n.language === 'te' ? 'te' : 'en') })} · {t('wa.elsewhere')}
+          {o.country === 'IN' && <> · <Link to="/book" className="font-semibold">{t('wa.gymLink')}</Link></>}
+        </p>
+      )}
+      <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void submit() }} noValidate data-wa-form>
+        <h2 className="m-0 text-[18px] font-bold">{t('wa.formTitle')}</h2>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={t('auth.first')} id="wfirst" required error={errors.first}><TextInput id="wfirst" autoComplete="given-name" value={f.first} onChange={set('first')} /></Field>
+          <Field label={t('auth.last')} id="wlast"><TextInput id="wlast" autoComplete="family-name" value={f.last} onChange={set('last')} /></Field>
+        </div>
+        <Field label={t('auth.email')} id="wemail" required error={errors.email}><TextInput id="wemail" type="email" inputMode="email" autoComplete="email" value={f.email} onChange={set('email')} /></Field>
+        <Field label={t('auth.password')} id="wpass" required error={errors.password} hint={t('auth.pwdHint')}>
+          <Password id="wpass" autoComplete="new-password" value={f.password} onChange={set('password')} />
+        </Field>
+        <div className="flex flex-col gap-1">
+          <label htmlFor="wconsent" className="flex cursor-pointer items-start gap-3 text-[14px] leading-normal text-ink-soft">
+            <input id="wconsent" type="checkbox" className="check mt-0.5" checked={consent} onChange={(e) => setConsent(e.target.checked)} aria-invalid={!!errors.consent} />
+            <span>{t('auth.consentA')} <Link to="/privacy" target="_blank" rel="noreferrer" className="underline underline-offset-2">{t('auth.consentLink')}</Link> {t('auth.consentB')}</span>
+          </label>
+          {errors.consent && <span className="pl-8 text-[12px] text-red" role="alert">{errors.consent}</span>}
+        </div>
+        {error && <Notice tone="error">{error}</Notice>}
+        <button type="submit" className="btn-gold min-h-[52px] w-full text-[15px]" disabled={busy} data-wa-create>{busy ? t('wa.creating') : t('wa.create')}</button>
+      </form>
+      <Link to="/login" className="text-[14px] font-semibold no-underline">{t('wa.have')} {t('wa.signIn')}</Link>
     </AuthFrame>
   )
 }
