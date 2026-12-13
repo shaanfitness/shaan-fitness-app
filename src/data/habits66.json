@@ -60,10 +60,10 @@
   "te": "లిఫ్ట్ కాదు, మెట్లు"
  },
  {
-  "code": "sun_salute",
+  "code": "bodyweight15",
   "area": "training",
-  "en": "12 sun salutations",
-  "te": "12 సూర్య నమస్కారాలు"
+  "en": "15 min bodyweight workout",
+  "te": "15 నిమిషాల బాడీవెయిట్ వర్కౌట్"
  },
  {
   "code": "new_sport",
@@ -212,8 +212,8 @@
  {
   "code": "breathwork",
   "area": "mindset",
-  "en": "Breathwork or pranayama",
-  "te": "బ్రీత్‌వర్క్ లేదా ప్రాణాయామం"
+  "en": "Breathing exercises",
+  "te": "శ్వాస వ్యాయామాలు"
  },
  {
   "code": "read10",

@@ -196,7 +196,7 @@ const PROGRAMS: Partial<Record<GoalCode, Day[]>> = {
   mobility: [
     () => [{ name: 'Hips and legs · 2 rounds', rounds: 2, slots: STRETCH_HIPS.map((id) => S([id], { secs: 45, rest: 10 })) }],
     () => [{ name: 'Spine and shoulders · 2 rounds', rounds: 2, slots: [...STRETCH_UPPER, 'arm-circles'].map((id) => S([id], { secs: 45, rest: 10 })) }],
-    () => [{ name: 'Flow · 3 rounds', rounds: 3, slots: ['sun-salutation', 'worlds-greatest-stretch', 'downward-dog', 'warrior-one', 'warrior-two', 'tree-pose', 'bridge-pose', 'childs-pose'].map((id) => S([id], { secs: 40, rest: 10 })) },
+    () => [{ name: 'Flow · 3 rounds', rounds: 3, slots: ['worlds-greatest-stretch', 'downward-dog', 'warrior-one', 'warrior-two', 'tree-pose', 'bridge-pose', 'childs-pose'].map((id) => S([id], { secs: 40, rest: 10 })) },
       { name: 'Release', slots: [S(['foam-roll-quads', 'quad-stretch'], { sets: 1, secs: 60, rest: 0 }), S(['foam-roll-back', 'cat-cow'], { sets: 1, secs: 60, rest: 0 })] }],
   ],
   core: [

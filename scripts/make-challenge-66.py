@@ -1,6 +1,7 @@
 """Writes the 66 Days Challenge's content (parts 60–61):
-* supabase/migrations/20261213000076_challenge_content.sql: the hybrid plan day by day (kept in the database and sent
-  only to members with App Premium) and the habit catalogue the database checks picks against;
+* supabase/migrations/20261213000077_habits_and_plan.sql (part 62; part 61's 20261213000076_challenge_content.sql stays
+  as it was): the hybrid plan day by day (kept in the database and sent only to members with App Premium) and the habit
+  catalogue the database checks picks against;
 * src/data/habits66.json: the habit catalogue with its names in English and Telugu, for the app.
 The sessions are the 66 days Sabir supplied (13 Dec 2026), day by day: the weekly pattern is push, squat, mobility,
 Olympic lifting, legs, WOD, mobility. The app adds, without changing the sessions: links to the exercise library, the kg
@@ -12,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 LIB = {e["id"] for e in json.loads((ROOT / "src/data/exercises.json").read_text())}
-OUT = ROOT / "supabase/migrations/20261213000076_challenge_content.sql"
+OUT = ROOT / "supabase/migrations/20261213000077_habits_and_plan.sql"
 HABITS_OUT = ROOT / "src/data/habits66.json"
 
 # Items ------------------------------------------------------------------------------------------------------------------
@@ -557,7 +558,7 @@ HABITS = [
     ("training", "stretch", "Daily stretching", "రోజూ స్ట్రెచింగ్"),
     ("training", "workout", "Daily workout", "రోజూ వర్కౌట్"),
     ("training", "stairs", "Take the stairs", "లిఫ్ట్ కాదు, మెట్లు"),
-    ("training", "sun_salute", "12 sun salutations", "12 సూర్య నమస్కారాలు"),
+    ("training", "bodyweight15", "15 min bodyweight workout", "15 నిమిషాల బాడీవెయిట్ వర్కౌట్"),
     ("training", "new_sport", "Try a new sport or class", "కొత్త ఆట లేదా క్లాస్ ప్రయత్నించడం"),
     ("health", "water2", "Drink 2 litres of water", "2 లీటర్ల నీళ్లు తాగడం"),
     ("health", "water3", "Drink 3 litres of water", "3 లీటర్ల నీళ్లు తాగడం"),
@@ -582,7 +583,7 @@ HABITS = [
     ("mindset", "gratitude", "Write 3 things I'm grateful for", "కృతజ్ఞతతో ఉన్న 3 విషయాలు రాయడం"),
     ("mindset", "journal", "Journal what went well today", "ఈరోజు బాగా జరిగినది రాయడం"),
     ("mindset", "meditate10", "10 min meditation", "10 నిమిషాల ధ్యానం"),
-    ("mindset", "breathwork", "Breathwork or pranayama", "బ్రీత్‌వర్క్ లేదా ప్రాణాయామం"),
+    ("mindset", "breathwork", "Breathing exercises", "శ్వాస వ్యాయామాలు"),
     ("mindset", "read10", "Read 10 pages", "10 పేజీలు చదవడం"),
     ("mindset", "no_phone_bed", "No phone in the hour before bed", "నిద్రకు ముందు గంట ఫోన్ వద్దు"),
     ("mindset", "social_limit", "No social media after 9 PM", "రాత్రి 9 తర్వాత సోషల్ మీడియా వద్దు"),
@@ -604,9 +605,10 @@ HABITS_OUT.write_text(json.dumps([{"code": c, "area": a, "en": en, "te": te} for
 body = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
 assert "$plan$" not in body
 catalog = json.dumps({c: a for a, c, _, _ in HABITS}, separators=(",", ":"))
-OUT.write_text(f"""-- Part 61's content (written by scripts/make-challenge-66.py; change it there and run it again).
--- * The 66-day hybrid plan, day by day: sent only to members with App Premium (public.challenge_program).
--- * The habits a member can choose for 66 days of habits, by area (training, health, mindset).
+OUT.write_text(f"""-- Part 62: the 66 Days Challenge's content (written by scripts/make-challenge-66.py; change it there and run it again).
+-- * The habits a member can choose, by area (training, health, mindset): no sun salutations, and breathing exercises
+--   without pranayama (owner, 13 Dec 2026).
+-- * The 66-day hybrid plan, day by day, as in part 61: sent only to members with App Premium (public.challenge_program).
 
 create or replace function app.habit_catalog()
 returns jsonb language sql immutable as $cat$ select '{catalog}'::jsonb $cat$;

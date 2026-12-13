@@ -605,9 +605,6 @@ E("chair-pose", "Chair pose", "yoga", "Quadriceps", ["quads", "glutes"], ["shoul
 E("boat-pose", "Boat pose", "yoga", "Abs", ["abs", "hipflexors"], [], [], I, ("stretch", {"kind": "boat"}),
   ["Sit and lean back slightly with a straight back.", "Lift your legs (bent or straight) and reach your arms forward.", "Balance on your sit bones and hold."],
   ["Bent knees make it easier.", "Chest up."], ["Rounding the back.", "Holding the breath."], dose=SECS(30))
-E("sun-salutation", "Sun salutation", "yoga", "Full Body", ["hamstrings", "shoulders", "abs"], ["chest", "lowerback"], [], B, ("stretch", {"kind": "sun"}),
-  ["Stand tall, then reach your arms up.", "Fold forward, then step back to a plank.", "Lower down and lift into cobra.", "Press back to downward dog, step forward, fold, and rise up."],
-  ["One breath for each move.", "Repeat 3 to 5 rounds to warm up."], ["Rushing the breath.", "Sagging in the plank."], dose={"secs": 120})
 E("bridge-pose", "Bridge pose", "yoga", "Glutes", ["glutes"], ["hamstrings", "chest"], [], B, ("bridge",),
   ["Lie on your back, knees bent, feet flat.", "Lift your hips and roll your shoulders underneath you.", "Hold, breathing evenly, then roll down slowly."],
   ["Knees point forward.", "Press through your feet."], ["Knees falling out.", "Turning the head."], dose=SECS(30))
