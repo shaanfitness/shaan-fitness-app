@@ -136,7 +136,11 @@ const en = {
     presale: 'Booking opens on {{date}}. Pick your time now: we note it and call you to confirm your seat.',
     byRequest: 'Times marked “By request” are confirmed by our team: send a request and we call you.',
   },
-  tabs: { label: 'What to book', coaching: 'Coaching plans', dayclub: 'Day Club' },
+  tabs: { label: 'What to book', coaching: 'Coaching plans', dayclub: 'Day Club', club5am: '5AM Club' },
+  five: {
+    kicker: 'Up before sunrise?', sub: '5:00 to 5:45 AM, a trainer on the floor · from {{price}} a month', cta: 'See 5AM Club prices',
+    prices: '{{name}} prices', was: 'Actual price', off: '{{pct}}% off', pick: 'Tap a length to choose it.',
+  },
   pay: {
     title: 'Your details',
     requestTitle: 'Request this time', reserveTitle: 'Reserve your time', send: 'Send request', sending: 'Sending…',
@@ -372,7 +376,11 @@ const te: BookCopy = {
     presale: 'బుకింగ్ {{date}}న మొదలవుతుంది. ఇప్పుడే మీ సమయం ఎంచుకోండి: నోట్ చేసుకుని, సీటు నిర్ధారించడానికి కాల్ చేస్తాం.',
     byRequest: '“అభ్యర్థనపై” అని ఉన్న సమయాలను మా టీమ్ నిర్ధారిస్తుంది: అభ్యర్థన పంపండి, కాల్ చేస్తాం.',
   },
-  tabs: { label: 'ఏది బుక్ చేయాలి', coaching: 'కోచింగ్ ప్లాన్లు', dayclub: 'డే క్లబ్' },
+  tabs: { label: 'ఏది బుక్ చేయాలి', coaching: 'కోచింగ్ ప్లాన్లు', dayclub: 'డే క్లబ్', club5am: '5AM క్లబ్' },
+  five: {
+    kicker: 'సూర్యోదయానికి ముందే లేస్తారా?', sub: 'ఉదయం 5:00 నుండి 5:45 వరకు, ఫ్లోర్‌పై ట్రైనర్ · నెలకు {{price}} నుండి', cta: '5AM క్లబ్ ధరలు చూడండి',
+    prices: '{{name}} ధరలు', was: 'అసలు ధర', off: '{{pct}}% తగ్గింపు', pick: 'ఎంచుకోవడానికి ఒక వ్యవధిని నొక్కండి.',
+  },
   pay: {
     title: 'మీ వివరాలు',
     requestTitle: 'ఈ సమయం అభ్యర్థించండి', reserveTitle: 'మీ సమయం రిజర్వ్ చేయండి', send: 'అభ్యర్థన పంపండి', sending: 'పంపుతోంది…',

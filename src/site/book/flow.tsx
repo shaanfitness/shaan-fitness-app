@@ -22,6 +22,10 @@ import {
   type Answers, type Blocker, type Body, type QuestionKey, type Reason, type Recommendation, type When,
 } from './consult'
 
+/** Programs with their own tab next to coaching: straight to their times. */
+const TAB_PROGRAMS = ['dayclub', 'club5am'] as const
+type TabProgram = typeof TAB_PROGRAMS[number]
+
 // The booking pop-up's contents: one question at a time, the program the answers point to and why, the start times
 // laid out like a ticket counter (live seats in colour, price on every time), then details and Razorpay. Prices appear
 // only once a program is chosen. Answers and choices are kept in the tab, so closing and reopening picks up again.
@@ -125,6 +129,8 @@ export default function BookingFlow({ step, go, close, plan, program: programPar
   }, [step, program?.code])   // eslint-disable-line react-hooks/exhaustive-deps
 
   const qIndex = step.startsWith('q') ? Number(step.slice(1)) : -1
+  // The tab showing: Day Club or the 5AM Club when their times are open, otherwise coaching.
+  const onTab = step === 'times' && program && (TAB_PROGRAMS as readonly string[]).includes(program.code) ? (program.code as TabProgram) : null
   const back = () => {
     if (qIndex > 0) go(`q${qIndex - 1}`)
     else if (step === 'plan') go(`q${QUESTIONS.length - 1}`)
@@ -142,7 +148,7 @@ export default function BookingFlow({ step, go, close, plan, program: programPar
     : step === 'plan' ? <Plan b={b} lang={lang} cat={cat} rec={rec} answers={answers} onChoose={choose} onEdit={() => go('q1')} />
     : step === 'times' && program ? (
       <Showtimes b={b} lang={lang} cat={cat} program={program} choice={choice} setChoice={setChoice} suggested={program.code === rec.pick ? rec.term : null}
-        onChange={() => (answers.goal ? go('plan') : go('q0'))} onNext={() => go('pay')} />
+        onChange={() => (answers.goal ? go('plan') : go('q0'))} onNext={() => go('pay')} onProgram={(c) => { fromTab.current = true; choose(c, null) }} />
     )
     : step === 'pay' && program ? <Pay b={b} lang={lang} cat={cat} program={program} choice={choice} answers={answers} rec={rec} site={site} />
     : <p className="sf-bk-wait">{b.loading}</p>
@@ -160,12 +166,13 @@ export default function BookingFlow({ step, go, close, plan, program: programPar
         </div>
         <button type="button" className="sf-bk-icon" onClick={close} aria-label={b.modal.close}>{Ic.close(20)}</button>
       </header>
-      {cat?.programs.some((p) => p.code === 'dayclub') && (qIndex === 0 || step === 'times') && (
+      {cat && TAB_PROGRAMS.some((c) => cat.programs.some((p) => p.code === c)) && (qIndex === 0 || step === 'times') && (
         <div className="sf-bk-tabs" role="tablist" aria-label={b.tabs.label}>
-          <button type="button" role="tab" aria-selected={program?.code !== 'dayclub' || step !== 'times'}
-            onClick={() => { if (step !== 'q0') go('q0') }}>{b.tabs.coaching}</button>
-          <button type="button" role="tab" aria-selected={step === 'times' && program?.code === 'dayclub'}
-            onClick={() => { if (!(step === 'times' && program?.code === 'dayclub')) { fromTab.current = true; choose('dayclub', null) } }}>{b.tabs.dayclub}</button>
+          <button type="button" role="tab" aria-selected={!onTab} onClick={() => { if (step !== 'q0') go('q0') }}>{b.tabs.coaching}</button>
+          {TAB_PROGRAMS.filter((c) => cat.programs.some((p) => p.code === c)).map((c) => (
+            <button key={c} type="button" role="tab" aria-selected={onTab === c} className={c === 'club5am' ? 'is-5am' : undefined} data-bk-tab={c}
+              onClick={() => { if (onTab !== c) { fromTab.current = true; choose(c, null) } }}>{c === 'club5am' && Ic.sunrise(17)}{b.tabs[c]}</button>
+          ))}
         </div>
       )}
       {qIndex > 0 && <Trail b={b} answers={answers} upTo={qIndex} />}
@@ -406,9 +413,9 @@ const seatTone = (left: number, cap: number) =>
   left <= 0 ? 'sold' : left <= Math.max(1, Math.ceil(cap * 0.2)) ? 'red' : left <= Math.ceil(cap * 0.5) ? 'yellow' : 'green'
 const groupOf = (start: string) => { const h = Number(start.slice(0, 2)); return h < 12 ? 'morning' : h < 16 ? 'afternoon' : h < 19 ? 'evening' : 'night' }
 
-function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, onChange, onNext }: {
+function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, onChange, onNext, onProgram }: {
   b: BookCopy; lang: string; cat: BookingCatalog; program: BookingProgram; choice: Choice; setChoice: (c: Choice) => void
-  suggested: string | null; onChange: () => void; onNext: () => void
+  suggested: string | null; onChange: () => void; onNext: () => void; onProgram: (code: string) => void
 }) {
   const win = program.window!
   const picked = termOf(program, choice.term)
@@ -442,6 +449,19 @@ function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, onChan
   const nextPrice = next ? (catSlot ? slotPrice(catSlot, next) : termFrom(program, cat, next)) : null
   const upsell = next && nowPrice != null && nextPrice != null && nextPrice > nowPrice && nowPrice >= nextPrice * 0.85 ? { term: next, more: nextPrice - nowPrice } : null
   const asks = !!chosen && (chosen.restricted || preview)
+  // A program with one start time (the 5AM Club) lists every length's price, actual and offered, to choose from.
+  const ownSlots = cat.slots.filter((s) => s.program === program.code)
+  const single = general && ownSlots.length === 1 ? ownSlots[0] : null
+  const priceRows = single ? program.terms.filter(onSale).map((t) => {
+    const now = slotPrice(single, t)
+    const was = single.list_prices?.[t.code] ?? t.general_price ?? null
+    return { t, now, was: was != null && now != null && was > now ? was : null }
+  }).filter((r) => r.now != null) : []
+  // From Day Club, the 5AM Club's tab is one tap away, with its 1-month price.
+  const five = program.code === 'dayclub' ? cat.programs.find((p) => p.code === 'club5am') ?? null : null
+  const fiveSlot = five ? cat.slots.find((s) => s.program === 'club5am') ?? null : null
+  const fiveMonth = five?.terms.find((t) => t.code === '1m' && onSale(t)) ?? null
+  const fivePrice = fiveSlot && fiveMonth ? slotPrice(fiveSlot, fiveMonth) : null
   const byGroup: Record<string, SlotAvailability[]> = {}
   for (const s of slots) (byGroup[groupOf(s.start)] ??= []).push(s)
   const groups = Object.entries(byGroup)
@@ -453,7 +473,18 @@ function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, onChan
   }, [avail.data])
 
   return (
-    <div className="sf-show">
+    <div className={`sf-show ${program.code === 'club5am' ? 'is-5am' : ''}`}>
+      {five && (
+        <button type="button" className="sf-5am-cta" onClick={() => onProgram('club5am')} data-five-am-cta>
+          <span className="sf-5am-sun" aria-hidden="true">{Ic.sunrise(24)}</span>
+          <span className="sf-5am-cta-text">
+            <span className="sf-5am-kicker">{b.five.kicker}</span>
+            <b>{five.name}</b>
+            <span className="sf-5am-sub">{fill(b.five.sub, { price: fivePrice != null ? rupees(fivePrice) : '' })}</span>
+          </span>
+          <span className="sf-5am-go">{b.five.cta}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg></span>
+        </button>
+      )}
       <div className="sf-show-head">
         <div>
           <p className="sf-rec-kicker">{b.programs[program.code]?.tag ?? program.format}</p>
@@ -467,8 +498,25 @@ function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, onChan
           {preview && <p className="sf-founding">{Ic.star(18)}<span>{fill(b.times.presale, { date: fmtDate(win.opens!, lang, { day: 'numeric', month: 'long' }) })}</span></p>}
           {founding && !preview && <p className="sf-founding">{Ic.star(18)}<span>{fill(b.times.founding, { left: founding.left ?? 0, limit: founding.limit ?? 0 })}</span></p>}
 
-          <div className="sf-show-terms" role="radiogroup" aria-label={b.times.length}>
-            {program.terms.map((t) => {
+          {single && priceRows.length > 0 && (
+            <section className="sf-5am-prices" aria-label={fill(b.five.prices, { name: program.name })} data-price-list>
+              <h3>{fill(b.five.prices, { name: program.name })}</h3>
+              <ul>
+                {priceRows.map(({ t, now, was }) => (
+                  <li key={t.code}>
+                    <button type="button" aria-pressed={t.code === term.code} onClick={() => setTerm(t.code)} data-price-row={t.code}>
+                      <span className="sf-5am-len"><b>{termName(t, general, b)}</b>{t.days >= 28 && <small>{fill(b.times.days, { n: t.days })}</small>}</span>
+                      <span className="sf-5am-was">{was != null && <><s aria-label={`${b.five.was} ${rupees(was)}`}>{rupees(was)}</s><em>{fill(b.five.off, { pct: Math.round(((was - now!) / was) * 100) })}</em></>}</span>
+                      <span className="sf-5am-now">{rupees(now!)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <p className="sf-small">{b.five.pick}</p>
+            </section>
+          )}
+          {(!single || flex) && <div className="sf-show-terms" role="radiogroup" aria-label={b.times.length}>
+            {program.terms.filter(() => !single).map((t) => {
               const sold = onSale(t)
               const from = sold ? termFrom(program, cat, t) : null
               const save = !general && four && t.days > 28 && four.price && t.price ? four.price * (t.days / 28) - t.price : 0
@@ -490,7 +538,7 @@ function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, onChan
                 <span>{b.len.flexNote}</span>
               </label>
             )}
-          </div>
+          </div>}
           {flex && term.flexible && <FlexPicker b={b} flex={flex} term={term} onPick={setTerm} />}
           {term.auto && nowPrice != null && (
             <p className="sf-small sf-flex-note" aria-live="polite">

@@ -509,6 +509,9 @@ with sync_playwright() as p:
          "on conflict (member_id) do update set checked_at = now()")
 
     # The door QR: scanned, checked in, the device opens the door ------------------------------------------------------
+    # (On a Sunday the gym is closed, so a plan bought today starts tomorrow: start it today for this check.)
+    psql("update subscriptions s set start_date = current_date from members m where m.id = s.member_id and m.first_name = 'Suresh' "
+         "and s.start_date = current_date + 1 and extract(dow from current_date) = 0")
     page.goto(BASE + f"/door/{DOOR}")
     expect(page.get_by_role("heading", name="Welcome, Suresh! The door is opening.")).to_be_visible(timeout=15000)
     assert psql("select count(*) || '|' || min(source) from attendance a join members m on m.id = a.member_id where m.phone = '9703155577' and a.date = current_date") == "1|qr"
