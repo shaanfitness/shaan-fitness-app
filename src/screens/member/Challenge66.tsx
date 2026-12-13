@@ -3,8 +3,8 @@ import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import type { LibExercise } from '../../data/exercises'
-import { kindOf, loadChallenge66, loadFor, type ChBlock, type ChDay, type ChItem, type Challenge, type Lift, type MaxKey } from '../../data/challenge66'
-import { CH_CODE, challengeDay, challengeHabit, challengeMax, challengeStart, habitStreak, localDay, useMyChallenge, type ChallengeRun } from '../../db/challenge'
+import { kindOf, loadFor, type ChBlock, type ChDay, type ChItem, type Challenge, type Lift, type MaxKey } from '../../data/challenge66'
+import { CH_CODE, challengeDay, challengeHabit, challengeMax, challengeStart, habitStreak, isPremiumError, localDay, useChallengeProgram, useMyChallenge, type ChallengeRun } from '../../db/challenge'
 import { exerciseStats, exKey } from '../../db/sets'
 import { useLibrary } from '../../lib/library'
 import { useMakerRules } from '../../components/Tier'
@@ -17,18 +17,17 @@ import { Icon, Loading, Sheet } from '../../components/ui'
 import { useToast } from '../../components/toast'
 import { haptic } from '../../lib/haptics'
 import { MemberPage } from './Health'
+import { FOLDER, PremiumLock } from './Challenges66'
 
-// Member app › 66-Day Hybrid Challenge (part 60): the 66 days Sabir supplied, free for every client. The overview is a board of the
+// Member app › Challenges › 66 Days Challenge › the hybrid plan (parts 60–61): the 66 days Sabir supplied, with App Premium. The overview is a board of the
 // 66 days in their 7-day cycle, today's three habits and the maxes; each day shows its blocks with the kg for every %,
 // the figure and how-to of library moves, an easier option for the hardest ones, and the set logger. Days are ticked off
 // in any order; the next one is the first not done.
 
-const BASE = '/app/66-day'
+const BASE = `${FOLDER}/hybrid`
 const MAX_KEYS: Lift[] = ['squat', 'snatch', 'clean']
 
-function useChallengeData() {
-  return useQuery({ queryKey: ['challenge-66-program'], queryFn: loadChallenge66, staleTime: Infinity, gcTime: Infinity })
-}
+const useChallengeData = () => useChallengeProgram(CH_CODE)
 function useSetRun() {
   const qc = useQueryClient()
   return (r: ChallengeRun) => qc.setQueryData(['challenge', CH_CODE], r)
@@ -51,14 +50,14 @@ function Overview() {
   const start = useMutation({
     mutationFn: (again: boolean) => challengeStart(again),
     onSuccess: (r) => { haptic('success'); setRun(r); toast(t('c66.started')) },
-    onError: (e: Error) => toast(e.message),
+    onError: (e: Error) => toast(isPremiumError(e) ? t('c66.lockedTitle') : e.message),
   })
-  if (prog.isLoading || run.isLoading || rules.loading) return <MemberPage title={t('c66.title')} back="/app"><Loading rows={4} /></MemberPage>
-  if (!prog.data) return <MemberPage title={t('c66.title')} back="/app"><Notice tone="error">{(prog.error as Error | null)?.message ?? ''}</Notice></MemberPage>
+  if (prog.isLoading || run.isLoading || rules.loading) return <MemberPage title={t('c66.title')} back={FOLDER}><Loading rows={4} /></MemberPage>
+  if (!prog.data) return <MemberPage title={t('c66.title')} back={FOLDER}><Notice tone="error">{(prog.error as Error | null)?.message ?? ''}</Notice></MemberPage>
   const p = prog.data
   const r = run.data ?? null
   return (
-    <MemberPage title={t('c66.title')} back="/app" wide>
+    <MemberPage title={t('c66.title')} back={FOLDER} wide>
       <ul className="-mt-2 m-0 flex list-none flex-wrap gap-x-5 gap-y-1 p-0 text-[14px] text-ink-soft" data-c66-meta>
         <li className="flex items-center gap-1.5"><Icon name="calendar" size={16} className="text-gold" />{t('c66.metaDays')}</li>
         <li className="flex items-center gap-1.5"><Icon name="bolt" size={16} className="text-gold" />{t('c66.metaStyle')}</li>
@@ -70,7 +69,7 @@ function Overview() {
           <p className="m-0 text-[15px] leading-relaxed text-ink-soft">{t('c66.overview')}</p>
           <Facts />
           <Habits program={p} run={null} />
-          {locked ? (
+          {p.locked ? <PremiumLock compact /> : locked ? (
             <>
               <Notice tone="warn">{t('c66.locked')}</Notice>
               <Link to="/app/chat" className="btn no-underline"><Icon name="chat" size={17} />{t('c66.message')}</Link>
@@ -131,7 +130,7 @@ function NextUp({ program, run }: { program: Challenge; run: ChallengeRun }) {
       <div className="flex items-center gap-3">
         <span className="min-w-0 flex-1">
           <span className="block text-[12px] text-muted">{t('c66.next')}</span>
-          <span className="block text-[16px] font-bold">{t(`c66.kind.${kindOf(n)}`)}{program.days[n - 1]?.t ? ` · ${program.days[n - 1].t}` : ''}</span>
+          <span className="block text-[16px] font-bold">{t(`c66.kind.${kindOf(n)}`)}{program.outline[n - 1]?.t ? ` · ${program.outline[n - 1].t}` : ''}</span>
         </span>
         <span className="btn-gold btn-sm">{t('c66.open', { n })}<Icon name="chevronRight" size={16} /></span>
       </div>
@@ -140,17 +139,12 @@ function NextUp({ program, run }: { program: Challenge; run: ChallengeRun }) {
 }
 
 /** The schedule a week at a time (Week 1–10), each day a card with the figure of its first main move. */
-const WARMUP = new Set(['warm', 'mobility', 'activation', 'primer', 'power'])
-function leadItems(d: ChDay) {
-  const main = d.b.filter((b) => d.k === 'mobility' || !WARMUP.has(b.c)).flatMap((b) => b.x)
-  return main.length ? main : d.b.flatMap((b) => b.x)
-}
 function Weeks({ program, run }: { program: Challenge; run: ChallengeRun | null }) {
   const { t } = useTranslation()
   const lib = useLibrary()
   const weeks = Math.ceil(program.total / 7)
   const [w, setW] = useState(() => Math.floor(((run?.next ?? 1) - 1) / 7))
-  const days = program.days.slice(w * 7, w * 7 + 7)
+  const days = program.outline.slice(w * 7, w * 7 + 7)
   return (
     <section className="card flex flex-col gap-3 p-5" aria-labelledby="c66-weeks" data-c66-weeks>
       <h2 id="c66-weeks" className="m-0 text-[16px] font-bold">{t('c66.schedule')}</h2>
@@ -167,9 +161,8 @@ function Weeks({ program, run }: { program: Challenge; run: ChallengeRun | null 
         {days.map((d) => {
           const done = !!run?.done[String(d.d)]
           const next = run?.next === d.d
-          const items = leadItems(d)
-          const ex = lib.data?.find((e) => e.id === items.find((x) => x.id)?.id)
-          const sub = d.k === 'mobility' ? t('c66.kind.mobility') : [...new Set(items.map((x) => x.n))].slice(0, 2).join(', ')
+          const ex = d.lead ? lib.data?.find((e) => e.id === d.lead) : undefined
+          const sub = d.k === 'mobility' ? t('c66.kind.mobility') : d.sub
           return (
             <li key={d.d} className="relative">
               <span aria-hidden="true" className={`absolute top-6 -left-6 h-[15px] w-[15px] rounded-full border-2 ${done ? 'border-gold bg-gold' : next ? 'border-gold bg-ground' : 'border-line-strong bg-ground'}`} />
@@ -183,6 +176,7 @@ function Weeks({ program, run }: { program: Challenge; run: ChallengeRun | null 
                 </span>
                 {done ? <span className="flex h-7 w-7 flex-none items-center justify-center rounded-full bg-gold text-on-gold" aria-label={t('c66.stateDone')}><Icon name="check" size={15} /></span>
                   : next ? <span className="flex-none text-[12px] font-semibold text-gold">{t('c66.next')}</span>
+                  : program.locked ? <Icon name="lock" size={16} className="flex-none text-faint" />
                   : <Icon name="chevronRight" size={18} className="flex-none text-faint" />}
               </Link>
             </li>
@@ -196,7 +190,7 @@ function Weeks({ program, run }: { program: Challenge; run: ChallengeRun | null 
 /** The 66 days in their 7-day cycle: done days filled gold, the next one ringed. */
 function Board({ program, run }: { program: Challenge; run: ChallengeRun | null }) {
   const { t } = useTranslation()
-  const head = program.days.slice(0, 7).map((d) => d.k)
+  const head = program.outline.slice(0, 7).map((d) => d.k)
   return (
     <section className="card flex flex-col gap-3 p-5" aria-labelledby="c66-board">
       <h2 id="c66-board" className="m-0 text-[16px] font-bold">{t('c66.board')}</h2>
@@ -204,7 +198,7 @@ function Board({ program, run }: { program: Challenge; run: ChallengeRun | null 
         {head.map((k, i) => <span key={i} className="truncate text-center text-[11px] font-semibold text-muted">{t(`c66.kindShort.${k}`)}</span>)}
       </div>
       <ol className="m-0 grid list-none grid-cols-7 gap-1.5 p-0" data-c66-board>
-        {program.days.map((d) => {
+        {program.outline.map((d) => {
           const done = !!run?.done[String(d.d)]
           const next = run?.next === d.d
           const light = d.k === 'mobility'
@@ -335,8 +329,21 @@ function DayPage({ n }: { n: number }) {
     onSuccess: (r, done) => { haptic(done ? 'success' : 'tap'); setRun(r); toast(done ? t('c66.doneDay', { n }) : t('c66.undo')) },
     onError: (e: Error) => toast(e.message),
   })
-  const title = day ? t('c66.dayTitle', { n, kind: t(`c66.kind.${day.k}`) }) : t('c66.title')
+  const out = prog.data?.outline.find((d) => d.d === n)
+  const title = out ? t('c66.dayTitle', { n, kind: t(`c66.kind.${out.k}`) }) : t('c66.title')
   if (prog.isLoading || run.isLoading) return <MemberPage title={title} back={BASE}><Loading rows={5} /></MemberPage>
+  if (prog.data?.locked && out) {
+    return (
+      <MemberPage title={title} back={BASE} wide>
+        <DayNav n={n} total={prog.data.total} />
+        <section className="card flex flex-col gap-1 p-5" data-c66-day-outline>
+          {out.t && <span className="text-[15px] font-semibold">{out.t}</span>}
+          <span className="text-[14px] text-muted">{out.k === 'mobility' ? t('c66.kind.mobility') : out.sub}</span>
+        </section>
+        <PremiumLock />
+      </MemberPage>
+    )
+  }
   if (!day || !prog.data) return <MemberPage title={t('c66.title')} back={BASE}><Notice>{t('c66.notFound', { n })}</Notice><Link to={BASE} className="btn no-underline">{t('c66.back')}</Link></MemberPage>
   const r = run.data ?? null
   const done = !!r?.done[String(n)]
@@ -344,11 +351,7 @@ function DayPage({ n }: { n: number }) {
   const findLib = (id?: string) => (id ? lib.data?.find((e) => e.id === id) : undefined)
   return (
     <MemberPage title={title} back={BASE} wide>
-      <nav aria-label={t('c66.dayNav')} className="-mt-2 flex items-center justify-between gap-2 text-[13px] font-semibold">
-        {n > 1 ? <Link to={`${BASE}/${n - 1}`} className="flex items-center gap-1 no-underline"><Icon name="chevronLeft" size={16} />{t('c66.dayN', { n: n - 1 })}</Link> : <span />}
-        <Link to={BASE} className="no-underline">{t('c66.back')}</Link>
-        {n < prog.data.total ? <Link to={`${BASE}/${n + 1}`} className="flex items-center gap-1 no-underline">{t('c66.dayN', { n: n + 1 })}<Icon name="chevronRight" size={16} /></Link> : <span />}
-      </nav>
+      <DayNav n={n} total={prog.data.total} />
       {day.t && <p className="-mt-2 m-0 text-[15px] text-muted">{day.t}</p>}
       {done && <Notice tone="success">{t('c66.doneDay', { n })}</Notice>}
       {day.b.map((b, i) => (
@@ -485,5 +488,16 @@ function TestInput({ run, test }: { run: ChallengeRun; test: MaxKey }) {
         <span className="text-[13px] font-semibold text-gold">{t('c66.squatChange', { a: before, b: now })} · {t('c66.gain', { diff: `${now - before >= 0 ? '+' : ''}${Math.round((now - before) * 10) / 10}` })}</span>
       ) : null}
     </div>
+  )
+}
+
+function DayNav({ n, total }: { n: number; total: number }) {
+  const { t } = useTranslation()
+  return (
+    <nav aria-label={t('c66.dayNav')} className="-mt-2 flex items-center justify-between gap-2 text-[13px] font-semibold">
+      {n > 1 ? <Link to={`${BASE}/${n - 1}`} className="flex items-center gap-1 no-underline"><Icon name="chevronLeft" size={16} />{t('c66.dayN', { n: n - 1 })}</Link> : <span />}
+      <Link to={BASE} className="no-underline">{t('c66.back')}</Link>
+      {n < total ? <Link to={`${BASE}/${n + 1}`} className="flex items-center gap-1 no-underline">{t('c66.dayN', { n: n + 1 })}<Icon name="chevronRight" size={16} /></Link> : <span />}
+    </nav>
   )
 }

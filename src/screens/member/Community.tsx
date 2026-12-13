@@ -119,7 +119,16 @@ export function MemberChallenges() {
     <div className="flex flex-col gap-4 px-5 pt-6 pb-6 lg:mx-auto lg:max-w-[640px]">
       <Back />
       <h1 className="title text-[36px]">{t('community.challenges')}</h1>
-      {q.isLoading ? <Loading /> : !q.data?.length ? <div className="card px-5 py-8 text-center text-[14px] text-muted">{t('community.noChallenges')}</div> : (
+      <Link to="/app/challenges/66-days" className="card flex items-center gap-4 p-5 text-ink no-underline" data-c66-folder>
+        <span className="flex h-14 w-14 flex-none items-center justify-center rounded-2xl bg-accent-tint font-display text-[26px] text-gold" aria-hidden="true">66</span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-2 text-[17px] font-bold">{t('c66.folderTitle')}<span className="rounded-full border border-gold px-2 py-0.5 text-[10px] font-bold text-gold">{t('c66.premiumBadge')}</span></span>
+          <span className="block text-[13px] text-muted">{t('c66.folderSub')}</span>
+        </span>
+        <Icon name="chevronRight" size={18} className="text-faint" />
+      </Link>
+      {(q.isLoading || !!q.data?.length) && <h2 className="m-0 text-[16px] font-bold">{t('c66.fromGym')}</h2>}
+      {q.isLoading ? <Loading /> : !q.data?.length ? <div className="card px-5 py-6 text-center text-[14px] text-muted">{t('community.noChallenges')}</div> : (
         <ul className="m-0 flex list-none flex-col gap-3 p-0">
           {q.data.map((c) => (
             <li key={c.id}>

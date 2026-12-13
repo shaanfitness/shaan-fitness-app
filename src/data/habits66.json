@@ -1,0 +1,290 @@
+[
+ {
+  "code": "strength",
+  "area": "training",
+  "en": "30–60 min strength training",
+  "te": "30–60 నిమిషాలు స్ట్రెంత్ ట్రైనింగ్"
+ },
+ {
+  "code": "cardio",
+  "area": "training",
+  "en": "30–60 min cardio",
+  "te": "30–60 నిమిషాలు కార్డియో"
+ },
+ {
+  "code": "walk30",
+  "area": "training",
+  "en": "30 min walk",
+  "te": "30 నిమిషాల నడక"
+ },
+ {
+  "code": "walk_work",
+  "area": "training",
+  "en": "Walk before work",
+  "te": "పనికి ముందు నడక"
+ },
+ {
+  "code": "steps10k",
+  "area": "training",
+  "en": "10,000 steps",
+  "te": "10,000 అడుగులు"
+ },
+ {
+  "code": "run20",
+  "area": "training",
+  "en": "20 min run",
+  "te": "20 నిమిషాల పరుగు"
+ },
+ {
+  "code": "mobility10",
+  "area": "training",
+  "en": "10 min mobility",
+  "te": "10 నిమిషాల మొబిలిటీ"
+ },
+ {
+  "code": "stretch",
+  "area": "training",
+  "en": "Daily stretching",
+  "te": "రోజూ స్ట్రెచింగ్"
+ },
+ {
+  "code": "workout",
+  "area": "training",
+  "en": "Daily workout",
+  "te": "రోజూ వర్కౌట్"
+ },
+ {
+  "code": "stairs",
+  "area": "training",
+  "en": "Take the stairs",
+  "te": "లిఫ్ట్ కాదు, మెట్లు"
+ },
+ {
+  "code": "sun_salute",
+  "area": "training",
+  "en": "12 sun salutations",
+  "te": "12 సూర్య నమస్కారాలు"
+ },
+ {
+  "code": "new_sport",
+  "area": "training",
+  "en": "Try a new sport or class",
+  "te": "కొత్త ఆట లేదా క్లాస్ ప్రయత్నించడం"
+ },
+ {
+  "code": "water2",
+  "area": "health",
+  "en": "Drink 2 litres of water",
+  "te": "2 లీటర్ల నీళ్లు తాగడం"
+ },
+ {
+  "code": "water3",
+  "area": "health",
+  "en": "Drink 3 litres of water",
+  "te": "3 లీటర్ల నీళ్లు తాగడం"
+ },
+ {
+  "code": "water_wake",
+  "area": "health",
+  "en": "A glass of water when I wake up",
+  "te": "లేవగానే ఒక గ్లాసు నీళ్లు"
+ },
+ {
+  "code": "protein_goal",
+  "area": "health",
+  "en": "Hit my protein goal",
+  "te": "నా ప్రోటీన్ లక్ష్యం చేరుకోవడం"
+ },
+ {
+  "code": "protein_meal",
+  "area": "health",
+  "en": "Protein with every meal",
+  "te": "ప్రతి భోజనంలో ప్రోటీన్"
+ },
+ {
+  "code": "veg_meal",
+  "area": "health",
+  "en": "Fruit or veg with every meal",
+  "te": "ప్రతి భోజనంలో పండు లేదా కూరగాయ"
+ },
+ {
+  "code": "five_a_day",
+  "area": "health",
+  "en": "5 servings of fruit and veg",
+  "te": "రోజుకు 5 సార్లు పండ్లు, కూరగాయలు"
+ },
+ {
+  "code": "no_processed",
+  "area": "health",
+  "en": "No processed food",
+  "te": "ప్రాసెస్ చేసిన ఆహారం వద్దు"
+ },
+ {
+  "code": "no_sugar",
+  "area": "health",
+  "en": "No added sugar",
+  "te": "అదనపు చక్కెర వద్దు"
+ },
+ {
+  "code": "no_fried",
+  "area": "health",
+  "en": "No fried snacks",
+  "te": "నూనెలో వేయించిన స్నాక్స్ వద్దు"
+ },
+ {
+  "code": "home_food",
+  "area": "health",
+  "en": "Home-cooked meals",
+  "te": "ఇంట్లో వండిన భోజనం"
+ },
+ {
+  "code": "calories",
+  "area": "health",
+  "en": "Stay in my calorie target",
+  "te": "నా క్యాలరీ లక్ష్యంలో ఉండటం"
+ },
+ {
+  "code": "log_food",
+  "area": "health",
+  "en": "Log my meals in the app",
+  "te": "యాప్‌లో నా భోజనాలు నమోదు చేయడం"
+ },
+ {
+  "code": "tea_cut",
+  "area": "health",
+  "en": "No tea or coffee after 2 PM",
+  "te": "మధ్యాహ్నం 2 తర్వాత టీ, కాఫీ వద్దు"
+ },
+ {
+  "code": "no_alcohol",
+  "area": "health",
+  "en": "No alcohol",
+  "te": "మద్యం వద్దు"
+ },
+ {
+  "code": "no_smoking",
+  "area": "health",
+  "en": "No smoking",
+  "te": "పొగ తాగడం వద్దు"
+ },
+ {
+  "code": "sleep8",
+  "area": "health",
+  "en": "8 hours of sleep",
+  "te": "8 గంటల నిద్ర"
+ },
+ {
+  "code": "bed_same",
+  "area": "health",
+  "en": "Same bedtime every night",
+  "te": "రోజూ ఒకే సమయానికి నిద్ర"
+ },
+ {
+  "code": "cold_shower",
+  "area": "health",
+  "en": "Cold shower",
+  "te": "చల్లని నీటి స్నానం"
+ },
+ {
+  "code": "supplements",
+  "area": "health",
+  "en": "Take my supplements",
+  "te": "నా సప్లిమెంట్లు తీసుకోవడం"
+ },
+ {
+  "code": "gratitude",
+  "area": "mindset",
+  "en": "Write 3 things I'm grateful for",
+  "te": "కృతజ్ఞతతో ఉన్న 3 విషయాలు రాయడం"
+ },
+ {
+  "code": "journal",
+  "area": "mindset",
+  "en": "Journal what went well today",
+  "te": "ఈరోజు బాగా జరిగినది రాయడం"
+ },
+ {
+  "code": "meditate10",
+  "area": "mindset",
+  "en": "10 min meditation",
+  "te": "10 నిమిషాల ధ్యానం"
+ },
+ {
+  "code": "breathwork",
+  "area": "mindset",
+  "en": "Breathwork or pranayama",
+  "te": "బ్రీత్‌వర్క్ లేదా ప్రాణాయామం"
+ },
+ {
+  "code": "read10",
+  "area": "mindset",
+  "en": "Read 10 pages",
+  "te": "10 పేజీలు చదవడం"
+ },
+ {
+  "code": "no_phone_bed",
+  "area": "mindset",
+  "en": "No phone in the hour before bed",
+  "te": "నిద్రకు ముందు గంట ఫోన్ వద్దు"
+ },
+ {
+  "code": "social_limit",
+  "area": "mindset",
+  "en": "No social media after 9 PM",
+  "te": "రాత్రి 9 తర్వాత సోషల్ మీడియా వద్దు"
+ },
+ {
+  "code": "sunlight",
+  "area": "mindset",
+  "en": "Morning sunlight",
+  "te": "ఉదయపు ఎండ"
+ },
+ {
+  "code": "outdoors",
+  "area": "mindset",
+  "en": "Time outdoors",
+  "te": "బయట ప్రకృతిలో సమయం"
+ },
+ {
+  "code": "prayer",
+  "area": "mindset",
+  "en": "Daily prayer",
+  "te": "రోజూ ప్రార్థన"
+ },
+ {
+  "code": "learn",
+  "area": "mindset",
+  "en": "Learn something new",
+  "te": "కొత్తది ఏదైనా నేర్చుకోవడం"
+ },
+ {
+  "code": "kindness",
+  "area": "mindset",
+  "en": "One kind act",
+  "te": "ఒక మంచి పని"
+ },
+ {
+  "code": "family",
+  "area": "mindset",
+  "en": "Phone-free time with family",
+  "te": "ఫోన్ లేకుండా కుటుంబంతో సమయం"
+ },
+ {
+  "code": "wake_early",
+  "area": "mindset",
+  "en": "Wake up 30 min earlier",
+  "te": "30 నిమిషాలు ముందే లేవడం"
+ },
+ {
+  "code": "make_bed",
+  "area": "mindset",
+  "en": "Make my bed",
+  "te": "నా బెడ్ సర్దుకోవడం"
+ },
+ {
+  "code": "quiet",
+  "area": "mindset",
+  "en": "10 min of quiet time",
+  "te": "10 నిమిషాల నిశ్శబ్దం"
+ }
+]

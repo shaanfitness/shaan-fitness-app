@@ -1,5 +1,5 @@
 import './strings'
-import { Link, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
+import { Link, Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { Suspense, lazy, type ComponentType, type ReactNode } from 'react'
 import { AppShell, MenuPage } from './components/AppShell'
 import { homeFor, startAuth, useAuth } from './auth'
@@ -119,6 +119,10 @@ const memberTools = () => import('./screens/member/Tools')
 const ExerciseLibraryPage = lazy(() => import('./screens/member/Library'))
 const TrainNowPage = lazy(() => import('./screens/member/Train'))
 const Challenge66Page = lazy(() => import('./screens/member/Challenge66'))
+const challenges66 = () => import('./screens/member/Challenges66')
+const C66 = { folder: lazy(challenges66), habits: page(challenges66, 'Habits66Page') }
+/** The plan's first address (part 60) now lives in Challenges › 66 Days Challenge. */
+function Old66Day() { const { day } = useParams(); return <Navigate to={`/app/challenges/66-days/hybrid${day ? `/${day}` : ''}`} replace /> }
 const memberRecipeMaker = () => import('./screens/member/RecipeMaker')
 const HC = { check: lazy(() => import('./screens/member/HealthCheck')), upgrade: lazy(() => import('./screens/member/Upgrade')), recipes: lazy(memberRecipeMaker) }
 const HL = {
@@ -446,6 +450,10 @@ export default function App() {
           <Route path="community/p/:key" element={<Lazy c={CM.profile} />} />
           <Route path="community/reels" element={<Lazy c={REELS} />} />
           <Route path="challenges" element={<Lazy c={CM.myChallenges} />} />
+          <Route path="challenges/66-days" element={<Lazy c={C66.folder} />} />
+          <Route path="challenges/66-days/habits" element={<Lazy c={C66.habits} />} />
+          <Route path="challenges/66-days/hybrid" element={<Lazy c={Challenge66Page} />} />
+          <Route path="challenges/66-days/hybrid/:day" element={<Lazy c={Challenge66Page} />} />
           <Route path="challenges/:id" element={<Lazy c={CM.myChallenge} />} />
           <Route path="store" element={<Lazy c={MO.shop} />} />
           <Route path="orders" element={<Lazy c={MO.myOrders} />} />
@@ -475,8 +483,8 @@ export default function App() {
           <Route path="tools" element={<Lazy c={HL.tools} />} />
           <Route path="library" element={<Lazy c={ExerciseLibraryPage} />} />
           <Route path="train" element={<Lazy c={TrainNowPage} />} />
-          <Route path="66-day" element={<Lazy c={Challenge66Page} />} />
-          <Route path="66-day/:day" element={<Lazy c={Challenge66Page} />} />
+          <Route path="66-day" element={<Old66Day />} />
+          <Route path="66-day/:day" element={<Old66Day />} />
           <Route path="recipes" element={<Lazy c={HL.recipes} />} />
           <Route path="recipes/:id" element={<Lazy c={HL.recipe} />} />
           <Route path="free-plans" element={<Lazy c={HL.freePlans} />} />

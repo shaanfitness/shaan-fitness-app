@@ -1,7 +1,10 @@
-"""Writes src/data/challenge-66.json: the 66-Day Hybrid Challenge (part 60), free for every client. The sessions are the
-66 days Sabir supplied (13 Dec 2026), day by day: the weekly pattern is push, squat, mobility, Olympic lifting, legs, WOD,
-mobility. The overview is our own words. The app adds, without changing the sessions: links to the exercise library,
-the kg for every % from the client's maxes, and an easier option for the advanced gymnastics.
+"""Writes the 66 Days Challenge's content (parts 60–61):
+* supabase/migrations/20261213000076_challenge_content.sql: the hybrid plan day by day (kept in the database and sent
+  only to members with App Premium) and the habit catalogue the database checks picks against;
+* src/data/habits66.json: the habit catalogue with its names in English and Telugu, for the app.
+The sessions are the 66 days Sabir supplied (13 Dec 2026), day by day: the weekly pattern is push, squat, mobility,
+Olympic lifting, legs, WOD, mobility. The app adds, without changing the sessions: links to the exercise library, the kg
+for every % from the client's maxes, and an easier option for the advanced gymnastics.
 Usage: python3 scripts/make-challenge-66.py"""
 import json
 import re
@@ -9,7 +12,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 LIB = {e["id"] for e in json.loads((ROOT / "src/data/exercises.json").read_text())}
-OUT = ROOT / "src/data/challenge-66.json"
+OUT = ROOT / "supabase/migrations/20261213000076_challenge_content.sql"
+HABITS_OUT = ROOT / "src/data/habits66.json"
 
 # Items ------------------------------------------------------------------------------------------------------------------
 def S(n, p, rest=None, id=None, pct=None, lift=None, note=None, log=True, g=None, test=None):
@@ -517,21 +521,102 @@ for d in range(1, 67):
 if problems:
     raise SystemExit("\n".join(problems))
 
-program = {
-    "code": "hybrid66",
-    "total": 66,
-    "name": "66-Day Hybrid Challenge",
-    "overview": "66 days of strength, Olympic lifting and conditioning in one plan: heavy back squats, snatches and cleans, "
-                "upper-body and leg sessions, hard metcons, and two mobility days every week.",
+# The outline everyone sees (day, kind, title, the first main moves and the figure of the first one).
+WARMUP = {"warm", "mobility", "activation", "primer", "power"}
+outline = []
+for d in days:
+    main = [it for b in d["b"] if d["k"] == "mobility" or b["c"] not in WARMUP for it in b["x"]] or [it for b in d["b"] for it in b["x"]]
+    names = []
+    for it in main:
+        if it["n"] not in names:
+            names.append(it["n"])
+    o = {"d": d["d"], "k": d["k"], "sub": ", ".join(names[:2]), "lead": next((it["id"] for it in main if it.get("id")), None)}
+    if d.get("t"): o["t"] = d["t"]
+    outline.append(o)
+
+data = {
     "habits": [
         {"code": "no_processed", "name": "No processed food"},
         {"code": "walk", "name": "Walk before work"},
         {"code": "cold_shower", "name": "Cold shower"},
     ],
+    "lead": "snatch",
+    "outline": outline,
     "days": days,
 }
-OUT.write_text(json.dumps(program, ensure_ascii=False, separators=(",", ":")) + "\n")
+
+# 66 days of habits: one in each area. Codes are what the database keeps; names are shown in English or Telugu.
+HABITS = [
+    ("training", "strength", "30–60 min strength training", "30–60 నిమిషాలు స్ట్రెంత్ ట్రైనింగ్"),
+    ("training", "cardio", "30–60 min cardio", "30–60 నిమిషాలు కార్డియో"),
+    ("training", "walk30", "30 min walk", "30 నిమిషాల నడక"),
+    ("training", "walk_work", "Walk before work", "పనికి ముందు నడక"),
+    ("training", "steps10k", "10,000 steps", "10,000 అడుగులు"),
+    ("training", "run20", "20 min run", "20 నిమిషాల పరుగు"),
+    ("training", "mobility10", "10 min mobility", "10 నిమిషాల మొబిలిటీ"),
+    ("training", "stretch", "Daily stretching", "రోజూ స్ట్రెచింగ్"),
+    ("training", "workout", "Daily workout", "రోజూ వర్కౌట్"),
+    ("training", "stairs", "Take the stairs", "లిఫ్ట్ కాదు, మెట్లు"),
+    ("training", "sun_salute", "12 sun salutations", "12 సూర్య నమస్కారాలు"),
+    ("training", "new_sport", "Try a new sport or class", "కొత్త ఆట లేదా క్లాస్ ప్రయత్నించడం"),
+    ("health", "water2", "Drink 2 litres of water", "2 లీటర్ల నీళ్లు తాగడం"),
+    ("health", "water3", "Drink 3 litres of water", "3 లీటర్ల నీళ్లు తాగడం"),
+    ("health", "water_wake", "A glass of water when I wake up", "లేవగానే ఒక గ్లాసు నీళ్లు"),
+    ("health", "protein_goal", "Hit my protein goal", "నా ప్రోటీన్ లక్ష్యం చేరుకోవడం"),
+    ("health", "protein_meal", "Protein with every meal", "ప్రతి భోజనంలో ప్రోటీన్"),
+    ("health", "veg_meal", "Fruit or veg with every meal", "ప్రతి భోజనంలో పండు లేదా కూరగాయ"),
+    ("health", "five_a_day", "5 servings of fruit and veg", "రోజుకు 5 సార్లు పండ్లు, కూరగాయలు"),
+    ("health", "no_processed", "No processed food", "ప్రాసెస్ చేసిన ఆహారం వద్దు"),
+    ("health", "no_sugar", "No added sugar", "అదనపు చక్కెర వద్దు"),
+    ("health", "no_fried", "No fried snacks", "నూనెలో వేయించిన స్నాక్స్ వద్దు"),
+    ("health", "home_food", "Home-cooked meals", "ఇంట్లో వండిన భోజనం"),
+    ("health", "calories", "Stay in my calorie target", "నా క్యాలరీ లక్ష్యంలో ఉండటం"),
+    ("health", "log_food", "Log my meals in the app", "యాప్‌లో నా భోజనాలు నమోదు చేయడం"),
+    ("health", "tea_cut", "No tea or coffee after 2 PM", "మధ్యాహ్నం 2 తర్వాత టీ, కాఫీ వద్దు"),
+    ("health", "no_alcohol", "No alcohol", "మద్యం వద్దు"),
+    ("health", "no_smoking", "No smoking", "పొగ తాగడం వద్దు"),
+    ("health", "sleep8", "8 hours of sleep", "8 గంటల నిద్ర"),
+    ("health", "bed_same", "Same bedtime every night", "రోజూ ఒకే సమయానికి నిద్ర"),
+    ("health", "cold_shower", "Cold shower", "చల్లని నీటి స్నానం"),
+    ("health", "supplements", "Take my supplements", "నా సప్లిమెంట్లు తీసుకోవడం"),
+    ("mindset", "gratitude", "Write 3 things I'm grateful for", "కృతజ్ఞతతో ఉన్న 3 విషయాలు రాయడం"),
+    ("mindset", "journal", "Journal what went well today", "ఈరోజు బాగా జరిగినది రాయడం"),
+    ("mindset", "meditate10", "10 min meditation", "10 నిమిషాల ధ్యానం"),
+    ("mindset", "breathwork", "Breathwork or pranayama", "బ్రీత్‌వర్క్ లేదా ప్రాణాయామం"),
+    ("mindset", "read10", "Read 10 pages", "10 పేజీలు చదవడం"),
+    ("mindset", "no_phone_bed", "No phone in the hour before bed", "నిద్రకు ముందు గంట ఫోన్ వద్దు"),
+    ("mindset", "social_limit", "No social media after 9 PM", "రాత్రి 9 తర్వాత సోషల్ మీడియా వద్దు"),
+    ("mindset", "sunlight", "Morning sunlight", "ఉదయపు ఎండ"),
+    ("mindset", "outdoors", "Time outdoors", "బయట ప్రకృతిలో సమయం"),
+    ("mindset", "prayer", "Daily prayer", "రోజూ ప్రార్థన"),
+    ("mindset", "learn", "Learn something new", "కొత్తది ఏదైనా నేర్చుకోవడం"),
+    ("mindset", "kindness", "One kind act", "ఒక మంచి పని"),
+    ("mindset", "family", "Phone-free time with family", "ఫోన్ లేకుండా కుటుంబంతో సమయం"),
+    ("mindset", "wake_early", "Wake up 30 min earlier", "30 నిమిషాలు ముందే లేవడం"),
+    ("mindset", "make_bed", "Make my bed", "నా బెడ్ సర్దుకోవడం"),
+    ("mindset", "quiet", "10 min of quiet time", "10 నిమిషాల నిశ్శబ్దం"),
+]
+codes = [h[1] for h in HABITS]
+assert len(codes) == len(set(codes)), "habit codes are unique"
+assert all(re.fullmatch(r"[a-z0-9_]{2,30}", c) for c in codes)
+HABITS_OUT.write_text(json.dumps([{"code": c, "area": a, "en": en, "te": te} for a, c, en, te in HABITS], ensure_ascii=False, indent=1) + "\n")
+
+body = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+assert "$plan$" not in body
+catalog = json.dumps({c: a for a, c, _, _ in HABITS}, separators=(",", ":"))
+OUT.write_text(f"""-- Part 61's content (written by scripts/make-challenge-66.py; change it there and run it again).
+-- * The 66-day hybrid plan, day by day: sent only to members with App Premium (public.challenge_program).
+-- * The habits a member can choose for 66 days of habits, by area (training, health, mindset).
+
+create or replace function app.habit_catalog()
+returns jsonb language sql immutable as $cat$ select '{catalog}'::jsonb $cat$;
+
+insert into public.challenge_programs (code, name, total, sort, data)
+values ('hybrid66', '66-Day Hybrid Challenge', 66, 1, $plan${body}$plan$::jsonb)
+on conflict (code) do update set name = excluded.name, total = excluded.total, sort = excluded.sort, data = excluded.data, updated_at = now();
+""")
 n_items = sum(len(b["x"]) for d in days for b in d["b"])
 n_linked = sum(1 for d in days for b in d["b"] for it in b["x"] if it.get("id"))
 n_easy = sum(1 for d in days for b in d["b"] for it in b["x"] if it.get("easy"))
 print(f"{OUT.relative_to(ROOT)}: 66 days, {n_items} moves ({n_linked} linked to the library, {n_easy} with an easier option), {OUT.stat().st_size // 1024} KB")
+print(f"{HABITS_OUT.relative_to(ROOT)}: {len(HABITS)} habits ({sum(1 for h in HABITS if h[0] == 'training')} training, {sum(1 for h in HABITS if h[0] == 'health')} health, {sum(1 for h in HABITS if h[0] == 'mindset')} mindset)")

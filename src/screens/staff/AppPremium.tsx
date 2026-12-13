@@ -168,20 +168,24 @@ function Worldwide({ worldwide, regions }: { worldwide: boolean; regions: Premiu
   )
 }
 
-// The free 66-Day Hybrid Challenge (part 60): the way in for app members. Who started, who's active, who finished.
+// Challenges › 66 Days Challenge (parts 60–61, App Premium): 66 days of habits and the hybrid plan. Who started, who's
+// active, who finished.
 function ChallengeStatsCard() {
   const me = useMe()
   const q = useQuery({ queryKey: ['challenge-stats', me.studioId], queryFn: () => challengeStats(me.studioId), refetchInterval: 120_000 })
+  const hq = useQuery({ queryKey: ['challenge-stats', me.studioId, 'habits66'], queryFn: () => challengeStats(me.studioId, 'habits66'), refetchInterval: 120_000 })
   if (q.isLoading || q.error || !q.data) return null
   const s = q.data
+  const hs = hq.data
   return (
-    <section className="card flex flex-col gap-3 p-5" aria-label="66-Day Hybrid Challenge" data-challenge-stats>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="m-0 text-[16px] font-bold">66-Day Hybrid Challenge (free in the app)</h2>
-        <span className="text-[13px] text-muted">{s.started} started · {s.active_week} active this week · {s.finished} finished · {s.app_members} app members</span>
+    <section className="card flex flex-col gap-3 p-5" aria-label="66 Days Challenge" data-challenge-stats>
+      <div className="flex flex-col gap-1">
+        <h2 className="m-0 text-[16px] font-bold">66 Days Challenge (App Premium)</h2>
+        {hs && <span className="text-[13px] text-muted" data-habits-stats>66 days of habits: {hs.started} joined · {hs.active_week} ticked this week · {hs.finished} finished</span>}
+        <span className="text-[13px] text-muted">Hybrid plan: {s.started} started · {s.active_week} active this week · {s.finished} finished · {s.app_members} app members</span>
       </div>
       <DataTable<ChallengeStats['rows'][number]> rows={s.rows.slice(0, 20)} rowKey={(r) => r.member_id} caption="Latest on the 66-Day Hybrid Challenge"
-        empty="No one has started yet. It's on every client's home screen and on www.shaanfitness.com/workouts."
+        empty="No one has started the plan yet. It's in the app under Challenges › 66 Days Challenge, for clients with App Premium."
         columns={[
           { key: 'who', header: 'Client', cell: (r) => <Link to={`/clients/${r.member_id}`} className="font-semibold">{r.name}{r.code ? ` · ${r.code}` : ''}</Link> },
           { key: 'where', header: 'Where', cell: (r) => (r.app_only ? `App · ${countryName(r.country)}` : 'Gym') },

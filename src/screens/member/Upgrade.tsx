@@ -24,7 +24,7 @@ import { MemberPage } from './Health'
 const TIERS: Tier[] = ['coaching', 'premium', 'basic']
 const FEATURES: Record<Tier, string[]> = {
   coaching: ['c1', 'c2', 'c3', 'c4', 'c5'],
-  premium: ['p0', 'p1', 'p2', 'p3', 'p4', 'p5'],
+  premium: ['p6', 'p0', 'p1', 'p2', 'p3', 'p4', 'p5'],
   basic: ['b1', 'b2', 'b3', 'b4'],
 }
 

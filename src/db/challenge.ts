@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { olderDb, supabase } from '../lib/supabase'
-import type { MaxKey } from '../data/challenge66'
+import type { Challenge, MaxKey } from '../data/challenge66'
 
-// The 66-Day Hybrid Challenge's progress (part 60, supabase/migrations/20261213000074_hybrid_challenge.sql): the days
-// done, the daily habits and the maxes for the loads. Free for every client.
+// Challenges › 66 Days Challenge (parts 60–61, migrations 074–076): the hybrid plan (every day with App Premium, the
+// outline otherwise), its progress (days done, daily habits, maxes for the loads), and 66 days of habits (three a day,
+// one per area, with a daily reminder). Starting and ticking need App Premium or a coaching plan.
 
 export const CH_CODE = 'hybrid66'
 export interface ChallengeRun {
@@ -41,8 +42,8 @@ export const challengeDay = (day: number, done: boolean) => rpc<ChallengeRun>('m
 export const challengeHabit = (habit: string, on: boolean) => rpc<ChallengeRun>('my_challenge_habit', { p_code: CH_CODE, p_date: localDay(), p_habit: habit, p_on: on })
 export const challengeMax = (lift: MaxKey, kg: number | null) => rpc<ChallengeRun>('my_challenge_max', { p_code: CH_CODE, p_lift: lift, p_kg: kg })
 
-export async function challengeStats(studio: string): Promise<ChallengeStats | null> {
-  const res = await supabase.rpc('challenge_stats', { p_studio: studio, p_code: CH_CODE })
+export async function challengeStats(studio: string, code = CH_CODE): Promise<ChallengeStats | null> {
+  const res = await supabase.rpc('challenge_stats', { p_studio: studio, p_code: code })
   if (res.error) { if (olderDb(res.error.message)) return null; throw new Error(res.error.message) }
   return res.data as ChallengeStats
 }
@@ -56,4 +57,55 @@ export function habitStreak(run: ChallengeRun | null | undefined, count: number)
   let n = 0
   while (full(d) && n < 400) { n++; d.setDate(d.getDate() - 1) }
   return n
+}
+
+/** The database's "needs App Premium" refusal. */
+export const isPremiumError = (e: unknown) => /part of App Premium/i.test((e as Error | null)?.message ?? '')
+
+export async function challengeProgram(code = CH_CODE): Promise<Challenge | null> {
+  const res = await supabase.rpc('challenge_program', { p_code: code })
+  if (res.error) throw new Error(olderDb(res.error.message) ? OLDER : res.error.message)
+  return res.data as Challenge | null
+}
+export const useChallengeProgram = (code = CH_CODE) => useQuery({ queryKey: ['challenge-program', code], queryFn: () => challengeProgram(code), staleTime: 5 * 60_000 })
+
+export interface ChallengeFolder { locked: boolean; plans: { code: string; name: string; total: number; lead: string | null; days_done: number | null; started: boolean; finished: boolean }[] }
+export async function challengeFolder(): Promise<ChallengeFolder | null> {
+  const res = await supabase.rpc('challenge_folder')
+  if (res.error) { if (olderDb(res.error.message)) return null; throw new Error(res.error.message) }
+  return res.data as ChallengeFolder | null
+}
+export const useChallengeFolder = () => useQuery({ queryKey: ['challenge-folder'], queryFn: challengeFolder, staleTime: 60_000 })
+
+// 66 days of habits ---------------------------------------------------------------------------------------------------------
+export interface Habits66 {
+  started_on: string; picks: string[]; ticks: Record<string, string[]>; days_done: number
+  remind_at: string | null; tz: string | null; finished_at: string | null
+  /** Their today (phone time zone), the challenge day (1–66), and whether the 66 days have passed. */ today: string; day: number; over: boolean
+}
+const phoneTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || null } catch { return null } }
+export async function myHabits66(): Promise<Habits66 | null> {
+  const res = await supabase.rpc('my_habits66')
+  if (res.error) { if (olderDb(res.error.message)) return null; throw new Error(res.error.message) }
+  return res.data as Habits66 | null
+}
+export const useMyHabits66 = (enabled = true) => useQuery({ queryKey: ['habits66'], queryFn: myHabits66, staleTime: 60_000, enabled })
+export const habits66Join = (picks: string[], again = false) => rpc<Habits66>('my_habits66_join', { p_picks: picks, p_tz: phoneTz(), p_again: again })
+export const habits66Tick = (date: string, habit: string, on: boolean) => rpc<Habits66>('my_habits66_tick', { p_date: date, p_habit: habit, p_on: on })
+export const habits66Remind = (time: string | null) => rpc<Habits66>('my_habits66_remind', { p_time: time, p_tz: phoneTz() })
+
+/** A day's date in the run (Day 1 is the start). */
+export const runDate = (startedOn: string, day: number) => { const d = new Date(`${startedOn}T12:00:00`); d.setDate(d.getDate() + day - 1); return localDay(d) }
+/** How many of their habits were ticked that day. */
+export const ticksOn = (h: Habits66, date: string) => (h.ticks[date] ?? []).filter((c) => h.picks.includes(c)).length
+/** Days in a row with all three, ending today (or yesterday if today isn't finished yet); and the best run. */
+export function habitRuns(h: Habits66) {
+  const full = (day: number) => ticksOn(h, runDate(h.started_on, day)) >= h.picks.length
+  let cur = 0
+  let d = Math.min(h.day, 66)
+  if (!full(d)) d -= 1
+  while (d >= 1 && full(d)) { cur++; d-- }
+  let best = 0; let run = 0
+  for (let i = 1; i <= Math.min(h.day, 66); i++) { run = full(i) ? run + 1 : 0; best = Math.max(best, run) }
+  return { current: cur, best }
 }

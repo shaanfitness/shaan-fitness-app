@@ -1,5 +1,5 @@
-// The 66-Day Hybrid Challenge (part 60): the 66 days Sabir supplied, written by scripts/make-challenge-66.py. Loaded only on the
-// challenge's pages, so it stays out of the app's first download.
+// The 66-Day Hybrid Challenge (parts 60–61): the 66 days Sabir supplied, written by scripts/make-challenge-66.py into the
+// database. Members with App Premium get every day (public.challenge_program); everyone else gets the outline.
 
 export type DayKind = 'push' | 'squat' | 'mobility' | 'olympic' | 'legs' | 'wod'
 export type BlockCode = 'warm' | 'mobility' | 'activation' | 'primer' | 'test' | 'backoff' | 'strength' | 'lift' | 'superset' | 'accessories'
@@ -23,9 +23,13 @@ export interface ChItem {
 }
 export interface ChBlock { c: BlockCode; t?: string; f?: string; r?: string; note?: string; x: ChItem[] }
 export interface ChDay { d: number; k: DayKind; t?: string; b: ChBlock[] }
+/** A day as everyone sees it: kind, title, the first main moves and the library figure of the first. */
+export interface ChOutline { d: number; k: DayKind; t?: string; sub: string; lead: string | null }
 export interface Challenge {
-  code: string; total: number; name: string; overview: string
+  code: string; total: number; name: string
+  /** No App Premium: the outline only (days is empty). */ locked: boolean
   habits: { code: string; name: string }[]
+  outline: ChOutline[]
   days: ChDay[]
 }
 
@@ -33,8 +37,6 @@ export interface Challenge {
 const WEEK: DayKind[] = ['push', 'squat', 'mobility', 'olympic', 'legs', 'wod', 'mobility']
 export const kindOf = (d: number): DayKind => (d === 66 ? 'olympic' : WEEK[(d - 1) % 7])
 
-let cache: Promise<Challenge> | null = null
-export const loadChallenge66 = () => (cache ??= import('./challenge-66.json').then((m) => (m.default ?? m) as unknown as Challenge))
 
 /** Kilograms for a % of a max, to the nearest 2.5 kg: "≈ 70 kg", "≈ 65–70 kg". Null without the max. */
 export function loadFor(pct: number[] | undefined, lift: Lift | undefined, maxes: Partial<Record<MaxKey, number>>): string | null {
