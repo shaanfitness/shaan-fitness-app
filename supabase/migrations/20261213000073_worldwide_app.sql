@@ -5,11 +5,13 @@
 --   edits (App Premium page); India keeps the App Premium lengths and rupee prices already set. Elsewhere it's charged in
 --   the tier's currency (US dollars to start) through the gym's Razorpay, which needs international payments switched on.
 -- * Where they live comes from their connection (Cloudflare tells the website the country) when they sign up, and stays
---   with the account: a later trip doesn't change their price. The desk can correct it.
+--   with the account: a later trip doesn't change their price. It's kept in members.app_country (a two-letter code);
+--   members.country stays the address's country as the desk types it ("India").
 
-alter table public.members add column if not exists country text;
 alter table public.members drop constraint if exists members_country_check;
-alter table public.members add constraint members_country_check check (country is null or country ~ '^[A-Z]{2}$');
+alter table public.members add column if not exists app_country text;
+alter table public.members drop constraint if exists members_app_country_check;
+alter table public.members add constraint members_app_country_check check (app_country is null or app_country ~ '^[A-Z]{2}$');
 alter table public.members add column if not exists app_only boolean not null default false;
 create index if not exists members_app_only_idx on public.members (studio_id, created_at desc) where app_only;
 
@@ -111,7 +113,7 @@ begin
   if exists (select 1 from auth.users u where lower(u.email) = v_email) then
     raise exception 'This email already has an account. Sign in, or use Forgot password.';
   end if;
-  insert into public.members (studio_id, kind, first_name, last_name, email, phone_withheld, country, app_only)
+  insert into public.members (studio_id, kind, first_name, last_name, email, phone_withheld, app_country, app_only)
   values (v_studio, 'member', v_first, v_last, v_email, true, coalesce(v_country, 'IN'), true) returning id into v_member;
   v_user := app.make_auth_user(v_email, trim(v_first || ' ' || coalesce(v_last, '')), null);
   update public.members set user_id = v_user where id = v_member;
@@ -131,11 +133,11 @@ begin
   if m.id is null then return null; end if;
   cfg := app.booking_settings(m.studio_id);
   prem := app.premium_settings(m.studio_id);
-  offer := app.premium_offer(m.studio_id, m.country);
+  offer := app.premium_offer(m.studio_id, m.app_country);
   return jsonb_build_object(
     'tier', app.member_tier(m.id),
     'premium_until', app.premium_until(m.id),
-    'app_only', m.app_only, 'country', coalesce(m.country, 'IN'),
+    'app_only', m.app_only, 'country', coalesce(m.app_country, 'IN'),
     'premium', jsonb_build_object('enabled', prem->'enabled', 'pay', app.pay_ready(m.studio_id), 'terms', offer->'terms', 'currency', offer->>'currency', 'region', offer->>'region'),
     'coaching', case when m.app_only then '[]'::jsonb else coalesce((select jsonb_agg(jsonb_build_object('code', pr->>'code', 'name', pr->>'name', 'format', pr->>'format', 'summary', pr->>'summary',
         'terms', (select coalesce(jsonb_agg(jsonb_build_object('code', t->>'code', 'label', t->>'label', 'days', (t->>'days')::int,
@@ -154,7 +156,7 @@ begin
   if m.id is null then raise exception 'Sign in as a member'; end if;
   cfg := app.premium_settings(m.studio_id);
   if not (cfg->>'enabled')::boolean then raise exception 'App Premium isn''t on sale right now. Ask the front desk.'; end if;
-  offer := app.premium_offer(m.studio_id, m.country);
+  offer := app.premium_offer(m.studio_id, m.app_country);
   select e into t from jsonb_array_elements(offer->'terms') e where e->>'code' = p_term;
   if t is null or coalesce(nullif(t->>'price', '')::numeric, 0) <= 0 then raise exception 'Choose a length of App Premium'; end if;
   if not app.pay_ready(m.studio_id) then raise exception 'Online payment isn''t set up yet. Ask the front desk to give you App Premium.'; end if;
@@ -266,7 +268,7 @@ begin
     'app_members', (select count(*) from public.members m where m.studio_id = p_studio and m.app_only and m.deleted_at is null),
     'app_members_week', (select count(*) from public.members m where m.studio_id = p_studio and m.app_only and m.deleted_at is null and m.created_at > now() - interval '7 days'),
     'countries', coalesce((select jsonb_agg(jsonb_build_object('country', c, 'members', n) order by n desc, c) from (
-       select coalesce(m.country, 'IN') c, count(*) n from public.members m where m.studio_id = p_studio and m.app_only and m.deleted_at is null group by 1 order by 2 desc limit 20) q), '[]'::jsonb),
+       select coalesce(m.app_country, 'IN') c, count(*) n from public.members m where m.studio_id = p_studio and m.app_only and m.deleted_at is null group by 1 order by 2 desc limit 20) q), '[]'::jsonb),
     'rows', coalesce((select jsonb_agg(z) from (
       select jsonb_build_object('id', x.id, 'member_id', x.member_id, 'name', m.full_name, 'code', m.member_code, 'label', x.term_label, 'amount', x.amount, 'currency', x.currency,
         'country', x.country, 'status', x.status, 'method', x.method, 'starts', x.starts_on, 'ends', x.ends_on, 'created_at', x.created_at, 'payment', x.rzp_payment_id,

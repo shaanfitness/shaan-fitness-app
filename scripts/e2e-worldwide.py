@@ -74,7 +74,7 @@ with sync_playwright() as p:
 
     # Signed in at once; the health check comes first, as for every client.
     page.wait_for_url("**/app/health-check**", timeout=20000)
-    row = json.loads(sql("select json_build_object('app_only', app_only, 'country', country, 'kind', kind, 'user', user_id is not null) from members where email = 'arjun.dubai@example.com'"))
+    row = json.loads(sql("select json_build_object('app_only', app_only, 'country', app_country, 'kind', kind, 'user', user_id is not null) from members where email = 'arjun.dubai@example.com'"))
     assert row == {"app_only": True, "country": "AE", "kind": "member", "user": True}, row
     sql("insert into client_briefs (member_id, studio_id, checked_at, risk) select id, studio_id, now(), 'low' from members where email = 'arjun.dubai@example.com' "
         "on conflict (member_id) do update set checked_at = now()")

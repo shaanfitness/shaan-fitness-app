@@ -7,8 +7,13 @@
 reset role;
 select set_config('request.jwt.claim.sub', '', false);
 \ir ../fixtures/razorpay-mock.sql
+-- As on the live database: clients whose address country the desk typed as "India".
+update public.members set country = 'India' where id in (select id from public.members where studio_id = :studio order by created_at limit 3);
 -- Earlier tests re-apply older parts (App Premium's among them), so apply this part again.
 \ir ../migrations/20261213000073_worldwide_app.sql
+select test.eq((select count(*) from public.members where country = 'India')::int >= 3, true, 'address countries ("India") are untouched');
+update public.members set country = 'India' where id = (select id from public.members where studio_id = :studio order by created_at offset 3 limit 1);
+select test.eq((select count(*) from public.members where app_country is not null)::int, 0, 'no one has a price country until they sign up in the app');
 update public.studios set settings = settings #- '{premium}' where id = :studio;
 create temp table t_w (k text primary key, v text);
 grant all on t_w to anon, authenticated;
@@ -33,7 +38,7 @@ select test.fails($$select public.app_signup('{"first_name": "X", "email": "not-
 select test.fails($$select public.app_signup('{"first_name": "X", "email": "x@example.com", "password": "short"}'::jsonb)$$, 'at least 8', 'a short password is refused');
 select test.fails($$select public.app_signup('{"first_name": "", "email": "y@example.com", "password": "strongpass1"}'::jsonb)$$, 'first name', 'a name is needed');
 reset role;
-select test.eq((select m.app_only::text || ' ' || m.country || ' ' || m.kind || ' ' || (m.user_id is not null)::text from public.members m where m.email = 'arjun.rao@example.com'),
+select test.eq((select m.app_only::text || ' ' || m.app_country || ' ' || m.kind || ' ' || (m.user_id is not null)::text from public.members m where m.email = 'arjun.rao@example.com'),
   'true AE member true', 'an app member in the UAE with a login');
 select test.eq((select (u.encrypted_password like '$2%')::text from auth.users u where lower(u.email) = 'arjun.rao@example.com'), 'true', 'the password is stored hashed');
 select test.eq((select made_by from app.client_logins c join public.members m on m.user_id = c.user_id where m.email = 'arjun.rao@example.com'), 'signup', 'the login says it came from sign-up');

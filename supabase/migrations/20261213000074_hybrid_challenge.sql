@@ -78,7 +78,7 @@ begin
   if m.id is null then raise exception 'Sign in as a member'; end if;
   cfg := app.premium_settings(m.studio_id);
   if not (cfg->>'enabled')::boolean then raise exception 'App Premium isn''t on sale right now. Ask the front desk.'; end if;
-  offer := app.premium_offer(m.studio_id, m.country);
+  offer := app.premium_offer(m.studio_id, m.app_country);
   select e into t from jsonb_array_elements(offer->'terms') e where e->>'code' = p_term;
   if t is null or coalesce(nullif(t->>'price', '')::numeric, 0) <= 0 then raise exception 'Choose a length of App Premium'; end if;
   if not app.pay_ready(m.studio_id) then raise exception 'Online payment isn''t set up yet. Ask the front desk to give you App Premium.'; end if;
@@ -379,7 +379,7 @@ begin
     'finished', (select count(*) from public.challenge_runs c where c.studio_id = p_studio and c.code = p_code and c.finished_at is not null),
     'app_members', (select count(*) from public.challenge_runs c join public.members m on m.id = c.member_id where c.studio_id = p_studio and c.code = p_code and m.app_only),
     'rows', coalesce((select jsonb_agg(z) from (
-      select jsonb_build_object('member_id', c.member_id, 'name', m.full_name, 'code', m.member_code, 'app_only', m.app_only, 'country', coalesce(m.country, 'IN'),
+      select jsonb_build_object('member_id', c.member_id, 'name', m.full_name, 'code', m.member_code, 'app_only', m.app_only, 'country', coalesce(m.app_country, 'IN'),
         'started_on', c.started_on, 'days_done', c.days_done, 'last_done_at', c.last_done_at, 'finished_at', c.finished_at) z
       from public.challenge_runs c join public.members m on m.id = c.member_id
       where c.studio_id = p_studio and c.code = p_code and m.deleted_at is null
