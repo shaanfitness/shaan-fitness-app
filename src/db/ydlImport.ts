@@ -16,8 +16,8 @@ export interface Step {
 
 const client: Field[] = [
   { key: 'member_code', label: 'Member code', aliases: ['member code', 'customer id', 'customer id.', 'customer code', 'client code', 'member id', 'client id'] },
-  { key: 'name', label: 'Name', type: 'name_number', aliases: ['member name & number', 'customer name', 'member name', 'client name', 'name', 'full name', 'name & number'] },
-  { key: 'phone', label: 'Mobile', type: 'phone', aliases: ['mobile number', 'mobile', 'mobile no', 'mobile no.', 'phone', 'phone number', 'contact number', 'contact', 'number'] },
+  { key: 'name', label: 'Name', type: 'name_number', aliases: ['member name & number', 'customer name', 'member name', 'client name', 'name', 'full name', 'name & number', 'customer picture & customer name'] },
+  { key: 'phone', label: 'Mobile', type: 'phone', aliases: ['mobile number', 'mobile', 'mobile no', 'mobile no.', 'phone', 'phone number', 'contact number', 'contact', 'number', 'customer phone no.', 'customer phone no'] },
 ]
 
 const memberFields: Field[] = [
@@ -27,7 +27,7 @@ const memberFields: Field[] = [
   { key: 'email', label: 'Email', aliases: ['email', 'email address', 'email id', 'e-mail'] },
   { key: 'gender', label: 'Gender', aliases: ['gender', 'sex'] },
   { key: 'date_of_birth', label: 'Date of birth', type: 'date', aliases: ['date of birth', 'dob', 'birth date', 'birthday'] },
-  { key: 'joined_on', label: 'Joined on', type: 'date', aliases: ['date of joining', 'joining date', 'joined on', 'member since', 'added on', 'created on', 'date'] },
+  { key: 'joined_on', label: 'Joined on', type: 'date', aliases: ['date of joining', 'joining date', 'joined on', 'member since', 'added on', 'created on', 'date of entry', 'date'] },
   { key: 'source_promotion', label: 'Source of promotion', aliases: ['source of promotion', 'lead source', 'source'] },
   { key: 'client_rep', label: 'Client rep', aliases: ['client rep', 'added by', 'client representative', 'rep', 'handled by'] },
   { key: 'trainer', label: 'Trainer', aliases: ['assigned trainer', 'trainer', 'trainer name'] },
@@ -38,6 +38,8 @@ const memberFields: Field[] = [
   { key: 'city', label: 'City', aliases: ['city'] }, { key: 'pincode', label: 'Pincode', aliases: ['pincode', 'pin code', 'zip'] },
   { key: 'emergency_phone', label: 'Emergency number', type: 'phone', aliases: ['emergency contact number', 'emergency number', 'emergency contact'] },
   { key: 'notes', label: 'Notes', aliases: ['remarks', 'notes', 'note', 'comment'] },
+  // Client DataBase lists members and enquiries together.
+  { key: 'type', label: 'Type', aliases: ['type', 'client type'] },
 ]
 
 export const STEPS: Step[] = [
@@ -111,8 +113,9 @@ export const STEPS: Step[] = [
       { key: 'member_code', label: 'Code', aliases: ['member code', 'enquiry code', 'customer id', 'code'] }, client[1], client[2],
       { key: 'type', label: 'Follow-up type', aliases: ['follow up type', 'followup type', 'type', 'follow-up type'] },
       { key: 'due_at', label: 'Follow-up date', type: 'datetime', aliases: ['follow up date', 'follow up date & time', 'next follow up', 'next follow up date', 'due date', 'date & time', 'date'], required: true },
-      { key: 'assigned_to', label: 'Assigned to', aliases: ['assigned to', 'handled by', 'staff name', 'assign to'] },
-      { key: 'notes', label: 'Remarks', aliases: ['remarks', 'comment', 'notes', 'follow up remarks'] },
+      { key: 'assigned_to', label: 'Assigned to', aliases: ['assigned to', 'handled by', 'staff name', 'assign to', 'assign/schedule by'] },
+      { key: 'notes', label: 'Remarks', aliases: ['remarks', 'comment', 'notes', 'follow up remarks', 'to do'] },
+      { key: 'convertibility', label: 'Convertibility', aliases: ['convertibility'] },
       { key: 'status', label: 'Status', aliases: ['status', 'follow up status'] },
     ],
     skip: (r) => (/(done|closed|complete|success|not interested)/i.test(r.status ?? '') ? 'Already handled in YDL' : null),
@@ -144,9 +147,10 @@ export const STEPS: Step[] = [
     hint: 'Past check-ins for the attendance history and reports (they don’t use up PT sessions).',
     fields: [
       ...client,
-      { key: 'date', label: 'Date', type: 'date', aliases: ['date', 'check in date', 'attendance date', 'check-in date'], required: true },
-      { key: 'check_in', label: 'Check in', type: 'time', aliases: ['check in', 'check in time', 'in time', 'check-in', 'check-in time'] },
-      { key: 'check_out', label: 'Check out', type: 'time', aliases: ['check out', 'check out time', 'out time', 'check-out', 'check-out time'] },
+      // YDL's Client Attendance has no date column: "Checkin time" holds the date and the time, so both read it.
+      { key: 'date', label: 'Date', type: 'date', aliases: ['date', 'check in date', 'attendance date', 'check-in date', 'checkin time', 'check in time'], required: true },
+      { key: 'check_in', label: 'Check in', type: 'time', aliases: ['check in', 'check in time', 'in time', 'check-in', 'check-in time', 'checkin time'] },
+      { key: 'check_out', label: 'Check out', type: 'time', aliases: ['check out', 'check out time', 'out time', 'check-out', 'check-out time', 'checkout time'] },
       { key: 'source', label: 'Source', aliases: ['source', 'check in source', 'type'] },
     ],
   },
@@ -155,6 +159,9 @@ export const STEPS: Step[] = [
 // Parsing -----------------------------------------------------------------------------------------------------------------
 export const normHead = (s: string) => s.replace(/^﻿/, '').trim().toLowerCase().replace(/\s+/g, ' ').replace(/[*:]+$/, '').trim()
 
+/** Fields that may read a column another field reads too (a date and a time in one cell). */
+const SHARED = new Set(['check_in', 'check_out'])
+
 /** Which CSV column feeds each field (by heading; the first alias that is present wins). */
 export function guessColumns(step: Step, headers: string[]) {
   const heads = headers.map(normHead)
@@ -162,7 +169,7 @@ export function guessColumns(step: Step, headers: string[]) {
   const out: Record<string, number> = {}
   for (const f of step.fields) {
     for (const a of f.aliases) {
-      const i = heads.findIndex((h, k) => h === a && !used.has(k))
+      const i = heads.findIndex((h, k) => h === a && (!used.has(k) || SHARED.has(f.key)))
       if (i >= 0) { out[f.key] = i; used.add(i); break }
     }
   }
@@ -237,6 +244,15 @@ export function toRows(step: Step, grid: string[][], cols: Record<string, number
     if (step.kind === 'members' && !row.name && !row.first_name) problems.push('Name is empty')
     if (step.kind !== 'members' && step.kind !== 'receipts' && !row.member_code && !row.name && !row.phone) problems.push('No code, name or mobile to find the client')
     if (step.id === 'enquiries' && row.not_interested) row.not_interested = /not interested|closed|lost/i.test(row.not_interested) ? 'true' : 'false'
+    if (step.kind === 'members' && row.type !== undefined) {
+      // Client DataBase: an enquiry's "Client Code" is its enquiry code.
+      if (/enquir|inquir|lead|prospect|not interested/i.test(row.type) && !row.enquiry_code) {
+        row.kind = 'enquiry'
+        if (row.member_code) { row.enquiry_code = row.member_code; delete row.member_code }
+        if (/not interested/i.test(row.type)) row.not_interested = 'true'
+      }
+      delete row.type
+    }
     return { line: i + 2, row, problems, skipped: step.skip ? step.skip(row) : null }
   })
 }
