@@ -5,13 +5,11 @@ do $import$
 declare v_studio uuid := (select id from public.studios where active order by (slug = 'shaan-fitness') desc nulls last, created_at limit 1);
   x record; y record; v text; v_sub public.subscriptions; v_member uuid; v_cols text; v_base text; v_staff text; v_n int;
 begin
-  -- Clients are looked up by mobile: with an index that takes milliseconds (part 64 adds it; made here too if missing).
-  if to_regclass('public.members_import_phone_idx') is null then
-    create index members_import_phone_idx on public.members (studio_id, app.import_phone(phone)) where deleted_at is null;
-  end if;
   -- Old bills take numbers from YDL's own series; part 63 makes sure a new number never lands on one of them.
-  if to_regprocedure('app.code_taken(uuid, text, text)') is null then
-    raise exception 'First paste the "Database update SQL" page (up to part 63) and run it, then run this file again. Nothing was changed.';
+  -- Part 64 finds clients by mobile through an index and picks a bill's plan the same way every time.
+  if to_regprocedure('app.code_taken(uuid, text, text)') is null or to_regclass('public.members_import_phone_idx') is null
+     or strpos(pg_get_functiondef('app.import_subscription_row(uuid, jsonb)'::regprocedure), 'pl.created_at, pl.id limit 1') = 0 then
+    raise exception 'First paste the "Database update SQL" page (up to part 64) and run it, then run this file again. Nothing was changed.';
   end if;
   -- Plans the bills name that the app doesn't have: added switched off (not sold, not shown in the app), so the bills
   -- keep YDL's plan name. A YDL length of an app plan (e.g. "VIP Coaching [12 Weeks]") is a copy of that plan.
