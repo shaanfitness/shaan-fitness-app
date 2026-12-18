@@ -460,7 +460,8 @@ def build(folder: Path):
             except ValueError:
                 paid = 0
             if paid > 0:
-                out["receipts"].append({"invoice_no": s.get("invoice_no"), "member_code": s.get("member_code"), "plan": s["plan"],
+                out["receipts"].append({"invoice_no": s.get("invoice_no"), "member_code": s.get("member_code"), "name": s.get("name"),
+                                        "phone": s.get("phone"), "plan": s["plan"],
                                         "start_date": s["start_date"], "receipt_date": s.get("invoice_date") or s["start_date"],
                                         "amount": s["paid_amount"], "mode": (s.get("mode") or "").strip() or None, "note": NOTE,
                                         "_file": s["_file"], "_line": s["_line"]})
@@ -483,7 +484,31 @@ def build(folder: Path):
     return out, plans, report, files
 
 
-def write_sql(out: dict, plans: dict, report: list[str], dest: Path, folder: Path):
+def write_parts(out: dict, plans: dict, report: list[str], dest: Path, folder: Path, max_rows: int):
+    """Several files of at most max_rows rows each, in order (clients, bills, payments, …), each one complete on its own."""
+    # Parts are cut by work, not only rows: a client takes about four times as long as a bill or a payment.
+    cost = {"members": 4, "subscriptions": 1, "receipts": 1, "follow_ups": 2, "freezes": 2, "extensions": 2, "attendance": 1}
+    flat = [(k, r) for k in ORDER for r in out.get(k, [])]
+    chunks, cur, used = [], [], 0
+    for k, r in flat:
+        if cur and used + cost[k] > max_rows:
+            chunks.append(cur)
+            cur, used = [], 0
+        cur.append((k, r))
+        used += cost[k]
+    chunks = chunks + [cur] if cur else (chunks or [[]])
+    paths = []
+    for i, chunk in enumerate(chunks, 1):
+        part = defaultdict(list)
+        for k, r in chunk:
+            part[k].append(r)
+        p = dest.with_name(f"{dest.stem} - part {i} of {len(chunks)}{dest.suffix}")
+        write_sql(part, plans, report, p, folder, label=f"Part {i} of {len(chunks)}: run the parts in order (1, 2, 3 …). ")
+        paths.append(p)
+    return paths
+
+
+def write_sql(out: dict, plans: dict, report: list[str], dest: Path, folder: Path, label: str = ""):
     counts = {k: len(out.get(k, [])) for k in ORDER}
     members = out.get("members", [])
     n_enq = sum(1 for r in members if r.get("kind") == "enquiry")
@@ -493,12 +518,14 @@ def write_sql(out: dict, plans: dict, report: list[str], dest: Path, folder: Pat
         f"({n_off} switched off in YDL), {n_enq} enquiries,",
         f"-- {counts['subscriptions']} bills, {counts['receipts']} payments, {counts['follow_ups']} open follow-ups, "
         f"{counts['freezes']} freezes, {counts['extensions']} extensions, {counts['attendance']} check-ins.",
-        "-- Paste everything into Supabase › SQL Editor › New query, then click Run. Safe to run again: clients already here are",
+        f"-- {label}Paste everything into Supabase › SQL Editor › New query, then click Run. Safe to run again: clients already here are",
         "-- matched by member code or mobile and only their blanks are filled; bills by invoice number, payments by receipt number.",
         "-- Nothing is sent to clients. Bills and payments say \"Imported from YDL\". It runs as one piece: if anything stops it, nothing changes.",
         "-- Files read:",
         *[f"--   {x[2:]}" for x in report],
         "begin;",
+        "set local statement_timeout = 0;",
+        "set local plan_cache_mode = force_custom_plan;   -- lookups re-planned as the client list grows, so they use the mobile index",
         "select set_config('app.importing', 'on', true);",
         "",
         "drop table if exists pg_temp.ydl_rows, pg_temp.ydl_result, pg_temp.ydl_plans;",
@@ -528,6 +555,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("folder", type=Path)
     ap.add_argument("-o", "--out", type=Path, default=Path.home() / "ydl-import" / "ydl-everything.sql")
+    ap.add_argument("--max-rows", type=int, default=0,
+                    help="split into files of about this much work each, in bill-sized rows (a client counts 4; 0: one file)")
     a = ap.parse_args()
     repo = Path(__file__).resolve().parents[1]
     if repo in a.out.resolve().parents:
@@ -535,8 +564,14 @@ def main():
     out, plans, report, files = build(a.folder)
     if not files:
         sys.exit(f"No .csv or .xlsx files in {a.folder}")
-    counts = write_sql(out, plans, report, a.out, a.folder)
-    print("\n".join(report))
+    if a.max_rows:
+        paths = write_parts(out, plans, report, a.out, a.folder, a.max_rows)
+        counts = {k: len(out.get(k, [])) for k in ORDER}
+        print("\n".join(report))
+        print("\n".join(f"  {p.name}: {p.stat().st_size // 1024} KB" for p in paths))
+    else:
+        counts = write_sql(out, plans, report, a.out, a.folder)
+        print("\n".join(report))
     print(f"→ {a.out}: " + ", ".join(f"{k} {v}" for k, v in {"members": len(out.get('members', [])), **{k: counts[k] for k in ORDER[1:]}}.items()))
     probs = [(r["_file"], r["_line"], p) for rows in out.values() for r in rows for p in r.get("_problems", [])]
     if probs:

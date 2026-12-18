@@ -5,6 +5,10 @@ do $import$
 declare v_studio uuid := (select id from public.studios where active order by (slug = 'shaan-fitness') desc nulls last, created_at limit 1);
   x record; y record; v text; v_sub public.subscriptions; v_member uuid; v_cols text; v_base text; v_staff text; v_n int;
 begin
+  -- Clients are looked up by mobile: with an index that takes milliseconds (part 64 adds it; made here too if missing).
+  if to_regclass('public.members_import_phone_idx') is null then
+    create index members_import_phone_idx on public.members (studio_id, app.import_phone(phone)) where deleted_at is null;
+  end if;
   -- Old bills take numbers from YDL's own series; part 63 makes sure a new number never lands on one of them.
   if to_regprocedure('app.code_taken(uuid, text, text)') is null then
     raise exception 'First paste the "Database update SQL" page (up to part 63) and run it, then run this file again. Nothing was changed.';
@@ -49,11 +53,12 @@ begin
            order by array_position(array['members', 'subscriptions', 'receipts', 'follow_ups', 'freezes', 'extensions', 'attendance'], kind), n loop
     begin
       if x.kind = 'receipts' and x.r->>'invoice_no' is null then
-        -- A bill YDL gave no invoice number: found by client, plan and start date.
-        select s.* into v_sub from public.subscriptions s join public.members m on m.id = s.member_id join public.plans pl on pl.id = s.plan_id
-        where s.studio_id = v_studio and m.member_code = x.r->>'member_code' and lower(pl.name) = lower(x.r->>'plan')
-          and s.start_date = (x.r->>'start_date')::date
-        limit 1;
+        -- A bill YDL gave no invoice number: found by client (code, else mobile and name), plan and start date.
+        v_member := app.import_find_member(v_studio, x.r);
+        select s.* into v_sub from public.subscriptions s join public.plans pl on pl.id = s.plan_id
+        where s.studio_id = v_studio and s.member_id = v_member and lower(pl.name) = lower(x.r->>'plan')
+          and s.start_date = app.import_date(x.r, 'start_date') and s.deleted_at is null
+        order by s.created_at limit 1;
         if v_sub.id is null then raise exception 'Bill not found'; end if;
         if exists (select 1 from public.payments p where p.subscription_id = v_sub.id and p.amount = app.import_num(x.r, 'amount')) then
           v := 'same';
@@ -64,6 +69,10 @@ begin
             ((x.r->>'receipt_date')::date + time '12:00') at time zone 'Asia/Kolkata');
           v := 'added';
         end if;
+      elsif x.kind = 'extensions' and exists (
+          select 1 from public.extensions e where e.member_id = app.import_find_member(v_studio, x.r)
+            and e.days = app.import_num(x.r, 'days')::int and e.created_at::date = app.import_date(x.r, 'date')) then
+        v := 'same';     -- already here (the plan's end has moved by it, so it is matched by client, days and date)
       elsif x.kind = 'attendance' then
         -- A day the client already has a check-in here (fingerprints come to the app since 4 Dec) isn't added twice.
         v_member := app.import_need_member(v_studio, x.r);
