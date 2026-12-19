@@ -484,18 +484,34 @@ def build(folder: Path):
     return out, plans, report, files
 
 
-def write_parts(out: dict, plans: dict, report: list[str], dest: Path, folder: Path, max_rows: int):
-    """Several files of at most max_rows rows each, in order (clients, bills, payments, …), each one complete on its own."""
-    # Parts are cut by work, not only rows: a client takes about four times as long as a bill or a payment.
+def compact_rows(rows: list[dict]) -> tuple[list[str], list[str]]:
+    """Rows as JSON arrays under one key list (and file names as numbers): about half the size of one object per row."""
+    keys: list[str] = []
+    for r in rows:
+        for k, v in r.items():
+            if k != "_problems" and v not in (None, "") and k not in keys:
+                keys.append(k)
+    return keys, [json.dumps([None if r.get(k) in ("", None) else r.get(k) for k in keys], ensure_ascii=False, separators=(",", ":"))
+                  for r in rows]
+
+
+def write_parts(out: dict, plans: dict, report: list[str], dest: Path, folder: Path, max_rows: int, max_kb: int = 0):
+    """Several files, in order (clients, bills, payments, …), each one complete on its own: each holds at most about
+    max_rows of work (a client counts 4, a bill or payment 1) and, with max_kb, at most that many kilobytes, because
+    Supabase's SQL Editor refuses a query above roughly half a megabyte."""
     cost = {"members": 4, "subscriptions": 1, "receipts": 1, "follow_ups": 2, "freezes": 2, "extensions": 2, "attendance": 1}
+    files = sorted({r.get("_file", "") for k in ORDER for r in out.get(k, [])})
     flat = [(k, r) for k in ORDER for r in out.get(k, [])]
-    chunks, cur, used = [], [], 0
+    budget = max_kb * 1024 - 24 * 1024 if max_kb else 0          # room for the header, the plans and the work below the rows
+    chunks, cur, used, size = [], [], 0, 0
     for k, r in flat:
-        if cur and used + cost[k] > max_rows:
+        b = len(json.dumps(list(r.values()), ensure_ascii=False)) - len(r.get("_file", "")) + 4
+        if cur and ((max_rows and used + cost[k] > max_rows) or (budget and size + b > budget)):
             chunks.append(cur)
-            cur, used = [], 0
+            cur, used, size = [], 0, 0
         cur.append((k, r))
         used += cost[k]
+        size += b
     chunks = chunks + [cur] if cur else (chunks or [[]])
     paths = []
     for i, chunk in enumerate(chunks, 1):
@@ -503,12 +519,12 @@ def write_parts(out: dict, plans: dict, report: list[str], dest: Path, folder: P
         for k, r in chunk:
             part[k].append(r)
         p = dest.with_name(f"{dest.stem} - part {i} of {len(chunks)}{dest.suffix}")
-        write_sql(part, plans, report, p, folder, label=f"Part {i} of {len(chunks)}: run the parts in order (1, 2, 3 …). ")
+        write_sql(part, plans, report, p, folder, label=f"Part {i} of {len(chunks)}: run the parts in order (1, 2, 3 …). ", files=files)
         paths.append(p)
     return paths
 
 
-def write_sql(out: dict, plans: dict, report: list[str], dest: Path, folder: Path, label: str = ""):
+def write_sql(out: dict, plans: dict, report: list[str], dest: Path, folder: Path, label: str = "", files: list[str] | None = None):
     counts = {k: len(out.get(k, [])) for k in ORDER}
     members = out.get("members", [])
     n_enq = sum(1 for r in members if r.get("kind") == "enquiry")
@@ -528,23 +544,30 @@ def write_sql(out: dict, plans: dict, report: list[str], dest: Path, folder: Pat
         "set local plan_cache_mode = force_custom_plan;   -- lookups re-planned as the client list grows, so they use the mobile index",
         "select set_config('app.importing', 'on', true);",
         "",
-        "drop table if exists pg_temp.ydl_rows, pg_temp.ydl_result, pg_temp.ydl_plans;",
+        "drop table if exists pg_temp.ydl_rows, pg_temp.ydl_result, pg_temp.ydl_plans, pg_temp.ydl_files;",
         "create temp table ydl_plans (name text, days int, price numeric);",
     ]
     if plans:
         lines.append("insert into ydl_plans values")
         lines.append(",\n".join(f"  ({sql_text(p['name'])}, {p['days']}, {p['price']:.2f})" for p in sorted(plans.values(), key=lambda p: p["name"])) + ";")
+    # The rows: per kind one key list and one JSON array of rows (each row an array in key order), turned back into
+    # one object per row here. File names are numbers into ydl_files.
+    files = files or sorted({r.get("_file", "") for k in ORDER for r in out.get(k, [])})
+    fidx = {f: i + 1 for i, f in enumerate(files)}
     lines.append("create temp table ydl_rows (kind text, n int, r jsonb);")
+    lines.append(f"create temp table ydl_files as select array[{', '.join(sql_text(f) for f in files) or 'null'}]::text[] as names;")
     for kind in ORDER:
         rows = out.get(kind, [])
-        for start in range(0, len(rows), 400):
-            part = rows[start:start + 400]
-            lines.append("insert into ydl_rows values")
-            vals = []
-            for i, r in enumerate(part, start=start + 1):
-                clean = {k: v for k, v in r.items() if v not in (None, "") and k not in ("_problems",)}
-                vals.append(f"  ({sql_text(kind)}, {i}, {sql_text(json.dumps(clean, ensure_ascii=False))}::jsonb)")
-            lines.append(",\n".join(vals) + ";")
+        if not rows:
+            continue
+        rows = [{**r, "_file": fidx.get(r.get("_file", ""))} if "_file" in r else r for r in rows]
+        keys, arrays = compact_rows(rows)
+        lines.append(f"insert into ydl_rows select {sql_text(kind)}, t.i, (select jsonb_object_agg(k.key, case when k.key = '_file' "
+                     "then to_jsonb((select names[(e.val #>> '{}')::int] from ydl_files)) else e.val end) "
+                     "from jsonb_array_elements(t.a) with ordinality e(val, j) "
+                     f"join unnest(array[{', '.join(sql_text(k) for k in keys)}]) with ordinality k(key, j) using (j) "
+                     "where e.val <> 'null'::jsonb)")
+        lines.append("from jsonb_array_elements(" + sql_text("[" + ",\n".join(arrays) + "]") + "::jsonb) with ordinality t(a, i);")
     lines.append((Path(__file__).with_name("ydl-import-body.sql")).read_text())
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text("\n".join(lines) + "\n")
@@ -556,7 +579,9 @@ def main():
     ap.add_argument("folder", type=Path)
     ap.add_argument("-o", "--out", type=Path, default=Path.home() / "ydl-import" / "ydl-everything.sql")
     ap.add_argument("--max-rows", type=int, default=0,
-                    help="split into files of about this much work each, in bill-sized rows (a client counts 4; 0: one file)")
+                    help="split into files of about this much work each, in bill-sized rows (a client counts 4; 0: no limit)")
+    ap.add_argument("--max-kb", type=int, default=0,
+                    help="split into files of at most this many kilobytes (Supabase's SQL Editor takes about 500 KB at most)")
     a = ap.parse_args()
     repo = Path(__file__).resolve().parents[1]
     if repo in a.out.resolve().parents:
@@ -564,8 +589,8 @@ def main():
     out, plans, report, files = build(a.folder)
     if not files:
         sys.exit(f"No .csv or .xlsx files in {a.folder}")
-    if a.max_rows:
-        paths = write_parts(out, plans, report, a.out, a.folder, a.max_rows)
+    if a.max_rows or a.max_kb:
+        paths = write_parts(out, plans, report, a.out, a.folder, a.max_rows, a.max_kb)
         counts = {k: len(out.get(k, [])) for k in ORDER}
         print("\n".join(report))
         print("\n".join(f"  {p.name}: {p.stat().st_size // 1024} KB" for p in paths))
