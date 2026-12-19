@@ -4,6 +4,7 @@ create temp table ydl_result (kind text, n int, result text, problem text);
 do $import$
 declare v_studio uuid := (select id from public.studios where active order by (slug = 'shaan-fitness') desc nulls last, created_at limit 1);
   x record; y record; v text; v_sub public.subscriptions; v_member uuid; v_cols text; v_base text; v_staff text; v_n int;
+  v_other_sub uuid; v_other uuid;
 begin
   -- Old bills take numbers from YDL's own series; part 63 makes sure a new number never lands on one of them.
   -- Part 64 finds clients by mobile through an index and picks a bill's plan the same way every time.
@@ -45,6 +46,26 @@ begin
                                from jsonb_each(r) e(k, val))
       where r::text like '%' || x.name || '%';
     end if;
+  end loop;
+
+  -- While YDL still ran, it went on numbering its bills in the same SFG series as the app's online bills, so a YDL number
+  -- can already belong to another client's bill here. Such a YDL bill comes in as "<number> (YDL)" (and its payment with
+  -- it). A payment "Imported from YDL" that an earlier run put on the other client's bill by mistake is taken off.
+  for x in select n, r from ydl_rows where kind = 'subscriptions' and coalesce(r->>'invoice_no', '') <> '' loop
+    v_other_sub := null; v_other := null;
+    select s.id, s.member_id into v_other_sub, v_other from public.subscriptions s
+    where s.studio_id = v_studio and s.invoice_no = x.r->>'invoice_no' and s.deleted_at is null order by s.created_at limit 1;
+    continue when v_other_sub is null;
+    continue when exists (select 1 from public.members m where m.id = v_other
+      and (lower(m.member_code) = lower(x.r->>'member_code') or app.import_phone(m.phone) = app.import_phone(x.r->>'phone')));
+    delete from public.payments p
+    where p.subscription_id = v_other_sub and p.member_id = v_other and p.note = 'Imported from YDL'
+      and p.amount = app.import_num(x.r, 'paid_amount') and p.receipt_date = app.import_date(x.r, 'invoice_date');
+    get diagnostics v_n = row_count;
+    if v_n > 0 then insert into ydl_result values ('receipts', x.n, 'removed', null); end if;
+    insert into ydl_result values ('renamed', x.n, 'added', null);
+    update ydl_rows set r = jsonb_set(r, '{invoice_no}', to_jsonb((x.r->>'invoice_no') || ' (YDL)'))
+    where kind in ('subscriptions', 'receipts') and r->>'invoice_no' = x.r->>'invoice_no';
   end loop;
 
   for x in select * from ydl_rows
@@ -106,10 +127,13 @@ end $import$;
 commit;
 
 -- What happened: added = new here, updated = was already here (blanks filled), same = already here, problem = left out (see why).
+-- renamed = a YDL bill whose number another client's bill already has here, brought in as "<number> (YDL)";
+-- wrong ones removed = payments an earlier run put on that other client's bill, taken off.
 select r.kind as "what", count(*) filter (where result = 'added') as added, count(*) filter (where result = 'updated') as updated,
   count(*) filter (where result = 'same') as same, count(*) filter (where result = 'problem') as problems,
+  count(*) filter (where result = 'removed') as "wrong ones removed",
   array_to_string((array_agg(coalesce(x.r->>'name', x.r->>'invoice_no', x.r->>'member_code', x.r->>'receipt_no', '?') || ' (' || coalesce(x.r->>'_file', '')
     || ' line ' || coalesce(x.r->>'_line', '?') || '): ' || r.problem) filter (where r.result = 'problem'))[1:25], ' | ') as "problem details (first 25)"
 from ydl_result r left join ydl_rows x using (kind, n)
 group by r.kind
-order by array_position(array['plans', 'members', 'subscriptions', 'receipts', 'follow_ups', 'freezes', 'extensions', 'attendance'], r.kind);
+order by array_position(array['plans', 'renamed', 'members', 'subscriptions', 'receipts', 'follow_ups', 'freezes', 'extensions', 'attendance'], r.kind);
