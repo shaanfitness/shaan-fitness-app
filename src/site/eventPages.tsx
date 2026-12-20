@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { SiteInfo } from '../db/site'
 import { Ic } from './art'
-import { PATHS, type Lang } from './content'
+import { PATHS, fill, type Lang } from './content'
 import { EVENTS, eventById, type EventId, type ShaanEvent } from './events'
 import { useCopy } from './layout'
 import { Section } from './sections'
@@ -10,6 +10,8 @@ import { Section } from './sections'
 // The events pages: the list (/events) and one page per event (/events/…), plus the cards on the home page.
 
 const year = (e: ShaanEvent) => e.start.slice(0, 4)
+/** An event whose last day is before today (India time), so the card says when it was held rather than reading as coming up. */
+const isPast = (e: ShaanEvent) => (e.end ?? e.start).slice(0, 10) < new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10)
 
 /** Opens the event's own page (its original website or announcement post) in a new tab, exactly as it is. */
 function SiteLink({ e, label, className }: { e: ShaanEvent; label: string; className: string }) {
@@ -27,7 +29,7 @@ function EventCard({ e, lang }: { e: ShaanEvent; lang: Lang }) {
         {e.image ? <img src={e.image} alt={k.name} loading="lazy" decoding="async" /> : <span className="sf-ev-year">{year(e)}</span>}
       </Link>
       <div className="sf-ev-body">
-        <p className="sf-ev-meta"><span>{k.when}</span><span>{k.role}</span></p>
+        <p className="sf-ev-meta"><span>{isPast(e) ? fill(c.eventsPage.held, { when: k.when }) : k.when}</span><span>{k.role}</span></p>
         <h3>{k.name}</h3>
         <p>{k.summary}</p>
         <p className="sf-ev-stat"><b>{k.stat.v}</b><span>{k.stat.k}</span></p>

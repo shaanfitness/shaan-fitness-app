@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { addressLines, googlePlace, siteHours, telLink, whatsappLink, prettyPhone, mapsLink, type SiteInfo, type SiteOffer } from '../db/site'
+import { useQuery } from '@tanstack/react-query'
+import { bookingCatalog } from '../db/booking'
 import { publicRpc } from '../lib/rest'
 import { GLYPHS, Ic, PAGE_ART, Squad, cosd, sind } from './art'
 import { PATHS, fill, type PageId } from './content'
@@ -95,6 +97,17 @@ export function KineticWord({ hostRef }: { hostRef: React.RefObject<HTMLElement 
   )
 }
 
+/** Start times a day: every start time the website sells (Day Club, coaching, 5AM Club), from the live booking catalog.
+ *  The batch list also holds older timetables, so counting batches overstated it ("66 coached batches a day").
+ *  undefined while loading, null when unknown. */
+function useStartTimes(): number | null | undefined {
+  const q = useQuery({ queryKey: ['booking-catalog'], queryFn: bookingCatalog, staleTime: 60_000 })
+  if (q.isError) return null
+  if (q.data === undefined) return undefined
+  const n = q.data ? new Set(q.data.slots.map((s) => s.start)).size : 0
+  return n || null
+}
+
 function Fact({ value, label, run, box }: { value: number; label: string; run: boolean; box: React.RefObject<HTMLDivElement | null> }) {
   const n = useCountUp(value, run, 1200, box)
   return <div><b>{n}</b><span>{label}</span></div>
@@ -107,13 +120,21 @@ export function Facts({ site }: { site: SiteInfo }) {
   const days = [1, 2, 3, 4, 5, 6, 7].filter((d) => spans[d].length).length
   const cy = cycle(site)
   const tiers = new Set(offers(site).map(offerTier)).size
-  const items: [number, string][] = []
+  const starts = useStartTimes()
+  // A start-times cell that is still loading keeps its place, so nothing below it moves when the number arrives.
+  const items: [number | undefined, string][] = []
   if (days) items.push([days, c.facts.days])
-  if (site.batches.length) items.push([site.batches.length, c.facts.batches])
+  if (starts !== null) items.push([starts, c.facts.starts])
   if (cy?.sessions) items.push([cy.sessions, c.facts.sessions])
   if (tiers) items.push([tiers, c.facts.ways])
   if (!items.length) return null
-  return <div ref={ref} className="sf-facts">{items.map(([v, l]) => <Fact key={l} value={v} label={l} run={seen} box={ref} />)}</div>
+  return (
+    <div ref={ref} className="sf-facts">
+      {items.map(([v, l]) => (v === undefined
+        ? <div key={l}><b style={{ visibility: 'hidden' }}>0</b><span>{l}</span></div>
+        : <Fact key={l} value={v} label={l} run={seen} box={ref} />))}
+    </div>
+  )
 }
 
 export function Marquee({ site }: { site: SiteInfo }) {
@@ -283,8 +304,9 @@ export function Studio({ site }: { site: SiteInfo }) {
   const facts: [string, string][] = [['5', c.studio.zones]]
   // What a visitor cares about; everyday items (toilet, wifi, the biometric reader) stay off the list.
   const amenities = site.studio.facilities.filter((f) => !/toilet|wifi|wi-fi|biometric|^training$/i.test(f.trim())).slice(0, 10)
+  const starts = useStartTimes()
   if (days) facts.push([String(days), c.facts.days])
-  if (site.batches.length) facts.push([String(site.batches.length), c.facts.batches])
+  if (starts) facts.push([String(starts), c.facts.starts])
   return (
     <section ref={ref} className={`sf-section sf-studio ${seen ? 'is-in' : ''}`} aria-labelledby="sf-studio">
       <div className="sf-wrap sf-studio-grid">
@@ -675,6 +697,8 @@ function LeadForm({ site, page }: { site: SiteInfo | null; page: PageId }) {
 export function Cta({ site, page }: { site: SiteInfo | null; page: PageId }) {
   const { c } = useCopy()
   const phone = site?.studio.mobile
+  const waNo = site?.website.whatsapp || null
+  const wa = whatsappLink(waNo, c.lead.waText)
   return (
     <section id="assessment" className="sf-cta" aria-labelledby="sf-cta-h">
       <div className="sf-wrap sf-cta-row">
@@ -682,7 +706,13 @@ export function Cta({ site, page }: { site: SiteInfo | null; page: PageId }) {
           <h2 id="sf-cta-h">{c.cta.title}</h2>
           <p>{c.cta.text}</p>
           <p style={{ fontSize: 16 }}>{c.lead.sub}</p>
-          {phone && <div><a href={telLink(phone) ?? undefined} className="sf-btn sf-magnet">{Ic.phone(18)}{prettyPhone(phone)}</a></div>}
+          {(phone || wa) && (
+            // Both numbers written out and named: the call number is not on WhatsApp.
+            <div className="sf-ctas">
+              {phone && <a href={telLink(phone) ?? undefined} className="sf-btn sf-magnet">{Ic.phone(18)}{c.nav.call} {prettyPhone(phone)}</a>}
+              {wa && <a href={wa} target="_blank" rel="noreferrer" className="sf-btn sf-magnet">{Ic.whatsapp(18)}{c.nav.whatsapp} {prettyPhone(waNo)}</a>}
+            </div>
+          )}
         </div>
         <LeadForm site={site} page={page} />
       </div>
@@ -820,7 +850,8 @@ export function FindUs({ site }: { site: SiteInfo }) {
 export function ContactBlock({ site }: { site: SiteInfo }) {
   const { c } = useCopy()
   const s = site.studio
-  const wa = whatsappLink(site.website.whatsapp || s.mobile, c.lead.waText)
+  const waNo = site.website.whatsapp || null
+  const wa = whatsappLink(waNo || s.mobile, c.lead.waText)
   return (
     <div className="sf-two">
       <div style={{ display: 'grid', gap: 28 }}>
@@ -830,8 +861,8 @@ export function ContactBlock({ site }: { site: SiteInfo }) {
         </div>
         <div className="sf-ctas">
           <PlaceLinks site={site} />
-          {s.mobile && <a href={telLink(s.mobile) ?? undefined} className="sf-btn">{Ic.phone(18)}{prettyPhone(s.mobile)}</a>}
-          {wa && <a href={wa} target="_blank" rel="noreferrer" className="sf-btn">{Ic.whatsapp(18)}{c.nav.whatsapp}</a>}
+          {s.mobile && <a href={telLink(s.mobile) ?? undefined} className="sf-btn">{Ic.phone(18)}{c.nav.call} {prettyPhone(s.mobile)}</a>}
+          {wa && <a href={wa} target="_blank" rel="noreferrer" className="sf-btn">{Ic.whatsapp(18)}{c.nav.whatsapp}{waNo ? ` ${prettyPhone(waNo)}` : ''}</a>}
         </div>
         {s.email && <p>{c.common.email}: <a className="sf-link" href={`mailto:${s.email}`}>{s.email}</a></p>}
         <div>

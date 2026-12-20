@@ -42,7 +42,7 @@ subprocess.run(["psql", "-h", "127.0.0.1", "-p", "54329", "-U", "postgres", "-d"
 with sync_playwright() as p:
     browser = p.chromium.launch()
     page = new_page(browser, {"width": 390, "height": 844})
-    page.goto(BASE + "/day-club")
+    page.goto(BASE + "/day-club?utm_source=instagram")
     dialog = page.locator(".sf-bk-flow")
     expect(dialog.locator("[data-bk-tab='dayclub']")).to_have_attribute("aria-selected", "true", timeout=15000)
     five_tab = dialog.locator("[data-bk-tab='club5am']")
@@ -98,7 +98,7 @@ with sync_playwright() as p:
     te = new_page(browser, {"width": 390, "height": 844})
     te.goto(BASE + "/")
     te.evaluate("localStorage.setItem('sf.lang', 'te')")
-    te.goto(BASE + "/day-club")
+    te.goto(BASE + "/day-club?utm_source=instagram")
     d3 = te.locator(".sf-bk-flow")
     expect(d3.locator("[data-bk-tab='club5am']")).to_have_text("5AM క్లబ్", timeout=15000)
     expect(d3.locator("[data-five-am-cta]")).to_contain_text("సూర్యోదయానికి ముందే లేస్తారా?")

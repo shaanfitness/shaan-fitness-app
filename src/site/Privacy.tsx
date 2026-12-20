@@ -13,7 +13,7 @@ export default function Privacy() {
   const { data } = useSite()
   const s = data?.studio
   const name = s?.name ?? 'Shaan Fitness'
-  const contact = [s?.email, s?.mobile ? prettyPhone(s.mobile) : null].filter(Boolean).join(' · ')
+  const contact = [s?.email, s?.mobile ? `call ${prettyPhone(s.mobile)}` : null, data?.website.whatsapp ? `WhatsApp ${prettyPhone(data.website.whatsapp)}` : null].filter(Boolean).join(' · ')
   useEffect(() => { document.title = `Privacy notice | ${name}` }, [name])
   return (
     <SiteLayout>

@@ -70,7 +70,7 @@ export function Terms() {
         <ul>
           <li>Each plan runs for the length shown when you book. A month is 28 days.</li>
           <li>Your plan starts on the start date you choose and ends on the date on your receipt. Sessions not used by then lapse.</li>
-          <li>Day Club: you train for 90 minutes from your registered start time, once a day, Monday to Saturday.</li>
+          <li>Day Club: you train from your registered start time until that time’s end time (90 minutes; 1 hour for the start times before 10 AM), once a day, Monday to Saturday.</li>
           <li>Coaching programs include the sessions and extension described for that plan when you book.</li>
           <li>Changing your start time needs the front desk’s approval when a seat is free; the new time’s price applies.</li>
           <li>A membership is for the person named on it and can’t be shared or transferred.</li>

@@ -13,7 +13,7 @@ import { fill, PATHS } from '../content'
 import { rupees } from '../data'
 import { useCopy } from '../layout'
 import { BOOK_COPY, type BookCopy } from './copy'
-import { clockOf, consultSummary, dateOf, fmtDate, isoOf } from './format'
+import { clockOf, consultSummary, dateOf, fmtDate, isoOf, sessionMins } from './format'
 import { session, source, track } from './track'
 import { bookingOtpState } from '../../db/access'
 import { CodeCheck, type Proof } from './CodeCheck'
@@ -702,7 +702,8 @@ function Pay({ b, lang, cat, program, choice, answers, rec, site }: {
 
   const rules = [
     general ? b.pay.rules.entry : null,
-    general ? b.pay.rules.session : null,
+    // The session's real length, from the chosen time (Day Club's early-morning times are 1 hour, the rest 90 minutes).
+    general && slot ? fill(b.pay.rules.session, { mins: sessionMins(slot.start, slot.end), end: clockOf(slot.end) }) : null,
     term.sessions ? fill(b.pay.rules.pt, { sessions: term.sessions, days: term.days, ext: term.extension_days }) : null,
     !general ? b.pay.rules.coaching : null,
     b.pay.rules.change, b.pay.rules.missed, b.pay.rules.refund,

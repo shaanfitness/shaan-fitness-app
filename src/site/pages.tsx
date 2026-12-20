@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { useSite, type SiteInfo } from '../db/site'
+import { prettyPhone, useSite, whatsappLink, type SiteInfo } from '../db/site'
 import { PATHS, type Copy, type PageId } from './content'
 import { faqFor, offerTier, offers, openSpans } from './data'
 import { SiteLayout, useCopy } from './layout'
@@ -16,6 +16,8 @@ import { GuidePage } from './guidePages'
 import { CertBadge, CertifiedPage } from './certified'
 import { BookPage } from './book/BookPage'
 import { DayClubPage } from './book/DayClubPage'
+import { BookLink } from './book/modal'
+import { Ic } from './art'
 import { guideById, isGuideId, type GuideId } from './guides'
 
 // One component per page. Each page answers one search ("personal trainer in Kakinada", "gym timings", …), ends with
@@ -30,6 +32,27 @@ function Story({ title, text, aside }: { title: string; text: string; aside?: Re
         {aside}
       </div>
     </div>
+  )
+}
+
+/** The fees page says how fees work and where to see yours (no price list: each fee is shown in Book your plan), with
+ *  the WhatsApp number written out for anyone who would rather ask. */
+function Fees({ site }: { site: SiteInfo | null }) {
+  const { c } = useCopy()
+  const waNo = site?.website.whatsapp || null
+  const wa = whatsappLink(waNo || site?.studio.mobile, c.plans.feesWaText)
+  return (
+    <Section title={c.plans.feesTitle} sub={c.plans.feesSub} tone="deep" id="fees">
+      <Cards items={c.plans.fees} />
+      <div className="sf-ctas" style={{ marginTop: 28 }}>
+        <BookLink className="sf-btn sf-btn-red sf-magnet">{c.plans.feesCta}</BookLink>
+        {wa && (
+          <a className="sf-btn sf-magnet" href={wa} target="_blank" rel="noreferrer" aria-label={waNo ? `${c.plans.feesWa}: ${prettyPhone(waNo)}` : c.plans.feesWa}>
+            {Ic.whatsapp(18)}{waNo ? `${c.nav.whatsapp} ${prettyPhone(waNo)}` : c.plans.feesWa}
+          </a>
+        )}
+      </div>
+    </Section>
   )
 }
 
@@ -120,6 +143,7 @@ function Body({ id, site }: { id: PageId; site: SiteInfo | null }) {
         <>
           {top}
           {site && <Subscriptions site={site} more={false} />}
+          <Fees site={site} />
           <Section tone="ink"><Story title={c.plans.freezeTitle} text={c.plans.freezeText} /></Section>
           <JoinSteps />
         </>

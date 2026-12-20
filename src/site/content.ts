@@ -60,8 +60,8 @@ export const SEO: Record<PageId, { title: string; description: string }> = {
     description: 'A fat loss program in Kakinada that lasts: strength training, conditioning and a diet plan with home food, coached and tracked every week.',
   },
   plans: {
-    title: 'Gym Membership Fees in Kakinada | Plans | Shaan Fitness',
-    description: 'Shaan Fitness subscriptions and fees in Kakinada: coached small-group, side-by-side and one-on-one training. Book an assessment with a coach.',
+    title: 'Gym Subscriptions and Fees in Kakinada | Shaan Fitness',
+    description: 'How subscriptions and fees work at Shaan Fitness, Kakinada: coaching paid by 4 or 12 weeks, Day Club priced by start time. See your exact fee before you pay, or ask on WhatsApp.',
   },
   timings: {
     title: 'Gym Timings in Kakinada | Morning & Evening | Shaan Fitness',
@@ -85,7 +85,7 @@ export const SEO: Record<PageId, { title: string; description: string }> = {
   },
   dayclub: {
     title: 'Day Club: Self Training at Your Own Time | Shaan Fitness, Kakinada',
-    description: 'Self training at Shaan Fitness, Kakinada, at your own start time: 90 minutes, 10 members per time, a trainer on the floor. Live seats, pay online.',
+    description: 'Self training at Shaan Fitness, Kakinada, at your own start time: 90-minute sessions from 10 AM, 10 members per time, a trainer on the floor. Live seats, pay online.',
   },
   book: {
     title: 'Book Your Plan Online | Shaan Fitness, Kakinada',
@@ -122,7 +122,7 @@ const en = {
     sub: 'Every session is planned and coached, from one-to-one personal training to small group batches, six days a week at Godari Gunta.',
     wordmark: 'Shaan Fitness',
   },
-  facts: { days: 'days a week', batches: 'coached batches a day', sessions: 'sessions in every plan', ways: 'ways to train' },
+  facts: { days: 'days a week', starts: 'start times a day', sessions: 'sessions in every plan', ways: 'ways to train' },
   manifesto: {
     text: 'A gym gives you equipment. Shaan Fitness gives you a coach: a written plan, a few people per coach and every set watched, the way the world’s leading studios train. That standard, in Kakinada.',
     sign: '',
@@ -192,7 +192,7 @@ const en = {
   },
   community: {
     title: 'Outside the studio',
-    sub: 'What Shaan Fitness does beyond the training floor.',
+    sub: 'Events we have run and supported in Kakinada, beyond the training floor. New ones are announced on Instagram first.',
     items: [
       { t: 'Community Lung Run', d: 'A charity run we organised through the studio, with registration and donations online.' },
       { t: 'Thyroid health and exercise', d: 'A weekly video series for people with and without thyroid conditions, on our Instagram and WhatsApp channel.' },
@@ -295,6 +295,14 @@ const en = {
     freezeTitle: 'Life happens',
     freezeText: 'You can ask to freeze your plan from the app when you travel or fall ill. The gym approves it and your end date moves.',
     note: 'Fees in Indian rupees for the whole plan.', allTitle: 'Every plan and fee',
+    feesTitle: 'How our fees work',
+    feesSub: 'Your fee depends on how you train and, for self training, the time you start. You see the exact fee before you pay anything.',
+    fees: [
+      { t: 'Coaching', d: 'Advanced Training, Elite Coaching and VIP Coaching are paid for 4 or 12 weeks. The more of the coach you have to yourself, the higher the fee.' },
+      { t: 'Day Club and 5AM Club', d: 'Self training is priced by your start time: quieter hours cost less. Pay for a day, a week or longer.' },
+      { t: 'Your fee before you pay', d: 'Book your plan shows the fee for your choice with live seats. Pay online by UPI, card or net banking; the receipt comes at once.' },
+    ],
+    feesCta: 'See my fee', feesWa: 'Ask for fees on WhatsApp', feesWaText: 'Hi Shaan Fitness, I’d like to know the fees.',
     cols: { plan: 'Plan', term: 'Length', sessions: 'Sessions', fee: 'Fee' }, anyDay: 'Any open day', unlimited: 'Unlimited',
   },
   timings: {
@@ -308,7 +316,7 @@ const en = {
     h1: 'Events and community',
     intro: 'Runs, challenges, workshops and celebrations: what Shaan Fitness has organised and supported in Kakinada.',
     see: 'See the event', eventGallery: 'Event gallery', all: 'All events', gallery: 'Gallery', gallerySub: 'From Instagram.', story: 'The story',
-    more: 'More events', follow: 'More on Instagram', soon: 'More events are on the way. Follow us on Instagram to hear first.',
+    more: 'More events', follow: 'More on Instagram', soon: 'More events are on the way. Follow us on Instagram to hear first.', held: 'Held on {{when}}',
   },
   about: {
     h1: 'About Shaan Fitness',
@@ -372,7 +380,7 @@ const en = {
     bookPay: { q: 'Is it safe to pay online?', a: 'Yes. Payments go through Razorpay by UPI, card, net banking or wallet, and we never see your card or UPI details. Your receipt comes on screen and on WhatsApp, and by email if you give one.' },
     bookRefund: { q: 'Can I get a refund or change my start time?', a: 'Memberships are non-refundable. You can ask to change your start time: the front desk approves it when there is a seat, and the new time’s price applies.' },
     bookStart: { q: 'What happens after I book?', a: 'We call you to confirm your first session. Come 10 minutes early on your start date: we set up your biometric entry, and your first session starts with an assessment.' },
-    dcWhat: { q: 'What is Day Club?', a: 'Self training at Shaan Fitness at a start time you choose. Each time is 90 minutes, at most 10 members start together, and a trainer is on the floor to help.' },
+    dcWhat: { q: 'What is Day Club?', a: 'Self training at Shaan Fitness at a start time you choose. Times from 10 AM are 90 minutes and the early-morning times are 1 hour; at most 10 members start together, and a trainer is on the floor to help.' },
     dcPrice: { q: 'Why does the price change with the time?', a: 'Quieter hours cost less. Late morning and early afternoon are the lowest; evenings, when the studio is busiest, cost more. You pay the price of the time you book, and a month is 28 days.' },
     timings: { q: 'What are the gym timings?', a: 'We are open {{days}}, {{hours}}. Batches start throughout the morning and evening.' },
     assess: { q: 'What happens at the assessment?', a: 'A coach checks your posture, mobility and strength, asks about your health history and your goal, and tells you which subscription fits. Book it with the form on this page or on WhatsApp.' },
@@ -418,7 +426,7 @@ const te: Copy = {
     sub: 'ప్రతి సెషన్ ప్లాన్ చేసి, కోచ్ దగ్గరుండి చేయిస్తారు: వన్-టు-వన్ పర్సనల్ ట్రైనింగ్ నుండి చిన్న గ్రూప్ బ్యాచ్‌ల వరకు. గోదారి గుంటలో వారానికి ఆరు రోజులు.',
     wordmark: 'Shaan Fitness',
   },
-  facts: { days: 'రోజులు వారానికి', batches: 'కోచ్ బ్యాచ్‌లు రోజుకు', sessions: 'సెషన్లు ప్రతి ప్లాన్‌లో', ways: 'ట్రైనింగ్ విధానాలు' },
+  facts: { days: 'రోజులు వారానికి', starts: 'మొదలయ్యే సమయాలు రోజుకు', sessions: 'సెషన్లు ప్రతి ప్లాన్‌లో', ways: 'ట్రైనింగ్ విధానాలు' },
   manifesto: {
     text: 'జిమ్ మీకు పరికరాలు ఇస్తుంది. షాన్ ఫిట్‌నెస్ మీకు కోచ్‌ను ఇస్తుంది: రాసిన ప్లాన్, ఒక్కో కోచ్‌కు కొద్ది మంది, ప్రతి సెట్‌పై కోచ్ చూపు, ప్రపంచంలోని అగ్రశ్రేణి స్టూడియోలు ట్రైన్ చేసే విధంగా. ఆ ప్రమాణం, కాకినాడలో.',
     sign: '',
@@ -488,7 +496,7 @@ const te: Copy = {
   },
   community: {
     title: 'స్టూడియో బయట',
-    sub: 'ట్రైనింగ్ ఫ్లోర్ బయట షాన్ ఫిట్‌నెస్ చేసేవి.',
+    sub: 'ట్రైనింగ్ ఫ్లోర్ బయట కాకినాడలో మేము నిర్వహించిన, సపోర్ట్ చేసిన ఈవెంట్లు. కొత్తవి ముందుగా Instagramలో ప్రకటిస్తాం.',
     items: [
       { t: 'కమ్యూనిటీ లంగ్ రన్', d: 'స్టూడియో ద్వారా మేము నిర్వహించిన ఛారిటీ రన్, ఆన్‌లైన్ రిజిస్ట్రేషన్, విరాళాలతో.' },
       { t: 'థైరాయిడ్ ఆరోగ్యం, వ్యాయామం', d: 'థైరాయిడ్ సమస్య ఉన్నవారికీ లేనివారికీ ప్రతి వారం ఒక వీడియో, మా Instagram, WhatsApp ఛానెల్‌లో.' },
@@ -591,6 +599,14 @@ const te: Copy = {
     freezeTitle: 'జీవితంలో అనుకోనివి జరుగుతాయి',
     freezeText: 'ప్రయాణం లేదా అనారోగ్యం సమయంలో యాప్ నుండి ప్లాన్ ఫ్రీజ్ కోరవచ్చు. జిమ్ ఆమోదిస్తే మీ ముగింపు తేదీ ముందుకు జరుగుతుంది.',
     note: 'మొత్తం ప్లాన్‌కు ఫీజులు భారతీయ రూపాయల్లో.', allTitle: 'అన్ని ప్లాన్లు, ఫీజులు',
+    feesTitle: 'మా ఫీజులు ఎలా ఉంటాయి',
+    feesSub: 'మీ ఫీజు మీరు ఎలా ట్రైన్ అవుతారో, సెల్ఫ్ ట్రైనింగ్‌కైతే మీరు మొదలుపెట్టే సమయాన్ని బట్టి ఉంటుంది. ఏమీ చెల్లించే ముందే మీ ఫీజు కచ్చితంగా కనిపిస్తుంది.',
+    fees: [
+      { t: 'కోచింగ్', d: 'అడ్వాన్స్‌డ్ ట్రైనింగ్, ఎలైట్ కోచింగ్, VIP కోచింగ్‌కు 4 లేదా 12 వారాలకు చెల్లిస్తారు. కోచ్ సమయం మీకు ఎంత ఎక్కువగా ఉంటే ఫీజు అంత ఎక్కువ.' },
+      { t: 'డే క్లబ్, 5AM క్లబ్', d: 'సెల్ఫ్ ట్రైనింగ్ ధర మీ మొదలు సమయాన్ని బట్టి: రద్దీ తక్కువ సమయాలకు ధర తక్కువ. ఒక రోజు, ఒక వారం లేదా ఎక్కువ కాలానికి చెల్లించండి.' },
+      { t: 'చెల్లించే ముందే మీ ఫీజు', d: 'మీ ప్లాన్ బుక్ చేయండిలో మీ ఎంపికకు ఫీజు, లైవ్ సీట్లతో కనిపిస్తుంది. UPI, కార్డు లేదా నెట్ బ్యాంకింగ్‌తో ఆన్‌లైన్‌లో చెల్లించండి; రసీదు వెంటనే వస్తుంది.' },
+    ],
+    feesCta: 'నా ఫీజు చూడండి', feesWa: 'ఫీజుల కోసం WhatsAppలో అడగండి', feesWaText: 'హాయ్ షాన్ ఫిట్‌నెస్, నేను ఫీజుల గురించి తెలుసుకోవాలనుకుంటున్నాను.',
     cols: { plan: 'ప్లాన్', term: 'కాలం', sessions: 'సెషన్లు', fee: 'ఫీజు' }, anyDay: 'తెరిచి ఉన్న ఏ రోజైనా', unlimited: 'అపరిమితం',
   },
   timings: {
@@ -604,7 +620,7 @@ const te: Copy = {
     h1: 'ఈవెంట్లు, కమ్యూనిటీ',
     intro: 'రన్‌లు, ఛాలెంజ్‌లు, వర్క్‌షాప్‌లు, వేడుకలు: కాకినాడలో షాన్ ఫిట్‌నెస్ నిర్వహించినవి, సపోర్ట్ చేసినవి.',
     see: 'ఈవెంట్ చూడండి', eventGallery: 'ఈవెంట్ గ్యాలరీ', all: 'అన్ని ఈవెంట్లు', gallery: 'గ్యాలరీ', gallerySub: 'Instagram నుంచి.', story: 'కథ',
-    more: 'మరిన్ని ఈవెంట్లు', follow: 'Instagramలో మరిన్ని', soon: 'మరిన్ని ఈవెంట్లు రాబోతున్నాయి. ముందుగా తెలుసుకోవడానికి Instagramలో ఫాలో అవ్వండి.',
+    more: 'మరిన్ని ఈవెంట్లు', follow: 'Instagramలో మరిన్ని', soon: 'మరిన్ని ఈవెంట్లు రాబోతున్నాయి. ముందుగా తెలుసుకోవడానికి Instagramలో ఫాలో అవ్వండి.', held: '{{when}}న జరిగింది',
   },
   about: {
     h1: 'షాన్ ఫిట్‌నెస్ గురించి',
@@ -668,7 +684,7 @@ const te: Copy = {
     bookPay: { q: 'ఆన్‌లైన్‌లో చెల్లించడం సురక్షితమా?', a: 'అవును. చెల్లింపులు Razorpay ద్వారా UPI, కార్డు, నెట్ బ్యాంకింగ్ లేదా వాలెట్‌తో జరుగుతాయి, మీ కార్డు లేదా UPI వివరాలు మాకు కనిపించవు. రసీదు స్క్రీన్‌పై, WhatsAppలో, ఈమెయిల్ ఇస్తే ఈమెయిల్‌లో వస్తుంది.' },
     bookRefund: { q: 'రిఫండ్ వస్తుందా, లేదా సమయం మార్చుకోవచ్చా?', a: 'మెంబర్‌షిప్‌లు రిఫండ్ కావు. మొదలయ్యే సమయం మార్చమని అడగవచ్చు: సీటు ఉంటే ఫ్రంట్ డెస్క్ అనుమతిస్తుంది, కొత్త సమయం ధర వర్తిస్తుంది.' },
     bookStart: { q: 'బుక్ చేసిన తర్వాత ఏమిటి?', a: 'మీ మొదటి సెషన్ నిర్ధారించడానికి కాల్ చేస్తాం. మొదటి రోజు 10 నిమిషాలు ముందుగా రండి: బయోమెట్రిక్ ఎంట్రీ సెట్ చేస్తాం, మొదటి సెషన్ అసెస్‌మెంట్‌తో మొదలవుతుంది.' },
-    dcWhat: { q: 'డే క్లబ్ అంటే ఏమిటి?', a: 'మీరు ఎంచుకున్న సమయంలో షాన్ ఫిట్‌నెస్‌లో సెల్ఫ్ ట్రైనింగ్. ప్రతి సమయం 90 నిమిషాలు, ఒకేసారి గరిష్టంగా 10 మంది, సహాయానికి ఫ్లోర్‌పై ట్రైనర్.' },
+    dcWhat: { q: 'డే క్లబ్ అంటే ఏమిటి?', a: 'మీరు ఎంచుకున్న సమయంలో షాన్ ఫిట్‌నెస్‌లో సెల్ఫ్ ట్రైనింగ్. ఉదయం 10 నుంచి సమయాలు 90 నిమిషాలు, తెల్లవారుజాము సమయాలు 1 గంట; ఒకేసారి గరిష్టంగా 10 మంది, సహాయానికి ఫ్లోర్‌పై ట్రైనర్.' },
     dcPrice: { q: 'సమయాన్ని బట్టి ధర ఎందుకు మారుతుంది?', a: 'రద్దీ తక్కువ సమయాలకు ధర తక్కువ. ఉదయం చివర, మధ్యాహ్నం మొదట్లో అత్యంత తక్కువ; స్టూడియో రద్దీగా ఉండే సాయంత్రం ఎక్కువ. మీరు బుక్ చేసిన సమయం ధర చెల్లిస్తారు, ఒక నెల అంటే 28 రోజులు.' },
     timings: { q: 'జిమ్ టైమింగ్స్ ఏమిటి?', a: 'మేము {{days}}, {{hours}} తెరిచి ఉంటాం. ఉదయం, సాయంత్రం అంతా బ్యాచ్‌లు మొదలవుతాయి.' },
     assess: { q: 'అసెస్‌మెంట్‌లో ఏం జరుగుతుంది?', a: 'కోచ్ మీ పోస్చర్, మొబిలిటీ, బలం చూస్తారు, మీ ఆరోగ్య చరిత్ర, లక్ష్యం అడుగుతారు, ఏ సబ్‌స్క్రిప్షన్ సరిపోతుందో చెబుతారు. ఈ పేజీలోని ఫారంతో లేదా WhatsAppలో బుక్ చేయండి.' },

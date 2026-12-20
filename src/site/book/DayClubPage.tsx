@@ -10,9 +10,10 @@ import { useCopy } from '../layout'
 import { clockOf } from './format'
 import { BOOKING, BookLink } from './modal'
 
-// /day-club: the page the ads and posters land on. Arriving opens the booking pop-up straight on Day Club's
-// start times (seats live, price on every time). Behind it, the whole timetable with each time's monthly price, how
-// it works, and what is included. The times are written into the page for search engines; prices come in live.
+// /day-club: the page the ads and posters land on. Arriving from an ad, the poster QR (/999) or a team member's link
+// opens the booking pop-up straight on Day Club's start times (seats live, price on every time); the site's own menu
+// and footer land on the page itself. Behind it, the whole timetable with each time's monthly price, how it works,
+// and what is included. The times are written into the page for search engines; prices come in live.
 
 /** Day Club's timetable as the site was built (prices and seats come from the live catalog). */
 const TIMES: { start: string; end: string; ask?: boolean }[] = [
@@ -28,9 +29,10 @@ const COPY = {
     h1: 'Day Club',
     lede: 'Self training at Shaan Fitness at the start time you choose. Pick your time, see the seats left, and pay online in a minute.',
     cta: 'See times and seats', wa: 'Ask on WhatsApp', waText: 'Hi Shaan Fitness, I want to join Day Club.',
-    facts: ['90 minutes from your start time', '10 members per start time', 'A trainer on the floor'],
+    length: '{{n}} minutes from your start time', lengthMixed: '{{n}} minutes from your start time ({{m}} minutes at {{times}})',
+    facts: ['10 members per start time', 'A trainer on the floor'],
     boardTitle: 'Every start time, with its monthly price',
-    boardSub: 'Quieter hours cost less. Every time is 90 minutes on the same floor, with the same equipment.',
+    boardSub: 'Quieter hours cost less. Every time is on the same floor, with the same equipment, and shows when it ends.',
     groups: { early: 'Early morning', late: 'Late morning', afternoon: 'Afternoon', evening: 'Evening' } as Record<string, string>,
     till: 'till {{time}}', month: 'a month', ask: 'Filled', book: 'Book',
     howTitle: 'How it works',
@@ -40,7 +42,7 @@ const COPY = {
       { t: 'Walk in at your time', d: 'Come 10 minutes early on day one. We set up your biometric entry and check your posture, mobility and strength.' },
     ],
     getTitle: 'What you get',
-    get: ['The full studio for 90 minutes: strength, cardio, AC and showers', 'A trainer on the floor for help with any machine or lift', 'Never crowded: at most 10 members start at the same time', 'Your start time is yours: entry by biometric at that time', 'Steam on the 6 PM and later evening times, once a month'],
+    get: ['The full studio for your whole session: strength, cardio, AC and showers', 'A trainer on the floor for help with any machine or lift', 'Never crowded: at most 10 members start at the same time', 'Your start time is yours: entry by biometric at that time', 'Steam on the 6 PM and later evening times, once a month'],
     rulesTitle: 'Good to know',
     rules: ['A month is 28 days. Monday to Saturday; closed on Sundays.', 'One visit a day, at your registered start time.', 'Changing your time needs approval, and the new time’s price applies.', 'Memberships are non-refundable.'],
   },
@@ -48,9 +50,10 @@ const COPY = {
     h1: 'డే క్లబ్',
     lede: 'మీరు ఎంచుకున్న సమయంలో షాన్ ఫిట్‌నెస్‌లో సెల్ఫ్ ట్రైనింగ్. మీ సమయం ఎంచుకోండి, మిగిలిన సీట్లు చూడండి, ఒక నిమిషంలో ఆన్‌లైన్‌లో చెల్లించండి.',
     cta: 'సమయాలు, సీట్లు చూడండి', wa: 'WhatsAppలో అడగండి', waText: 'హాయ్ షాన్ ఫిట్‌నెస్, నేను డే క్లబ్‌లో చేరాలనుకుంటున్నాను.',
-    facts: ['మీ సమయం నుండి 90 నిమిషాలు', 'ప్రతి సమయానికి 10 మంది', 'ఫ్లోర్‌పై ట్రైనర్'],
+    length: 'మీ సమయం నుండి {{n}} నిమిషాలు', lengthMixed: 'మీ సమయం నుండి {{n}} నిమిషాలు ({{times}}కు {{m}} నిమిషాలు)',
+    facts: ['ప్రతి సమయానికి 10 మంది', 'ఫ్లోర్‌పై ట్రైనర్'],
     boardTitle: 'ప్రతి సమయం, దాని నెలవారీ ధరతో',
-    boardSub: 'రద్దీ తక్కువ సమయాలకు ధర తక్కువ. ప్రతి సమయం 90 నిమిషాలు, అదే ఫ్లోర్, అదే ఎక్విప్‌మెంట్.',
+    boardSub: 'రద్దీ తక్కువ సమయాలకు ధర తక్కువ. ప్రతి సమయం అదే ఫ్లోర్, అదే ఎక్విప్‌మెంట్; ఎప్పుడు ముగుస్తుందో పక్కనే ఉంటుంది.',
     groups: { early: 'తెల్లవారుజాము', late: 'ఉదయం', afternoon: 'మధ్యాహ్నం', evening: 'సాయంత్రం' } as Record<string, string>,
     till: '{{time}} వరకు', month: 'నెలకు', ask: 'నిండింది', book: 'బుక్',
     howTitle: 'ఎలా పని చేస్తుంది',
@@ -60,13 +63,34 @@ const COPY = {
       { t: 'మీ సమయానికి రండి', d: 'మొదటి రోజు 10 నిమిషాలు ముందుగా రండి. బయోమెట్రిక్ ఎంట్రీ సెట్ చేసి, పోస్చర్, మొబిలిటీ, బలం చెక్ చేస్తాం.' },
     ],
     getTitle: 'మీకు వచ్చేవి',
-    get: ['90 నిమిషాలు పూర్తి స్టూడియో: స్ట్రెంత్, కార్డియో, AC, షవర్లు', 'ఏ మెషీన్‌కైనా సహాయానికి ఫ్లోర్‌పై ట్రైనర్', 'రద్దీ ఉండదు: ఒకే సమయానికి గరిష్టంగా 10 మంది', 'మీ సమయం మీదే: ఆ సమయంలో బయోమెట్రిక్ ప్రవేశం', 'సాయంత్రం 6 తర్వాతి సమయాలకు నెలకు ఒకసారి స్టీమ్'],
+    get: ['మీ సెషన్ మొత్తం పూర్తి స్టూడియో: స్ట్రెంత్, కార్డియో, AC, షవర్లు', 'ఏ మెషీన్‌కైనా సహాయానికి ఫ్లోర్‌పై ట్రైనర్', 'రద్దీ ఉండదు: ఒకే సమయానికి గరిష్టంగా 10 మంది', 'మీ సమయం మీదే: ఆ సమయంలో బయోమెట్రిక్ ప్రవేశం', 'సాయంత్రం 6 తర్వాతి సమయాలకు నెలకు ఒకసారి స్టీమ్'],
     rulesTitle: 'తెలుసుకోవాల్సినవి',
     rules: ['ఒక నెల అంటే 28 రోజులు. సోమవారం నుండి శనివారం; ఆదివారం సెలవు.', 'రోజుకు ఒకసారి, మీరు నమోదు చేసుకున్న సమయంలో.', 'సమయం మార్చడానికి అనుమతి కావాలి, కొత్త సమయం ధర వర్తిస్తుంది.', 'మెంబర్‌షిప్‌లు రిఫండ్ కావు.'],
   },
 } satisfies Record<Lang, unknown>
 
 const groupOf = (start: string) => (start < '10:00' ? 'early' : start < '13:00' ? 'late' : start < '18:00' ? 'afternoon' : 'evening')
+const minsOf = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m }
+
+/** "90 minutes from your start time", naming the times that run shorter or longer (6:15, 7:30 and 8:45 AM are 1 hour). */
+function lengthLine(rows: { start: string; end: string }[], d: (typeof COPY)[Lang], lang: Lang) {
+  const len = rows.map((r) => ({ start: r.start, n: minsOf(r.end) - minsOf(r.start) })).filter((x) => x.n > 0)
+  if (!len.length) return null
+  const count = new Map<number, number>()
+  for (const x of len) count.set(x.n, (count.get(x.n) ?? 0) + 1)
+  const main = [...count.entries()].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0][0]
+  const odd = len.filter((x) => x.n !== main)
+  if (!odd.length) return fill(d.length, { n: main })
+  // Only one other length is named (today: the early-morning hour); a third would make the line unreadable.
+  const m = odd[0].n
+  const times = odd.filter((x) => x.n === m).map((x) => clockOf(x.start))
+  const join = lang === 'te' ? (l: string[]) => l.join(', ') : (l: string[]) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`)
+  return fill(d.lengthMixed, { n: main, m, times: join(times) })
+}
+
+/** Visits that come to buy open the start times straight away: an ad click, the poster QR (/999), a team member's link
+ *  (?ref=), or a link from the dashboard's "Links to share and for ads" (?length=). */
+const ARRIVED_TO_BOOK = /^(utm_\w+|fbclid|gclid|gbraid|wbraid|ttclid|ref|length|program|plan)$/
 
 export function DayClubPage({ site }: { site: SiteInfo | null }) {
   const { lang } = useCopy()
@@ -80,9 +104,14 @@ export function DayClubPage({ site }: { site: SiteInfo | null }) {
   const groups = ['early', 'late', 'afternoon', 'evening'].map((g) => ({ g, list: rows.filter((r) => groupOf(r.start) === g) })).filter((x) => x.list.length)
   const wa = whatsappLink(site?.website.whatsapp || site?.studio.mobile, d.waText)
 
-  // Arriving here opens Day Club's start times (the link in the ads: the times are the first thing seen).
+  const length = lengthLine(rows, d, lang)
+  const facts = length ? [length, ...d.facts] : d.facts
+
+  // Arriving from an ad, the poster QR or a team member's link opens Day Club's start times (the times are the first
+  // thing seen). The site's own menu and footer land on the page, so it can be read first.
   useEffect(() => {
     if (params.get(BOOKING)) return
+    if (![...params.keys()].some((k) => ARRIVED_TO_BOOK.test(k))) return
     const next = new URLSearchParams(params)
     next.set(BOOKING, 'times')
     next.set('program', 'dayclub')
@@ -102,7 +131,7 @@ export function DayClubPage({ site }: { site: SiteInfo | null }) {
               <BookLink program="dayclub" className="sf-btn sf-btn-red sf-magnet">{d.cta}</BookLink>
               {wa && <a className="sf-btn" href={wa} target="_blank" rel="noreferrer">{Ic.whatsapp(18)}{d.wa}</a>}
             </div>
-            <ul className="sf-book-facts">{d.facts.map((f) => <li key={f}>{Ic.check(16)}{f}</li>)}</ul>
+            <ul className="sf-book-facts">{facts.map((f) => <li key={f}>{Ic.check(16)}{f}</li>)}</ul>
           </div>
         </div>
       </section>

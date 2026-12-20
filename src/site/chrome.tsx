@@ -132,8 +132,8 @@ export function SiteFooter() {
           {s && <p className="m-0 text-[14px] leading-relaxed text-muted">{addressLines(s).join(', ')}</p>}
         </div>
         <div className="flex flex-col gap-2 text-[14px]">
-          {phone && <a href={telLink(phone) ?? undefined} className="no-underline">{prettyPhone(phone)}</a>}
-          {phone && <a href={whatsappLink(data?.website.whatsapp || phone) ?? undefined} target="_blank" rel="noreferrer" className="no-underline">WhatsApp</a>}
+          {phone && <span>{t('site.call')}: <a href={telLink(phone) ?? undefined} className="no-underline">{prettyPhone(phone)}</a></span>}
+          {phone && <span>{t('site.whatsapp')}: <a href={whatsappLink(data?.website.whatsapp || phone) ?? undefined} target="_blank" rel="noreferrer" className="no-underline">{data?.website.whatsapp ? prettyPhone(data.website.whatsapp) : t('site.messageUs')}</a></span>}
           {s?.email && <a href={`mailto:${s.email}`} className="no-underline">{s.email}</a>}
         </div>
         <div className="flex flex-wrap content-start gap-x-5 gap-y-2 text-[13px]">

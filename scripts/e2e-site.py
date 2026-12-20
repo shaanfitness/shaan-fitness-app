@@ -93,6 +93,14 @@ with sync_playwright() as p:
     # Calls and WhatsApp go to the studio's public numbers.
     expect(page.locator('a[href="tel:+919642467896"]').first).to_be_attached()
     expect(page.locator('a[href^="https://wa.me/919963547869"]').first).to_be_attached()
+    # Both numbers are written out and named (the call number is not on WhatsApp): in the form's section and the footer.
+    expect(page.locator("#assessment")).to_contain_text("Call +91 96424 67896")
+    expect(page.locator("#assessment")).to_contain_text("WhatsApp +91 99635 47869")
+    expect(page.locator("footer.sf-foot address")).to_contain_text("Call: +91 96424 67896")
+    expect(page.locator("footer.sf-foot address")).to_contain_text("WhatsApp: +91 99635 47869")
+    # Events that have happened say when they were held; the stat counts start times, not every batch on file.
+    expect(page.locator(".sf-ev-meta").first).to_contain_text("Held on")
+    expect(page.get_by_text("coached batches a day")).to_have_count(0)
     expect(page.locator("#assessment").get_by_role("heading", name="Train with Shaan.")).to_be_visible()
     expect(page.locator("svg.sf-cine-poster")).to_be_attached()
     expect(page.get_by_role("banner").get_by_role("link", name="Log in")).to_be_visible()

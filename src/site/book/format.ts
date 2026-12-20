@@ -8,6 +8,8 @@ export const dateOf = (iso: string) => { const [y, m, d] = iso.split('-').map(Nu
 export const isoOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 export const fmtDate = (iso: string, lang: string, o: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }) =>
   new Intl.DateTimeFormat(lang === 'te' ? 'te-IN' : 'en-IN', o).format(dateOf(iso))
+/** Minutes from "06:15" to "07:15" (60). */
+export const sessionMins = (start: string, end: string) => { const m = (t: string) => { const [h, mm] = t.split(':').map(Number); return h * 60 + mm }; return m(end) - m(start) }
 /** "6:15 AM" from "06:15". */
 export const clockOf = (t: string) => { const [h, m] = t.split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
 /** The consultation's answers as one line for the front desk and the coach (in English, for the dashboard). */

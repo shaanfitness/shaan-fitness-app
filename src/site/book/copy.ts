@@ -106,7 +106,7 @@ const en = {
     },
     dayclub: {
       tag: 'Self training at your own start time', ratio: 'A trainer on the floor, 10 members per start time',
-      includes: ['90 minutes from your start time: a start every 30 minutes, 10 AM to 7:30 PM', 'Full equipment, cardio, AC and showers', 'A trainer on the floor', 'At most 10 members per start time'],
+      includes: ['90 minutes from your start time, with a start every 30 minutes from 10 AM to 7:30 PM (the times before 10 AM are 1 hour)', 'Full equipment, cardio, AC and showers', 'A trainer on the floor', 'At most 10 members per start time'],
     },
     evening: {
       tag: 'General membership, 5 to 7:30 PM', ratio: 'A trainer on the floor',
@@ -160,7 +160,7 @@ const en = {
     rulesTitle: 'Membership rules',
     rules: {
       entry: 'Entry is around your start time, from 15 minutes before to 15 minutes after it. At another time, the front desk can let you in.',
-      session: 'Sessions are 90 minutes. No re-entry after your session ends that day.',
+      session: 'Your session is {{mins}} minutes, till {{end}}. No re-entry after your session ends that day.',
       change: 'You can move to another start time that cost the same as yours, in the app, while seats are free. Other times go through the front desk, at that time’s price.',
       missed: 'Missed sessions do not carry forward.',
       refund: 'Memberships are non-refundable.',
@@ -346,7 +346,7 @@ const te: BookCopy = {
     },
     dayclub: {
       tag: 'మీరు ఎంచుకున్న సమయంలో సెల్ఫ్ ట్రైనింగ్', ratio: 'ఫ్లోర్‌పై ట్రైనర్, ప్రతి సమయానికి 10 మంది',
-      includes: ['మీ సమయం నుండి 90 నిమిషాలు: ఉదయం 10 నుండి రాత్రి 7:30 వరకు ప్రతి 30 నిమిషాలకు ఒక మొదలు', 'పూర్తి ఎక్విప్‌మెంట్, కార్డియో, AC, షవర్లు', 'ఫ్లోర్‌పై ట్రైనర్', 'ప్రతి సమయానికి గరిష్టంగా 10 మంది'],
+      includes: ['మీ సమయం నుండి 90 నిమిషాలు: ఉదయం 10 నుండి రాత్రి 7:30 వరకు ప్రతి 30 నిమిషాలకు ఒక మొదలు (ఉదయం 10కి ముందు సమయాలు 1 గంట)', 'పూర్తి ఎక్విప్‌మెంట్, కార్డియో, AC, షవర్లు', 'ఫ్లోర్‌పై ట్రైనర్', 'ప్రతి సమయానికి గరిష్టంగా 10 మంది'],
     },
     evening: {
       tag: 'జనరల్ మెంబర్‌షిప్, సాయంత్రం 5 నుండి 7:30', ratio: 'ఫ్లోర్‌పై ట్రైనర్',
@@ -400,7 +400,7 @@ const te: BookCopy = {
     rulesTitle: 'మెంబర్‌షిప్ నియమాలు',
     rules: {
       entry: 'మీ ప్రారంభ సమయానికి 15 నిమిషాల ముందు నుంచి 15 నిమిషాల తర్వాత వరకు ప్రవేశం. వేరే సమయంలో ఫ్రంట్ డెస్క్ లోపలికి పంపగలదు.',
-      session: 'సెషన్లు 90 నిమిషాలు. ఆ రోజు మీ సెషన్ ముగిసిన తర్వాత మళ్లీ ప్రవేశం లేదు.',
+      session: 'మీ సెషన్ {{mins}} నిమిషాలు, {{end}} వరకు. ఆ రోజు మీ సెషన్ ముగిసిన తర్వాత మళ్లీ ప్రవేశం లేదు.',
       change: 'మీ సమయం ధరతో సమానమైన వేరే ప్రారంభ సమయానికి, సీట్లు ఉన్నంత వరకు, యాప్‌లో మారవచ్చు. ఇతర సమయాలకు ఫ్రంట్ డెస్క్ ద్వారా, ఆ సమయం ధరతో.',
       missed: 'మిస్ అయిన సెషన్లు ముందుకు రావు.',
       refund: 'మెంబర్‌షిప్‌లు రిఫండ్ కావు.',

@@ -606,7 +606,7 @@ with sync_playwright() as p:
     psql("delete from app.channel_faults")
     page.route("**/rpc/otp_send", lambda r: r.fulfill(status=400, content_type="application/json",
         body='{"code":"P0001","message":"The code couldn\'t be sent on WhatsApp: Green API 466"}'))
-    page.goto(BASE + "/day-club")
+    page.goto(BASE + "/day-club?utm_source=instagram")
     ticket(page, "12:00 PM").click()
     dialog.get_by_role("button", name="Continue · ₹999").click()
     page.fill("#sf-p-name", "Kiran Kumar")
@@ -620,7 +620,7 @@ with sync_playwright() as p:
     dialog.get_by_role("button", name="Close").click()
     # With part 36: the booking stops asking for the code, and the client pays.
     psql("delete from app.channel_faults")
-    page.goto(BASE + "/day-club")
+    page.goto(BASE + "/day-club?utm_source=instagram")
     ticket(page, "12:00 PM").click()
     dialog.get_by_role("button", name="Continue · ₹999").click()
     page.fill("#sf-p-name", "Kiran Kumar")
@@ -638,11 +638,18 @@ with sync_playwright() as p:
     connect_channels(True)
     psql("delete from app.channel_faults")
     connect_channels(False)
-    page.goto(BASE + "/day-club")
+    page.goto(BASE + "/day-club?utm_source=instagram")
     dialog.get_by_role("tab", name="Coaching plans").click()
     expect(page.locator(".sf-q-title")).to_be_visible()
     dialog.get_by_role("button", name="Close").click()
     expect(page.locator("main h1")).to_have_text("Day Club")
+    # From the site's own menu or footer (no ad, QR or team link), the page opens without the pop-up and says how long
+    # each time is: the early-morning hours are 1 hour, the rest 90 minutes.
+    page.goto(BASE + "/day-club")
+    expect(page.locator(".sf-dc-row")).to_have_count(20)
+    expect(dialog).not_to_be_visible()
+    expect(page.locator(".sf-book-facts")).to_contain_text("90 minutes from your start time (60 minutes at 6:15 AM, 7:30 AM and 8:45 AM)")
+    expect(page.get_by_text("Every time is 90 minutes")).to_have_count(0)
     expect(page.locator(".sf-dc-row")).to_have_count(20)
     expect(page.locator(".sf-dc-row.is-full")).to_have_count(6)
     expect(page.locator("a.sf-dc-row")).to_have_count(14)

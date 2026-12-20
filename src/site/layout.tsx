@@ -201,7 +201,8 @@ function Footer() {
                 {[s.street1, s.street2].filter(Boolean).join(', ')}<br />
                 {[s.landmark, s.locality ?? s.branch].filter(Boolean).join(', ')}<br />
                 {[s.city, s.state, s.pincode].filter(Boolean).join(', ')}<br />
-                {s.mobile && <><a href={telLink(s.mobile) ?? undefined}>{prettyPhone(s.mobile)}</a><br /></>}
+                {s.mobile && <>{c.nav.call}: <a href={telLink(s.mobile) ?? undefined}>{prettyPhone(s.mobile)}</a><br /></>}
+                {w?.whatsapp && <>{c.nav.whatsapp}: <a href={whatsappLink(w.whatsapp, c.lead.waText) ?? undefined} target="_blank" rel="noreferrer">{prettyPhone(w.whatsapp)}</a><br /></>}
                 {s.email && <a href={`mailto:${s.email}`}>{s.email}</a>}
               </address>
             )}
