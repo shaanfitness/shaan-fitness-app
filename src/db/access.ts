@@ -24,6 +24,20 @@ export const passwordResetStart = (login: string) =>
 export const passwordResetFinish = (token: string, code: string, password: string) =>
   publicRpc<{ email: string }>('password_reset_finish', { p: { token, code, password } })
 
+// Joining on the website, and confirming an old login, with a code from the gym's mailbox (part 66) ---------------------
+/** sent: false when no mailbox is connected (the website then uses Supabase's email, as before). */
+export const siteSignupStart = (email: string, studio?: string | null) =>
+  publicRpc<{ sent: boolean; token?: string; to?: string }>('site_signup_start', { p: { email, studio: studio ?? null } })
+export interface SignupDetails {
+  email: string; first_name: string; last_name?: string; phone: string; password: string; gender?: string; interest?: string
+  plan?: string | null; privacy_version?: string
+}
+export const siteSignupFinish = (token: string, code: string, d: SignupDetails) =>
+  publicRpc<{ email: string }>('site_signup_finish', { p: { ...d, token, code } })
+export const emailConfirmStart = (email: string, studio?: string | null) =>
+  publicRpc<{ sent: boolean; token?: string; to?: string }>('email_confirm_start', { p: { email, studio: studio ?? null } })
+export const emailConfirmFinish = (token: string, code: string) => publicRpc<{ email: string }>('email_confirm_finish', { p: { token, code } })
+
 // The front desk sets a client's password ------------------------------------------------------------------------------
 export const clientSetPassword = (memberId: string, password: string) => rpc<{ mobile: string }>('client_set_password', { p_member: memberId, p_password: password })
 

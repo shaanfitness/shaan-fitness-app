@@ -1326,3 +1326,67 @@ html.sf-locked { overflow: hidden; }
   .sf::after { display: none; }
   .sf-paper { box-shadow: none; max-width: none; padding: 0; }
 }
+
+/* WhatsApp's own green on its icon, everywhere on the website. */
+.sf-wa { color: #25D366; }
+
+/* "Ask Shaan Fitness": the chat button and panel. Navy glass lit from the top, crimson for the visitor's own words. */
+.sf-ask-fab { position: fixed; right: 16px; bottom: calc(88px + env(safe-area-inset-bottom)); z-index: 56; display: inline-flex; align-items: center; gap: 8px;
+  min-height: 52px; padding: 0 18px 0 14px; border: 0; border-radius: 999px; cursor: pointer; color: #fff; font: 800 14px/1 var(--sf-body); letter-spacing: .01em;
+  background: linear-gradient(135deg, var(--sf-crimson-hi), var(--sf-crimson) 65%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 14px 32px -10px rgba(232, 40, 59, .7), 0 4px 14px rgba(0,0,0,.35); transition: transform .2s var(--sf-ease); }
+.sf-ask-fab::after { content: ''; position: absolute; inset: -4px; border-radius: inherit; border: 2px solid rgba(255, 70, 89, .55); pointer-events: none; animation: sf-ask-ring 2.8s ease-out infinite; }
+.sf-ask-fab:hover { transform: translateY(-2px); }
+.sf-ask-fab:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.sf-ask-fab.is-open { padding: 0 14px; }
+.sf-ask-fab.is-open::after { animation: none; opacity: 0; }
+.sf-ask-fab-ic { display: grid; place-items: center; }
+@media (min-width: 900px) { .sf-ask-fab { right: 24px; bottom: 24px; } }
+@keyframes sf-ask-ring { 0% { transform: scale(.92); opacity: .9; } 70%, 100% { transform: scale(1.18); opacity: 0; } }
+
+.sf-ask { position: fixed; z-index: 57; left: 8px; right: 8px; bottom: calc(148px + env(safe-area-inset-bottom)); display: flex; flex-direction: column;
+  max-height: min(620px, calc(100dvh - 168px - env(safe-area-inset-bottom))); overflow: hidden; border-radius: 24px; color: var(--sf-porcelain);
+  border: 1px solid var(--sf-line-strong);
+  background: radial-gradient(120% 70% at 100% 0%, rgba(232, 40, 59, .2), transparent 55%), linear-gradient(170deg, rgba(18, 26, 69, .97), rgba(8, 12, 36, .98));
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 40px 80px -30px rgba(0,0,0,.85), 0 20px 50px -30px rgba(232, 40, 59, .55);
+  animation: sf-ask-in .4s var(--sf-ease-out); transform-origin: bottom right; }
+@media (min-width: 900px) { .sf-ask { left: auto; right: 24px; bottom: 92px; width: 400px; } }
+@keyframes sf-ask-in { from { transform: translateY(16px) scale(.96); } }
+.sf-ask-head { display: flex; align-items: center; gap: 12px; padding: 16px 14px 14px 16px; border-bottom: 1px solid var(--sf-line); }
+.sf-ask-head h2 { margin: 0; font: 800 16px/1.2 var(--sf-body); }
+.sf-ask-head p { margin: 2px 0 0; font-size: 12px; color: var(--sf-mist); }
+.sf-ask-avatar { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 14px; color: #fff;
+  background: linear-gradient(145deg, var(--sf-crimson-hi), var(--sf-crimson)); box-shadow: 0 0 0 4px rgba(232, 40, 59, .15), 0 8px 20px -6px rgba(232, 40, 59, .8); }
+.sf-ask-x { margin-left: auto; flex: none; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(238, 240, 247, .08); color: var(--sf-porcelain); cursor: pointer; }
+.sf-ask-x:hover { background: rgba(238, 240, 247, .16); }
+.sf-ask-list { flex: 1; min-height: 160px; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 10px; padding: 16px 14px; }
+.sf-ask-msg { display: flex; max-width: 86%; animation: sf-ask-msg .3s var(--sf-ease-out); }
+.sf-ask-msg p { margin: 0; padding: 10px 14px; border-radius: 18px; font-size: 14.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sf-ask-msg.is-bot p { border-bottom-left-radius: 6px; background: rgba(238, 240, 247, .08); border: 1px solid var(--sf-line); }
+.sf-ask-msg.is-me { align-self: flex-end; }
+.sf-ask-msg.is-me p { border-bottom-right-radius: 6px; color: #fff; background: linear-gradient(135deg, var(--sf-crimson-hi), var(--sf-crimson)); box-shadow: 0 8px 20px -10px rgba(232, 40, 59, .8); }
+.sf-ask-msg a { color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+@keyframes sf-ask-msg { from { transform: translateY(8px); } }
+.sf-ask-msg.is-typing { gap: 5px; align-items: center; padding: 14px 16px; border-radius: 18px; border-bottom-left-radius: 6px; background: rgba(238, 240, 247, .08); max-width: max-content; }
+.sf-ask-msg.is-typing span { width: 7px; height: 7px; border-radius: 50%; background: var(--sf-mist); animation: sf-ask-dot 1.1s ease-in-out infinite; }
+.sf-ask-msg.is-typing span:nth-child(2) { animation-delay: .15s; } .sf-ask-msg.is-typing span:nth-child(3) { animation-delay: .3s; }
+@keyframes sf-ask-dot { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-5px); } }
+.sf-ask-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.sf-ask-chips button { min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--sf-line-strong); background: transparent; color: var(--sf-porcelain); font: 700 13px/1 var(--sf-body); cursor: pointer; transition: border-color .2s, background-color .2s; }
+.sf-ask-chips button:hover { border-color: var(--sf-crimson); background: rgba(232, 40, 59, .12); }
+.sf-ask-form { display: flex; align-items: flex-end; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--sf-line); }
+.sf-ask-form textarea { flex: 1; min-height: 46px; max-height: 120px; padding: 12px 14px; border-radius: 16px; border: 1px solid var(--sf-line-strong); resize: none;
+  background: rgba(5, 7, 22, .55); color: var(--sf-porcelain); font: 500 16px/1.35 var(--sf-body); field-sizing: content; }
+.sf-ask-form textarea:focus { outline: none; border-color: var(--sf-crimson); box-shadow: 0 0 0 3px rgba(232, 40, 59, .25); }
+.sf-ask-form button { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border: 0; border-radius: 50%; color: #fff; cursor: pointer;
+  background: linear-gradient(135deg, var(--sf-crimson-hi), var(--sf-crimson)); box-shadow: 0 8px 18px -8px rgba(232, 40, 59, .9); }
+.sf-ask-form button:disabled { opacity: .45; cursor: default; }
+.sf-ask-foot { padding: 0 12px 12px; }
+.sf-ask-acts { display: grid; grid-template-columns: 1.3fr .8fr 1.2fr; gap: 6px; }
+.sf-ask-acts a, .sf-ask-acts button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 8px; border-radius: 12px; border: 0;
+  background: rgba(238, 240, 247, .08); color: var(--sf-porcelain); font: 700 12.5px/1.1 var(--sf-body); text-decoration: none; cursor: pointer; white-space: nowrap; }
+.sf-ask-acts .is-book { background: var(--sf-crimson); color: #fff; }
+.sf-ask-foot p { margin: 8px 2px 0; font-size: 11.5px; line-height: 1.45; color: var(--sf-faint); }
+@media (prefers-reduced-motion: reduce) { .sf-ask-fab::after { animation: none; } }
+@media print { .sf-ask, .sf-ask-fab { display: none !important; } }

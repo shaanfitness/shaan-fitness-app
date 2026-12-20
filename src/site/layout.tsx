@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { homeFor, isClientOnly, useAuth } from '../auth'
 import { setLanguage } from '../i18n'
 import { justdialPlace, prettyPhone, telLink, useSite, whatsappLink } from '../db/site'
+import { Assistant } from './Assistant'
 import { Ic } from './art'
 import { COPY, PATHS, fill, type Copy, type Lang, type PageId } from './content'
 import { clock, openSpans } from './data'
@@ -312,6 +313,7 @@ export function SiteLayout({ children }: { children: ReactNode }) {
       <main id="main">{children}</main>
       <Footer />
       <Dock />
+      <Assistant />
       <BookingModal />
     </div>
   )

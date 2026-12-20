@@ -3,6 +3,7 @@
 view, forgot password, and the owner's website settings — at phone and desktop sizes.
 Runs against the local test stack (fresh stack).
 Usage: python3 scripts/e2e-site.py <base-url> <out-dir>"""
+import json
 import re
 import subprocess
 import sys
@@ -101,6 +102,28 @@ with sync_playwright() as p:
     # Events that have happened say when they were held; the stat counts start times, not every batch on file.
     expect(page.locator(".sf-ev-meta").first).to_contain_text("Held on")
     expect(page.get_by_text("coached batches a day")).to_have_count(0)
+    # "Ask Shaan Fitness": the chat opens, a suggested question gets an answer with tappable links; WhatsApp's icon is green.
+    asked = []
+    def assistant_answer(route):
+        asked.append(json.loads(route.request.post_data or "{}"))
+        route.fulfill(status=200, content_type="application/json",
+                      body=json.dumps({"answer": "Thanks for asking! Day Club is ₹999 to ₹2,999 a month. Book: https://www.shaanfitness.com/day-club?length=1m", "engine": "facts"}))
+    page.route("**/assistant/chat", assistant_answer)
+    page.locator("[data-assistant-open]").click()
+    expect(page.get_by_role("dialog", name="Ask Shaan Fitness")).to_be_visible()
+    page.get_by_role("button", name="What are the fees?").click()
+    expect(page.locator(".sf-ask-msg.is-bot").last).to_contain_text("₹999 to ₹2,999")
+    expect(page.locator(".sf-ask-msg.is-bot").last.get_by_role("link", name="shaanfitness.com/day-club?length=1m")).to_be_visible()
+    assert asked and asked[-1]["messages"][-1] == {"role": "user", "content": "What are the fees?"} and asked[-1]["session"].startswith("s-"), asked
+    page.locator("#sf-ask textarea").fill("Do you have parking?")
+    page.keyboard.press("Enter")
+    expect(page.locator(".sf-ask-msg.is-me")).to_have_count(2)
+    assert len(asked[-1]["messages"]) == 3, asked[-1]
+    shot(page, "assistant-open", full=False)
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("dialog", name="Ask Shaan Fitness")).to_have_count(0)
+    assert page.evaluate("getComputedStyle(document.querySelector('.sf-wa')).color") == "rgb(37, 211, 102)", "WhatsApp's icon is green"
+    page.unroute("**/assistant/chat")
     # The Justdial listing, and the page to rate it, from the footer.
     expect(page.locator('footer.sf-foot a[href="https://jsdl.in/DT-99THCAN2SEF"]')).to_have_text("Our listing")
     expect(page.locator('footer.sf-foot a[href="https://jsdl.in/DT-99THCAN2SEF_BIZTEXT"]')).to_have_text("Rate us")
@@ -235,17 +258,29 @@ with sync_playwright() as p:
     page.goto(BASE + "/join")
     expect(page.locator("#jfirst")).to_be_visible(timeout=15000)
     shot(page, "join-desktop", full=False)
-    page.get_by_role("button", name="Create my account").click()
+    # Joining is one card at a time (Enter or Next moves on; each card says what it needs).
+    page.locator("[data-deck-next]").click()
     expect(page.get_by_text("Enter your first name.")).to_be_visible()
-    expect(page.get_by_text("Please agree to the privacy notice")).to_be_visible()
     page.fill("#jfirst", "Lakshmi")
     page.fill("#jlast", "Devi")
+    page.locator("[data-deck-next]").click()
     page.fill("#jmobile", "98480 12345")
+    page.keyboard.press("Enter")
     page.fill("#jemail", "lakshmi.web@example.com")
+    page.keyboard.press("Enter")
     page.fill("#jpass", "strongpass1")
-    page.select_option("#jgender", "female")
+    expect(page.locator(".deck-meter")).to_be_visible()
+    page.keyboard.press("Enter")
+    page.get_by_role("radio", name="Female").click()
+    expect(page.get_by_role("radio", name="Female")).to_have_attribute("aria-checked", "true")
+    page.locator("[data-deck-next]").click()
+    expect(page.locator("[data-deck-step=agree]")).to_contain_text("lakshmi.web@example.com")
+    page.locator("[data-deck-next]").click()
+    expect(page.get_by_text("Please agree to the privacy notice")).to_be_visible()
     page.locator("#jconsent").check()
-    page.get_by_role("button", name="Create my account").click()
+    shot(page, "join-last-card", full=False)
+    page.get_by_role("button", name="Send my code").click()
+    # No mailbox connected here: Supabase's link, as before.
     expect(page.get_by_role("heading", name="Check your email")).to_be_visible()
     shot(page, "join-check-email", full=False)
 

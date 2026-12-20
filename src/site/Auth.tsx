@@ -6,14 +6,15 @@ import { olderDb, supabase } from '../lib/supabase'
 import { digitsOnly, prettyPhone, telLink, useSite, whatsappLink } from '../db/site'
 import { money, moneyIn } from '../lib/format'
 import { appOffer, appSignup, countryName, detectCountry } from '../db/worldwide'
-import { Field, Notice, Select, TextInput } from '../components/controls'
+import { Field, Notice, TextInput } from '../components/controls'
 import { Icon } from '../components/ui'
 import { LangToggle, Wordmark, useSiteLook } from './chrome'
 import { PRIVACY_VERSION } from './Privacy'
 import { planDuration } from './Website'
 import { loginEmail, mobileDigits } from '../lib/mobileLogin'
 import { loginLinkCheck, loginLinkSetPassword } from '../db/booking'
-import { passwordResetFinish, passwordResetStart } from '../db/access'
+import { emailConfirmFinish, emailConfirmStart, passwordResetFinish, passwordResetStart, siteSignupFinish, siteSignupStart } from '../db/access'
+import { CodeBoxes, DeckChoices, DeckDone, StepDeck, passwordScore, type DeckStep } from '../components/StepDeck'
 import { useAuth } from '../auth'
 
 // Sign in, join and password pages: one for everyone. After signing in, the app sends each
@@ -104,10 +105,31 @@ export function Login() {
     if (/not confirmed/i.test(e.message)) return setUnconfirmed(email.trim())
     setError(/invalid/i.test(e.message) ? t('auth.wrong') : authError(e.message, t))
   }
+  // A login Supabase left unconfirmed: a code from the gym's mailbox confirms it (part 66); else Supabase's link again.
+  const { data: site } = useSite()
+  const [confirm, setConfirm] = useState<{ token: string; to: string } | null>(null)
+  const [code, setCode] = useState('')
   const resend = async () => {
     if (!unconfirmed) return
+    setError(null)
+    try {
+      const r = await emailConfirmStart(unconfirmed, site?.studio.slug)
+      if (r.sent && r.token) { setConfirm({ token: r.token, to: r.to ?? unconfirmed }); setCode(''); return }
+    } catch (x) {
+      if (!notThereYet((x as Error).message)) { setError((x as Error).message); return }
+    }
     const { error: e } = await supabase.auth.resend({ type: 'signup', email: unconfirmed, options: { emailRedirectTo: `${origin()}/login` } })
     if (e) setError(authError(e.message, t)); else setResent(true)
+  }
+  const confirmAndSignIn = async () => {
+    if (!confirm) return
+    if (code.length !== 6) { setError(t('deck.join.needCode')); return }
+    setError(null); setBusy(true)
+    try {
+      await emailConfirmFinish(confirm.token, code)
+      const { error: e } = await supabase.auth.signInWithPassword({ email: loginEmail(email), password })
+      if (e) throw new Error(/invalid/i.test(e.message) ? t('auth.wrong') : authError(e.message, t))
+    } catch (x) { setError((x as Error).message); setBusy(false) }
   }
 
   return (
@@ -117,11 +139,20 @@ export function Login() {
         <Field label={t('auth.password')} id="password"><Password id="password" autoComplete="current-password" value={password} onChange={setPassword} /></Field>
         <Link to="/forgot-password" className="-mt-1 inline-flex min-h-11 items-center self-end text-[13px] font-semibold no-underline">{t('auth.forgot')}</Link>
         {error && <Notice tone="error">{error}</Notice>}
-        {unconfirmed && (
+        {unconfirmed && !confirm && (
           <Notice tone="warn">
             {t('auth.notConfirmed', { email: unconfirmed })}{' '}
-            {resent ? <strong>{t('auth.resent')}</strong> : <button type="button" className="link-btn" onClick={resend}>{t('auth.resend')}</button>}
+            {resent ? <strong>{t('auth.resent')}</strong> : <button type="button" className="link-btn" onClick={resend}>{t('deck.join.confirmSend')}</button>}
           </Notice>
+        )}
+        {confirm && (
+          <div className="deck-card" data-dir="fwd" data-deck-step="confirm">
+            <span aria-hidden="true" className="deck-light" />
+            <h2 className="deck-q text-[24px]">{t('deck.join.confirmQ')}</h2>
+            <p className="deck-hint">{t('deck.join.confirmH', { to: confirm.to })}</p>
+            <CodeBoxes id="lcode" value={code} onChange={setCode} label={t('deck.join.codeLabel')} />
+            <button type="button" className="deck-next" disabled={busy} onClick={() => void confirmAndSignIn()}><span>{t('deck.join.confirmGo')}</span></button>
+          </div>
         )}
         <button type="submit" className="btn-gold min-h-[54px] text-[15px]" disabled={busy}>{busy ? t('auth.signingIn') : t('auth.signIn')}</button>
       </form>
@@ -134,6 +165,12 @@ export function Login() {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
+/** The database update with the sign-up codes (part 66) isn't in yet: the website uses Supabase's email, as before. */
+const notThereYet = (m: string) => /could not find the function|PGRST202|schema cache/i.test(m)
+
+// Joining on the website, one card at a time: name, mobile, email, password, a little about you (optional), and the
+// privacy notice. Then a 6-digit code from the gym's mailbox confirms the email, the account is made and the app opens.
+// With no mailbox connected (or before part 66), Supabase's confirm link is used, as before.
 export function Join() {
   const { t } = useTranslation()
   const [params] = useSearchParams()
@@ -142,27 +179,28 @@ export function Join() {
   const plan = site?.plans.find((p) => p.id === planId)
   const [f, setF] = useState({ first: '', last: '', mobile: '', email: '', password: '', gender: '', interest: '' })
   const [consent, setConsent] = useState(false)
-  const [errors, setErrors] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [done, setDone] = useState<string | null>(null)
+  const [phase, setPhase] = useState<'deck' | 'code' | 'link'>('deck')
+  const [deckKey, setDeckKey] = useState(0)
+  const [deckStart, setDeckStart] = useState(0)
+  const [token, setToken] = useState<string | null>(null)
+  const [codeTo, setCodeTo] = useState('')
+  const [code, setCode] = useState('')
   const [resent, setResent] = useState(false)
   const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }))
   const phone = site?.studio.mobile ?? null
+  const mob = digitsOnly(f.mobile).replace(/^(91|0)(?=\d{10}$)/, '')
+  const email = f.email.trim().toLowerCase()
+  const score = passwordScore(f.password)
+  const pwdWords = t('deck.join.pwd', { returnObjects: true }) as unknown as string[]
 
-  const submit = async () => {
-    setError(null)
-    const mob = digitsOnly(f.mobile).replace(/^(91|0)(?=\d{10}$)/, '')
-    const e: Record<string, string> = {}
-    if (!f.first.trim()) e.first = t('auth.errName')
-    if (!/^[6-9]\d{9}$/.test(mob)) e.mobile = t('auth.errMobile')
-    if (!EMAIL_RE.test(f.email.trim())) e.email = t('auth.errEmail')
-    if (f.password.length < 8) e.password = t('auth.errPwd')
-    if (!consent) e.consent = t('auth.errConsent')
-    setErrors(e)
-    if (Object.keys(e).length) return
-    setBusy(true)
-    const email = f.email.trim().toLowerCase()
+  const details = () => ({
+    email, first_name: f.first.trim(), last_name: f.last.trim() || undefined, phone: mob, password: f.password,
+    gender: f.gender || undefined, interest: f.interest || undefined, plan: plan?.id ?? null, privacy_version: PRIVACY_VERSION,
+  })
+  // Supabase's own confirm-email link (no mailbox connected yet).
+  const supabaseSignUp = async () => {
     const { data, error: err } = await supabase.auth.signUp({
       email, password: f.password,
       options: {
@@ -174,16 +212,41 @@ export function Join() {
         },
       },
     })
-    setBusy(false)
-    if (err) return setError(authError(err.message, t))
+    if (err) throw new Error(authError(err.message, t))
     if (data.session) return // signed straight in; the app opens their page
-    if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) return setError(t('auth.exists'))
-    setDone(email)
+    if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) throw new Error(t('auth.exists'))
+    setPhase('link')
   }
-  const resend = async () => {
-    if (!done) return
-    const { error: e } = await supabase.auth.resend({ type: 'signup', email: done, options: { emailRedirectTo: `${origin()}/login` } })
-    if (e) setError(authError(e.message, t)); else setResent(true)
+  const sendCode = async () => {
+    let r: { sent: boolean; token?: string; to?: string }
+    try { r = await siteSignupStart(email, site?.studio.slug) } catch (x) {
+      if (!notThereYet((x as Error).message)) throw x
+      r = { sent: false }
+    }
+    if (r.sent && r.token) { setToken(r.token); setCodeTo(r.to ?? email); setCode(''); setPhase('code'); return }
+    await supabaseSignUp()
+  }
+  const finish = async () => {
+    setError(null); setBusy(true)
+    try { await sendCode() } catch (x) { setError((x as Error).message) } finally { setBusy(false) }
+  }
+  const join = async () => {
+    if (!token) return
+    if (code.length !== 6) { setError(t('deck.join.needCode')); return }
+    setError(null); setBusy(true)
+    try {
+      const r = await siteSignupFinish(token, code, details())
+      const { error: err } = await supabase.auth.signInWithPassword({ email: r.email, password: f.password })
+      if (err) throw new Error(authError(err.message, t))
+      // Signed in: the sign-in wrapper opens their app.
+    } catch (x) { setError((x as Error).message); setBusy(false) }
+  }
+  const again = async () => {
+    setError(null); setResent(false)
+    try {
+      const r = await siteSignupStart(email, site?.studio.slug)
+      if (r.sent && r.token) { setToken(r.token); setCode(''); setResent(true) }
+    } catch (x) { setError((x as Error).message) }
   }
 
   if (site && site.studio.can_sign_up === false) {
@@ -193,7 +256,7 @@ export function Join() {
         {phone && (
           <div className="flex flex-wrap gap-2.5">
             <a href={telLink(phone) ?? undefined} className="btn"><Icon name="phone" size={18} />{prettyPhone(phone)}</a>
-            <a href={whatsappLink(site.website.whatsapp || phone) ?? undefined} target="_blank" rel="noreferrer" className="btn"><Icon name="whatsapp" size={18} />WhatsApp</a>
+            <a href={whatsappLink(site.website.whatsapp || phone) ?? undefined} target="_blank" rel="noreferrer" className="btn"><Icon name="whatsapp" size={18} className="wa-green" />WhatsApp</a>
           </div>
         )}
         <Link to="/login" className="text-[14px] font-semibold no-underline">{t('auth.haveAccount')} {t('auth.signIn')}</Link>
@@ -201,77 +264,139 @@ export function Join() {
     )
   }
 
-  if (done) {
+  if (phase === 'link') {
     return (
-      <AuthFrame title={t('auth.checkTitle')}>
-        <div className="card flex flex-col gap-4 p-5">
-          <span aria-hidden="true" className="flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-tint text-gold"><Icon name="check" size={24} /></span>
-          <p className="m-0 text-[15px] leading-relaxed text-ink-soft" role="status">{t('auth.checkText', { email: done })}</p>
+      <AuthFrame title={t('auth.joinTitle')}>
+        <DeckDone title={t('auth.checkTitle')} text={t('auth.checkText', { email })}>
           {error && <Notice tone="error">{error}</Notice>}
-          {resent ? <Notice tone="success">{t('auth.resent')}</Notice> : <button type="button" className="btn" onClick={resend}>{t('auth.resend')}</button>}
-        </div>
+          {resent ? <Notice tone="success">{t('auth.resent')}</Notice> : (
+            <button type="button" className="btn" onClick={async () => {
+              const { error: e } = await supabase.auth.resend({ type: 'signup', email, options: { emailRedirectTo: `${origin()}/login` } })
+              if (e) setError(authError(e.message, t)); else setResent(true)
+            }}>{t('auth.resend')}</button>
+          )}
+        </DeckDone>
         <Link to="/login" className="text-[14px] font-semibold no-underline">{t('auth.haveAccount')} {t('auth.signIn')}</Link>
       </AuthFrame>
     )
   }
 
-  return (
-    <AuthFrame title={t('auth.joinTitle')} sub={t('auth.joinSub')}>
-      {plan && (
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-accent-line bg-accent-tint px-4 py-3">
-          <div className="min-w-0">
-            <div className="text-[12px] font-semibold tracking-[.1em] text-muted uppercase">{t('auth.plan')}</div>
-            <div className="truncate text-[15px] font-bold">{plan.name}</div>
-            <div className="text-[13px] text-muted">{money(plan.total_price)} · {planDuration(plan, t)}</div>
+  if (phase === 'code') {
+    return (
+      <AuthFrame title={t('auth.joinTitle')}>
+        <form className="deck" noValidate onSubmit={(e) => { e.preventDefault(); if (!busy) void join() }}>
+          <div className="deck-stack">
+            <section className="deck-card" data-dir="fwd" aria-labelledby="deck-q-code" data-deck-step="code">
+              <span aria-hidden="true" className="deck-light" />
+              <span aria-hidden="true" className="deck-badge"><Icon name="lock" size={24} /></span>
+              <h2 id="deck-q-code" className="deck-q">{t('deck.join.codeQ')}</h2>
+              <p className="deck-hint">{t('deck.join.codeH', { to: codeTo })}</p>
+              <CodeBoxes id="jcode" value={code} onChange={setCode} label={t('deck.join.codeLabel')} />
+              {resent && <Notice tone="success">{t('deck.join.resent')}</Notice>}
+              {error && <p className="deck-err" role="alert"><Icon name="alert" size={16} />{error}</p>}
+              <div className="flex flex-wrap gap-x-5 gap-y-1">
+                <button type="button" className="link-btn min-h-11 text-[14px]" onClick={() => void again()}>{t('deck.join.resend')}</button>
+                <button type="button" className="link-btn min-h-11 text-[14px]" onClick={() => { setPhase('deck'); setError(null); setDeckStart(2); setDeckKey((k) => k + 1) }}>{t('deck.join.change')}</button>
+              </div>
+            </section>
           </div>
-          <Link to="/#plans" className="flex-none text-[13px] font-semibold no-underline">Change</Link>
-        </div>
-      )}
-      <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); submit() }} noValidate>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t('auth.first')} id="jfirst" required error={errors.first}><TextInput id="jfirst" autoComplete="given-name" value={f.first} onChange={set('first')} /></Field>
+          <div className="deck-nav">
+            <button type="submit" className="deck-next" disabled={busy} data-deck-next><span>{busy ? t('deck.join.joining') : t('deck.join.join')}</span>{!busy && <Icon name="chevronRight" size={20} />}</button>
+          </div>
+        </form>
+      </AuthFrame>
+    )
+  }
+
+  const steps: DeckStep[] = [
+    {
+      key: 'name', icon: 'person', title: t('deck.join.nameQ'), hint: t('deck.join.nameH'),
+      body: (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label={t('auth.first')} id="jfirst" required><TextInput id="jfirst" autoComplete="given-name" value={f.first} onChange={set('first')} /></Field>
           <Field label={t('auth.last')} id="jlast"><TextInput id="jlast" autoComplete="family-name" value={f.last} onChange={set('last')} /></Field>
         </div>
-        <Field label={t('auth.mobile')} id="jmobile" required error={errors.mobile}>
+      ),
+      check: () => (f.first.trim() ? null : t('auth.errName')),
+    },
+    {
+      key: 'mobile', icon: 'phone', title: t('deck.join.mobileQ'), hint: t('deck.join.mobileH'),
+      body: (
+        <Field label={t('auth.mobile')} id="jmobile" required>
           <div className="flex gap-2">
             <span className="input flex w-[68px] flex-none items-center justify-center text-muted" aria-hidden="true">+91</span>
             <TextInput id="jmobile" type="tel" inputMode="tel" autoComplete="tel-national" value={f.mobile} onChange={set('mobile')} maxLength={14} />
           </div>
         </Field>
-        <Field label={t('auth.email')} id="jemail" required error={errors.email}><TextInput id="jemail" type="email" inputMode="email" autoComplete="email" value={f.email} onChange={set('email')} /></Field>
-        <Field label={t('auth.password')} id="jpass" required error={errors.password} hint={t('auth.pwdHint')}>
-          <Password id="jpass" autoComplete="new-password" value={f.password} onChange={set('password')} />
-        </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t('auth.gender')} id="jgender">
-            <Select id="jgender" value={f.gender} onChange={set('gender')} placeholder={t('auth.preferNot')}
-              options={[{ value: 'male', label: t('auth.male') }, { value: 'female', label: t('auth.female') }, { value: 'other', label: t('auth.other') }]} />
-          </Field>
-          <Field label={t('auth.interest')} id="jint">
-            <Select id="jint" value={f.interest} onChange={set('interest')} placeholder={t('auth.notSure')}
-              options={(site?.services ?? []).map((v) => ({ value: v.name, label: v.name }))} />
-          </Field>
-        </div>
-        <div className="flex flex-col gap-1">
-          <label htmlFor="jconsent" className="flex cursor-pointer items-start gap-3 text-[14px] leading-normal text-ink-soft">
-            <input id="jconsent" type="checkbox" className="check mt-0.5" checked={consent} onChange={(e) => setConsent(e.target.checked)} aria-invalid={!!errors.consent} />
-            <span>{t('auth.consentA')} <Link to="/privacy" target="_blank" rel="noreferrer" className="underline underline-offset-2">{t('auth.consentLink')}</Link> {t('auth.consentB')}</span>
-          </label>
-          {errors.consent && <span className="pl-8 text-[12px] text-red" role="alert">{errors.consent}</span>}
-        </div>
-        {error && (
-          <Notice tone="error">
-            {error}
-            {error === t('auth.cantEmail') && phone && (
-              <span className="mt-2 flex flex-wrap gap-4">
-                <a href={telLink(phone) ?? undefined}>{prettyPhone(phone)}</a>
-                <a href={whatsappLink(site?.website.whatsapp || phone) ?? undefined} target="_blank" rel="noreferrer">WhatsApp</a>
-              </span>
-            )}
-          </Notice>
+      ),
+      check: () => (/^[6-9]\d{9}$/.test(mob) ? null : t('auth.errMobile')),
+    },
+    {
+      key: 'email', icon: 'send', title: t('deck.join.emailQ'), hint: t('deck.join.emailH'),
+      body: <Field label={t('auth.email')} id="jemail" required><TextInput id="jemail" type="email" inputMode="email" autoComplete="email" value={f.email} onChange={set('email')} /></Field>,
+      check: () => (EMAIL_RE.test(f.email.trim()) ? null : t('auth.errEmail')),
+    },
+    {
+      key: 'password', icon: 'lock', title: t('deck.join.pwdQ'), hint: t('deck.join.pwdH'),
+      body: (
+        <>
+          <Field label={t('auth.password')} id="jpass" required><Password id="jpass" autoComplete="new-password" value={f.password} onChange={set('password')} /></Field>
+          {f.password && (
+            <div className="flex flex-col gap-2" aria-live="polite">
+              <div className="deck-meter" data-score={score} aria-hidden="true"><span /><span /><span /><span /></div>
+              <span className="text-[13px] font-semibold text-muted">{pwdWords[f.password.length < 8 ? 0 : score] ?? ''}</span>
+            </div>
+          )}
+        </>
+      ),
+      check: () => (f.password.length >= 8 ? null : t('auth.errPwd')),
+    },
+    {
+      key: 'you', icon: 'sparkle', title: t('deck.join.youQ'), hint: t('deck.join.youH'), optional: true,
+      body: (
+        <>
+          <DeckChoices name="jgender" value={f.gender} onChange={set('gender')}
+            options={[{ value: 'male', label: t('auth.male') }, { value: 'female', label: t('auth.female') }, { value: 'other', label: t('auth.other') }]} />
+          {(site?.services ?? []).length > 0 && (
+            <fieldset className="m-0 flex min-w-0 flex-col gap-2.5 border-0 p-0">
+              <legend className="mb-2 p-0 text-[13px] font-semibold text-muted">{t('deck.join.interestQ')}</legend>
+              <DeckChoices name="jint" columns={2} value={f.interest} onChange={set('interest')}
+                options={(site?.services ?? []).slice(0, 6).map((v) => ({ value: v.name, label: v.name }))} />
+            </fieldset>
+          )}
+        </>
+      ),
+      check: () => null,
+    },
+    {
+      key: 'agree', icon: 'check', title: t('deck.join.agreeQ'), hint: t('deck.join.agreeH', { name: f.first.trim() || t('auth.first'), email: email || '…' }),
+      next: t('deck.join.sendCode'),
+      body: (
+        <label htmlFor="jconsent" className="flex cursor-pointer items-start gap-3 text-[14px] leading-normal text-ink-soft">
+          <input id="jconsent" type="checkbox" className="check mt-0.5" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+          <span>{t('auth.consentA')} <Link to="/privacy" target="_blank" rel="noreferrer" className="underline underline-offset-2">{t('auth.consentLink')}</Link> {t('auth.consentB')}</span>
+        </label>
+      ),
+      check: () => (consent ? null : t('auth.errConsent')),
+    },
+  ]
+
+  return (
+    <AuthFrame title={t('auth.joinTitle')} sub={t('auth.joinSub')}>
+      <StepDeck key={deckKey} start={deckStart} steps={steps} onFinish={finish} busy={busy}
+        error={error && (
+          error === t('auth.cantEmail') && phone ? `${error} ${prettyPhone(phone)}` : error
         )}
-        <button type="submit" className="btn-gold min-h-[54px] text-[15px]" disabled={busy}>{busy ? t('auth.creating') : t('auth.create')}</button>
-      </form>
+        top={plan && (
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-accent-line bg-accent-tint px-4 py-3">
+            <div className="min-w-0">
+              <div className="text-[12px] font-semibold tracking-[.1em] text-muted uppercase">{t('auth.plan')}</div>
+              <div className="truncate text-[15px] font-bold">{plan.name}</div>
+              <div className="text-[13px] text-muted">{money(plan.total_price)} · {planDuration(plan, t)}</div>
+            </div>
+            <Link to="/#plans" className="flex-none text-[13px] font-semibold no-underline">Change</Link>
+          </div>
+        )} />
       <p className="m-0 border-t border-line pt-5 text-[14px] text-muted">
         {t('auth.haveAccount')} <Link to="/login" className="font-semibold">{t('auth.signIn')}</Link>
       </p>

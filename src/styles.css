@@ -333,3 +333,135 @@ select, select.input { max-width: 100%; }
 /* Tick-box groups: the columns asked for, or as many as fit on a phone. */
 .cbx-grid { display: grid; column-gap: 16px; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); }
 @media (max-width: 640px) { .cbx-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 132px), 1fr)); } }
+
+/* One card at a time (StepDeck): joining on the website and the client's details.
+   The card is lit from its top corner and casts a glow in the accent colour; the cards behind show what's left.
+   Entrances only move (never start invisible), so a stalled animation still leaves the card readable. */
+@layer components {
+  .deck { display: flex; flex-direction: column; gap: 18px; }
+  .deck-top { display: flex; align-items: center; gap: 14px; }
+  .deck-bar { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .deck-bar li { position: relative; height: 6px; overflow: hidden; border-radius: 99px; background: var(--color-line); }
+  .deck-bar li::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, var(--color-gold), var(--color-gold-light)); transform: scaleX(0); transform-origin: left; transition: transform .5s cubic-bezier(.2,.8,.2,1); }
+  .deck-bar li[data-state="done"]::after { transform: scaleX(1); }
+  .deck-bar li[data-state="now"]::after { transform: scaleX(.45); animation: deck-pulse 1.6s ease-in-out infinite; }
+  .deck-bar li[data-state="done"], .deck-bar li[data-state="now"] { box-shadow: 0 0 12px color-mix(in srgb, var(--color-gold) 45%, transparent); }
+  .deck-count { font-family: var(--font-display); font-size: 22px; font-weight: 700; line-height: 1; color: var(--color-ink); font-variant-numeric: tabular-nums; }
+  .deck-count span { font-size: 14px; color: var(--color-faint); }
+
+  .deck-stack { position: relative; padding-bottom: 24px; }
+  .deck-ghost { position: absolute; inset: 0 0 24px; border-radius: 24px; border: 1px solid color-mix(in srgb, var(--color-gold) 20%, var(--color-line)); background: color-mix(in srgb, var(--color-surface) 92%, var(--color-gold)); }
+  .deck-ghost-1 { transform: translateY(12px) scale(.95); opacity: .75; }
+  .deck-ghost-2 { transform: translateY(24px) scale(.9); opacity: .4; }
+  .deck-card, .deck-done {
+    /* clip, not hidden: a hidden box can still be scrolled sideways (focusing a field did, with the light past its edge). */
+    position: relative; z-index: 1; isolation: isolate; overflow: hidden; overflow: clip; border-radius: 24px; outline: none;
+    border: 1px solid color-mix(in srgb, var(--color-gold) 24%, var(--color-line));
+    background: linear-gradient(160deg, color-mix(in srgb, var(--color-surface) 90%, var(--color-gold)) 0%, var(--color-surface) 52%, color-mix(in srgb, var(--color-surface) 86%, black) 100%);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 28px 60px -28px color-mix(in srgb, var(--color-gold) 55%, transparent), 0 18px 36px -18px rgba(0,0,0,.65);
+  }
+  .deck-card { display: flex; flex-direction: column; gap: 14px; padding: 26px 22px 24px; animation: deck-in .45s cubic-bezier(.2,.85,.25,1.1); }
+  .deck-card[data-dir="back"] { animation-name: deck-in-back; }
+  .deck-light { position: absolute; z-index: -1; top: -130px; right: -90px; width: 260px; height: 260px; border-radius: 50%; pointer-events: none;
+    background: radial-gradient(circle, color-mix(in srgb, var(--color-gold) 38%, transparent), transparent 68%); animation: deck-drift 9s ease-in-out infinite alternate; }
+  .deck-badge { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; color: var(--color-on-gold);
+    background: linear-gradient(145deg, var(--color-gold-light), var(--color-gold));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 10px 24px -8px color-mix(in srgb, var(--color-gold) 75%, transparent); animation: deck-pop .5s cubic-bezier(.2,.9,.3,1.4) .08s both; }
+  .deck-q { margin: 0; font-family: var(--font-display); font-size: 30px; font-weight: 600; line-height: 1.05; letter-spacing: -.01em; color: var(--color-ink); }
+  :root[data-theme="club"] .deck-q { font-weight: 800; font-style: italic; text-transform: uppercase; letter-spacing: 0; }
+  .deck-hint { margin: 0; font-size: 14px; line-height: 1.55; color: var(--color-muted); }
+  .deck-body { display: flex; flex-direction: column; gap: 14px; }
+  .deck-body .input { height: 54px; border-radius: 14px; font-size: 17px; transition: border-color .2s, box-shadow .2s; }
+  .deck-body .input:focus { outline: none; border-color: var(--color-gold); box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-gold) 22%, transparent); }
+  .deck-err { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 12px; border-radius: 12px; font-size: 13.5px; font-weight: 600; line-height: 1.4;
+    color: var(--color-red); background: color-mix(in srgb, var(--color-red) 12%, transparent); animation: deck-shake .4s; }
+  .deck-err svg { flex: none; }
+
+  .deck-nav { display: flex; align-items: center; gap: 10px; }
+  .deck-back { flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; border: 1px solid var(--color-line-strong);
+    background: var(--color-surface); color: var(--color-ink); cursor: pointer; transition: transform .2s, border-color .2s; }
+  .deck-back:hover:not(:disabled) { border-color: var(--color-gold); transform: translateX(-2px); }
+  .deck-back:disabled { opacity: .35; cursor: default; }
+  .deck-skip { min-height: 56px; padding: 0 14px; border: 0; background: none; color: var(--color-muted); font-size: 14px; font-weight: 700; cursor: pointer; }
+  .deck-skip:hover { color: var(--color-ink); }
+  .deck-next { position: relative; overflow: hidden; flex: 1; max-width: 320px; margin-left: auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: 56px; padding: 0 22px; border: 0; border-radius: 999px; cursor: pointer; font-size: 16px; font-weight: 800; color: var(--color-on-gold);
+    background: linear-gradient(135deg, var(--color-gold-light), var(--color-gold) 60%);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 14px 30px -12px color-mix(in srgb, var(--color-gold) 80%, transparent); transition: transform .2s; }
+  .deck-next::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.4) 50%, transparent 70%);
+    transform: translateX(-120%); animation: deck-sheen 3.4s ease-in-out 1.2s infinite; }
+  .deck-next span { position: relative; }
+  .deck-next svg { position: relative; transition: transform .2s; }
+  .deck-next:hover:not(:disabled) { transform: translateY(-1px); }
+  .deck-next:hover:not(:disabled) svg { transform: translateX(3px); }
+  .deck-next:active:not(:disabled) { transform: scale(.97); }
+  .deck-next:disabled { opacity: .65; cursor: wait; }
+
+  .deck-choices { display: grid; gap: 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .deck-choices[data-cols="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .deck-choices[data-cols="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  @media (max-width: 440px) { .deck-choices[data-cols="4"], .deck-choices[data-cols="3"] { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .deck-choice { position: relative; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; min-height: 64px; padding: 12px 34px 12px 14px;
+    border-radius: 16px; border: 1px solid var(--color-line-strong); background: var(--color-field); color: var(--color-ink-soft); text-align: left; font-size: 14.5px; font-weight: 700;
+    cursor: pointer; transition: transform .18s, border-color .2s, box-shadow .2s, background-color .2s; }
+  .deck-choice:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--color-gold) 60%, var(--color-line-strong)); }
+  .deck-choice:focus-visible { outline: 2px solid var(--color-gold); outline-offset: 2px; }
+  .deck-choice[aria-checked="true"] { border-color: var(--color-gold); color: var(--color-ink); background: color-mix(in srgb, var(--color-gold) 13%, var(--color-field));
+    box-shadow: 0 10px 24px -14px color-mix(in srgb, var(--color-gold) 90%, transparent); }
+  .deck-choice-ic { color: var(--color-gold); line-height: 0; }
+  .deck-choices[data-cols="2"] .deck-choice { min-height: 54px; }
+  .deck-choice-n { font-size: 12px; font-weight: 500; color: var(--color-muted); }
+  .deck-tick { position: absolute; top: 9px; right: 9px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--color-gold); color: var(--color-on-gold);
+    transform: scale(0); transition: transform .25s cubic-bezier(.2,.9,.3,1.5); }
+  .deck-choice[aria-checked="true"] .deck-tick { transform: scale(1); }
+
+  .deck-code { position: relative; }
+  .deck-code-input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; padding: 0; border: 0; background: transparent; color: transparent; caret-color: transparent; font-size: 16px; opacity: .01; }
+  .deck-code-boxes { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+  .deck-code-boxes span { display: grid; place-items: center; height: 62px; border-radius: 14px; border: 1px solid var(--color-line-strong); background: var(--color-field);
+    font-family: var(--font-display); font-size: 28px; font-weight: 700; color: var(--color-ink); transition: border-color .2s, box-shadow .2s; }
+  .deck-code-boxes span[data-full] { border-color: color-mix(in srgb, var(--color-gold) 55%, var(--color-line-strong)); animation: deck-pop .25s; }
+  .deck-code-input:focus + .deck-code-boxes span[data-on] { border-color: var(--color-gold); box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-gold) 22%, transparent); }
+
+  .deck-meter { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .deck-meter span { height: 6px; border-radius: 99px; background: var(--color-line); transition: background-color .3s; }
+  .deck-meter[data-score="1"] span:nth-child(-n+1) { background: var(--color-red); }
+  .deck-meter[data-score="2"] span:nth-child(-n+2) { background: var(--color-amber); }
+  .deck-meter[data-score="3"] span:nth-child(-n+3), .deck-meter[data-score="4"] span { background: var(--color-green); }
+
+  .deck-photo { position: relative; align-self: center; display: grid; place-items: center; width: 168px; height: 168px; padding: 0; border-radius: 50%; overflow: hidden; cursor: pointer;
+    border: 2px dashed color-mix(in srgb, var(--color-gold) 55%, var(--color-line-strong)); background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--color-gold) 18%, var(--color-field)), var(--color-field) 70%);
+    color: var(--color-gold); box-shadow: 0 0 0 10px color-mix(in srgb, var(--color-gold) 8%, transparent), 0 24px 50px -24px color-mix(in srgb, var(--color-gold) 80%, transparent); transition: transform .2s; }
+  .deck-photo:hover { transform: scale(1.02); }
+  .deck-photo:focus-visible { outline: 2px solid var(--color-gold); outline-offset: 6px; }
+  .deck-photo[data-has] { border-style: solid; }
+  .deck-photo img { width: 100%; height: 100%; object-fit: cover; }
+  .deck-photo-cam { position: absolute; right: 12px; bottom: 12px; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%;
+    background: var(--color-gold); color: var(--color-on-gold); box-shadow: 0 6px 16px -4px rgba(0,0,0,.6); }
+  .deck-fun { margin: 0; font-size: 14px; font-weight: 700; color: var(--color-gold); animation: deck-pop .35s cubic-bezier(.2,.9,.3,1.4); }
+
+  .deck-done { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 36px 22px 28px; text-align: center; }
+  .deck-done-tick { display: grid; place-items: center; width: 78px; height: 78px; border-radius: 50%; color: var(--color-on-gold); background: linear-gradient(145deg, var(--color-gold-light), var(--color-gold));
+    box-shadow: 0 0 0 10px color-mix(in srgb, var(--color-gold) 14%, transparent), 0 18px 40px -12px color-mix(in srgb, var(--color-gold) 85%, transparent); animation: deck-pop .6s cubic-bezier(.2,.9,.3,1.5) both; }
+  .deck-burst { position: absolute; top: 75px; left: 50%; width: 0; height: 0; }
+  .deck-burst i { position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--color-gold-light);
+    transform: rotate(calc(var(--k) * 30deg)) translateY(0) scale(.3); animation: deck-burst .9s cubic-bezier(.2,.8,.2,1) .15s forwards; }
+  .deck-burst i:nth-child(odd) { width: 6px; height: 6px; background: var(--color-gold); }
+
+  /* Dealt from the side it came from, shrinking in (never wider than the page, so nothing scrolls sideways). */
+  @keyframes deck-in { from { transform: translateY(14px) scale(.93); transform-origin: 100% 50%; } }
+  @keyframes deck-in-back { from { transform: translateY(14px) scale(.93); transform-origin: 0% 50%; } }
+  @keyframes deck-pop { from { transform: scale(.4); } }
+  @keyframes deck-pulse { 50% { transform: scaleX(.75); } }
+  @keyframes deck-drift { to { transform: translate(-40px, 30px); } }
+  @keyframes deck-sheen { 0% { transform: translateX(-120%); } 32%, 100% { transform: translateX(120%); } }
+  @keyframes deck-shake { 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
+  @keyframes deck-burst { to { transform: rotate(calc(var(--k) * 30deg)) translateY(-82px) scale(1); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) {
+    .deck-light, .deck-next::before, .deck-bar li[data-state="now"]::after { animation: none; }
+    .deck-card { animation-duration: .2s; }
+  }
+}
+
+/* WhatsApp's own green on its icon (website and sign-in pages). */
+@layer components { .wa-green { color: #25D366; } }

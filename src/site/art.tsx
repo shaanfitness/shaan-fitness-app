@@ -111,13 +111,16 @@ export const PAGE_ART: Record<string, ReactNode> = {
 }
 
 // Icons -----------------------------------------------------------------------------------------------------------
-const I = ({ d, size = 20, fill }: { d: ReactNode; size?: number; fill?: boolean }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill={fill ? 'currentColor' : 'none'} stroke={fill ? 'none' : 'currentColor'} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">{d}</svg>
+const I = ({ d, size = 20, fill, className }: { d: ReactNode; size?: number; fill?: boolean; className?: string }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill={fill ? 'currentColor' : 'none'} stroke={fill ? 'none' : 'currentColor'} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className={className}>{d}</svg>
 )
 export const Ic = {
   phone: (s?: number) => <I size={s} d={<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" />} />,
-  whatsapp: (s?: number) => <I size={s} fill d={<path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2m0 1.8a8.2 8.2 0 1 1-4.2 15.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 0 1 12 3.8M8.5 7.3c-.2 0-.5 0-.7.3-.3.3-1 1-1 2.4s1 2.8 1.2 3c.1.2 2 3.2 5 4.4 2.5 1 3 .8 3.5.7.6-.1 1.8-.7 2-1.4.3-.7.3-1.3.2-1.4l-.5-.3-1.9-.9c-.3-.1-.5-.2-.7.1l-.9 1.1c-.2.2-.3.2-.6.1-.3-.2-1.2-.5-2.4-1.5a8.6 8.6 0 0 1-1.6-2c-.2-.3 0-.5.1-.6l.5-.5.3-.5v-.5l-.9-2.1c-.2-.5-.4-.5-.6-.5z" />} />,
+  whatsapp: (s?: number) => <I size={s} fill className="sf-wa" d={<path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2m0 1.8a8.2 8.2 0 1 1-4.2 15.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 0 1 12 3.8M8.5 7.3c-.2 0-.5 0-.7.3-.3.3-1 1-1 2.4s1 2.8 1.2 3c.1.2 2 3.2 5 4.4 2.5 1 3 .8 3.5.7.6-.1 1.8-.7 2-1.4.3-.7.3-1.3.2-1.4l-.5-.3-1.9-.9c-.3-.1-.5-.2-.7.1l-.9 1.1c-.2.2-.3.2-.6.1-.3-.2-1.2-.5-2.4-1.5a8.6 8.6 0 0 1-1.6-2c-.2-.3 0-.5.1-.6l.5-.5.3-.5v-.5l-.9-2.1c-.2-.5-.4-.5-.6-.5z" />} />,
   check: (s?: number) => <I size={s} d={<path d="m5 12.5 4.5 4.5L19 7.5" />} />,
+  chat: (s?: number) => <I size={s} d={<><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4H6.5A2.5 2.5 0 0 1 4 13.5z" /><path d="M8.5 9.5h.01M12 9.5h.01M15.5 9.5h.01" strokeWidth="2.6" /></>} />,
+  sparkle: (s?: number) => <I size={s} d={<><path d="M12 3.5 13.9 9 19.5 11l-5.6 2-1.9 5.5-1.9-5.5L4.5 11l5.6-2z" /><path d="M19 3v3M17.5 4.5h3" /></>} />,
+  send: (s?: number) => <I size={s} d={<><path d="M21 3 10 14" /><path d="m21 3-6.5 18-4.5-7-7-4.5z" /></>} />,
   sunrise: (s?: number) => <I size={s} d={<><path d="M4 18h16" /><path d="M7.5 18a4.5 4.5 0 0 1 9 0" /><path d="M12 5v3" /><path d="m5.6 9.6 1.8 1.8" /><path d="m18.4 9.6-1.8 1.8" /><path d="M2.5 14h2" /><path d="M19.5 14h2" /></>} />,
   down: (s?: number) => <I size={s} d={<path d="m6 9 6 6 6-6" />} />,
   download: (s?: number) => <I size={s} d={<path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14" />} />,

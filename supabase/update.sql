@@ -1,4 +1,4 @@
--- Shaan Fitness · database update (up to 20261220000081_justdial_fields)
+-- Shaan Fitness · database update (up to 20261220000083_website_assistant)
 -- Paste everything into Supabase → SQL Editor → New query, then click Run.
 -- Safe to run more than once: parts the database already has are skipped.
 begin;
@@ -4676,6 +4676,315 @@ grant execute on function public.justdial_admin(uuid) to authenticated;
 $u20261220000081$;
   insert into app.schema_migrations (version) values ('20261220000081_justdial_fields');
 end $bu20261220000081$;
+
+-- ===== 20261220000082_signup_codes =====
+do $bu20261220000082$ begin
+  if exists (select 1 from app.schema_migrations where version = '20261220000082_signup_codes') then raise notice 'already has 20261220000082_signup_codes'; return; end if;
+  execute $u20261220000082$
+-- Shaan Fitness · part 66: joining on the website is confirmed with a code from the gym's own mailbox.
+--
+-- Joining used Supabase's confirm-email link: it came from "Supabase Auth", Supabase's own mail service reaches only the
+-- project's team (so clients mostly never got it), and the link opened the old Netlify address. Now the website sends a
+-- 6-digit code from the gym's mailbox (Email Manager, with the gym's name on it); the person types it on the page, and
+-- the account is made with the email confirmed and signed in at once. A login left unconfirmed from before is confirmed
+-- the same way from the sign-in page. With no mailbox connected yet, the website still uses Supabase's email.
+
+alter table app.otp_codes drop constraint if exists otp_codes_purpose_check;
+alter table app.otp_codes add constraint otp_codes_purpose_check check (purpose in ('booking', 'reset', 'signup', 'confirm'));
+
+-- A Supabase login with a confirmed email, no password yet, and these details on it (part 23's helper, with details).
+create or replace function app.make_auth_user_meta(p_email text, p_meta jsonb)
+returns uuid language plpgsql volatile security definer set search_path = '' as $$
+declare
+  v_id uuid := gen_random_uuid(); cols text[] := '{}'; vals text[] := '{}'; c text;
+  v_meta jsonb := coalesce(p_meta, '{}'::jsonb) || jsonb_build_object('email_verified', true);
+  v_ident jsonb;
+begin
+  for c in select unnest(array['id', 'instance_id', 'aud', 'role', 'email', 'encrypted_password', 'email_confirmed_at',
+                               'raw_app_meta_data', 'raw_user_meta_data', 'created_at', 'updated_at', 'confirmation_token',
+                               'recovery_token', 'email_change_token_new', 'email_change', 'email_change_token_current',
+                               'phone_change', 'phone_change_token', 'reauthentication_token', 'phone_confirmed_at']) loop
+    if app.auth_column('users', c) then
+      cols := cols || c;
+      vals := vals || case c
+        when 'id' then '$1' when 'email' then '$2' when 'raw_user_meta_data' then '$3'
+        when 'instance_id' then '''00000000-0000-0000-0000-000000000000''::uuid'
+        when 'aud' then '''authenticated''' when 'role' then '''authenticated'''
+        when 'email_confirmed_at' then 'now()' when 'created_at' then 'now()' when 'updated_at' then 'now()'
+        when 'phone_confirmed_at' then 'null'
+        when 'raw_app_meta_data' then '''{"provider": "email", "providers": ["email"]}''::jsonb'
+        else '''''' end;
+    end if;
+  end loop;
+  execute format('insert into auth.users (%s) values (%s)', array_to_string(array(select quote_ident(x) from unnest(cols) x), ', '),
+                 array_to_string(vals, ', ')) using v_id, p_email, v_meta;
+
+  if to_regclass('auth.identities') is not null then
+    v_ident := jsonb_build_object('sub', v_id::text, 'email', p_email, 'email_verified', true, 'phone_verified', false);
+    cols := '{}'; vals := '{}';
+    for c in select unnest(array['id', 'provider_id', 'user_id', 'identity_data', 'provider', 'last_sign_in_at', 'created_at', 'updated_at']) loop
+      if app.auth_column('identities', c) then
+        cols := cols || c;
+        vals := vals || case c
+          when 'id' then case when (select a.atttypid from pg_catalog.pg_attribute a where a.attrelid = 'auth.identities'::regclass and a.attname = 'id')
+                                = 'uuid'::regtype then 'gen_random_uuid()' else '$1::text' end
+          when 'provider_id' then '$1::text' when 'user_id' then '$1' when 'identity_data' then '$2'
+          when 'provider' then '''email''' else 'now()' end;
+      end if;
+    end loop;
+    execute format('insert into auth.identities (%s) values (%s)', array_to_string(array(select quote_ident(x) from unnest(cols) x), ', '),
+                   array_to_string(vals, ', ')) using v_id, v_ident;
+  end if;
+  return v_id;
+end $$;
+revoke all on function app.make_auth_user_meta(text, jsonb) from public, anon, authenticated;
+
+create or replace function app.make_auth_user(p_email text, p_name text, p_phone text)
+returns uuid language plpgsql volatile security definer set search_path = '' as $$
+begin
+  return app.make_auth_user_meta(p_email, jsonb_build_object('full_name', p_name, 'phone', p_phone, 'signup', 'booking'));
+end $$;
+revoke all on function app.make_auth_user(text, text, text) from public, anon, authenticated;
+
+-- Whether joining on the website is open, and its studio.
+create or replace function app.signup_studio(p_slug text)
+returns uuid language plpgsql stable security definer set search_path = '' as $$
+declare v uuid := app.booking_studio(p_slug);
+begin
+  if v is null or not coalesce((select (s.settings->'app'->>'can_sign_up')::boolean from public.studios s where s.id = v), true) then
+    raise exception 'Joining online is closed right now. Please call or WhatsApp us.';
+  end if;
+  return v;
+end $$;
+revoke all on function app.signup_studio(text) from public, anon, authenticated;
+
+create or replace function app.signup_email(p text)
+returns text language plpgsql immutable set search_path = '' as $$
+declare v text := lower(trim(coalesce(p, '')));
+begin
+  if length(v) > 200 or v !~ '^[^@\s]+@[^@\s]+\.[a-z]{2,}$' or v like '%@mobile.shaanfitness.com' then
+    raise exception 'Enter a valid email address.';
+  end if;
+  return v;
+end $$;
+
+-- Join, step 1: the code goes to their email from the gym's mailbox. {sent: false} when no mailbox is connected
+-- (the website then uses Supabase's email, as before).
+create or replace function public.site_signup_start(p jsonb)
+returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+declare v_studio uuid := app.signup_studio(p->>'studio'); v_email text := app.signup_email(p->>'email'); v_user uuid; v_conf timestamptz;
+begin
+  select u.id, u.email_confirmed_at into v_user, v_conf from auth.users u where lower(u.email) = v_email limit 1;
+  if v_user is not null and v_conf is not null then
+    raise exception 'This email already has an account. Sign in, or use Forgot password.';
+  end if;
+  if not app.channel_ready(v_studio, 'email') or not app.http_ready() then return jsonb_build_object('sent', false); end if;
+  return app.otp_issue(v_studio, 'signup', 'email', v_email, v_user);
+end $$;
+revoke all on function public.site_signup_start(jsonb) from public;
+grant execute on function public.site_signup_start(jsonb) to anon, authenticated;
+
+-- Join, step 2: the right code makes the login (email confirmed, their password) with the details they gave; the
+-- sign-up trigger then links it to their client record, or makes the website enquiry and the desk's follow-up.
+create or replace function public.site_signup_finish(p jsonb)
+returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+declare
+  o app.otp_codes; v_email text := app.signup_email(p->>'email'); v_first text := left(trim(coalesce(p->>'first_name', '')), 60);
+  v_last text := nullif(left(trim(coalesce(p->>'last_name', '')), 60), ''); v_phone text := app.mobile10(p->>'phone');
+  v_meta jsonb; v_user uuid; v_conf timestamptz;
+begin
+  if v_first = '' then raise exception 'Enter your first name.'; end if;
+  if v_phone is null then raise exception 'Enter a 10-digit mobile number.'; end if;
+  perform app.check_password(p->>'password');
+  o := app.otp_check(p->>'token', p->>'code');
+  if o.purpose <> 'signup' or o.channel <> 'email' or o.address <> v_email then raise exception 'Ask for a new code.'; end if;
+  v_meta := jsonb_build_object(
+    'signup', 'website', 'studio', (select s.slug from public.studios s where s.id = o.studio_id),
+    'first_name', v_first, 'last_name', v_last, 'full_name', trim(v_first || ' ' || coalesce(v_last, '')), 'phone', v_phone,
+    'gender', case when p->>'gender' in ('male', 'female', 'other') then p->>'gender' end,
+    'interest', nullif(left(trim(coalesce(p->>'interest', '')), 120), ''),
+    'plan', case when coalesce(p->>'plan', '') ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then p->>'plan' end,
+    'privacy_version', nullif(left(coalesce(p->>'privacy_version', ''), 40), ''));
+  select u.id, u.email_confirmed_at into v_user, v_conf from auth.users u where lower(u.email) = v_email limit 1 for update;
+  if v_user is not null and v_conf is not null then
+    raise exception 'This email already has an account. Sign in, or use Forgot password.';
+  end if;
+  if v_user is null then
+    v_user := app.make_auth_user_meta(v_email, v_meta);
+  else
+    -- A login left unconfirmed by Supabase's old link: it is theirs now that the code proved the email.
+    update auth.users set raw_user_meta_data = coalesce(raw_user_meta_data, '{}'::jsonb) || v_meta || '{"email_verified": true}'::jsonb,
+                          email_confirmed_at = now()
+    where id = v_user;
+  end if;
+  perform app.set_any_password(v_user, p->>'password');
+  update app.otp_codes set used_at = now() where id = o.id;
+  return jsonb_build_object('email', v_email);
+end $$;
+revoke all on function public.site_signup_finish(jsonb) from public;
+grant execute on function public.site_signup_finish(jsonb) to anon, authenticated;
+
+-- Sign-in for a login Supabase left unconfirmed: a code to that email confirms it.
+create or replace function public.email_confirm_start(p jsonb)
+returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+declare v_studio uuid := app.booking_studio(p->>'studio'); v_email text := app.signup_email(p->>'email'); v_user uuid;
+begin
+  select u.id into v_user from auth.users u where lower(u.email) = v_email and u.email_confirmed_at is null limit 1;
+  if v_user is null then raise exception 'This email is already confirmed. Sign in, or use Forgot password.'; end if;
+  if v_studio is null or not app.channel_ready(v_studio, 'email') or not app.http_ready() then return jsonb_build_object('sent', false); end if;
+  return app.otp_issue(v_studio, 'confirm', 'email', v_email, v_user);
+end $$;
+revoke all on function public.email_confirm_start(jsonb) from public;
+grant execute on function public.email_confirm_start(jsonb) to anon, authenticated;
+
+create or replace function public.email_confirm_finish(p jsonb)
+returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+declare o app.otp_codes; v_email text;
+begin
+  o := app.otp_check(p->>'token', p->>'code');
+  if o.purpose <> 'confirm' or o.user_id is null then raise exception 'Ask for a new code.'; end if;
+  update auth.users set email_confirmed_at = now() where id = o.user_id and email_confirmed_at is null returning email into v_email;
+  update app.otp_codes set used_at = now() where id = o.id;
+  return jsonb_build_object('email', coalesce(v_email, o.address));
+end $$;
+revoke all on function public.email_confirm_finish(jsonb) from public;
+grant execute on function public.email_confirm_finish(jsonb) to anon, authenticated;
+$u20261220000082$;
+  insert into app.schema_migrations (version) values ('20261220000082_signup_codes');
+end $bu20261220000082$;
+
+-- ===== 20261220000083_website_assistant =====
+do $bu20261220000083$ begin
+  if exists (select 1 from app.schema_migrations where version = '20261220000083_website_assistant') then raise notice 'already has 20261220000083_website_assistant'; return; end if;
+  execute $u20261220000083$
+-- Shaan Fitness · part 67: the website assistant ("Ask Shaan Fitness").
+--
+-- Visitors ask questions in a chat on the website and get an answer in seconds, in their language. The website's worker
+-- writes the answer (with an AI when one is connected in Cloudflare, otherwise from the gym's own facts); the database
+-- keeps the rules that cost money or touch people:
+--   * the owner's switch, a daily limit for the gym and one for each person, and the owner's own notes for the assistant
+--     (Dashboard › Fitness Center › Online booking › Website assistant);
+--   * every question and answer for 30 days, so the owner can read what people ask and how it was answered;
+--   * nothing personal is asked for or kept beyond the chat itself (no names or numbers are needed to ask).
+
+create table if not exists app.assistant_chats (
+  id uuid primary key default gen_random_uuid(),
+  studio_id uuid not null references public.studios(id) on delete cascade,
+  session text not null,
+  who text not null,                 -- a daily hash of the visitor's network address (from the worker), never the address
+  question text not null,
+  answer text,
+  engine text,                       -- which wrote the answer: claude, workers-ai or facts
+  lang text,
+  page text,
+  created_at timestamptz not null default now(),
+  answered_at timestamptz
+);
+create index if not exists assistant_chats_studio on app.assistant_chats (studio_id, created_at desc);
+create index if not exists assistant_chats_who on app.assistant_chats (studio_id, who, created_at desc);
+create index if not exists assistant_chats_session on app.assistant_chats (session, created_at desc);
+revoke all on app.assistant_chats from public, anon, authenticated;
+
+-- The owner's settings, with their defaults.
+create or replace function app.assistant_settings(p_studio uuid)
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('enabled', true, 'daily', 400, 'per_person', 25, 'notes', '')
+         || coalesce((select s.settings->'assistant' from public.studios s where s.id = p_studio), '{}'::jsonb);
+$$;
+revoke all on function app.assistant_settings(uuid) from public, anon, authenticated;
+
+-- For the website: whether the assistant is on, and the owner's notes for it (shown to the AI, not to visitors).
+create or replace function public.assistant_config(p_slug text default null)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare v_studio uuid := app.booking_studio(p_slug); cfg jsonb;
+begin
+  if v_studio is null then return jsonb_build_object('enabled', false); end if;
+  cfg := app.assistant_settings(v_studio);
+  return jsonb_build_object('enabled', coalesce((cfg->>'enabled')::boolean, true), 'notes', left(coalesce(cfg->>'notes', ''), 2000));
+end $$;
+revoke all on function public.assistant_config(text) from public;
+grant execute on function public.assistant_config(text) to anon, authenticated;
+
+-- The worker, before answering: is the assistant on and within its limits? Keeps the question; returns its id.
+-- {ok: false, reason: off | busy | limit | empty}.
+create or replace function public.assistant_begin(p jsonb)
+returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+declare
+  v_studio uuid := app.booking_studio(p->>'slug'); cfg jsonb; v_id uuid;
+  v_session text := left(regexp_replace(coalesce(p->>'session', ''), '[^A-Za-z0-9_-]', '', 'g'), 64);
+  v_who text := left(regexp_replace(coalesce(p->>'who', ''), '[^a-f0-9]', '', 'g'), 64);
+  v_q text := left(regexp_replace(trim(coalesce(p->>'question', '')), '\s+', ' ', 'g'), 600);
+begin
+  if v_studio is null then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
+  cfg := app.assistant_settings(v_studio);
+  if not coalesce((cfg->>'enabled')::boolean, true) then return jsonb_build_object('ok', false, 'reason', 'off'); end if;
+  if v_q = '' or length(v_session) < 8 then return jsonb_build_object('ok', false, 'reason', 'empty'); end if;
+  if v_who = '' then v_who := 'none'; end if;
+  perform pg_advisory_xact_lock(hashtext('assistant:' || v_studio::text));
+  if (select count(*) from app.assistant_chats c where c.studio_id = v_studio and c.created_at > now() - interval '1 day')
+       >= greatest(coalesce((cfg->>'daily')::int, 400), 0) then
+    return jsonb_build_object('ok', false, 'reason', 'busy');
+  end if;
+  if (select count(*) from app.assistant_chats c where c.studio_id = v_studio and (c.who = v_who or c.session = v_session)
+        and c.created_at > now() - interval '1 day') >= greatest(coalesce((cfg->>'per_person')::int, 25), 1) then
+    return jsonb_build_object('ok', false, 'reason', 'limit');
+  end if;
+  insert into app.assistant_chats (studio_id, session, who, question, lang, page)
+  values (v_studio, v_session, v_who, v_q, case when p->>'lang' in ('en', 'te') then p->>'lang' end, left(coalesce(p->>'page', ''), 120))
+  returning id into v_id;
+  -- Kept for 30 days.
+  delete from app.assistant_chats c where c.studio_id = v_studio and c.created_at < now() - interval '30 days';
+  return jsonb_build_object('ok', true, 'id', v_id);
+end $$;
+revoke all on function public.assistant_begin(jsonb) from public;
+grant execute on function public.assistant_begin(jsonb) to anon, authenticated;
+
+-- The worker, after answering: the answer goes with its question (once, within two minutes, same session).
+create or replace function public.assistant_end(p jsonb)
+returns void language plpgsql volatile security definer set search_path = '' as $$
+begin
+  update app.assistant_chats c set answer = left(coalesce(p->>'answer', ''), 3000), engine = left(coalesce(p->>'engine', ''), 40), answered_at = now()
+  where c.id = case when coalesce(p->>'id', '') ~ '^[0-9a-f-]{36}$' then (p->>'id')::uuid end
+    and c.session = coalesce(p->>'session', '') and c.answered_at is null and c.created_at > now() - interval '2 minutes';
+end $$;
+revoke all on function public.assistant_end(jsonb) from public;
+grant execute on function public.assistant_end(jsonb) to anon, authenticated;
+
+-- The owner's card: the settings, today's count, and the latest questions with their answers.
+create or replace function public.assistant_admin(p_studio uuid)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not app.is_owner(p_studio) then raise exception 'Only the owner can see the website assistant'; end if;
+  return jsonb_build_object(
+    'settings', app.assistant_settings(p_studio),
+    'today', (select count(*) from app.assistant_chats c where c.studio_id = p_studio and c.created_at >= (app.today(p_studio)::timestamp at time zone 'Asia/Kolkata')),
+    'week', (select count(*) from app.assistant_chats c where c.studio_id = p_studio and c.created_at > now() - interval '7 days'),
+    'people_week', (select count(distinct c.session) from app.assistant_chats c where c.studio_id = p_studio and c.created_at > now() - interval '7 days'),
+    'chats', coalesce((select jsonb_agg(jsonb_build_object('at', c.created_at, 'q', c.question, 'a', c.answer, 'engine', c.engine, 'lang', c.lang,
+                                                           'page', c.page, 'session', left(c.session, 6)) order by c.created_at desc)
+                       from (select * from app.assistant_chats x where x.studio_id = p_studio order by x.created_at desc limit 60) c), '[]'::jsonb));
+end $$;
+revoke all on function public.assistant_admin(uuid) from public, anon;
+grant execute on function public.assistant_admin(uuid) to authenticated;
+
+create or replace function public.assistant_save(p_studio uuid, p jsonb)
+returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+declare v jsonb;
+begin
+  if not app.is_owner(p_studio) then raise exception 'Only the owner can change the website assistant'; end if;
+  v := jsonb_build_object(
+    'enabled', coalesce((p->>'enabled')::boolean, true),
+    'daily', least(greatest(coalesce((p->>'daily')::int, 400), 0), 5000),
+    'per_person', least(greatest(coalesce((p->>'per_person')::int, 25), 1), 200),
+    'notes', left(coalesce(p->>'notes', ''), 2000));
+  update public.studios set settings = jsonb_set(coalesce(settings, '{}'::jsonb), '{assistant}', v) where id = p_studio;
+  return v;
+end $$;
+revoke all on function public.assistant_save(uuid, jsonb) from public, anon;
+grant execute on function public.assistant_save(uuid, jsonb) to authenticated;
+$u20261220000083$;
+  insert into app.schema_migrations (version) values ('20261220000083_website_assistant');
+end $bu20261220000083$;
 
 commit;
 

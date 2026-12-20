@@ -229,6 +229,15 @@ const en = {
     advice: { under: 'Build strength and muscle with a plan that adds healthy weight.', healthy: 'Great base. Build strength and keep it for life.', over: 'A coached fat loss plan can move this steadily, without crash diets.', obese: 'Start gently with a coach watching every rep. It adds up fast.' },
     cta: 'Get a plan for your body',
   },
+  assist: {
+    fab: 'Ask us', open: 'Ask Shaan Fitness a question', close: 'Close the chat', title: 'Ask Shaan Fitness', sub: 'AI assistant · answers in seconds',
+    hello: 'Hi! Ask me about fees, start times, programs, location or booking. For anything personal, the team is on WhatsApp.',
+    chips: ['What are the fees?', 'Which plan suits me?', 'What are your timings?', 'Where are you?'],
+    placeholder: 'Type your question…', send: 'Send', typing: 'Writing an answer',
+    note: 'Answers come from an AI assistant using the gym’s live times and prices. For anything important, message the team.',
+    fallback: 'Thank you for your patience! The assistant can’t answer just now. The team will reply on WhatsApp: +91 99635 47869.',
+    waText: 'Hi Shaan Fitness, I have a question.',
+  },
   lead: {
     title: 'Book your assessment',
     sub: 'Tell us how to reach you. We call within working hours to fix a time with a coach. No account needed.',
@@ -532,6 +541,15 @@ const te: Copy = {
     band: { under: 'తక్కువ బరువు', healthy: 'ఆరోగ్యకరం', over: 'అధిక బరువు', obese: 'ఊబకాయం' },
     advice: { under: 'ఆరోగ్యకరంగా బరువు పెంచే ప్లాన్‌తో బలం, కండరాలు పెంచుకోండి.', healthy: 'మంచి పునాది. బలం పెంచుకుని జీవితాంతం నిలుపుకోండి.', over: 'కోచ్ నడిపించే ఫ్యాట్ లాస్ ప్లాన్ దీన్ని క్రాష్ డైట్లు లేకుండా క్రమంగా తగ్గిస్తుంది.', obese: 'ప్రతి రెప్‌ను కోచ్ చూస్తుండగా నెమ్మదిగా మొదలుపెట్టండి. త్వరగానే ఫలితం కనిపిస్తుంది.' },
     cta: 'మీ శరీరానికి ప్లాన్ పొందండి',
+  },
+  assist: {
+    fab: 'అడగండి', open: 'Shaan Fitness ని ఒక ప్రశ్న అడగండి', close: 'చాట్ మూసివేయండి', title: 'Shaan Fitness ని అడగండి', sub: 'AI అసిస్టెంట్ · క్షణాల్లో సమాధానం',
+    hello: 'నమస్కారం! ఫీజులు, సమయాలు, ప్లాన్‌లు, అడ్రస్, బుకింగ్ గురించి అడగండి. వ్యక్తిగత విషయాలకు టీమ్ WhatsAppలో ఉంది.',
+    chips: ['ఫీజులు ఎంత?', 'నాకు ఏ ప్లాన్ సరిపోతుంది?', 'మీ సమయాలు ఏమిటి?', 'మీరు ఎక్కడ ఉన్నారు?'],
+    placeholder: 'మీ ప్రశ్న టైప్ చేయండి…', send: 'పంపండి', typing: 'సమాధానం రాస్తోంది',
+    note: 'జిమ్ లైవ్ సమయాలు, ధరలతో AI అసిస్టెంట్ సమాధానం ఇస్తుంది. ముఖ్యమైన విషయాలకు టీమ్‌కు మెసేజ్ చేయండి.',
+    fallback: 'మీ ఓపికకు ధన్యవాదాలు! అసిస్టెంట్ ఇప్పుడు సమాధానం ఇవ్వలేకపోతోంది. టీమ్ WhatsAppలో చెబుతుంది: +91 99635 47869.',
+    waText: 'హాయ్ Shaan Fitness, నాకు ఒక ప్రశ్న ఉంది.',
   },
   lead: {
     title: 'మీ అసెస్‌మెంట్ బుక్ చేయండి',
