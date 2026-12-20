@@ -11,7 +11,7 @@ import { useToast } from './toast'
 // notification for the front desk.
 
 const RESULT: Record<JustdialLead['result'], [string, string]> = {
-  new: ['New enquiry', 'chip-green'], known: ['Already with you', 'chip-info'], test: ['Test', 'chip-muted'], no_mobile: ['No mobile number', 'chip-amber'],
+  new: ['New enquiry', 'chip-green'], known: ['Already with you', 'chip-info'], repeat: ['Sent again', 'chip-muted'], test: ['Test', 'chip-muted'], no_mobile: ['No mobile number', 'chip-amber'],
 }
 type JustdialLead = JustdialAdmin['leads'][number]
 
@@ -22,8 +22,9 @@ export function Justdial({ studioId }: { studioId: string }) {
       <h2 id="jd-h" className="eyebrow">Justdial leads</h2>
       <p className="m-0 text-[13px] leading-relaxed text-ink-soft">
         Justdial can send each new lead to the gym the moment it comes in. Each one becomes an <b>enquiry</b> with source “Just Dial” (or, for someone
-        you already have, a follow-up on their record), a <b>follow-up to call now</b>, and a <b>notification</b> for the front desk. Justdial’s account
-        manager switches it on for your listing: send them the message below.
+        you already have, a follow-up on their record), a <b>follow-up to call now</b> with what they wrote, and a <b>notification</b> for the front desk.
+        The same mobile sent again within a day is listed as “Sent again”, without a second call. Justdial’s account manager switches it on for your
+        listing once your Justdial package is active: send them the message below.
       </p>
       {q.isLoading ? <p className="m-0 text-[13px] text-muted">Loading…</p>
         : q.isError ? <Notice tone="error">{(q.error as Error).message}. If this is new, paste supabase/update.sql into Supabase first.</Notice>
@@ -53,12 +54,12 @@ function JustdialForm({ a, studioId }: { a: JustdialAdmin; studioId: string }) {
   const link = justdialLink(a.key)
   const message = `Hello Justdial team,
 
-Please set up real-time lead push (API integration) for our listing: Shaan Fitness, Kakinada.
+Please set up real-time lead push (API integration) for our listing: Shaan Fitness Gym, Godari Gunta, Kakinada (registered mobile +91 96424 67896).
 
 Push URL (HTTPS, GET or POST):
 ${link}
 
-For each new lead please send: leadid, prefix, name, mobile, phone, email, category, area, city, date and time.
+For each new lead please send: leadid, prefix, name, mobile, phone, email, category, requirement, area, city, date and time. Our link answers RECEIVED (HTTP 200); please send a test lead once it is active.
 
 Thank you,
 Shaan Fitness
@@ -104,7 +105,10 @@ shaanfitnessgym@gmail.com`
                     <td className="whitespace-nowrap py-2 pr-3 tabular-nums">{fmtDateTime(l.at)}</td>
                     <td className="py-2 pr-3">{l.member_id ? <Link to={`/clients/${l.member_id}`}>{l.name ?? 'Justdial lead'}</Link> : (l.name ?? '—')}</td>
                     <td className="whitespace-nowrap py-2 pr-3 tabular-nums">{l.phone ?? '—'}</td>
-                    <td className="py-2 pr-3">{[l.category, l.area].filter(Boolean).join(' · ') || '—'}</td>
+                    <td className="py-2 pr-3">
+                      {[l.category, l.area].filter(Boolean).join(' · ') || '—'}
+                      {l.requirement && <span className="block text-[12px] text-muted" data-jd-wrote>“{l.requirement}”</span>}
+                    </td>
                     <td className="py-2"><span className={`chip ${RESULT[l.result][1]}`}>{RESULT[l.result][0]}</span></td>
                   </tr>
                 ))}

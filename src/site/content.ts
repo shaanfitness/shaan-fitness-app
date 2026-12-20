@@ -110,7 +110,7 @@ const en = {
   common: {
     seePlans: 'See the subscriptions', perCycle: '{{days}} days, {{sessions}} sessions', allPlans: 'All subscriptions', moreAbout: 'More about this',
     readFaq: 'Questions people ask', directions: 'Get directions', showMap: 'Show the map', address: 'Address', hours: 'Hours', reviews: 'Google reviews',
-    phone: 'Phone', email: 'Email', follow: 'Follow us', rights: '© {{year}} Shaan Fitness, Kakinada. All rights reserved.',
+    phone: 'Phone', email: 'Email', justdial: 'Justdial', jdListing: 'Our listing', jdRate: 'Rate us on Justdial', jdRateShort: 'Rate us', follow: 'Follow us', rights: '© {{year}} Shaan Fitness, Kakinada. All rights reserved.',
     privacy: 'Privacy notice', terms: 'Terms', refunds: 'Refunds', staffLogin: 'Staff and member login', closed: 'Closed', mornings: 'Morning batches', evenings: 'Evening batches',
     days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], daysLong: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
     breadcrumb: 'You are here', getApp: 'Get the app', yearsExp_one: '{{count}} year coaching', yearsExp_other: '{{count}} years coaching',
@@ -414,7 +414,7 @@ const te: Copy = {
   common: {
     seePlans: 'సబ్‌స్క్రిప్షన్లు చూడండి', perCycle: '{{days}} రోజులు, {{sessions}} సెషన్లు', allPlans: 'అన్ని సబ్‌స్క్రిప్షన్లు', moreAbout: 'మరింత తెలుసుకోండి',
     readFaq: 'తరచుగా అడిగే ప్రశ్నలు', directions: 'దారి చూపించు', showMap: 'మ్యాప్ చూపించు', address: 'చిరునామా', hours: 'సమయాలు', reviews: 'గూగుల్ రివ్యూలు',
-    phone: 'ఫోన్', email: 'ఈమెయిల్', follow: 'మమ్మల్ని ఫాలో అవ్వండి', rights: '© {{year}} షాన్ ఫిట్‌నెస్, కాకినాడ. అన్ని హక్కులు రిజర్వ్ చేయబడ్డాయి.',
+    phone: 'ఫోన్', email: 'ఈమెయిల్', justdial: 'Justdial', jdListing: 'మా లిస్టింగ్', jdRate: 'Justdialలో రేటింగ్ ఇవ్వండి', jdRateShort: 'రేటింగ్ ఇవ్వండి', follow: 'మమ్మల్ని ఫాలో అవ్వండి', rights: '© {{year}} షాన్ ఫిట్‌నెస్, కాకినాడ. అన్ని హక్కులు రిజర్వ్ చేయబడ్డాయి.',
     privacy: 'ప్రైవసీ నోటీసు', terms: 'నిబంధనలు', refunds: 'రిఫండ్‌లు', staffLogin: 'సిబ్బంది, సభ్యుల లాగిన్', closed: 'మూసి ఉంది', mornings: 'ఉదయం బ్యాచ్‌లు', evenings: 'సాయంత్రం బ్యాచ్‌లు',
     days: ['సోమ', 'మంగళ', 'బుధ', 'గురు', 'శుక్ర', 'శని', 'ఆది'], daysLong: ['సోమవారం', 'మంగళవారం', 'బుధవారం', 'గురువారం', 'శుక్రవారం', 'శనివారం', 'ఆదివారం'],
     breadcrumb: 'మీరు ఇక్కడ ఉన్నారు', getApp: 'యాప్ పొందండి', yearsExp_one: '{{count}} సంవత్సరం కోచింగ్', yearsExp_other: '{{count}} సంవత్సరాల కోచింగ్',

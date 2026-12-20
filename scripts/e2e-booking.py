@@ -740,12 +740,16 @@ with sync_playwright() as p:
     jd.get_by_role("button", name="Send a test lead").click()
     expect(page.get_by_text("Test lead received").first).to_be_visible(timeout=8000)
     page.unroute("**/justdial/lead?**")
-    psql(f"""select public.justdial_lead('{key}', '{{"leadid": "JD-E2E-1", "prefix": "Ms", "name": "Lavanya Devi", "mobile": "919703155566", "category": "Gyms", "area": "Gandhi Nagar", "city": "Kakinada"}}')""")
+    psql(f"""select public.justdial_lead('{key}', '{{"leadid": "JD-E2E-1", "prefix": "Ms", "name": "Lavanya Devi", "mobile": "919703155566", "category": "Gyms", "area": "Gandhi Nagar", "city": "Kakinada", "requirement": "Weight loss, mornings"}}')""")
+    # The same mobile again under another lead id and other field names (part 65): listed as sent again, no second call.
+    psql(f"""select public.justdial_lead('{key}', '{{"lead_id": "JD-E2E-2", "customer_name": "Lavanya", "mobile_no": "9703155566", "service": "Gyms"}}')""")
     page.reload()
     jd.scroll_into_view_if_needed()
     leads = jd.locator("[data-jd-leads]")
     expect(leads).to_contain_text("Lavanya Devi", timeout=8000)
     expect(leads.locator("tr", has_text="Lavanya Devi")).to_contain_text("New enquiry")
+    expect(leads.locator("tr", has_text="Lavanya Devi").locator("[data-jd-wrote]")).to_have_text("“Weight loss, mornings”")
+    expect(leads.locator("tr", has_text="Sent again")).to_contain_text("Lavanya")
     expect(leads.locator("tr", has_text="Test Lead")).to_contain_text("Test")
     jd.screenshot(path=str(OUT / "justdial-card.png"))
     assert psql("select source_promotion || '|' || kind from members where phone = '9703155566'") == "Just Dial|enquiry"

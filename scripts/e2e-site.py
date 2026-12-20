@@ -101,6 +101,9 @@ with sync_playwright() as p:
     # Events that have happened say when they were held; the stat counts start times, not every batch on file.
     expect(page.locator(".sf-ev-meta").first).to_contain_text("Held on")
     expect(page.get_by_text("coached batches a day")).to_have_count(0)
+    # The Justdial listing, and the page to rate it, from the footer.
+    expect(page.locator('footer.sf-foot a[href="https://jsdl.in/DT-99THCAN2SEF"]')).to_have_text("Our listing")
+    expect(page.locator('footer.sf-foot a[href="https://jsdl.in/DT-99THCAN2SEF_BIZTEXT"]')).to_have_text("Rate us")
     expect(page.locator("#assessment").get_by_role("heading", name="Train with Shaan.")).to_be_visible()
     expect(page.locator("svg.sf-cine-poster")).to_be_attached()
     expect(page.get_by_role("banner").get_by_role("link", name="Log in")).to_be_visible()

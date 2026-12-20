@@ -166,6 +166,12 @@ export function googlePlace(s: SiteStudio) {
   }
 }
 
+/** The studio's Justdial listing and the page to rate it, when we know them. */
+export function justdialPlace(s: SiteStudio) {
+  if (!/shaan fitness/i.test(s.name)) return null
+  return { listing: 'https://jsdl.in/DT-99THCAN2SEF', rate: 'https://jsdl.in/DT-99THCAN2SEF_BIZTEXT' }
+}
+
 export function mapsLink(s: SiteStudio, w: SiteSettings) {
   if (w.map_url) return w.map_url
   // The studio's own Google Maps pin.

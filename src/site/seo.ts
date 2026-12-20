@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { googlePlace, mapsLink, type SiteInfo } from '../db/site'
+import { googlePlace, justdialPlace, mapsLink, type SiteInfo } from '../db/site'
 import { COPY, PATHS, SEO, type Lang, type PageId } from './content'
 import { faqFor, offerTier, offers, openSpans } from './data'
 import { eventById, isEventId, type EventId } from './events'
@@ -41,7 +41,7 @@ export function jsonLd(id: PageId, site: SiteInfo | null, origin: string, lang: 
       hasCredential: { '@type': 'EducationalOccupationalCredential', name: 'IREFs Member, Swastha Bharat Abhiyan', credentialCategory: 'certification',
         identifier: 'IREFS1042', url: 'https://irefs.in/center-detail?id=IREFsSBASH0720251042',
         recognizedBy: { '@type': 'Organization', name: 'Indian Register for Exercise Facilities (IREFs)', url: 'https://www.irefs.in/' } },
-      sameAs: [googlePlace(s)?.listing, w.instagram, w.facebook, w.youtube, w.twitter, w.linkedin].filter((u): u is string => !!u && /^https:\/\//.test(u)),
+      sameAs: [googlePlace(s)?.listing, justdialPlace(s)?.listing, w.instagram, w.facebook, w.youtube, w.twitter, w.linkedin].filter((u): u is string => !!u && /^https:\/\//.test(u)),
       // The ways to train, without prices: the booking flow shows the price for what fits.
       hasOfferCatalog: { '@type': 'OfferCatalog', name: 'Ways to train', itemListElement: offers(site).map((o) => ({
         '@type': 'Offer', name: o.name, url: `${origin}${PATHS.book}`, description: o.note ?? undefined,

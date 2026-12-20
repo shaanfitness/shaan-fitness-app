@@ -4,7 +4,10 @@ import { getSupabase } from '../lib/rest'
 
 export interface JustdialLead {
   at: string; name: string | null; phone: string | null; category: string | null; area: string | null
-  result: 'new' | 'known' | 'test' | 'no_mobile'; member_id: string | null
+  /** What they wrote (requirement, message or comments; part 65). */
+  requirement?: string | null
+  /** repeat: the same mobile again within a day under another lead id (listed, no second call; part 65). */
+  result: 'new' | 'known' | 'repeat' | 'test' | 'no_mobile'; member_id: string | null
 }
 export interface JustdialAdmin { active: boolean; key: string | null; since: string | null; today: number; total: number; leads: JustdialLead[] }
 

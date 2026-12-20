@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { addressLines, googlePlace, siteHours, telLink, whatsappLink, prettyPhone, mapsLink, type SiteInfo, type SiteOffer } from '../db/site'
+import { addressLines, googlePlace, justdialPlace, siteHours, telLink, whatsappLink, prettyPhone, mapsLink, type SiteInfo, type SiteOffer } from '../db/site'
 import { useQuery } from '@tanstack/react-query'
 import { bookingCatalog } from '../db/booking'
 import { publicRpc } from '../lib/rest'
@@ -822,10 +822,12 @@ function MapFrame({ site }: { site: SiteInfo }) {
 function PlaceLinks({ site, light = true }: { site: SiteInfo; light?: boolean }) {
   const { c } = useCopy()
   const g = googlePlace(site.studio)
+  const jd = justdialPlace(site.studio)
   return (
     <>
       <a href={mapsLink(site.studio, site.website)} target="_blank" rel="noreferrer" className={`sf-btn ${light ? 'sf-btn-light' : ''}`}>{Ic.pin(18)}{c.common.directions}</a>
       {g && <a href={g.listing} target="_blank" rel="noreferrer" className="sf-btn">{Ic.star(18)}{c.common.reviews}</a>}
+      {jd && <a href={jd.listing} target="_blank" rel="noreferrer" className="sf-btn" data-justdial>{c.common.justdial}{Ic.external(16)}</a>}
     </>
   )
 }
@@ -852,6 +854,7 @@ export function ContactBlock({ site }: { site: SiteInfo }) {
   const s = site.studio
   const waNo = site.website.whatsapp || null
   const wa = whatsappLink(waNo || s.mobile, c.lead.waText)
+  const jd = justdialPlace(s)
   return (
     <div className="sf-two">
       <div style={{ display: 'grid', gap: 28 }}>
@@ -865,6 +868,7 @@ export function ContactBlock({ site }: { site: SiteInfo }) {
           {wa && <a href={wa} target="_blank" rel="noreferrer" className="sf-btn">{Ic.whatsapp(18)}{c.nav.whatsapp}{waNo ? ` ${prettyPhone(waNo)}` : ''}</a>}
         </div>
         {s.email && <p>{c.common.email}: <a className="sf-link" href={`mailto:${s.email}`}>{s.email}</a></p>}
+        {jd && <p><a className="sf-link" href={jd.rate} target="_blank" rel="noreferrer">{c.common.jdRate}</a></p>}
         <div>
           <h2 className="sf-h3" style={{ marginBottom: 12, color: 'var(--sf-champagne)' }}>{c.common.hours}</h2>
           <HoursTable site={site} />

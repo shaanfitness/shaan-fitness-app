@@ -6,7 +6,7 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { homeFor, isClientOnly, useAuth } from '../auth'
 import { setLanguage } from '../i18n'
-import { prettyPhone, telLink, useSite, whatsappLink } from '../db/site'
+import { justdialPlace, prettyPhone, telLink, useSite, whatsappLink } from '../db/site'
 import { Ic } from './art'
 import { COPY, PATHS, fill, type Copy, type Lang, type PageId } from './content'
 import { clock, openSpans } from './data'
@@ -186,6 +186,7 @@ function Footer() {
   const { data: site } = useSite()
   const s = site?.studio
   const w = site?.website
+  const jd = s ? justdialPlace(s) : null
   const spans = site ? openSpans(site) : null
   const social = w ? ([['Instagram', w.instagram, 'instagram'], ['Facebook', w.facebook, 'facebook'], ['YouTube', w.youtube, 'youtube'], ['X', w.twitter, 'x']] as const)
     .filter(([, u]) => u && /^https:\/\//.test(u)) : []
@@ -204,6 +205,7 @@ function Footer() {
                 {s.mobile && <>{c.nav.call}: <a href={telLink(s.mobile) ?? undefined}>{prettyPhone(s.mobile)}</a><br /></>}
                 {w?.whatsapp && <>{c.nav.whatsapp}: <a href={whatsappLink(w.whatsapp, c.lead.waText) ?? undefined} target="_blank" rel="noreferrer">{prettyPhone(w.whatsapp)}</a><br /></>}
                 {s.email && <a href={`mailto:${s.email}`}>{s.email}</a>}
+                {jd && <><br />{c.common.justdial}: <a href={jd.listing} target="_blank" rel="noreferrer">{c.common.jdListing}</a>, <a href={jd.rate} target="_blank" rel="noreferrer">{c.common.jdRateShort}</a></>}
               </address>
             )}
             {social.length > 0 && (
