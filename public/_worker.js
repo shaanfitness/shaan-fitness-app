@@ -469,8 +469,9 @@ function assistantFromFacts(facts, q, lang) {
   }
   if (has(/hour|open|close|timing|time|when|sunday|samayam|సమయం|టైమింగ్|ఎప్పుడు|తెరిచి/)) {
     const times = dc?.times?.length ? (te ? ` డే క్లబ్ మొదలు సమయాలు: ${dc.times.join(', ')}.` : ` Day Club start times: ${dc.times.join(', ')}.`) : ''
-    return te ? `${facts.hours ? `మా సమయాలు: ${facts.hours}.` : ''}${times} మీకు ఏ సమయం సరిపోతుంది?`
-      : `${facts.hours ? `We're open ${facts.hours}.` : ''}${times} Which time suits you best?`
+    const h = String(facts.hours || '').replace(/\.+$/, '')
+    return te ? `${h ? `మా సమయాలు: ${h}.` : ''}${times} మీకు ఏ సమయం సరిపోతుంది?`
+      : `${h ? `We're open ${h}.` : ''}${times} Which time suits you best?`
   }
   if (has(/day ?club|self|own|డే క్లబ్/) && dc) {
     return te ? `డే క్లబ్: మీ సమయంలో సెల్ఫ్ ట్రైనింగ్, ఒక్కో సమయానికి గరిష్టంగా 10 మంది, ఫ్లోర్‌పై ట్రైనర్. ${priceOf(dc)}, సమయాన్ని బట్టి. బుక్: ${dc.link}`

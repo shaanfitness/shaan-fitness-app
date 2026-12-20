@@ -53,6 +53,7 @@ r = await ask('ఫీజు ఎంత?', {}, 'te')
 assert.match(r.answer, /ప్రస్తుత ధరలు/)
 r = await ask('What are your timings?')
 assert.match(r.answer, /Monday to Saturday: 5 AM to 10 PM\. Closed on Sunday\./)
+assert.doesNotMatch(r.answer, /\.\./, 'no double full stop')
 assert.match(r.answer, /11:30 AM, 6 PM/, 'only bookable Day Club times')
 // The question and answer were kept.
 const end = calls.filter((c) => c.fn === 'assistant_end').pop()
