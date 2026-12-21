@@ -8,7 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../../auth'
 import {
   bookingAdmin, bookingFunnel, messageChannels, onlineBookings, razorpayCheck, recheckBooking, saveBookingSettings, saveOnlineSlots, setStudioSecret, websiteEnquiries,
-  type AdminSlot, type BookingAdmin, type BookingProgram, type Channels, type OnlineBooking, type SentMessage, type WebsiteEnquiry,
+  type AdminSlot, type BookingAdmin, type BookingProgram, type Channels, type DepositRule, type OnlineBooking, type SentMessage, type WebsiteEnquiry,
 } from '../../db/booking'
 import { fmtDateTime, fmtDay } from '../../lib/dates'
 import { Checkbox, Field, Notice, Select, TextInput } from '../../components/controls'
@@ -47,6 +47,7 @@ function Forms({ a, studioId }: { a: BookingAdmin; studioId: string }) {
       <Section><AssistantCard studioId={studioId} /></Section>
       <Section><TeamBookingLinks studioId={studioId} /></Section>
       <Programs a={a} studioId={studioId} />
+      <Deposits a={a} studioId={studioId} />
       <Slots a={a} studioId={studioId} />
     </div>
   )
@@ -245,6 +246,69 @@ function Programs({ a, studioId }: { a: BookingAdmin; studioId: string }) {
   )
 }
 
+// Pay part now to hold a seat, the rest by a date (part 68). The balance is an ordinary balance due: it shows in the
+// Balance Due Register, with a "Balance due" follow-up for the front desk two days before it is due.
+type DepRow = { program: string; term: string; amount: string; due: string; from: string; to: string; active: boolean }
+const depRow = (d: DepositRule): DepRow => ({ program: d.program, term: d.term, amount: str(d.amount), due: d.due ?? '', from: d.from ?? '', to: d.to ?? '', active: d.active !== false })
+function Deposits({ a, studioId }: { a: BookingAdmin; studioId: string }) {
+  const toast = useToast()
+  const qc = useQueryClient()
+  const progs = a.settings.programs
+  const [rows, setRows] = useState<DepRow[]>(() => (a.settings.deposits ?? []).map(depRow))
+  const [saved] = useState(() => JSON.stringify((a.settings.deposits ?? []).map(depRow)))
+  const dirty = JSON.stringify(rows) !== saved
+  const setR = (i: number, patch: Partial<DepRow>) => setRows((xs) => xs.map((x, j) => (j === i ? { ...x, ...patch } : x)))
+  const termsOf = (code: string) => (progs.find((p) => p.code === code)?.terms ?? []).filter((t) => (t.sale ?? 'on') === 'on')
+  const priceOf = (r: DepRow) => termsOf(r.program).find((t) => t.code === r.term)?.price ?? null
+  const save = useMutation({
+    mutationFn: () => saveBookingSettings(studioId, { deposits: rows.map((r) => ({ ...r, amount: Number(r.amount), from: r.from || null, to: r.to || null })) }),
+    onSuccess: () => { toast('Deposits saved'); void qc.invalidateQueries({ queryKey: ['booking-admin'] }) },
+    onError: (e: Error) => toast(e.message),
+  })
+  const add = () => {
+    const p = progs.find((x) => x.family === 'coaching') ?? progs[0]
+    setRows((xs) => [...xs, { program: p?.code ?? '', term: termsOf(p?.code ?? '')[0]?.code ?? '', amount: '', due: '', from: '', to: '', active: true }])
+  }
+  return (
+    <Section title="Pay part now to hold a seat" id="deposits">
+      <div className="card flex flex-col gap-4 p-5" data-deposits>
+        <p className="m-0 text-[13px] text-muted">
+          On the website&rsquo;s payment step the client chooses: pay this part now, or pay in full. The bill is for the whole plan; the rest shows in the{' '}
+          <Link to="/registers/balance-due">Balance Due Register</Link>, with a follow-up for the front desk two days before it is due. The balance is due the day before the start at the latest.
+        </p>
+        {rows.length === 0 && <p className="m-0 text-[14px]">No deposits: every booking is paid in full.</p>}
+        {rows.map((r, i) => {
+          const price = priceOf(r)
+          const amt = Number(r.amount) || 0
+          return (
+            <div key={i} className={`flex flex-col gap-3 rounded-xl border border-line p-3 ${r.active ? '' : 'opacity-60'}`} data-deposit-row={i}>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <Field label="Program" id={`d-p-${i}`}><Select id={`d-p-${i}`} value={r.program} onChange={(v) => setR(i, { program: v, term: termsOf(v)[0]?.code ?? '' })} options={progs.map((p) => ({ value: p.code, label: p.name }))} /></Field>
+                <Field label="Plan length" id={`d-t-${i}`}><Select id={`d-t-${i}`} value={r.term} onChange={(v) => setR(i, { term: v })} options={termsOf(r.program).map((t) => ({ value: t.code, label: `${t.label}${t.price ? ` · ${money(t.price)}` : ''}` }))} /></Field>
+                <Field label="Pay now (₹)" id={`d-a-${i}`} hint={price && amt > 0 ? (amt < price ? `Balance ${money(price - amt)}` : 'Must be less than the price') : undefined}>
+                  <TextInput id={`d-a-${i}`} inputMode="numeric" value={r.amount} onChange={(v) => setR(i, { amount: v.replace(/\D/g, '') })} /></Field>
+                <Field label="Balance due by" id={`d-d-${i}`}><TextInput id={`d-d-${i}`} type="date" value={r.due} onChange={(v) => setR(i, { due: v })} /></Field>
+                <Field label="For start dates from" id={`d-f-${i}`} hint="Empty: any"><TextInput id={`d-f-${i}`} type="date" value={r.from} onChange={(v) => setR(i, { from: v })} /></Field>
+                <Field label="To" id={`d-to-${i}`} hint="Empty: any"><TextInput id={`d-to-${i}`} type="date" value={r.to} onChange={(v) => setR(i, { to: v })} /></Field>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Checkbox checked={r.active} onChange={(v) => setR(i, { active: v })} label="Offered on the website" />
+                <button type="button" className="btn btn-sm" onClick={() => setRows((xs) => xs.filter((_, j) => j !== i))}>Remove</button>
+              </div>
+            </div>
+          )
+        })}
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" className="btn btn-sm" onClick={add}>Add a deposit</button>
+          <button type="button" className="btn-gold" disabled={save.isPending || !dirty} onClick={() => save.mutate()} data-deposits-save>{save.isPending ? 'Saving…' : 'Save deposits'}</button>
+          {dirty && !save.isPending && <span className="text-[13px] font-semibold text-gold" role="status">Changes not saved yet</span>}
+        </div>
+        {save.isError && <Notice tone="error">Not saved: {(save.error as Error).message}</Notice>}
+      </div>
+    </Section>
+  )
+}
+
 type SlotRow = {
   id: string | null; program: string; label: string; start: string; end: string; capacity: string; prices: Record<string, string>; list: Record<string, string>
   note: string; batch_id: string; active: boolean; restricted: boolean; taken: number
@@ -423,7 +487,7 @@ export function OnlineBookingsList() {
             { key: 'when', header: 'When', cell: (b) => <span className="whitespace-nowrap">{fmtDateTime(b.created_at)}</span> },
             { key: 'who', header: 'Name', cell: (b) => <div><div className="font-semibold">{b.name}</div><div className="text-[12px] text-muted">{b.phone}{b.email ? ` · ${b.email}` : ''}</div>{(b.member_code || b.enquiry_code) && <div className="text-[12px] text-muted">{b.member_code ?? b.enquiry_code}</div>}</div> },
             { key: 'plan', header: 'Plan', cell: plan },
-            { key: 'amt', header: 'Amount', cell: (b) => <div className="whitespace-nowrap tabular-nums">{money(b.amount)}{b.receipt_no && <div className="text-[12px] text-muted">{b.receipt_no}</div>}</div> },
+            { key: 'amt', header: 'Amount', cell: (b) => <div className="whitespace-nowrap tabular-nums">{money(b.amount)}<Balance b={b} />{b.receipt_no && <div className="text-[12px] text-muted">{b.receipt_no}</div>}</div> },
             { key: 'st', header: 'Status', cell: (b) => <div><span className={`chip ${STATUS[b.status].chip}`}>{STATUS[b.status].label}</span>{b.paid_at && <div className="text-[12px] text-muted">{b.rzp_method ?? 'Razorpay'}{b.captured_at ? '' : ' · capture pending'}</div>}{b.last_error && <div className="max-w-[220px] text-[12px] text-red">{b.last_error}</div>}</div> },
             { key: 'src', header: 'Came from', cell: (b) => <span className="chip chip-muted whitespace-nowrap" title={b.source_detail ? Object.entries(b.source_detail).map(([k, v]) => `${k}: ${v}`).join(', ') : undefined}>{b.source}</span> },
             { key: 'told', header: 'What they told us', cell: (b) => <div className="line-clamp-3 max-w-[320px] text-[12px] text-muted">{b.summary || '—'}</div> },
@@ -435,7 +499,7 @@ export function OnlineBookingsList() {
               <div className="flex items-center justify-between gap-2"><strong>{b.name}</strong><span className={`chip ${STATUS[b.status].chip}`}>{STATUS[b.status].label}</span></div>
               <span className="text-[13px] text-muted">{b.phone} · {fmtDateTime(b.created_at)}</span>
               {plan(b)}
-              <span className="text-[14px] font-semibold">{money(b.amount)}</span>
+              <span className="text-[14px] font-semibold">{money(b.amount)}<Balance b={b} /></span>
               {b.summary && <span className="line-clamp-3 text-[12px] text-muted">{b.summary}</span>}
               <Sent list={b.messages} />
               {actions(b)}
@@ -443,6 +507,20 @@ export function OnlineBookingsList() {
           )} />}
       </div>
     </>
+  )
+}
+
+// A deposit: of the plan's price, and what is left (or that it has been paid).
+function Balance({ b }: { b: OnlineBooking }) {
+  if (b.full_price == null || b.full_price <= b.amount) return null
+  const left = b.status === 'paid' ? b.balance_left ?? b.full_price - b.amount : b.full_price - b.amount
+  return (
+    <div className="text-[12px] font-normal" data-booking-balance>
+      <span className="text-muted">Deposit of {money(b.full_price)}</span>
+      {b.status === 'paid' && (left > 0
+        ? <div className="font-semibold text-red">{money(left)} due by {b.balance_due ? fmtDay(b.balance_due, 'd MMM') : '—'}</div>
+        : <div className="font-semibold text-green">Balance paid</div>)}
+    </div>
   )
 }
 

@@ -168,6 +168,13 @@ const en = {
       coaching: 'Your coach calls to fix your first session.',
     },
     agree: 'I have read the membership rules',
+    // Part now, the rest by a date (part 68).
+    part: {
+      title: 'How would you like to pay?',
+      now: 'Pay {{amount}} now', nowNote: 'Holds your seat. The other {{balance}} is due by {{date}}, at the front desk.',
+      full: 'Pay {{amount}} in full', fullNote: 'Nothing more to pay.',
+      payNow: 'Pay now', balanceBy: 'Due by {{date}}',
+    },
     pay: 'Pay {{amount}}', paying: 'Opening payment…', confirming: 'Confirming your payment…',
     secure: 'Paid through Razorpay’s secure checkout: UPI, cards, net banking and wallets. We never see your card number or UPI PIN.',
     fail: {
@@ -191,6 +198,8 @@ const en = {
   },
   receipt: {
     paid: 'You are in, {{name}}.', paidSub: 'Payment received. Your receipt is below: download it as a PDF.',
+    depositSub: 'Deposit received: your seat is held. Your receipt is below: download it as a PDF.',
+    deposit: 'Deposit paid', planPrice: 'Plan price', balance: 'Balance due by {{date}}', balancePaid: 'Balance paid',
     pending: 'Confirming your payment…', pendingSub: 'This usually takes a few seconds. Keep this page open.',
     slow: 'Still confirming. If money has left your account, it is safe: we check with Razorpay every few minutes and confirm your booking. You can close this page.',
     expired: 'This booking was not paid', expiredSub: 'The seat was released. If money left your account, call us with the payment details and we will sort it out at once.',
@@ -408,6 +417,12 @@ const te: BookCopy = {
       coaching: 'మొదటి సెషన్ కోసం మీ కోచ్ కాల్ చేస్తారు.',
     },
     agree: 'మెంబర్‌షిప్ నియమాలు చదివాను',
+    part: {
+      title: 'ఎలా చెల్లిస్తారు?',
+      now: 'ఇప్పుడు {{amount}} చెల్లించండి', nowNote: 'మీ సీటు మీదే. మిగతా {{balance}} {{date}} లోపు ఫ్రంట్ డెస్క్‌లో చెల్లించండి.',
+      full: 'పూర్తిగా {{amount}} చెల్లించండి', fullNote: 'ఇంకేమీ చెల్లించనవసరం లేదు.',
+      payNow: 'ఇప్పుడు చెల్లింపు', balanceBy: '{{date}} లోపు మిగతా',
+    },
     pay: '{{amount}} చెల్లించండి', paying: 'చెల్లింపు తెరుస్తోంది…', confirming: 'మీ చెల్లింపు నిర్ధారిస్తోంది…',
     secure: 'Razorpay సురక్షిత చెక్‌అవుట్ ద్వారా చెల్లింపు: UPI, కార్డులు, నెట్ బ్యాంకింగ్, వాలెట్లు. మీ కార్డ్ నంబర్ లేదా UPI PIN మాకు కనిపించదు.',
     fail: {
@@ -431,6 +446,8 @@ const te: BookCopy = {
   },
   receipt: {
     paid: '{{name}}, మీరు చేరారు.', paidSub: 'చెల్లింపు అందింది. మీ రసీదు కింద ఉంది: PDFగా డౌన్‌లోడ్ చేసుకోండి.',
+    depositSub: 'డిపాజిట్ అందింది: మీ సీటు మీదే. మీ రసీదు కింద ఉంది: PDFగా డౌన్‌లోడ్ చేసుకోండి.',
+    deposit: 'డిపాజిట్ చెల్లించారు', planPrice: 'ప్లాన్ ధర', balance: '{{date}} లోపు మిగతా', balancePaid: 'మిగతా చెల్లించారు',
     pending: 'మీ చెల్లింపు నిర్ధారిస్తోంది…', pendingSub: 'సాధారణంగా కొన్ని సెకన్లు పడుతుంది. ఈ పేజీ తెరిచే ఉంచండి.',
     slow: 'ఇంకా నిర్ధారిస్తోంది. మీ ఖాతా నుండి డబ్బు వెళ్లి ఉంటే అది సురక్షితం: ప్రతి కొన్ని నిమిషాలకు Razorpayతో చెక్ చేసి మీ బుకింగ్ నిర్ధారిస్తాం. ఈ పేజీ మూసేయవచ్చు.',
     expired: 'ఈ బుకింగ్‌కు చెల్లింపు కాలేదు', expiredSub: 'సీటు విడుదల చేశాం. మీ ఖాతా నుండి డబ్బు వెళ్లి ఉంటే, చెల్లింపు వివరాలతో కాల్ చేయండి, వెంటనే సరిచేస్తాం.',

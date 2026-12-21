@@ -38,9 +38,13 @@ export interface BookingSlot {
   restricted?: boolean
 }
 export interface Founding { active: boolean; program?: string; limit?: number; left?: number; from?: string; to?: string }
+/** Pay part now to hold the seat, the rest by a date (part 68): for one program's plan length and some start dates. */
+export interface DepositRule { program: string; term: string; amount: number; due: string; from: string | null; to: string | null; active?: boolean }
 export interface BookingCatalog {
   enabled: boolean; pay: boolean; mode: 'test' | 'live' | null; today: string; hold_minutes: number
   founding: Founding; programs: BookingProgram[]; slots: BookingSlot[]
+  /** Deposits still on offer (an older database sends none). */
+  deposits?: DepositRule[]
   /** Paid online bookings in the last 7 days (shown as social proof from 3). */
   booked_week: number
 }
@@ -63,6 +67,8 @@ export interface BookingReceipt {
   program: string; program_name: string; term: string; term_label: string; slot_text: string
   plan: { family?: string; format?: string; days?: number; sessions?: number | null; extension_days?: number; steam?: string | null; note?: string | null; label?: string; start?: string; end?: string; request?: 'restricted' | 'presale' }
   start_date: string; end_date: string; amount: number; general_price: number | null; founding: boolean
+  /** With a deposit: the plan's price (amount is the deposit), the date the rest is due by, and what is still to pay. */
+  full_price?: number | null; balance_due?: string | null; balance_left?: number | null
   hold_until: string | null; paid_at: string | null; receipt_no: string | null; invoice_no: string | null; member_code: string | null
   payment_ref: string | null; method: string | null; created_at: string
   studio: { name: string; branch: string | null; address: string; phone: string | null; email: string | null; gstin: string | null }
@@ -73,6 +79,21 @@ export interface BookingReceipt {
   /** The receipt's WhatsApp and email messages (queued, sent, failed…), and whether those channels are connected. */
   sent?: { whatsapp: string | null; email: string | null }
   channels?: { whatsapp: boolean; email: boolean }
+}
+
+/** The deposit for a booking, as the database works it out: the rule's date, the day before the start at the latest,
+ *  at least a day away, and less than the price. */
+export function depositFor(cat: BookingCatalog, program: string, term: string, start: string, price: number | null) {
+  if (!start || !price) return null
+  const dayBefore = new Date(Date.parse(start + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10)
+  for (const d of cat.deposits ?? []) {
+    if (d.program !== program || d.term !== term || d.active === false) continue
+    if ((d.from && start < d.from) || (d.to && start > d.to)) continue
+    const due = d.due < dayBefore ? d.due : dayBefore
+    if (due <= cat.today || d.amount < 1 || d.amount >= price) continue
+    return { amount: d.amount, balance: price - d.amount, due }
+  }
+  return null
 }
 
 export const bookingCatalog = () => publicRpc<BookingCatalog | null>('booking_catalog', { p_slug: null })
@@ -201,6 +222,7 @@ export interface SentMessage { channel: 'whatsapp' | 'email'; status: 'queued' |
 export interface BookingSettings {
   enabled: boolean; key_id: string | null; hold_minutes: number; days_ahead: number; site_url: string
   founding: { program: string; from: string; to: string; limit: number } | null; programs: BookingProgram[]
+  deposits?: DepositRule[]
 }
 export interface BookingAdmin {
   settings: BookingSettings; saved: boolean; http: boolean; pay: boolean
@@ -212,6 +234,8 @@ export interface OnlineBooking {
   id: string; created_at: string; status: BookingReceipt['status']; name: string; phone: string; email: string | null
   program: string; program_name: string; term_label: string; slot_text: string; start_date: string; end_date: string
   amount: number; general_price: number | null; founding: boolean; summary: string | null; recommended: string | null
+  /** With a deposit (part 68): the plan's price, the date the rest is due by, and what is still to pay. */
+  full_price?: number | null; balance_due?: string | null; balance_left?: number | null
   hold_until: string | null; paid_at: string | null; paid_via: string | null; captured_at: string | null
   rzp_order_id: string | null; rzp_payment_id: string | null; rzp_method: string | null
   member_id: string | null; subscription_id: string | null; invoice_no: string | null; receipt_no: string | null

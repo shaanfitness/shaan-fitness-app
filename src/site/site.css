@@ -1266,6 +1266,22 @@ html.sf-locked { overflow: hidden; }
 .sf-agree input { width: 22px; height: 22px; accent-color: var(--sf-crimson); flex: none; }
 .sf-agree.is-bad { color: #FF8A97; }
 .sf-form-err { margin: 0; padding: 12px 14px; border-radius: 14px; background: rgba(232, 40, 59, .16); border: 1px solid rgba(255, 84, 104, .45); color: #FFD3D8; font-weight: 700; font-size: 14.5px; }
+/* Pay part now or in full (part 68): two cards, the chosen one lit. */
+.sf-part { display: grid; gap: 10px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.sf-part legend { padding: 0; margin-bottom: 10px; }
+.sf-part-opt { position: relative; display: grid; gap: 3px; padding: 14px 16px 14px 48px; border-radius: 16px; cursor: pointer;
+  background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .14); transition: border-color .15s, background-color .15s; }
+.sf-part-opt input { position: absolute; left: 16px; top: 16px; width: 20px; height: 20px; margin: 0; accent-color: var(--sf-crimson); }
+.sf-part-opt.is-on { border-color: rgba(217, 185, 122, .7); background: rgba(217, 185, 122, .1); }
+.sf-part-opt:focus-within { box-shadow: 0 0 0 3px rgba(217, 185, 122, .35); }
+.sf-part-t { font-size: 16px; font-weight: 800; color: var(--sf-porcelain); font-variant-numeric: tabular-nums; }
+.sf-part-n { font-size: 14px; color: var(--sf-mist); line-height: 1.45; }
+.sf-summary-part { margin: 0; display: grid; gap: 6px; padding-top: 10px; border-top: 1px dashed rgba(255, 255, 255, .18); }
+.sf-summary-part > div { display: flex; justify-content: space-between; gap: 12px; font-size: 14.5px; }
+.sf-summary-part dt { color: var(--sf-mist); }
+.sf-summary-part dd { margin: 0; font-weight: 800; font-variant-numeric: tabular-nums; }
+.sf-summary-part > div:first-child dd { color: #FFE3A8; }
+@media (prefers-reduced-motion: reduce) { .sf-part-opt { transition: none; } }
 .sf-hold { margin: 0; font-size: 14px; font-weight: 800; color: #FFC857; font-variant-numeric: tabular-nums; }
 /* A payment the bank stopped (part 53): calm, not an alarm. What happened, that the money is safe, what to do next. */
 .sf-fail { display: grid; gap: 8px; padding: 16px 18px; border-radius: 16px; border: 1px solid rgba(255, 200, 87, .45); background: rgba(255, 200, 87, .08); color: var(--sf-porcelain); font-size: 14.5px; line-height: 1.5; }

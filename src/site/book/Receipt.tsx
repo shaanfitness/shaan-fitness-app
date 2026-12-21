@@ -169,12 +169,19 @@ function Paid({ r, b, lang, wa }: { r: BookingReceipt; b: BookCopy; lang: string
   ]
   if (r.plan.extension_days) rows.push(['', fill(b.times.ext, { n: r.plan.extension_days })])
   if (r.plan.steam) rows.push([b.pay.steam, r.plan.steam])
+  // A deposit (part 68): the plan's price, and the balance with its date (or that it has been paid since).
+  const deposit = r.full_price != null && r.full_price > r.amount
+  if (deposit) {
+    rows.push([b.receipt.planPrice, rupees(r.full_price!)])
+    rows.push(r.balance_left === 0 ? [b.receipt.balancePaid, rupees(r.full_price! - r.amount)]
+      : [fill(b.receipt.balance, { date: r.balance_due ? long(r.balance_due) : '' }), rupees(r.balance_left ?? r.full_price! - r.amount)])
+  }
   return (
     <div className="sf-receipt">
       <div className="sf-receipt-head sf-noprint">
         <Tick />
         <h1 id="sf-h1" className="sf-h2">{fill(b.receipt.paid, { name: first })}</h1>
-        <p className="sf-lede">{b.receipt.paidSub}{delivered ? ` ${delivered}` : ''}</p>
+        <p className="sf-lede">{deposit ? b.receipt.depositSub : b.receipt.paidSub}{delivered ? ` ${delivered}` : ''}</p>
         <div className="sf-ctas">
           <button type="button" className="sf-btn sf-btn-red" onClick={download} disabled={pdf === 'making'} aria-busy={pdf === 'making'}>
             {Ic.download(18)}{pdf === 'making' ? b.receipt.downloading : b.receipt.download}
@@ -213,8 +220,8 @@ function Paid({ r, b, lang, wa }: { r: BookingReceipt; b: BookCopy; lang: string
         </dl>
         <dl className="sf-paper-rows">{rows.map(([k, v], i) => <div key={i}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
         <div className="sf-paper-total">
-          <span>{b.receipt.amount}</span>
-          <span>{r.general_price && r.general_price > r.amount && <s>{rupees(r.general_price)}</s>}<b>{rupees(r.amount)}</b></span>
+          <span>{deposit ? b.receipt.deposit : b.receipt.amount}</span>
+          <span>{!deposit && r.general_price && r.general_price > r.amount && <s>{rupees(r.general_price)}</s>}<b>{rupees(r.amount)}</b></span>
         </div>
         <p className="sf-paper-muted">
           {b.receipt.method}: Razorpay{r.method ? ` (${b.methods[r.method] ?? r.method})` : ''} · {b.receipt.ref} {r.payment_ref}. {b.receipt.taxNote}

@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   bookingAvailability, bookingCatalog, bookingConfirm, bookingRelease, bookingRequest, bookingStart, defaultTerm, flexRange, flexTerm, onSale,
   payWithRazorpay, slotPrice, termOf, type BookingCatalog, type BookingProgram, type BookingTerm, type PayPayload, type SlotAvailability,
-  bookingFailed, bookingPayLater, failKind, type PayFailure,
+  bookingFailed, bookingPayLater, depositFor, failKind, type PayFailure,
 } from '../../db/booking'
 import { useSite, whatsappLink, type SiteInfo } from '../../db/site'
 import { publicRpc } from '../../lib/rest'
@@ -671,6 +671,12 @@ function Pay({ b, lang, cat, program, choice, answers, rec, site }: {
   const ask: 'restricted' | 'presale' | null = slot?.restricted ? 'restricted' : program.window && !program.window.open ? 'presale' : null
   const start = choice.start ?? program.window?.min ?? ''
   const end = start ? isoOf(new Date(dateOf(start).getTime() + (term.days - 1) * 86400000)) : ''
+  // Part now, the rest by a date (part 68): offered for some plans and start dates; paying the part holds the seat.
+  const dep = !ask && cat.pay ? depositFor(cat, program.code, term.code, start, price) : null
+  const [part, setPart] = useState(true)
+  const usePart = !!dep && part
+  const payAmount = usePart && dep ? dep.amount : price
+  const dueText = dep ? fmtDate(dep.due, lang, { weekday: 'short', day: 'numeric', month: 'long' }) : ''
   const [f, setF] = useState(() => ({ name: answers.name, phone: '', email: '', agree: false, website: '' }))
   const [bad, setBad] = useState<'name' | 'phone' | 'email' | 'agree' | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -741,11 +747,13 @@ function Pay({ b, lang, cat, program, choice, answers, rec, site }: {
       res = await bookingStart({
         slot_id: choice.slot, term: term.code, start, name: f.name, phone: f.phone, email: f.email || null, agree: f.agree, website: f.website,
         consult: { answers, summary: consultSummary(answers) }, recommended: rec.pick, page: PATHS.book, session: session(), source: source(), ...proofs,
+        deposit: usePart,
       })
     } catch (e) {
       const m = (e as Error).message
       setState('idle')
       if (/filled up|no longer offered/.test(m)) void qc.invalidateQueries({ queryKey: ['booking-avail'] })
+      if (/Paying part now/.test(m)) setPart(false)
       setError(/10-digit/.test(m) ? b.pay.errors.phone : /Enter your name/.test(m) ? b.pay.errors.name : m && !TECHNICAL.test(m) ? m : b.pay.failed)
       return
     }
@@ -860,12 +868,24 @@ function Pay({ b, lang, cat, program, choice, answers, rec, site }: {
             <p className="sf-small">{b.pay.fail.laterNote}</p>
           </div>
         )}
+        {dep && (
+          <fieldset className="sf-part" data-deposit disabled={busy}>
+            <legend className="sf-rules-t">{b.pay.part.title}</legend>
+            {([true, false] as const).map((x) => (
+              <label key={String(x)} className={`sf-part-opt ${part === x ? 'is-on' : ''}`} data-deposit-opt={x ? 'part' : 'full'}>
+                <input type="radio" name="sf-part" checked={part === x} onChange={() => setPart(x)} />
+                <span className="sf-part-t">{fill(x ? b.pay.part.now : b.pay.part.full, { amount: rupees(x ? dep.amount : dep.amount + dep.balance) })}</span>
+                <span className="sf-part-n">{x ? fill(b.pay.part.nowNote, { balance: rupees(dep.balance), date: dueText }) : b.pay.part.fullNote}</span>
+              </label>
+            ))}
+          </fieldset>
+        )}
         {holdLeft != null && state !== 'confirming' && <p className="sf-hold" role="status">{holdLeft > 0 ? fill(b.pay.held, { time: mm }) : b.pay.heldOut}</p>}
         <div className="sf-bk-foot">
           <button type="submit" className="sf-btn sf-btn-red sf-bk-go" disabled={busy} data-pay>
             {ask ? (state === 'starting' ? b.pay.sending : b.pay.send)
               : state === 'starting' || state === 'paying' ? b.pay.paying : state === 'confirming' ? b.pay.confirming
-              : cat.pay ? fill(failed ? b.pay.fail.again : b.pay.pay, { amount: rupees(price) }) : b.pay.request}
+              : cat.pay ? fill(failed ? b.pay.fail.again : b.pay.pay, { amount: rupees(payAmount ?? price) }) : b.pay.request}
           </button>
         </div>
         {!ask && <p className="sf-small sf-pay-note">{Ic.check(14)}{cat.pay ? b.pay.secure : b.pay.requestNote}</p>}
@@ -887,6 +907,12 @@ function Pay({ b, lang, cat, program, choice, answers, rec, site }: {
         <p className="sf-summary-total"><span>{b.pay.total}</span>
           <span>{general && actual && actual > price && <s>{rupees(actual)}</s>}<b>{rupees(price)}</b></span>
         </p>
+        {usePart && dep && (
+          <dl className="sf-summary-part" data-deposit-summary>
+            <div><dt>{b.pay.part.payNow}</dt><dd>{rupees(dep.amount)}</dd></div>
+            <div><dt>{fill(b.pay.part.balanceBy, { date: dueText })}</dt><dd>{rupees(dep.balance)}</dd></div>
+          </dl>
+        )}
       </aside>
     </div>
   )

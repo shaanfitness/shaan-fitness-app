@@ -45,8 +45,20 @@ function MetaForm({ m, studioId }: { m: MetaAdmin; studioId: string }) {
     onSuccess: () => { setToken(''); toast('Meta ads saved'); void qc.invalidateQueries({ queryKey: ['meta-admin'] }) },
   })
   const test = useMutation({ mutationFn: () => metaTest(studioId), onSettled: () => { void qc.invalidateQueries({ queryKey: ['meta-admin'] }) } })
+  // Nothing reaches Meta without the token: say so first, loudly (a silent gap cost Day Club its purchase data from 21 Nov).
+  const gap = !m.token_saved_at || !m.settings.capi
   return (
     <>
+      {gap && (
+        <Notice tone="error">
+          <span data-meta-gap>
+            <b>Checkouts and purchases are not reaching Meta.</b>{' '}
+            {!m.token_saved_at ? 'No Conversions API access token is saved. ' : 'Sending is switched off below. '}
+            {m.counts.queued ? `${m.counts.queued} events are waiting; ` : ''}Meta takes events up to 7 days old, so older ones are lost.{' '}
+            {!m.token_saved_at && 'Events Manager › your dataset › Settings › Conversions API › Generate access token, then paste it below (never in a chat) and Save.'}
+          </span>
+        </Notice>
+      )}
       <div className="grid gap-4 md:grid-cols-3">
         <Field label="Dataset ID" id="meta-ds" hint="Events Manager › Data sources › your dataset"><TextInput id="meta-ds" inputMode="numeric" value={dataset} onChange={setDataset} autoComplete="off" /></Field>
         <Field label="Conversions API access token" id="meta-token"
