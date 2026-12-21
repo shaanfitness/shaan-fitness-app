@@ -1,4 +1,4 @@
--- Shaan Fitness · database update (up to 20261221000086_ydl_followup_history)
+-- Shaan Fitness · database update (up to 20261221000087_ydl_followups_all)
 -- Paste everything into Supabase → SQL Editor → New query, then click Run.
 -- Safe to run more than once: parts the database already has are skipped.
 begin;
@@ -5953,6 +5953,58 @@ revoke all on function app.import_follow_up_type(text), app.import_follow_up_row
 $u20261221000086$;
   insert into app.schema_migrations (version) values ('20261221000086_ydl_followup_history');
 end $bu20261221000086$;
+
+-- ===== 20261221000087_ydl_followups_all =====
+do $bu20261221000087$ begin
+  if exists (select 1 from app.schema_migrations where version = '20261221000087_ydl_followups_all') then raise notice 'already has 20261221000087_ydl_followups_all'; return; end if;
+  execute $u20261221000087$
+-- Shaan Fitness · part 71: every YDL follow-up comes over, as YDL has it (owner, 21 Dec 2026).
+--
+-- * Part 70 treated two of YDL's own open reminders for the same client a few days apart as one. Now only the app's
+--   own automatic reminders (renewals and balances it makes by itself) stand in for a YDL one; YDL's own all come over.
+-- * Two follow-ups at the same date and time with different remarks both come over. Running the file again still adds
+--   nothing. The app keeps one open follow-up per client, type and day (as before).
+
+create or replace function app.import_follow_up_row(p_studio uuid, r jsonb)
+returns text language plpgsql security definer set search_path = '' as $$
+declare v_member uuid := app.import_need_member(p_studio, r); v_due timestamptz; v_created timestamptz;
+  v_type text := app.import_follow_up_type(app.import_text(r, 'type')); v_state text := lower(coalesce(app.import_text(r, 'status'), 'open'));
+  v_status text; v_id uuid;
+begin
+  begin
+    v_due := case when app.import_text(r, 'due_at') ~ '^\d{4}-\d{2}-\d{2}[ T]\d' then (left(replace(r->>'due_at', 'T', ' '), 16))::timestamp at time zone 'Asia/Kolkata'
+                  else (app.import_date(r, 'due_at') + time '10:00') at time zone 'Asia/Kolkata' end;
+    v_created := case when app.import_text(r, 'created_at') ~ '^\d{4}-\d{2}-\d{2}[ T]\d' then (left(replace(r->>'created_at', 'T', ' '), 16))::timestamp at time zone 'Asia/Kolkata'
+                      when app.import_date(r, 'created_at') is not null then (app.import_date(r, 'created_at') + time '10:00') at time zone 'Asia/Kolkata' end;
+  exception when others then raise exception 'due_at should be a date: %', r->>'due_at';
+  end;
+  if v_due is null then raise exception 'The follow-up date is missing'; end if;
+  v_status := case when v_state ~ 'not ?interest' then 'not_interested'
+                   when v_state ~ '(success|convert|joined|won)' then 'successful'
+                   when v_state ~ '(done|close|complete|cancel)' then 'done'
+                   else 'open' end;
+  -- The same follow-up brought over before (same client, type, date and time, and remark): running the file again adds nothing.
+  if exists (select 1 from public.follow_ups f where f.member_id = v_member and f.type = v_type and f.due_at = v_due
+             and coalesce(f.notes, '') = coalesce(left(app.import_text(r, 'notes'), 2000), '')) then return 'same'; end if;
+    -- Only the app's own automatic reminders (renewals, balances) stand in for a YDL one; YDL's own reminders all come over.
+  if v_status = 'open' and exists (select 1 from public.follow_ups f where f.member_id = v_member and f.type = v_type and f.status = 'open'
+                                   and f.source = 'system' and abs(extract(epoch from (f.due_at - v_due))) < 4 * 86400) then return 'same'; end if;
+  insert into public.follow_ups (studio_id, member_id, type, due_at, assigned_to, status, convertibility, expected_date, expected_amount,
+                                 contact_type, notes, response, response_kind, responded_at, source, created_by, created_at)
+  values (p_studio, v_member, v_type, v_due, app.import_staff(p_studio, r->>'assigned_to'), v_status, app.import_text(r, 'convertibility'),
+    app.import_date(r, 'expected_date'), nullif(app.import_num(r, 'expected_amount'), 0), app.import_text(r, 'contact_type'),
+    left(app.import_text(r, 'notes'), 2000),
+    case when v_status <> 'open' then 'Closed in YDL' || coalesce(' by ' || app.import_text(r, 'closed_by'), '') end,
+    case v_status when 'open' then null when 'successful' then 'successful' when 'not_interested' then 'not_interested' else 'open' end,
+    case when v_status <> 'open' then v_due end, 'manual', app.my_staff_id(p_studio), coalesce(v_created, now()))
+  on conflict do nothing
+  returning id into v_id;
+  return case when v_id is null then 'same' else 'added' end;
+end $$;
+revoke all on function app.import_follow_up_row(uuid, jsonb) from public, anon, authenticated;
+$u20261221000087$;
+  insert into app.schema_migrations (version) values ('20261221000087_ydl_followups_all');
+end $bu20261221000087$;
 
 commit;
 
