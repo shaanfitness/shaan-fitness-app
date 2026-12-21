@@ -108,7 +108,7 @@ export const STEPS: Step[] = [
   },
   {
     id: 'follow_ups', kind: 'follow_ups', title: 'Follow-ups', ydl: 'Follow Ups › Export to CSV',
-    hint: 'Open follow-ups only; done ones stay in YDL’s history.',
+    hint: 'Open and closed follow-ups: closed ones come in as done, so each client’s follow-up history is the same as in YDL.',
     fields: [
       { key: 'member_code', label: 'Code', aliases: ['member code', 'enquiry code', 'customer id', 'code'] }, client[1], client[2],
       { key: 'type', label: 'Follow-up type', aliases: ['follow up type', 'followup type', 'type', 'follow-up type'] },
@@ -117,8 +117,12 @@ export const STEPS: Step[] = [
       { key: 'notes', label: 'Remarks', aliases: ['remarks', 'comment', 'notes', 'follow up remarks', 'to do'] },
       { key: 'convertibility', label: 'Convertibility', aliases: ['convertibility'] },
       { key: 'status', label: 'Status', aliases: ['status', 'follow up status'] },
+      // Part 70: the follow-up's own history.
+      { key: 'created_at', label: 'Added on', type: 'datetime', aliases: ['added on', 'created on', 'follow up added on'] },
+      { key: 'expected_date', label: 'Expected date', type: 'date', aliases: ['expected date'] },
+      { key: 'expected_amount', label: 'Expected amount', type: 'number', aliases: ['expected amount'] },
+      { key: 'closed_by', label: 'Closed by', aliases: ['closed by', 'follow up by'] },
     ],
-    skip: (r) => (/(done|closed|complete|success|not interested)/i.test(r.status ?? '') ? 'Already handled in YDL' : null),
   },
   {
     id: 'freezes', kind: 'freezes', title: 'Freezes', ydl: 'Accounts › Account Registers › Freeze Register › Export to CSV',
