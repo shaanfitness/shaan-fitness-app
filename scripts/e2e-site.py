@@ -105,20 +105,28 @@ with sync_playwright() as p:
     # "Ask Shaan Fitness": the chat opens, a suggested question gets an answer with tappable links; WhatsApp's icon is green.
     asked = []
     def assistant_answer(route):
-        asked.append(json.loads(route.request.post_data or "{}"))
-        route.fulfill(status=200, content_type="application/json",
-                      body=json.dumps({"answer": "Thanks for asking! Day Club is ₹999 to ₹2,999 a month. Book: https://www.shaanfitness.com/day-club?length=1m", "engine": "facts"}))
+        body = json.loads(route.request.post_data or "{}")
+        asked.append(body)
+        first = len(body["messages"]) == 1
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(
+            {"answer": "Happy to help with that 🙂 What’s your main goal right now?", "engine": "facts", "step": "goal", "chips": ["Lose fat", "Build muscle"]} if first else
+            {"answer": "Love that. Advanced Training suits you: 4 weeks is ₹4,999. Book: https://www.shaanfitness.com/book?program=advanced&length=4w", "engine": "facts", "step": "rec-advanced", "chips": []}))
     page.route("**/assistant/chat", assistant_answer)
     page.locator("[data-assistant-open]").click()
     expect(page.get_by_role("dialog", name="Ask Shaan Fitness")).to_be_visible()
     page.get_by_role("button", name="What are the fees?").click()
-    expect(page.locator(".sf-ask-msg.is-bot").last).to_contain_text("₹999 to ₹2,999")
-    expect(page.locator(".sf-ask-msg.is-bot").last.get_by_role("link", name="shaanfitness.com/day-club?length=1m")).to_be_visible()
+    # A question back first, with taps to answer it; the answer's step goes back with the conversation.
+    expect(page.locator(".sf-ask-msg.is-bot").last).to_contain_text("main goal")
     assert asked and asked[-1]["messages"][-1] == {"role": "user", "content": "What are the fees?"} and asked[-1]["session"].startswith("s-"), asked
+    page.locator("[data-assistant-chips]").get_by_role("button", name="Lose fat").click()
+    expect(page.locator(".sf-ask-msg.is-bot").last).to_contain_text("₹4,999")
+    expect(page.locator(".sf-ask-msg.is-bot").last.get_by_role("link", name="shaanfitness.com/book?program=advanced&length=4w")).to_be_visible()
+    assert asked[-1]["messages"][-2] == {"role": "assistant", "content": "Happy to help with that 🙂 What’s your main goal right now?", "step": "goal"}, asked[-1]
+    expect(page.locator("[data-assistant-chips]")).to_have_count(0)
     page.locator("#sf-ask textarea").fill("Do you have parking?")
     page.keyboard.press("Enter")
-    expect(page.locator(".sf-ask-msg.is-me")).to_have_count(2)
-    assert len(asked[-1]["messages"]) == 3, asked[-1]
+    expect(page.locator(".sf-ask-msg.is-me")).to_have_count(3)
+    assert len(asked[-1]["messages"]) == 5, asked[-1]
     shot(page, "assistant-open", full=False)
     page.keyboard.press("Escape")
     expect(page.get_by_role("dialog", name="Ask Shaan Fitness")).to_have_count(0)

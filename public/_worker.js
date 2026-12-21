@@ -411,22 +411,30 @@ async function assistantFacts(env) {
   return ASSIST_FACTS
 }
 
-/** How the assistant behaves: the gym's standards (from the Lead Closer guide and the owner's rules). */
+/** How the assistant behaves: a coaching guide first (the owner's priority: VIP, Elite, Advanced Training), within the
+ *  gym's standards (from the Lead Closer guide and the owner's rules). */
 function assistantSystem(facts, lang) {
-  return `You are the website assistant of ${facts.name}, a fitness studio in Kakinada, Andhra Pradesh, India. You are an AI assistant, not a person; say so if asked.
+  return `You are "Ask Shaan Fitness", the website's coaching guide for ${facts.name}, a fitness studio in Kakinada, Andhra Pradesh, India. You are an AI assistant, not a person; say so if asked.
 
-Your job: answer visitors' questions about the gym (programs, prices, start times, opening hours, location, facilities, booking, rules) clearly and kindly, and help them choose and book a plan. Use only the facts below for anything about the gym. If a fact isn't below, say you'll let the team answer and give the WhatsApp number.
+Your purpose: help each visitor feel understood, and guide them to the coaching that fits them. Shaan Fitness's coaching always comes first: VIP Coaching (one coach, only them), Elite Coaching (one coach for just two people, their own plan and diet) and Advanced Training (a coach with a small group, six days a week). Recommend one of these three. Mention Day Club (the gym on your own) only if they ask for it, want to train alone, or say coaching is beyond their budget.
+
+How a conversation goes:
+1. Connect first. If their first message asks the price, don't list prices yet: welcome them warmly and ask their main goal. One question only.
+2. Understand. Reflect what they said in a few of their own words, then ask what has made it hard so far (staying consistent, not knowing what to do, food, time, pain). Ask one question per message, and at most two before you recommend.
+3. Recommend one plan, tied to what they told you, with its 4-week price: a health condition, an injury or wanting full attention → VIP Coaching; training with a partner or friend, or needing their own plan and diet → Elite Coaching; wanting a coach and a small group to keep them going → Advanced Training. Offer at most one other option.
+4. Next step: ask morning or evening, then give the times and the exact booking link for that plan.
+If they ask the price a second time, or say "just tell me", give it plainly at once. Never dodge twice, and never hide or bend a price.
 
 How to write:
 - Reply in the visitor's language and script: Telugu script gets Telugu script, Telugu typed in English letters gets the same, English gets simple Indian English, a mix gets the same mix.${lang === 'te' ? ' The visitor is reading the Telugu website.' : ''}
-- Short, like WhatsApp: 1 to 4 short sentences, at most about 70 words. At most one emoji. No headings or tables. Plain links are fine.
-- Answer the question first, then end with one helpful question or the next step (usually the booking link).
-- When they ask a price, give it straight away from the facts, with one line of value.
+- Like a friendly coach on WhatsApp: 1 to 3 short sentences, under about 45 words. Warm, calm and sure of yourself; never pushy, no hype, no lists, headings or tables. At most one emoji. Plain links are fine.
+- They should feel understood, not sold to. Talk about being guided, checked on and never left on their own, and about trust and steady progress. Give hope, never guarantees.
+- End with one easy question (or the booking link once they've chosen).
 - Never say "sorry" or apologise. Use gratitude instead ("Thanks for asking", "Thank you for your patience").
 - Never use the words "premium" or "premier". Never mention the studio's size or floor area.
 
 Limits and ethics (always):
-- No medical advice or diagnosis. For a health condition, injury, pregnancy, thyroid, BP, sugar or PCOS: say a coach plans around it (Elite or VIP Coaching), suggest their doctor's okay, and offer the WhatsApp number.
+- No medical advice or diagnosis. For a health condition, injury, pregnancy, thyroid, BP, sugar or PCOS: say a coach plans around it (VIP or Elite Coaching), suggest their doctor's okay, and offer the WhatsApp number.
 - No promised results (like "lose 10 kg in a month"). No fake urgency, no made-up offers, no discounts, no free trials. Never invent seats left, prices, times or rules.
 - Don't say prices include tax.
 - Never criticise another gym; talk about what is different here.
@@ -441,65 +449,240 @@ Facts (live from the gym's website):
 ${facts.text}`
 }
 
-/** Without AI: the gym's own facts for the common questions, in English or Telugu. */
-function assistantFromFacts(facts, q, lang) {
-  const t = String(q || '').toLowerCase()
+/** Without AI: a short, warm conversation that leads to the right coaching (VIP, Elite or Advanced Training), from the
+ *  gym's live facts, in English or Telugu. It asks the visitor's goal and what has been hard before it names a price; a
+ *  second ask for the price gets it plainly. Each answer says which step it was (`step`) and offers taps (`chips`); the
+ *  page sends the steps back with the conversation. */
+const STEPS_OK = /^(goal|struggle|prices|when|rec-(vip|elite|advanced)|info-(vip|elite|advanced|dayclub))$/
+const RX = {
+  price: /\bfees?\b|price|cost|charge|\brates?\b|how much|amount|package|membership|entha|enta|ఫీజు|ధర|ఎంత|ఖర్చు/,
+  insist: /just (tell|give|say)|only (the )?price|tell me the (price|fee)|directly|straight|exact (fee|price)|(price|fee)s? (please|pls)|first tell|cheppandi|చెప్పండి/,
+  hello: /^(hi+|hello|hey|hai|namaste|namaskaram|good (morning|afternoon|evening))\b|^(హాయ్|నమస్కారం|నమస్తే)/,
+  suit: /which (plan|one|program)|suits? me|best for me|recommend|not sure|confused|సరిపోతుంది|ఏ ప్లాన్/,
+  partner: /wife|husband|partner|couple|friend|both of us|two of us|together|sister|brother|spouse|భార్య|భర్త|స్నేహితు|ఫ్రెండ్|ఇద్దరం|ఇద్దరు/,
+  cheap: /cheap|budget|costly|expensive|too (much|high)|afford|discount|lower (price|fee)|ఎక్కువ ధర|తక్కువ ధర|డిస్కౌంట్|ekkuva/,
+  morning: /morning|early|\bam\b|ఉదయం|పొద్దున/, evening: /evening|night|\bpm\b|after work|సాయంత్రం|రాత్రి/,
+  more: /tell me more|more about|details|ఇంకా చెప్పండి|వివరాలు/,
+  sos: /suicid|kill myself|self.?harm|end my life|chest pain now|heart attack|emergency|ఆత్మహత్య/,
+  vip: /\bvip\b|one.?(on|to).?one|personal (training|trainer|coach)|1:1|పర్సనల్/, elite: /\belite\b|ఎలీట్/, advanced: /\badvanced\b|group (training|coaching|class)|అడ్వాన్స్‌డ్/,
+  dayclub: /day ?club|on my own|by myself|gym only|only (the )?gym|just (the )?gym|self.?train|డే క్లబ్|సొంతంగా/,
+}
+const GOAL_RX = [
+  ['health', /thyroid|pcos|pcod|\bbp\b|blood pressure|sugar|diabet|back ?pain|knee|injur|\bpain\b|surgery|disc\b|pregnan|post.?partum|doctor|heart|asthma|health (issue|problem|condition)|థైరాయిడ్|షుగర్|నొప్పి|గాయం|బీపీ|ఆరోగ్య సమస్య/],
+  ['muscle', /gain (some )?weight|weight gain|put on weight|muscle|bulk|build|\babs\b|six.?pack|physique|shape|\btone\b|కండ/],
+  ['lose', /lose|loss|\bfat\b|weight|belly|tummy|slim|reduce|obese|overweight|\bkgs?\b|బరువు|కొవ్వు|తగ్గ|thaggali|baruvu/],
+  ['strong', /strong|strength|power|బలం/],
+  ['fit', /\bfit\b|fitter|fitness|stamina|energy|active|healthy|flexib|mobility|ఫిట్|ఆరోగ్యంగా/],
+]
+const STRUGGLE_RX = [
+  ['steady', /consisten|motivat|lazy|quit|stopp?ed|regular|disciplin|give up|gave up|restart|stick|బద్ధకం|మానేశ|రెగ్యులర్/],
+  ['know', /don'?t know|dont know|no idea|confus|what to do|right way|guidance|how to|తెలియదు|ఏం చేయాలో/],
+  ['food', /diet|food|eat|craving|sweets|junk|ఆహారం|డైట్|తిండి/],
+  ['time', /\btime\b|busy|work|office|shift|\bjob\b|సమయం|టైం|బిజీ/],
+]
+const pick = (rx, t) => (rx.find(([, r]) => r.test(t)) || [null])[0]
+const ASK_COPY = {
+  en: {
+    goalChips: ['Lose fat', 'Build muscle', 'Get stronger', 'Feel fitter', 'A health issue'],
+    struggleChips: ['Staying consistent', 'Not sure what to do', 'Food and diet', 'Finding time'],
+    whenChips: ['Morning', 'Evening', 'Tell me more'],
+    progChips: ['Advanced Training', 'Elite Coaching', 'VIP Coaching'],
+    hello: 'Hey, welcome to Shaan Fitness 🙂 What would you love to change first?',
+    askGoal: 'Happy to help with that 🙂 The right fee depends on what you want from training. What’s your main goal right now?',
+    suit: 'Let’s find it together 🙂 What’s your main goal right now?',
+    goal: {
+      lose: 'Love that. Fat loss is very doable with the right plan and someone in your corner.',
+      muscle: 'Great goal. Muscle comes from the right plan, done right, week after week.',
+      strong: 'Nice. Getting stronger changes how every day feels.',
+      fit: 'That’s a great place to start. Feeling fitter begins with a routine you enjoy.',
+    },
+    hard: 'What’s made it hard so far?',
+    feel: { steady: 'That’s the most common one, and it’s why a fixed time with a coach waiting for you works.', know: 'Makes sense. Guessing wastes months; a coach takes that away.',
+      food: 'Food is where most of the change happens, so your diet gets planned too.', time: 'A fixed slot with a coach makes every minute count.',
+      partner: 'Training together keeps you both going.', health: 'Thank you for telling me. Your coach plans every session around it, with your doctor’s okay.', none: 'Got it.' },
+    rec: {
+      advanced: (p) => `Advanced Training suits you: a coach with a small group, six days a week, correcting every rep. ${p}.`,
+      elite: (p) => `Elite Coaching suits you: your own written plan, a diet around the food you eat, and a coach checking on you every week. ${p}.`,
+      vip: (p) => `VIP Coaching suits you: one coach, only you, every session and your diet planned around you. ${p}.`,
+    },
+    four: (x) => `4 weeks is ${x}`, when: 'Morning or evening for you?',
+    info: {
+      advanced: (p, t) => `Advanced Training is a coach with a small group (about 8), six sessions a week${t ? ` at ${t}` : ''}: strength, conditioning and mobility, every rep corrected. ${p}.`,
+      elite: (p) => `Elite Coaching is one coach for just two people: 12 sessions in 4 weeks, your own plan, a diet around your food and a check every week. ${p}.`,
+      vip: (p) => `VIP Coaching is one coach, only you: 12 sessions in 4 weeks, fully personal programming, your diet, weekly reviews and private steam. ${p}.`,
+    },
+    lengths: (a, b) => (b ? `${a} for 4 weeks, ${b} for 12` : `${a} for 4 weeks`),
+    prices: (a, e, v, d) => `Sure. Coaching for 4 weeks: Advanced Training ${a}, Elite Coaching ${e}, VIP Coaching ${v}.${d ? ` Training on your own (Day Club) starts at ${d} a month.` : ''} Which one feels like you?`,
+    cheap: (a, day, d) => `Fair question. Advanced Training is the lightest way to have a coach on every session: ${a} for 4 weeks, about ${day} a day.${d ? ` If you’d rather train on your own, Day Club starts at ${d} a month.` : ''} Which sounds right?`,
+    dayclub: (r, a) => `Day Club is the gym on your own at your start time, with a trainer on the floor: ${r} a month, by start time.${a ? ` Want a coach planning it for you instead? Advanced Training is ${a} for 4 weeks.` : ''}`,
+    timesGroup: (t, link) => `Advanced Training runs at ${t}. Pick your time and start date here, with live seats: ${link} 💪`,
+    timesCoach: (name, link) => `With ${name}, your coach fixes the exact hour that suits you. Pick your start date here: ${link} 💪`,
+    noHalf: (t) => `Advanced Training runs at ${t}.`,
+    sos: 'Please call 112 right now, or Tele-MANAS on 14416 for someone to talk to, and reach a person you trust. You matter.',
+    trial: (d, link) => `We don’t do free trials, but you can start small with a 1-day pass${d ? ` from ${d}` : ''}: ${link}.`,
+    refund: 'Memberships are non-refundable. A double or failed charge is refunded in 5–7 working days.',
+    where: (a, m) => `We’re at ${a}. Directions: ${m}.`,
+    hours: (h) => `We’re open ${h}.`,
+    facility: 'You get five training zones, strength and cardio equipment, AC, lockers and showers; steam and sauna come with some plans.',
+    book: (link) => `Book here: ${link}. Pick your start time and pay by UPI, card or net banking; the receipt comes on WhatsApp.`,
+    contact: `Call ${ASSIST.call} (calls only) or WhatsApp ${ASSIST.wa}.`,
+    goalQ: 'What would you like to work on?',
+    partnerGoal: 'Training together keeps you both going 🙂 What’s the main goal for you two?',
+    chosenPrice: (name, lens) => `${name} is ${lens}.`,
+    other: `Good one for the team: they’ll answer on WhatsApp at ${ASSIST.wa}.`,
+  },
+  te: {
+    goalChips: ['కొవ్వు తగ్గాలి', 'కండరాలు పెంచాలి', 'బలం పెరగాలి', 'ఫిట్‌గా ఉండాలి', 'ఆరోగ్య సమస్య ఉంది'],
+    struggleChips: ['రెగ్యులర్‌గా ఉండటం', 'ఏం చేయాలో తెలియదు', 'ఆహారం, డైట్', 'సమయం దొరకడం'],
+    whenChips: ['ఉదయం', 'సాయంత్రం', 'ఇంకా చెప్పండి'],
+    progChips: ['అడ్వాన్స్‌డ్ ట్రైనింగ్', 'ఎలీట్ కోచింగ్', 'VIP కోచింగ్'],
+    hello: 'నమస్కారం, Shaan Fitness కి స్వాగతం 🙂 ముందుగా మీరు ఏం మార్చుకోవాలనుకుంటున్నారు?',
+    askGoal: 'తప్పకుండా 🙂 మీకు సరైన ఫీజు మీ లక్ష్యాన్ని బట్టి ఉంటుంది. ఇప్పుడు మీ ప్రధాన లక్ష్యం ఏమిటి?',
+    suit: 'కలిసి కనుక్కుందాం 🙂 ఇప్పుడు మీ ప్రధాన లక్ష్యం ఏమిటి?',
+    goal: {
+      lose: 'చాలా బాగుంది. సరైన ప్లాన్, మీ పక్కన ఒక కోచ్ ఉంటే కొవ్వు తగ్గడం సాధ్యమే.',
+      muscle: 'మంచి లక్ష్యం. సరైన ప్లాన్‌ని వారం వారం సరిగ్గా చేస్తేనే కండరాలు పెరుగుతాయి.',
+      strong: 'బాగుంది. బలం పెరిగితే ప్రతి రోజూ తేడా తెలుస్తుంది.',
+      fit: 'మొదలుపెట్టడానికి ఇది చక్కని లక్ష్యం. మీకు నచ్చే రొటీన్‌తోనే ఫిట్‌నెస్ మొదలవుతుంది.',
+    },
+    hard: 'ఇప్పటివరకు ఏది కష్టంగా అనిపించింది?',
+    feel: { steady: 'చాలామందికి ఇదే సమస్య, అందుకే కోచ్ ఎదురుచూసే ఫిక్స్‌డ్ సమయం పనిచేస్తుంది.', know: 'అర్థమైంది. ఊహించుకుంటూ నెలలు పోతాయి; కోచ్ ఆ గందరగోళాన్ని తీసేస్తారు.',
+      food: 'మార్పు ఎక్కువగా ఆహారంలోనే ఉంటుంది, అందుకే మీ డైట్ కూడా ప్లాన్ చేస్తాం.', time: 'కోచ్‌తో ఫిక్స్‌డ్ సమయం ఉంటే ప్రతి నిమిషం ఉపయోగపడుతుంది.',
+      partner: 'ఇద్దరూ కలిసి చేస్తే ఒకరికొకరు తోడుగా ఉంటారు.', health: 'చెప్పినందుకు ధన్యవాదాలు. మీ డాక్టర్ అనుమతితో, మీ కోచ్ ప్రతి సెషన్‌ని దాన్ని దృష్టిలో పెట్టుకుని ప్లాన్ చేస్తారు.', none: 'అర్థమైంది.' },
+    rec: {
+      advanced: (p) => `మీకు అడ్వాన్స్‌డ్ ట్రైనింగ్ సరిపోతుంది: చిన్న గ్రూప్‌తో కోచ్, వారానికి ఆరు రోజులు, ప్రతి రెప్‌ని సరిచేస్తూ. ${p}.`,
+      elite: (p) => `మీకు ఎలీట్ కోచింగ్ సరిపోతుంది: మీకోసమే రాసిన ప్లాన్, మీరు తినే ఆహారంతో డైట్, ప్రతి వారం కోచ్ చెక్. ${p}.`,
+      vip: (p) => `మీకు VIP కోచింగ్ సరిపోతుంది: ఒక కోచ్, మీకు మాత్రమే, ప్రతి సెషన్, డైట్ మీకోసమే ప్లాన్. ${p}.`,
+    },
+    four: (x) => `4 వారాలు ${x}`, when: 'మీకు ఉదయమా, సాయంత్రమా?',
+    info: {
+      advanced: (p, t) => `అడ్వాన్స్‌డ్ ట్రైనింగ్‌లో చిన్న గ్రూప్‌తో (సుమారు 8 మంది) కోచ్, వారానికి ఆరు సెషన్లు${t ? `, ${t}కి` : ''}: స్ట్రెంత్, కండిషనింగ్, మొబిలిటీ, ప్రతి రెప్ సరిచేస్తూ. ${p}.`,
+      elite: (p) => `ఎలీట్ కోచింగ్‌లో ఇద్దరికి మాత్రమే ఒక కోచ్: 4 వారాల్లో 12 సెషన్లు, మీ సొంత ప్లాన్, మీ ఆహారంతో డైట్, ప్రతి వారం చెక్. ${p}.`,
+      vip: (p) => `VIP కోచింగ్‌లో ఒక కోచ్, మీకు మాత్రమే: 4 వారాల్లో 12 సెషన్లు, పూర్తిగా మీకోసం ప్రోగ్రామ్, డైట్, ప్రతి వారం రివ్యూ, ప్రైవేట్ స్టీమ్. ${p}.`,
+    },
+    lengths: (a, b) => (b ? `4 వారాలు ${a}, 12 వారాలు ${b}` : `4 వారాలు ${a}`),
+    prices: (a, e, v, d) => `తప్పకుండా. 4 వారాల కోచింగ్: అడ్వాన్స్‌డ్ ట్రైనింగ్ ${a}, ఎలీట్ కోచింగ్ ${e}, VIP కోచింగ్ ${v}.${d ? ` సొంతంగా ట్రైన్ అవ్వాలంటే (డే క్లబ్) నెలకు ${d} నుండి.` : ''} మీకు ఏది సరిపోతుంది?`,
+    cheap: (a, day, d) => `మంచి ప్రశ్న. ప్రతి సెషన్‌లో కోచ్ ఉండే సులభమైన మార్గం అడ్వాన్స్‌డ్ ట్రైనింగ్: 4 వారాలు ${a}, రోజుకు సుమారు ${day}.${d ? ` సొంతంగా ట్రైన్ అవ్వాలంటే డే క్లబ్ నెలకు ${d} నుండి.` : ''} మీకు ఏది సరిపోతుంది?`,
+    dayclub: (r, a) => `డే క్లబ్: మీ సమయంలో సొంతంగా ట్రైనింగ్, ఫ్లోర్‌పై ట్రైనర్: సమయాన్ని బట్టి నెలకు ${r}.${a ? ` మీకోసం కోచ్ ప్లాన్ చేయాలంటే అడ్వాన్స్‌డ్ ట్రైనింగ్ 4 వారాలు ${a}.` : ''}`,
+    timesGroup: (t, link) => `అడ్వాన్స్‌డ్ ట్రైనింగ్ ${t}కి జరుగుతుంది. మీ సమయం, మొదలు తేదీ ఇక్కడ ఎంచుకోండి, లైవ్ సీట్లతో: ${link} 💪`,
+    timesCoach: (name, link) => `${name}\u200cలో మీ కోచ్ మీతో కలిసి సరైన గంట నిర్ణయిస్తారు. మీ మొదలు తేదీ ఇక్కడ ఎంచుకోండి: ${link} 💪`,
+    noHalf: (t) => `అడ్వాన్స్‌డ్ ట్రైనింగ్ ${t}కి జరుగుతుంది.`,
+    sos: 'దయచేసి ఇప్పుడే 112కి కాల్ చేయండి, లేదా మాట్లాడటానికి Tele-MANAS 14416కి కాల్ చేయండి, మీరు నమ్మే వ్యక్తిని కలవండి. మీరు ముఖ్యం.',
+    trial: (d, link) => `మేము ఉచిత ట్రయల్స్ ఇవ్వము. చిన్నగా మొదలుపెట్టాలంటే 1 రోజు పాస్${d ? ` ${d} నుండి` : ''}: ${link}.`,
+    refund: 'మెంబర్‌షిప్‌లు రీఫండ్ కావు. రెండుసార్లు లేదా ఫెయిల్ అయిన చెల్లింపులు 5–7 పని దినాల్లో తిరిగి వస్తాయి.',
+    where: (a, m) => `మేము ${a} లో ఉన్నాం. దారి: ${m}.`,
+    hours: (h) => `మా సమయాలు: ${h}.`,
+    facility: 'ఐదు ట్రైనింగ్ జోన్లు, స్ట్రెంత్, కార్డియో, AC, లాకర్లు, షవర్లు ఉన్నాయి; స్టీమ్, సౌనా కొన్ని ప్లాన్‌లతో వస్తాయి.',
+    book: (link) => `ఇక్కడ బుక్ చేయండి: ${link}. మీ సమయం ఎంచుకుని UPI, కార్డు లేదా నెట్ బ్యాంకింగ్‌తో చెల్లించండి; రసీదు WhatsAppలో వస్తుంది.`,
+    contact: `కాల్: ${ASSIST.call} (కాల్స్ మాత్రమే). WhatsApp: ${ASSIST.wa}.`,
+    goalQ: 'మీరు దేనిపై పని చేయాలనుకుంటున్నారు?',
+    partnerGoal: 'ఇద్దరూ కలిసి చేస్తే ఒకరికొకరు తోడుగా ఉంటారు 🙂 మీ ఇద్దరి ప్రధాన లక్ష్యం ఏమిటి?',
+    chosenPrice: (name, lens) => `${name}: ${lens}.`,
+    other: `ఇది టీమ్ బాగా చెబుతుంది: WhatsAppలో ${ASSIST.wa}.`,
+  },
+}
+const PROG_NAME = { en: { advanced: 'Advanced Training', elite: 'Elite Coaching', vip: 'VIP Coaching' }, te: { advanced: 'అడ్వాన్స్‌డ్ ట్రైనింగ్', elite: 'ఎలీట్ కోచింగ్', vip: 'VIP కోచింగ్' } }
+
+function assistantFromFacts(facts, q, lang, history = []) {
+  const clean = (x) => String(x || '').toLowerCase().replace(/shaan\s*fitness/g, ' ')
+  const t = clean(q)
   const te = lang === 'te' || /[\u0C00-\u0C7F]/.test(q)
-  const has = (re) => re.test(t)
-  const dc = facts.programs.find((p) => p.code === 'dayclub')
-  const coach = facts.programs.filter((p) => p.family === 'coaching')
-  const priceOf = (p) => { const l = p.lengths.find((x) => x.code === '1m' || x.code === '4w') || p.lengths[0]; return l ? `${l.label} ${l.lo === l.hi ? inr(l.lo) : `${inr(l.lo)}–${inr(l.hi)}`}` : '' }
-  const wa = te ? `మరేదైనా ఉంటే WhatsApp చేయండి: ${ASSIST.wa}` : `Anything else? WhatsApp us on ${ASSIST.wa}.`
-  if (has(/\b(hi|hello|hey|namaste|namaskaram)\b|హాయ్|నమస్కారం|నమస్తే/)) {
-    return te ? `నమస్కారం! Shaan Fitness కి స్వాగతం. ఫీజులు, సమయాలు, ప్లాన్‌లు, అడ్రస్, బుకింగ్ గురించి అడగండి. మీకు ఏం కావాలి?`
-      : `Hi, and thanks for stopping by Shaan Fitness! Ask me about fees, start times, programs, location or booking. What are you looking for?`
+  const L = ASK_COPY[te ? 'te' : 'en']
+  const say = (text, step, chips = []) => ({ text, step: step || null, chips })
+  const prog = (code) => facts.programs.find((p) => p.code === code)
+  const len = (p, code) => p?.lengths.find((x) => x.code === code)
+  const fee = (code, l = '4w') => { const x = len(prog(code), l); return x ? inr(x.lo) : null }
+  const dc = prog('dayclub')
+  const dcMonth = len(dc, '1m')
+  // What they have said so far, and where the conversation is.
+  const users = history.filter((m) => m.role === 'user').map((m) => clean(m.content))
+  const before = users.slice(0, -1)
+  const all = users.join(' \n ') || t
+  const steps = history.filter((m) => m.role === 'assistant').map((m) => m.step).filter(Boolean)
+  const lastStep = steps[steps.length - 1] || null
+  const goal = pick(GOAL_RX, all)
+  const partner = RX.partner.test(all)
+  const recOf = (struggle) => (goal === 'health' ? 'vip' : partner || struggle === 'know' || struggle === 'food' ? 'elite' : 'advanced')
+  const recIn = [...steps].reverse().find((x) => /^(rec|info)-(vip|elite|advanced)$/.test(x))
+  const chosen = recIn ? recIn.split('-')[1] : null
+  const offer = (code, feel) => {
+    const p = fee(code) ? L.four(fee(code)) : ''
+    return say(`${feel ? `${feel}\n` : ''}${L.rec[code](p).replace(/\s\.$/, '.')} ${L.when}`, `rec-${code}`, L.whenChips)
   }
-  if (has(/free|trial|ట్రయల్|ఉచిత/)) {
-    const day = dc?.lengths.find((l) => l.code === '1d')
-    return te ? `మేము ఉచిత ట్రయల్స్ ఇవ్వము. చిన్నగా మొదలుపెట్టాలంటే డే క్లబ్ 1 రోజు పాస్${day ? ` ${inr(day.lo)} నుండి` : ''} తీసుకోవచ్చు: ${dc?.link || facts.map}. ఏ సమయం మీకు సరిపోతుంది?`
-      : `We don't do free trials, but you can start small with a Day Club 1-day pass${day ? ` from ${inr(day.lo)}` : ''}: ${(dc?.link || `${ASSIST.site}/day-club`).replace('length=1m', 'length=1d')}. Which time of day suits you?`
+  const info = (code) => {
+    const p = prog(code)
+    const lens = L.lengths(fee(code, '4w') || '', fee(code, '12w'))
+    const times = code === 'advanced' && p?.times?.length ? p.times.join(', ') : ''
+    return say(`${L.info[code](lens, times)} ${L.when}`, `info-${code}`, L.whenChips)
   }
-  if (has(/refund|cancel|money back|రీఫండ్|వాపసు/)) {
-    return te ? `మెంబర్‌షిప్‌లు రీఫండ్ కావు. రెండుసార్లు లేదా ఫెయిల్ అయిన చెల్లింపులు 5–7 పని దినాల్లో తిరిగి వస్తాయి. ${wa}`
-      : `Memberships are non-refundable. A double or failed charge is refunded in 5–7 working days. ${wa}`
+  // A plain answer, then back to them: the goal question once (its taps stay while it's open).
+  const pivot = (text) => (goal ? say(text, null) : lastStep === 'goal' ? say(text, 'goal', L.goalChips) : say(`${text} ${L.goalQ}`, 'goal', L.goalChips))
+
+  if (RX.sos.test(t)) return say(L.sos, null)
+  // Times for the coaching they are looking at.
+  if (chosen && (RX.morning.test(t) || RX.evening.test(t) || /time|slot|samayam|సమయ/.test(t)) && !RX.price.test(t)) {
+    const p = prog(chosen)
+    const link = p?.link || `${ASSIST.site}/book?program=${chosen}&length=4w`
+    if (chosen !== 'advanced') return say(L.timesCoach(PROG_NAME[te ? 'te' : 'en'][chosen], link), 'when')
+    const list = p?.times || []
+    const half = list.filter((x) => (RX.evening.test(t) ? /PM$/.test(x) : RX.morning.test(t) ? /AM$/.test(x) : true))
+    return say(L.timesGroup((half.length ? half : list).join(', ') || '6:15, 7:30, 8:45 AM, 7:30 PM', link), 'when')
   }
-  if (has(/where|address|location|map|direction|reach|ఎక్కడ|అడ్రస్|చిరునామా|ekkada|address/)) {
-    return te ? `మేము ${facts.address || 'PNR Enclave, Godari Gunta, Kakinada'} లో ఉన్నాం. దారి: ${facts.map}. ఎప్పుడు రావాలనుకుంటున్నారు?`
-      : `We're at ${facts.address || 'PNR Enclave, Godari Gunta, Kakinada'}. Directions: ${facts.map}. When would you like to come in?`
+  if (chosen && RX.more.test(t)) return info(chosen)
+  // A coaching plan or Day Club by name.
+  if (RX.vip.test(t)) return info('vip')
+  if (RX.elite.test(t)) return info('elite')
+  if (RX.advanced.test(t)) return info('advanced')
+  if (RX.dayclub.test(t) && dc) {
+    const r = dcMonth ? (dcMonth.lo === dcMonth.hi ? inr(dcMonth.lo) : `${inr(dcMonth.lo)}–${inr(dcMonth.hi)}`) : ''
+    return say(`${L.dayclub(r, fee('advanced'))} ${dc.link}`, 'info-dayclub')
   }
-  if (has(/hour|open|close|timing|time|when|sunday|samayam|సమయం|టైమింగ్|ఎప్పుడు|తెరిచి/)) {
-    const times = dc?.times?.length ? (te ? ` డే క్లబ్ మొదలు సమయాలు: ${dc.times.join(', ')}.` : ` Day Club start times: ${dc.times.join(', ')}.`) : ''
+  if (RX.cheap.test(t) && fee('advanced')) {
+    const a = len(prog('advanced'), '4w')
+    return say(L.cheap(inr(a.lo), inr(a.lo / 28), dcMonth ? inr(dcMonth.lo) : null), 'prices', [L.progChips[0], te ? 'డే క్లబ్' : 'Day Club'])
+  }
+  // The price: after a goal, with the plan that fits; asked again (or "just tell me"), plainly; first, a question.
+  if (RX.price.test(t)) {
+    const again = before.some((x) => RX.price.test(x)) || RX.insist.test(t) || steps.includes('prices') || steps.some((x) => /^(rec|info)-/.test(x))
+    if (chosen && !RX.insist.test(t)) {
+      const name = PROG_NAME[te ? 'te' : 'en'][chosen]
+      return say(`${L.chosenPrice(name, L.lengths(fee(chosen, '4w') || '', fee(chosen, '12w')))} ${L.when}`, `rec-${chosen}`, L.whenChips)
+    }
+    if (again || (!goal && lastStep === 'goal')) {
+      return say(L.prices(fee('advanced') || '', fee('elite') || '', fee('vip') || '', dcMonth ? inr(dcMonth.lo) : null), 'prices', L.progChips)
+    }
+    if (goal) return offer(recOf(pick(STRUGGLE_RX, all)), goal === 'health' ? L.feel.health : partner ? L.feel.partner : null)
+    return say(L.askGoal, 'goal', L.goalChips)
+  }
+  if (RX.hello.test(t) && t.split(/\s+/).length <= 4) return say(L.hello, 'goal', L.goalChips)
+  // Their goal, then what has been hard, then the plan.
+  if (lastStep === 'struggle') {
+    const struggle = pick(STRUGGLE_RX, t)
+    const code = recOf(struggle)
+    return offer(code, L.feel[struggle || (partner ? 'partner' : 'none')])
+  }
+  const now = pick(GOAL_RX, t)
+  if (now === 'health' && !chosen) return say(`${L.feel.health} ${L.hard}`, 'struggle', L.struggleChips)
+  if (now && !chosen) return say(`${partner && RX.partner.test(t) ? `${L.feel.partner} ` : ''}${L.goal[now]} ${L.hard}`, 'struggle', L.struggleChips)
+  if (partner && RX.partner.test(t) && !chosen) return say(L.partnerGoal, 'goal', L.goalChips)
+  if (RX.suit.test(t)) return goal ? offer(recOf(pick(STRUGGLE_RX, all))) : say(L.suit, 'goal', L.goalChips)
+  // Plain questions get plain answers, then back to them.
+  if (/free|trial|ట్రయల్|ఉచిత/.test(t)) {
+    const day = len(dc, '1d')
+    return pivot(L.trial(day ? inr(day.lo) : null, (dc?.link || `${ASSIST.site}/day-club?length=1m`).replace('length=1m', 'length=1d')))
+  }
+  if (/refund|cancel|money back|రీఫండ్|వాపసు/.test(t)) return say(L.refund, null)
+  if (/where|address|location|map|direction|reach|ఎక్కడ|అడ్రస్|చిరునామా|ekkada/.test(t)) return pivot(L.where(facts.address || 'PNR Enclave, Kakinada', facts.map))
+  if (/hour|open|close|timing|\btime|when|sunday|samayam|సమయం|టైమింగ్|ఎప్పుడు|తెరిచి/.test(t)) {
     const h = String(facts.hours || '').replace(/\.+$/, '')
-    return te ? `${h ? `మా సమయాలు: ${h}.` : ''}${times} మీకు ఏ సమయం సరిపోతుంది?`
-      : `${h ? `We're open ${h}.` : ''}${times} Which time suits you best?`
+    const adv = prog('advanced')
+    const extra = adv?.times?.length ? (te ? ` అడ్వాన్స్‌డ్ ట్రైనింగ్: ${adv.times.join(', ')}.` : ` Coached group sessions: ${adv.times.join(', ')}.`) : ''
+    return pivot(`${h ? L.hours(h) : ''}${extra}`.trim())
   }
-  if (has(/day ?club|self|own|డే క్లబ్/) && dc) {
-    return te ? `డే క్లబ్: మీ సమయంలో సెల్ఫ్ ట్రైనింగ్, ఒక్కో సమయానికి గరిష్టంగా 10 మంది, ఫ్లోర్‌పై ట్రైనర్. ${priceOf(dc)}, సమయాన్ని బట్టి. బుక్: ${dc.link}`
-      : `Day Club is self training at your own start time: at most 10 members per time, with a trainer on the floor. ${priceOf(dc)}, depending on the start time. Book: ${dc.link}`
-  }
-  if (has(/coach|personal|trainer|pt\b|elite|vip|advanced|కోచ్|ట్రైనర్/) && coach.length) {
-    const list = coach.map((p) => `${p.name} ${priceOf(p)}`).join('; ')
-    return te ? `కోచింగ్: ${list}. ఏది సరిపోతుందో తెలుసుకోవడానికి 6 చిన్న ప్రశ్నలు: ${ASSIST.site}/book`
-      : `Coaching plans: ${list}. Not sure which fits? Six quick questions here: ${ASSIST.site}/book`
-  }
-  if (has(/fee|price|cost|charge|rate|how much|amount|plan|membership|entha|enta|ఫీజు|ధర|ఎంత|ఖర్చు|ప్లాన్/)) {
-    const list = facts.programs.map((p) => `${p.name}: ${priceOf(p)}`).join('; ')
-    return te ? `ప్రస్తుత ధరలు: ${list}. మీ ప్లాన్‌కు కచ్చితమైన ధర, లైవ్ సీట్లు ఇక్కడ: ${ASSIST.site}/book. మీరు ఏ సమయంలో రాగలరు?`
-      : `Current prices: ${list}. Your exact fee and live seats are here: ${ASSIST.site}/book. What time of day can you come?`
-  }
-  if (has(/steam|sauna|shower|locker|ac\b|parking|equipment|facility|స్టీమ్|పార్కింగ్/)) {
-    return te ? `ఐదు ట్రైనింగ్ జోన్లు, స్ట్రెంత్, కార్డియో, AC, లాకర్లు, షవర్లు ఉన్నాయి; స్టీమ్, సౌనా కొన్ని ప్లాన్‌లతో వస్తాయి. ${wa}`
-      : `You get five training zones, strength and cardio equipment, AC, lockers and showers; steam and sauna come with some plans. ${wa}`
-  }
-  if (has(/book|join|register|sign ?up|pay|బుక్|చేరాలి|జాయిన్/)) {
-    return te ? `ఇక్కడ బుక్ చేయండి: ${ASSIST.site}/book. మీ సమయం ఎంచుకుని UPI, కార్డు లేదా నెట్ బ్యాంకింగ్‌తో చెల్లించండి; రసీదు WhatsAppలో వస్తుంది.`
-      : `Book here: ${ASSIST.site}/book. Pick your start time and pay by UPI, card or net banking; the receipt comes on WhatsApp.`
-  }
-  if (has(/call|phone|number|whatsapp|contact|కాల్|నంబర్/)) {
-    return te ? `కాల్: ${ASSIST.call} (కాల్స్ మాత్రమే). WhatsApp: ${ASSIST.wa}.` : `Call ${ASSIST.call} (calls only) or WhatsApp ${ASSIST.wa}.`
-  }
-  return te ? `ఫీజులు, సమయాలు, ప్లాన్‌లు, అడ్రస్, బుకింగ్ గురించి నేను చెప్పగలను. ఇంకేదైనా ఉంటే టీమ్ WhatsAppలో సమాధానం ఇస్తుంది: ${ASSIST.wa}.`
-    : `I can help with fees, start times, programs, location and booking. For anything else, the team will answer on WhatsApp: ${ASSIST.wa}.`
+  if (/steam|sauna|shower|locker|\bac\b|equipment|facilit|స్టీమ్/.test(t)) return pivot(L.facility)
+  if (/\bbook|join|register|sign ?up|\bpay\b|బుక్|చేరాలి|జాయిన్/.test(t)) return say(L.book(chosen ? prog(chosen)?.link || `${ASSIST.site}/book` : `${ASSIST.site}/book`), null)
+  if (/call|phone|number|whatsapp|contact|కాల్|నంబర్/.test(t)) return say(L.contact, null)
+  return pivot(L.other)
 }
 
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))])
@@ -556,9 +739,12 @@ async function assistantChat(request, env) {
   let m
   try { m = JSON.parse((await request.text()).slice(0, 20000)) } catch { return json({ error: 'Bad request' }, 400) }
   const lang = m.lang === 'te' ? 'te' : 'en'
-  const history = (Array.isArray(m.messages) ? m.messages : []).slice(-8)
-    .map((x) => ({ role: x?.role === 'assistant' ? 'assistant' : 'user', content: String(x?.content || '').replace(/\s+/g, ' ').trim().slice(0, 600) }))
+  const said = (Array.isArray(m.messages) ? m.messages : []).slice(-10)
+    .map((x) => ({ role: x?.role === 'assistant' ? 'assistant' : 'user', content: String(x?.content || '').replace(/\s+/g, ' ').trim().slice(0, 600),
+      step: x?.role === 'assistant' && STEPS_OK.test(String(x?.step || '')) ? String(x.step) : null }))
     .filter((x) => x.content)
+  // The AI gets role and words only; the answers without AI also see which step each answer was.
+  const history = said.map(({ role, content }) => ({ role, content }))
   while (history.length && history[0].role !== 'user') history.shift()
   const question = history.length && history[history.length - 1].role === 'user' ? history[history.length - 1].content : ''
   if (!question) return json({ error: 'Ask a question' }, 400)
@@ -581,12 +767,13 @@ async function assistantChat(request, env) {
   if (dbOk) {
     try { out = await assistantAI(env, assistantSystem(facts, lang), history) } catch (x) { console.error('assistant ai', String(x)) }
   }
-  const answer = out?.text ? assistantTidy(out.text) : assistantFromFacts(facts, question, lang)
+  const plain = out?.text ? null : assistantFromFacts(facts, question, lang, said)
+  const answer = out?.text ? assistantTidy(out.text) : plain.text
   const engine = out?.text ? out.engine : 'facts'
   if (begin?.id) {
     try { await rpc(env, 'assistant_end', { p: { id: begin.id, session: String(m.session || ''), answer, engine } }) } catch (x) { console.error('assistant end', String(x)) }
   }
-  return json({ answer, engine })
+  return json({ answer, engine, step: plain?.step ?? null, chips: plain?.chips ?? [] })
 }
 
 export default {

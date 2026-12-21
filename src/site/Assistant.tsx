@@ -10,7 +10,8 @@ import { BookLink } from './book/modal'
 // question and answer for 30 days for the owner. The visitor can always hand over to WhatsApp or a call.
 // The conversation lives in this tab only (sessionStorage), and nothing personal is asked.
 
-interface Msg { role: 'user' | 'assistant'; content: string }
+/** An answer keeps its step in the conversation (sent back, so the next answer knows where they are) and its taps. */
+interface Msg { role: 'user' | 'assistant'; content: string; step?: string | null; chips?: string[] }
 const KEY = 'sf-assist'
 
 function load(): { session: string; msgs: Msg[] } {
@@ -80,16 +81,20 @@ export function Assistant() {
     const msgs: Msg[] = [...state.msgs, { role: 'user', content: question }]
     setState({ ...state, msgs }); setText(''); setBusy(true)
     let answer: string
+    let step: string | null = null
+    let chips: string[] = []
     try {
       const res = await fetch('/assistant/chat', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ session: state.session, lang, page: pathname, messages: msgs.slice(-8) }),
+        body: JSON.stringify({ session: state.session, lang, page: pathname, messages: msgs.slice(-10).map(({ role, content, step }) => ({ role, content, step })) }),
       })
-      const j = await res.json() as { answer?: string | null; off?: boolean }
+      const j = await res.json() as { answer?: string | null; off?: boolean; step?: string | null; chips?: string[] }
       if (j.off) { setOff(true); return }
       answer = j.answer || a.fallback
+      step = j.answer ? j.step ?? null : null
+      chips = j.answer && Array.isArray(j.chips) ? j.chips.slice(0, 6).map(String) : []
     } catch { answer = a.fallback }
-    setState((s) => ({ ...s, msgs: [...msgs, { role: 'assistant', content: answer }] }))
+    setState((s) => ({ ...s, msgs: [...msgs, { role: 'assistant', content: answer, step, chips }] }))
     setBusy(false)
   }
 
@@ -117,6 +122,15 @@ export function Assistant() {
                 <p>{m.role === 'assistant' ? <Rich text={m.content} /> : m.content}</p>
               </div>
             ))}
+            {/* The latest answer's taps: one touch answers it. */}
+            {!busy && (() => {
+              const last = state.msgs[state.msgs.length - 1]
+              return last?.role === 'assistant' && last.chips?.length ? (
+                <div className="sf-ask-chips" data-assistant-chips>
+                  {last.chips.map((q) => <button key={q} type="button" onClick={() => void send(q)}>{q}</button>)}
+                </div>
+              ) : null
+            })()}
             {busy && <div className="sf-ask-msg is-bot is-typing" aria-label={a.typing}><span /><span /><span /></div>}
             {state.msgs.length === 0 && !busy && (
               <div className="sf-ask-chips">
