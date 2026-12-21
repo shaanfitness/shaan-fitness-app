@@ -18,6 +18,7 @@ select test.eq(app.report_program('3 Months S.P (Cardio)', 'YD-43974', 'pt'), 'S
 select test.eq(app.report_program('1 Month G.N.T', 'YD-43967', 'gym'), 'Group training', 'YDL group');
 select test.eq(app.report_program('Free Trail', 'YD-45758', 'trial'), 'Trial', 'a trial');
 select test.eq(app.report_program('Cardio & Strengthening (1 Month)', 'YD-43951', 'gym'), 'General gym', 'the general gym');
+select test.eq(app.report_program('Access Plus', 'YD-45957', 'gym'), 'Access Plus', 'Access Plus on its own');
 select test.eq(app.report_method('RazorPay') || app.report_method('Google Pay') || app.report_method('CASH') || app.report_method('Debit Card') || app.report_method('Cheque'),
   'RazorpayUPICashCardBank transfer', 'payment methods');
 select test.eq(app.report_source(' justdial ') || '|' || app.report_source(null) || '|' || app.report_source('Website') || '|' || app.report_source('walk in'),
@@ -67,6 +68,23 @@ select test.eq((select coalesce(sum((x->>4)::numeric), 0) from t_rep, jsonb_arra
      group by app.report_program(plan_name, plan_code, kind), end_date < app.today(studio_id)) z), 'balances = the Balance Due Register');
 select test.eq((select bool_and((x->>4)::numeric = (x->>5)::numeric + (x->>6)::numeric + (x->>7)::numeric + (x->>8)::numeric)
                 from t_rep, jsonb_array_elements(r->'tables') t, jsonb_array_elements(t->'rows') x where t->>'key' = 'outstanding'), true, 'the age buckets add up');
+
+-- The dashboard's headline counts the same clients: a deactivated client drops out of both.
+begin;
+create temp table t_dash (k text primary key, v int);
+grant all on t_dash to authenticated;
+select set_config('request.jwt.claim.sub', :owner, false);
+set role authenticated;
+insert into t_dash select 'before', (public.dashboard_summary(:studio)->>'active_members')::int;
+select test.eq((select v from t_dash where k = 'before'),
+  (select (t->'rows'->6->>1)::int from t_rep, jsonb_array_elements(r->'tables') t where t->>'key' = 'reconcile'), 'the dashboard''s active members = the report''s');
+reset role;
+update public.members set active = false where id = (select member_id from app.report_running(:studio, app.today(:studio)) where excluded is null limit 1);
+set role authenticated;
+select test.eq((public.dashboard_summary(:studio)->>'active_members')::int, (select v from t_dash where k = 'before') - 1, 'deactivated: out of the dashboard''s count');
+reset role;
+rollback;
+select set_config('request.jwt.claim.sub', '', false);
 
 -- The Monday email: not until the gym's email is connected; then once a week, with the tables.
 begin;

@@ -6,6 +6,8 @@
 --   (mostly from YDL's history) shown apart; active clients who haven't come in for 7+ and 14+ days.
 -- * For the chosen dates: money collected by month, programme and method, with refunds apart; new sales and renewals
 --   by month, programme and source; new people who enquired, by source; Justdial leads; visits by start time.
+-- * The dashboard's headline counts leave out deleted and deactivated clients and online-app-only members, like the
+--   report, so a test or left client drops out once deactivated.
 -- * The owner downloads each table as CSV, or all of them in one file. Every Monday at 7 AM the last week's report
 --   (Monday to Sunday) is emailed to the gym's email address, once the gym's email is connected (Email Manager).
 
@@ -19,6 +21,7 @@ returns text language sql immutable set search_path = '' as $$
     when p_name ~* 'elite' then 'Elite Coaching'
     when p_name ~* 'advanced' then 'Advanced Training'
     when p_name ~* 'day club' then 'Day Club'
+    when p_name ~* 'access plus' then 'Access Plus'
     when p_name ~* '5 ?am' then '5AM Club'
     when p_name ~* '(p\.t|personal training)' then 'Personal training'
     when p_name ~* '(s\.p|semi)' then 'Semi-private'
@@ -230,6 +233,89 @@ begin
   if p_to - p_from > 400 then raise exception 'At most 400 days at a time'; end if;
   return app.business_report_data(p_studio, p_from, p_to);
 end $$;
+
+-- The dashboard's headline numbers (active members, gym and PT, about to expire …) count the same clients as the
+-- business report: clients who were deleted or deactivated, and online-app-only members, are left out. To keep a test
+-- or left client out of the counts, deactivate them in their profile.
+create or replace function public.dashboard_summary(p_studio uuid)
+returns jsonb language sql stable security invoker set search_path = '' as $$
+  with d as (select app.today(p_studio) as today,
+                    coalesce((select (s.settings->>'about_to_expire_days')::int from public.studios s where s.id = p_studio), 7) as soon,
+                    (select s.capacity from public.studios s where s.id = p_studio) as capacity),
+  pay as (
+    select x.receipt_date, x.amount from public.payments x
+    where x.studio_id = p_studio and x.kind = 'payment' and x.status = 'paid'
+  ),
+  subs as (
+    select s.*, app.subscription_state(s) as st from public.subscriptions s
+    join public.members m on m.id = s.member_id
+    where s.studio_id = p_studio and s.deleted_at is null and s.cancelled_at is null and s.status = 'live'
+      and m.deleted_at is null and m.active and not m.app_only
+  ),
+  bal as (
+    select o.member_id, o.balance_amount, o.state from public.subscription_overview o
+    where o.studio_id = p_studio and o.state not in ('deleted', 'cancelled', 'transferred', 'upgraded', 'downgraded')
+  ),
+  latest as (   -- each member's latest gym / PT subscription
+    select distinct on (s.member_id, s.kind) s.member_id, s.kind, s.st, s.end_date
+    from subs s where s.kind in ('gym', 'pt')
+    order by s.member_id, s.kind, s.end_date desc
+  ),
+  live as (     -- members with a running gym / PT plan
+    select distinct member_id from subs where kind in ('gym', 'pt') and st in ('active', 'frozen')
+  ),
+  soon as (     -- … ending within the "about to expire" days
+    select distinct s.member_id from subs s, d where s.kind in ('gym', 'pt') and s.st in ('active', 'frozen') and s.end_date between d.today and d.today + d.soon
+  ),
+  owing as (select distinct member_id from bal where balance_amount > 0),
+  had as (select distinct member_id from latest),
+  -- YDL "current traffic": clients who checked in today; and yesterday's, for the quick links
+  t_today as (select distinct a.member_id from public.attendance a, d where a.studio_id = p_studio and a.date = d.today and a.status = 'present'),
+  t_yday as (select distinct a.member_id from public.attendance a, d where a.studio_id = p_studio and a.date = d.today - 1 and a.status = 'present'),
+  inside as (select count(*) as n from public.attendance a where a.studio_id = p_studio and app.is_inside(a))
+  select jsonb_build_object(
+    'today', (select today from d),
+    'today_collection', (select coalesce(sum(amount), 0) from pay, d where receipt_date = d.today),
+    'month_collection', (select coalesce(sum(amount), 0) from pay, d where receipt_date >= date_trunc('month', d.today)::date and receipt_date <= d.today),
+    'year_collection', (select coalesce(sum(amount), 0) from pay, d where receipt_date >= date_trunc('year', d.today)::date and receipt_date <= d.today),
+    'balance_amount', (select coalesce(sum(balance_amount), 0) from bal),
+    'balance_clients', (select count(*) from owing),
+    'active_gym', (select count(*) from subs where kind = 'gym' and st in ('active', 'frozen')),
+    -- YDL counts every subscription in status "Expired": ended and not renewed (a renewed one is "Used")
+    'expired_gym', (select count(*) from subs s where s.kind = 'gym' and s.st = 'expired' and not exists (
+                      select 1 from public.subscriptions r where r.member_id = s.member_id and r.kind = s.kind and r.id <> s.id
+                        and r.start_date > s.start_date and r.deleted_at is null and r.cancelled_at is null)),
+    'active_pt', (select count(*) from subs where kind = 'pt' and st in ('active', 'frozen')),
+    'expired_pt', (select count(*) from subs s where s.kind = 'pt' and s.st = 'expired' and not exists (
+                      select 1 from public.subscriptions r where r.member_id = s.member_id and r.kind = s.kind and r.id <> s.id
+                        and r.start_date > s.start_date and r.deleted_at is null and r.cancelled_at is null)),
+    'open_enquiries', (select count(*) from public.members m where m.studio_id = p_studio and m.kind = 'enquiry'
+                         and m.lead_status = 'open' and m.active and m.deleted_at is null),
+    'active_members', (select count(*) from live),
+    'members_total', (select count(*) from public.members m where m.studio_id = p_studio and m.kind = 'member' and m.deleted_at is null),
+    'present_checkins', (select n from inside),
+    'checkins_today', (select count(*) from t_today),
+    'capacity', (select capacity from d),
+    'checkins_men', (select count(*) from t_today t join public.members m on m.id = t.member_id where m.gender = 'male'),
+    'checkins_women', (select count(*) from t_today t join public.members m on m.id = t.member_id where m.gender = 'female'),
+    'checkins_other', (select count(*) from t_today t join public.members m on m.id = t.member_id where m.gender = 'other'),
+    'checkins_unknown', (select count(*) from t_today t join public.members m on m.id = t.member_id where m.gender is null),
+    'app_installs', (select count(*) from public.members m where m.studio_id = p_studio and m.deleted_at is null
+                       and (m.user_id is not null or m.app_installed_at is not null)),
+    -- the three alerts at the top: clients in today's traffic
+    'present_expired', (select count(*) from t_today t where t.member_id in (select member_id from had) and t.member_id not in (select member_id from live)),
+    'present_about', (select count(*) from t_today t where t.member_id in (select member_id from soon)),
+    'present_balance', (select count(*) from t_today t where t.member_id in (select member_id from owing)),
+    -- quick links: yesterday's traffic
+    'yesterday_expired', (select count(*) from t_yday t where t.member_id in (select member_id from had) and t.member_id not in (select member_id from live)),
+    'yesterday_balance', (select count(*) from t_yday t where t.member_id in (select member_id from owing)),
+    -- kept for the registers' links
+    'expired_recent', (select count(distinct l.member_id) from latest l, d where l.st = 'expired' and l.end_date >= d.today - 30
+                         and l.member_id not in (select member_id from live)),
+    'about_to_expire', (select count(*) from soon)
+  );
+$$;
+
 
 -- The Monday email on or off.
 create or replace function public.business_report_email_set(p_studio uuid, p_on boolean)
