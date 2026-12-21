@@ -6,11 +6,12 @@ import type { LibExercise } from '../../data/exercises'
 import { MoveFigure } from '../../components/MoveFigure'
 import { ExerciseSheet, HowToButton } from '../../components/ExerciseSheet'
 import { KitPicker, useGymKit } from '../../components/KitPicker'
-import { GoalPicker } from '../../components/GoalPicker'
+import { DeckChoices, StepDeck, type DeckStep } from '../../components/StepDeck'
+import { LockNote } from '../../components/Tier'
 import { Notice } from '../../components/controls'
 import { Icon, Loading } from '../../components/ui'
 import { useToast } from '../../components/toast'
-import { canDo, hasProgram, kitTags, makeSession, poolFor, saveKit, savedKit, sessionMinutes, useLibrary, type Focus, type GoalCode, type KitId, type LevelCode, type SessionItem } from '../../lib/library'
+import { DOSE, GOAL_GROUPS, canDo, hasProgram, kitTags, makeSession, poolFor, saveKit, savedKit, sessionMinutes, useLibrary, type Focus, type GoalCode, type KitId, type LevelCode, type SessionItem } from '../../lib/library'
 import { saveMySession } from '../../db/ownPlans'
 import { haptic } from '../../lib/haptics'
 import { safeLibrary } from '../../lib/coaching'
@@ -20,8 +21,9 @@ import { bestsText, exerciseStats, exKey, sessionBests, setsText, type LoggedSet
 import { ShareButton } from '../../components/ShareCard'
 import { MemberPage } from './Health'
 
-// Member app › Train now: a workout made on the spot from the focus, the time, the goal and what they have (nothing at all
-// works), then played set by set with a rest timer, and saved so it counts in their week.
+// Member app › Train now: a workout made on the spot from the goal, the focus, the time, the level and what they have
+// (nothing at all works), asked one card at a time, then played set by set with a rest timer, and saved so it counts in
+// their week.
 
 const FOCI: Focus[] = ['full', 'upper', 'lower', 'core', 'hiit', 'mobility']
 const MINUTES = [10, 20, 30, 45, 60]
@@ -31,17 +33,6 @@ type Setup = { focus: Focus; minutes: number; goal: GoalCode; level: LevelCode }
 const loadSetup = (): Setup => {
   try { const v = JSON.parse(localStorage.getItem(KEY) ?? 'null'); if (v?.focus) return v } catch { /* private mode */ }
   return { focus: 'full', minutes: 30, goal: 'general', level: 'Beginner' }
-}
-
-function Pills<T extends string | number>({ items, value, onChange, label }: { items: { v: T; label: string }[]; value: T; onChange: (v: T) => void; label: string }) {
-  return (
-    <div role="group" aria-label={label} className="flex flex-wrap gap-1.5">
-      {items.map((it) => (
-        <button key={String(it.v)} type="button" aria-pressed={value === it.v} onClick={() => { haptic('select'); onChange(it.v) }}
-          className={`rounded-full border px-3.5 py-1.5 text-[13px] font-semibold ${value === it.v ? 'border-gold bg-gold text-on-gold' : 'border-line bg-surface'}`}>{it.label}</button>
-      ))}
-    </div>
-  )
 }
 
 export default function TrainNow() {
@@ -82,38 +73,61 @@ export default function TrainNow() {
     return xs.map((x, i) => (i === idx ? { ...x, ex, reps: ex.dose.secs ? null : x.reps ?? 12, secs: ex.dose.secs ? (x.secs ?? Math.min(ex.dose.secs, 60)) : null } : x))
   })
   if (lib.isLoading) return <MemberPage title={t('train.title')}><Loading /></MemberPage>
+  const d = DOSE[setup.goal]
+  const anyLocked = rules.locked.size > 0
+  const setupSteps: DeckStep[] = [
+    {
+      key: 'style', icon: 'target', title: t('train.d.styleQ'),
+      body: (
+        <>
+          {GOAL_GROUPS.map((g) => (
+            <div key={g.id} className="deck-group">
+              <p className="deck-group-name">{t(`own.goalGroup.${g.id}`)}</p>
+              <DeckChoices name="train-goal" chips keep auto value={setup.goal} onChange={(v) => set('goal', v as GoalCode)}
+                options={g.goals.map((x) => {
+                  const why = rules.locked.get(x)
+                  return { value: x, label: why ? `${t(`own.goal.${x}`)} · ${t(why === 'coach' ? 'up.needsCoach' : 'up.withPremium')}` : t(`own.goal.${x}`), disabled: !!why }
+                })} />
+            </div>
+          ))}
+          <p className="deck-note" data-goal-how>{styled ? t('train.styleNote') : t(`own.goalHow.${setup.goal}`, { sets: d.sets, reps: d.reps, rest: d.rest, cardio: d.cardio })}</p>
+          {anyLocked && <LockNote why={[...rules.locked.values()].includes('coach') ? 'coach' : 'premium'} />}
+        </>
+      ),
+      check: () => null,
+    },
+    ...(styled ? [] : [{
+      key: 'focus', icon: 'dumbbell', title: t('train.focusQ'),
+      body: <DeckChoices name="train-focus" columns={2} keep auto value={setup.focus} onChange={(v) => set('focus', v as Focus)}
+        options={FOCI.map((f) => ({ value: f, label: t(`train.focus.${f}`), note: t(`train.focusSub.${f}`) }))} />,
+      check: () => null,
+    } satisfies DeckStep]),
+    {
+      key: 'time', icon: 'clock', title: t('train.d.timeQ'),
+      body: <DeckChoices name="train-time" chips keep auto value={String(setup.minutes)} onChange={(v) => set('minutes', Number(v))}
+        options={MINUTES.map((m) => ({ value: String(m), label: t('train.min', { n: m }) }))} />,
+      check: () => null,
+    },
+    {
+      key: 'level', icon: 'chart', title: t('train.d.levelQ'),
+      body: <DeckChoices name="train-level" columns={1} keep auto value={setup.level} onChange={(v) => set('level', v as LevelCode)}
+        options={LEVELS.map((l) => ({ value: l, label: t(`own.level.${l}`) }))} />,
+      check: () => null,
+    },
+    {
+      key: 'kit', icon: 'dumbbell', title: t('train.d.kitQ'), next: t('train.make'),
+      body: <KitPicker value={kit} gymKit={gymKit} onChange={(v) => { setKit(v); saveKit(v) }} />,
+      check: () => null,
+    },
+  ]
   if (playing && items) return <Player items={items} setup={setup} kit={kit} onExit={() => setPlaying(false)} />
   return (
     <MemberPage title={t('train.title')} back="/app/plan">
       <p className="-mt-2 m-0 text-[14px] text-muted">{t('train.sub')}</p>
       {!items ? (
-        <div className="flex flex-col gap-5" data-train-setup>
-          <GoalPicker value={setup.goal} onChange={(v) => set('goal', v)} label={t('train.styleQ')} locked={rules.locked} />
-          {styled ? <p className="m-0 -mt-2 text-[13px] text-muted" data-style-note>{t('train.styleNote')}</p> : <section className="flex flex-col gap-2">
-            <h2 className="m-0 text-[14px] font-bold">{t('train.focusQ')}</h2>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label={t('train.focusQ')}>
-              {FOCI.map((f) => (
-                <button key={f} type="button" aria-pressed={setup.focus === f} onClick={() => { haptic('select'); set('focus', f) }}
-                  className={`flex flex-col items-start gap-0.5 rounded-2xl border px-3.5 py-3 text-left ${setup.focus === f ? 'border-gold bg-accent-tint' : 'border-line bg-surface'}`}>
-                  <span className="text-[15px] font-bold">{t(`train.focus.${f}`)}</span>
-                  <span className="text-[12px] leading-tight text-muted">{t(`train.focusSub.${f}`)}</span>
-                </button>
-              ))}
-            </div>
-          </section>}
-          <section className="flex flex-col gap-2">
-            <h2 className="m-0 text-[14px] font-bold">{t('train.timeQ')}</h2>
-            <Pills items={MINUTES.map((m) => ({ v: m, label: t('train.min', { n: m }) }))} value={setup.minutes} onChange={(v) => set('minutes', v)} label={t('train.timeQ')} />
-          </section>
-          <section className="flex flex-col gap-2">
-            <h2 className="m-0 text-[14px] font-bold">{t('own.levelQ')}</h2>
-            <Pills items={LEVELS.map((l) => ({ v: l, label: t(`own.level.${l}`) }))} value={setup.level} onChange={(v) => set('level', v)} label={t('own.levelQ')} />
-          </section>
-          <section className="flex flex-col gap-2">
-            <h2 className="m-0 text-[14px] font-bold">{t('kit.title')}</h2>
-            <KitPicker value={kit} gymKit={gymKit} onChange={(v) => { setKit(v); saveKit(v) }} />
-          </section>
-          <button type="button" className="btn-gold min-h-[54px] text-[15px]" onClick={make} data-make-session><Icon name="bolt" size={18} />{t('train.make')}</button>
+        // One card at a time: style, what to train (when the style has no sessions of its own), time, level, equipment.
+        <div className="flex flex-col gap-4" data-train-setup>
+          <StepDeck name="train" steps={setupSteps} onFinish={() => { make(); window.scrollTo({ top: 0, behavior: 'smooth' }) }} />
           <Link to="/app/library" className="link-btn self-start text-[13px]">{t('lib.browse')}</Link>
         </div>
       ) : (

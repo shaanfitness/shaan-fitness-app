@@ -142,9 +142,11 @@ def run(p):
 
     # Train now: a hybrid session.
     page.goto(BASE + "/app/train")
-    page.locator("[data-train-setup] [data-goal-select]").select_option("hybrid")
-    expect(page.locator("[data-style-note]")).to_be_visible()
-    page.locator("[data-make-session]").click()
+    tr = page.locator("[data-deck=train]")
+    tr.locator("[data-value=hybrid]").click()
+    expect(tr).to_have_attribute("data-deck-at", "time")                     # a style with its own sessions skips "what to train"
+    deck_to(tr, "kit")
+    tr.get_by_role("button", name="Make my workout").click()
     expect(page.locator("[data-session-block]").first).to_be_visible()
     shot(page, "train-hybrid")
     ctx.close()

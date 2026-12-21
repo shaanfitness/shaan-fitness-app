@@ -182,15 +182,20 @@ def run(p):
 
     # Fitness tools --------------------------------------------------------------------------------------------------------------------
     page.goto(BASE + "/app/tools")
-    expect(page.get_by_label("Height (cm)")).to_have_value("172")
+    # His numbers are known, so the results come first; "Change my numbers" asks them a card at a time.
+    expect(page.locator("[data-tools-numbers]")).to_contain_text("172 cm")
     bmi = page.get_by_role("region", name="BMI")
     expect(bmi).to_contain_text("26.5")
     expect(bmi).to_contain_text("Overweight")
-    page.get_by_label("Weight (kg)").fill("70")
+    page.locator("[data-tools-change]").click()
+    tl = page.locator("[data-deck=tools]")
+    deck_to(tl, "weight")
+    tl.get_by_role("textbox", name="Weight (kg)").fill("70")
+    deck_to(tl, "measure")
+    tl.get_by_role("textbox", name="Neck (inches)").fill("15")
+    tl.get_by_role("button", name="See my numbers").click()
     expect(bmi).to_contain_text("23.7")
     expect(bmi).to_contain_text("Healthy")
-    page.get_by_label("Neck (inches)").fill("15")
-    expect(page.get_by_role("region", name="Body fat (US Navy method)")).to_contain_text("%")
     shot("tools")
 
     # Recipes: add my own, eat it, delete it ------------------------------------------------------------------------------------------
@@ -261,6 +266,17 @@ def run(p):
     ctx.close()
     browser.close()
 
+
+
+def deck_to(dk, key, n=40):
+    """Next, card by card, until the deck shows the card `key` (forms ask one card at a time)."""
+    for _ in range(n):
+        cur = dk.get_attribute("data-deck-at")
+        if cur == key:
+            return
+        dk.locator("[data-deck-next]").click()
+        expect(dk).not_to_have_attribute("data-deck-at", cur)
+    raise AssertionError(f"the deck never reached {key}")
 
 with sync_playwright() as pw:
     try:

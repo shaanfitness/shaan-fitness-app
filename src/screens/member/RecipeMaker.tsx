@@ -14,6 +14,7 @@ import { Notice, TextInput } from '../../components/controls'
 import { Icon, Loading, Sheet } from '../../components/ui'
 import { LockNote, TierBadge } from '../../components/Tier'
 import { MemberPage } from './Health'
+import { DeckChoices, StepDeck, type DeckStep } from '../../components/StepDeck'
 import { Pills } from './OwnPlans'
 
 // Member app › Recipe maker (part 51): a recipe for one meal with every ingredient weighed, to the gram, for the meal's
@@ -53,6 +54,8 @@ function Maker() {
   }
   const [edit, setEdit] = useState(() => (fromUrl && fromUrl.kcal > 0 ? { kcal: String(Math.round(fromUrl.kcal)), protein: String(Math.round(fromUrl.protein)), carbs: String(Math.round(fromUrl.carbs)), fats: String(Math.round(fromUrl.fats)) } : def(kind)))
   const [open, setOpen] = useState<Made | null>(null)
+  const [asking, setAsking] = useState(() => !(sp.get('meal') && sp.get('kcal')))
+  const [deckKey, setDeckKey] = useState(0)
   const target: MealTarget | null = useMemo(() => {
     const k = num(edit.kcal), p = num(edit.protein), c = num(edit.carbs), f = num(edit.fats)
     return k && k >= 80 && k <= 2500 && p != null && c != null && f != null ? { kcal: k, protein: p, carbs: c, fats: f } : null
@@ -74,20 +77,52 @@ function Maker() {
   const lockedBest = premium ? 0 : RECIPES.filter((r) => r.best && r.meals.includes(kind)).length
   const shown = list.slice(0, premium ? 8 : 6)
 
+  // Opened from a diet meal, the meal and its numbers are known: straight to the recipes. Otherwise a card at a time.
+  const steps: DeckStep[] = [
+    {
+      key: 'meal', icon: 'plate', title: t('rm.d.mealQ'),
+      body: <DeckChoices name="rm-meal" columns={2} keep auto value={kind} onChange={(v) => { setKind(v as Kind); setEdit(def(v as Kind)) }} options={MEALS.map((m) => ({ value: m.k, label: t(`rm.meal.${m.k}`) }))} />,
+      check: () => null,
+    },
+    {
+      key: 'targets', icon: 'target', title: t('rm.d.targetsQ'), hint: goals?.calories ? t('rm.fromTargets') : t('rm.noTargets'),
+      body: (
+        <div className="grid grid-cols-2 gap-3" data-rm-targets>
+          {(['kcal', 'protein', 'carbs', 'fats'] as const).map((k) => (
+            <label key={k} className="flex flex-col gap-1 text-[13px] font-semibold">{t(`rm.${k}`)}
+              <TextInput inputMode="numeric" className="input" value={edit[k]} onChange={(v) => setEdit((e) => ({ ...e, [k]: v.replace(/\D/g, '') }))} ariaLabel={t(`rm.${k}`)} /></label>
+          ))}
+        </div>
+      ),
+      check: () => (target ? null : t('rm.badTarget')),
+    },
+    {
+      key: 'how', icon: 'sparkle', title: t('rm.d.howQ'), next: t('rm.d.show'),
+      body: <DeckChoices name="rm-mode" columns={1} keep value={mode} onChange={(v) => setMode(v as 'ready' | 'own')} options={[{ value: 'ready', label: t('rm.mode.ready') }, { value: 'own', label: t('rm.mode.own') }]} />,
+      check: () => null,
+    },
+  ]
+  if (asking) {
+    return (
+      <MemberPage title={t('rm.title')} back="/app/plan">
+        <div className="flex flex-col gap-4" data-recipe-maker data-premium={premium ? 'yes' : 'no'}>
+          <p className="m-0 flex flex-wrap items-center gap-2 text-[13px] text-muted">{t(premium ? 'rm.introBest' : 'rm.introBasic')} <TierBadge tier={tier.data?.tier ?? 'basic'} /></p>
+          <StepDeck key={deckKey} name="recipe" steps={steps} onFinish={() => { haptic('success'); setAsking(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }} />
+        </div>
+      </MemberPage>
+    )
+  }
+
   return (
     <MemberPage title={t('rm.title')} back="/app/plan">
       <div className="flex flex-col gap-4" data-recipe-maker data-premium={premium ? 'yes' : 'no'}>
         <p className="m-0 flex flex-wrap items-center gap-2 text-[13px] text-muted">{t(premium ? 'rm.introBest' : 'rm.introBasic')} <TierBadge tier={tier.data?.tier ?? 'basic'} /></p>
-        <section className="flex flex-col gap-2">
-          <h3 className="m-0 text-[14px] font-bold">{t('rm.mealQ')}</h3>
-          <Pills items={MEALS.map((m) => ({ v: m.k, label: t(`rm.meal.${m.k}`) }))} value={kind} onChange={(v) => { setKind(v); setEdit(def(v)) }} label={t('rm.mealQ')} />
-        </section>
-        <section className="card grid grid-cols-4 gap-2 p-3.5" aria-label={t('rm.targets')} data-rm-targets>
-          {(['kcal', 'protein', 'carbs', 'fats'] as const).map((k) => (
-            <label key={k} className="flex flex-col gap-1 text-[12px] font-semibold">{t(`rm.${k}`)}
-              <TextInput small inputMode="numeric" value={edit[k]} onChange={(v) => setEdit((e) => ({ ...e, [k]: v }))} ariaLabel={t(`rm.${k}`)} /></label>
-          ))}
-          <p className="col-span-4 m-0 text-[11px] text-muted">{goals?.calories ? t('rm.fromTargets') : t('rm.noTargets')}</p>
+        <section className="card flex items-center justify-between gap-3 p-4" aria-label={t('rm.targets')} data-rm-summary>
+          <span className="min-w-0">
+            <span className="block text-[15px] font-bold">{t(`rm.meal.${kind}`)}</span>
+            <span className="block text-[13px] tabular-nums text-muted">{edit.kcal} kcal · P {edit.protein} · C {edit.carbs} · F {edit.fats}</span>
+          </span>
+          <button type="button" className="btn btn-sm shrink-0" onClick={() => { haptic('tap'); setDeckKey((k) => k + 1); setAsking(true) }} data-rm-change><Icon name="edit" size={15} />{t('rm.d.change')}</button>
         </section>
         {!target && <Notice tone="error">{t('rm.badTarget')}</Notice>}
         {prefer.length > 0 && <p className="m-0 text-[12px] text-muted" data-rm-from-diet>{t('rm.fromDiet', { foods: prefer.slice(0, 4).join(', ') })}</p>}

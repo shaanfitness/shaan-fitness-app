@@ -466,6 +466,7 @@ const en = {
     english: 'This exercise’s steps are in English for now.', howFor: 'How to do {{name}}', howShort: 'How to', browse: 'Browse the exercise library', cardSub: 'Every move, animated',
   },
   train: {
+    d: { styleQ: 'What do you want from it?', timeQ: 'How long have you got?', levelQ: 'What’s your level?', kitQ: 'What do you have today?', change: 'Change my answers' },
     title: 'Train now', short: 'Train now', sub: 'A workout made for you now, with whatever you have: a full gym, a few dumbbells, or nothing at all.', cardSub: 'A workout for now, with what you have',
     focusQ: 'What do you want to train?', focus: { full: 'Full body', upper: 'Upper body', lower: 'Lower body', core: 'Core', hiit: 'HIIT & cardio', mobility: 'Stretch & mobility' },
     focusSub: { full: 'Every big muscle', upper: 'Chest, back, shoulders, arms', lower: 'Legs and glutes', core: 'Abs and lower back', hiit: 'Sweat, short rests', mobility: 'Loosen up, recover' },
@@ -684,6 +685,11 @@ const en = {
     },
   },
   tools: {
+    d: {
+      genderQ: 'You are…', ageQ: 'How old are you?', heightQ: 'How tall are you?', weightQ: 'What do you weigh?', activityQ: 'How active are you?',
+      measureQ: 'Your waist and neck', measureH: 'In inches, with a tape, for your body fat. Skip it if you don’t have one.', see: 'See my numbers', change: 'Change my numbers',
+      needGender: 'Choose one to go on.', needAge: 'Enter your age (10 to 100).', needHeight: 'Enter your height (100 to 250 cm).', needWeight: 'Enter your weight (25 to 300 kg).', years: 'years',
+    },
     title: 'Fitness tools', intro: 'Quick estimates from your numbers.', fromProfile: 'We filled in your latest measurements; change any number to try.', yourNumbers: 'Your numbers',
     gender: 'Gender', male: 'Male', female: 'Female', age: 'Age', height: 'Height (cm)', weight: 'Weight (kg)', activity: 'How active are you?',
     act: { sedentary: 'Little or no exercise', light: 'Light: 1–3 days a week', moderate: 'Moderate: 3–5 days a week', active: 'Hard: 6–7 days a week', athlete: 'Very hard: twice a day' },
@@ -815,6 +821,7 @@ const en = {
     lowGiForced: 'Low glycaemic, for your blood sugar.',
   },
   rm: {
+    d: { mealQ: 'For which meal?', targetsQ: 'How much for this meal?', howQ: 'Ready recipes, or from the foods you have?', show: 'Show recipes', change: 'Change' },
     cardSub: 'From your diet, or from the foods you have: weighed to the gram for your meal.',
     title: 'Recipe maker', introBasic: 'A recipe for your meal, every ingredient weighed for your calories and macros.', introBest: 'The best recipes for your meal, weighed for your calories and macros and ranked for your health check.',
     mealQ: 'For which meal?', meal: { b: 'Breakfast', l: 'Lunch', d: 'Dinner', s: 'Snack' }, targets: 'Meal targets', kcal: 'kcal', protein: 'Protein g', carbs: 'Carbs g', fats: 'Fats g',
@@ -1300,6 +1307,7 @@ const te: typeof en = {
     english: 'ఈ వ్యాయామం స్టెప్స్ ఇంకా ఇంగ్లీష్‌లోనే ఉన్నాయి.', howFor: '{{name}} ఎలా చేయాలి', howShort: 'ఎలా', browse: 'వ్యాయామాల లైబ్రరీ చూడండి', cardSub: 'ప్రతి కదలిక, యానిమేషన్‌తో',
   },
   train: {
+    d: { styleQ: 'దీని నుండి మీకు ఏం కావాలి?', timeQ: 'మీ దగ్గర ఎంత సమయం ఉంది?', levelQ: 'మీ స్థాయి ఏమిటి?', kitQ: 'ఈ రోజు మీ దగ్గర ఏమున్నాయి?', change: 'నా జవాబులు మార్చండి' },
     title: 'ఇప్పుడు ట్రైన్ అవ్వండి', short: 'ఇప్పుడే', sub: 'మీ దగ్గర ఉన్నదానితో ఇప్పుడే మీ కోసం తయారైన వర్కౌట్: పూర్తి జిమ్, కొన్ని డంబెల్స్, లేదా ఏమీ లేకపోయినా.', cardSub: 'మీ దగ్గర ఉన్నదానితో ఇప్పటి వర్కౌట్',
     focusQ: 'ఏం ట్రైన్ చేయాలి?', focus: { full: 'పూర్తి శరీరం', upper: 'పై శరీరం', lower: 'కింది శరీరం', core: 'కోర్', hiit: 'HIIT & కార్డియో', mobility: 'స్ట్రెచ్ & మొబిలిటీ' },
     focusSub: { full: 'అన్ని పెద్ద కండరాలు', upper: 'ఛాతీ, వీపు, భుజాలు, చేతులు', lower: 'కాళ్ళు, గ్లూట్స్', core: 'పొట్ట, నడుము', hiit: 'చెమట, తక్కువ విశ్రాంతి', mobility: 'సడలించి, కోలుకోండి' },
@@ -1514,6 +1522,11 @@ const te: typeof en = {
     },
   },
   tools: {
+    d: {
+      genderQ: 'మీరు…', ageQ: 'మీ వయసు ఎంత?', heightQ: 'మీ ఎత్తు ఎంత?', weightQ: 'మీ బరువు ఎంత?', activityQ: 'మీరు ఎంత యాక్టివ్‌గా ఉంటారు?',
+      measureQ: 'మీ నడుము, మెడ', measureH: 'టేప్‌తో అంగుళాల్లో, మీ బాడీ ఫ్యాట్ కోసం. టేప్ లేకపోతే దాటవేయండి.', see: 'నా సంఖ్యలు చూపించండి', change: 'నా సంఖ్యలు మార్చండి',
+      needGender: 'కొనసాగడానికి ఒకటి ఎంచుకోండి.', needAge: 'మీ వయసు నింపండి (10 నుండి 100).', needHeight: 'మీ ఎత్తు నింపండి (100 నుండి 250 సెం.మీ.).', needWeight: 'మీ బరువు నింపండి (25 నుండి 300 కేజీ).', years: 'సంవత్సరాలు',
+    },
     title: 'ఫిట్‌నెస్ టూల్స్', intro: 'మీ సంఖ్యల నుండి త్వరిత అంచనాలు.', fromProfile: 'మీ తాజా కొలతలు నింపాం; ప్రయత్నించడానికి ఏ సంఖ్యనైనా మార్చండి.', yourNumbers: 'మీ సంఖ్యలు',
     gender: 'లింగం', male: 'పురుషుడు', female: 'స్త్రీ', age: 'వయస్సు', height: 'ఎత్తు (cm)', weight: 'బరువు (kg)', activity: 'మీరు ఎంత చురుకుగా ఉంటారు?',
     act: { sedentary: 'వ్యాయామం తక్కువ లేదా లేదు', light: 'తేలిక: వారానికి 1–3 రోజులు', moderate: 'మధ్యస్థం: వారానికి 3–5 రోజులు', active: 'ఎక్కువ: వారానికి 6–7 రోజులు', athlete: 'చాలా ఎక్కువ: రోజుకు రెండుసార్లు' },
@@ -1645,6 +1658,7 @@ const te: typeof en = {
     lowGiForced: 'మీ షుగర్ కోసం లో గ్లైసెమిక్.',
   },
   rm: {
+    d: { mealQ: 'ఏ భోజనానికి?', targetsQ: 'ఈ భోజనానికి ఎంత?', howQ: 'రెడీ రెసిపీలా, లేక మీ దగ్గరున్న ఆహారంతోనా?', show: 'రెసిపీలు చూపించండి', change: 'మార్చండి' },
     title: 'రెసిపీ మేకర్', introBasic: 'మీ భోజనానికి ఒక రెసిపీ, మీ క్యాలరీలు, మాక్రోలకు ప్రతి పదార్థం తూకంతో.', introBest: 'మీ భోజనానికి ఉత్తమ రెసిపీలు, మీ క్యాలరీలు, మాక్రోలకు తూకంతో, మీ ఆరోగ్య పరీక్షకు తగ్గ వరుసలో.',
     mealQ: 'ఏ భోజనానికి?', meal: { b: 'బ్రేక్‌ఫాస్ట్', l: 'లంచ్', d: 'డిన్నర్', s: 'స్నాక్' }, targets: 'భోజన టార్గెట్లు', kcal: 'kcal', protein: 'ప్రోటీన్ గ్రా', carbs: 'కార్బ్స్ గ్రా', fats: 'ఫ్యాట్స్ గ్రా',
     fromTargets: 'మీ డైట్ టార్గెట్ల నుంచి; ఏ అంకె అయినా మార్చండి.', noTargets: 'టార్గెట్లు సెట్ చేయడానికి మీ డైట్ తయారు చేయండి, లేదా అంకెలు రాయండి.', badTarget: 'క్యాలరీలు (80–2,500), మాక్రోలు నమోదు చేయండి.',

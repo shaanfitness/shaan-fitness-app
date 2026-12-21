@@ -571,7 +571,8 @@ export function WorkoutsJoin() {
   const offer = useQuery({ queryKey: ['app-offer', country], queryFn: () => appOffer(country ?? null), enabled: country !== undefined, staleTime: 300_000 })
   const [f, setF] = useState({ first: '', last: '', email: '', password: '' })
   const [consent, setConsent] = useState(false)
-  const [errors, setErrors] = useState<Record<string, string>>({})
+  const score = passwordScore(f.password)
+  const pwdWords = t('deck.join.pwd', { returnObjects: true }) as unknown as string[]
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }))
@@ -581,13 +582,6 @@ export function WorkoutsJoin() {
 
   const submit = async () => {
     setError(null)
-    const e: Record<string, string> = {}
-    if (!f.first.trim()) e.first = t('auth.errName')
-    if (!EMAIL_RE.test(f.email.trim())) e.email = t('auth.errEmail')
-    if (f.password.length < 8) e.password = t('auth.errPwd')
-    if (!consent) e.consent = t('wa.errAgree')
-    setErrors(e)
-    if (Object.keys(e).length) return
     setBusy(true)
     try {
       const r = await appSignup({ first_name: f.first.trim(), last_name: f.last.trim(), email: f.email.trim(), password: f.password, country: country ?? null })
@@ -627,26 +621,52 @@ export function WorkoutsJoin() {
           {o.country === 'IN' && <> · <Link to="/book" className="font-semibold">{t('wa.gymLink')}</Link></>}
         </p>
       )}
-      <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); void submit() }} noValidate data-wa-form>
+      {/* The free account, one card at a time: name, email, password, the privacy notice. */}
+      <div className="flex flex-col gap-3" data-wa-form>
         <h2 className="m-0 text-[18px] font-bold">{t('wa.formTitle')}</h2>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t('auth.first')} id="wfirst" required error={errors.first}><TextInput id="wfirst" autoComplete="given-name" value={f.first} onChange={set('first')} /></Field>
-          <Field label={t('auth.last')} id="wlast"><TextInput id="wlast" autoComplete="family-name" value={f.last} onChange={set('last')} /></Field>
-        </div>
-        <Field label={t('auth.email')} id="wemail" required error={errors.email}><TextInput id="wemail" type="email" inputMode="email" autoComplete="email" value={f.email} onChange={set('email')} /></Field>
-        <Field label={t('auth.password')} id="wpass" required error={errors.password} hint={t('auth.pwdHint')}>
-          <Password id="wpass" autoComplete="new-password" value={f.password} onChange={set('password')} />
-        </Field>
-        <div className="flex flex-col gap-1">
-          <label htmlFor="wconsent" className="flex cursor-pointer items-start gap-3 text-[14px] leading-normal text-ink-soft">
-            <input id="wconsent" type="checkbox" className="check mt-0.5" checked={consent} onChange={(e) => setConsent(e.target.checked)} aria-invalid={!!errors.consent} />
-            <span>{t('auth.consentA')} <Link to="/privacy" target="_blank" rel="noreferrer" className="underline underline-offset-2">{t('auth.consentLink')}</Link> {t('auth.consentB')}</span>
-          </label>
-          {errors.consent && <span className="pl-8 text-[12px] text-red" role="alert">{errors.consent}</span>}
-        </div>
-        {error && <Notice tone="error">{error}</Notice>}
-        <button type="submit" className="btn-gold min-h-[52px] w-full text-[15px]" disabled={busy} data-wa-create>{busy ? t('wa.creating') : t('wa.create')}</button>
-      </form>
+        <StepDeck name="workouts-join" busy={busy} error={error} onFinish={submit} steps={[
+          {
+            key: 'name', icon: 'person', title: t('deck.join.nameQ'),
+            body: (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label={t('auth.first')} id="wfirst" required><TextInput id="wfirst" autoComplete="given-name" value={f.first} onChange={set('first')} /></Field>
+                <Field label={t('auth.last')} id="wlast"><TextInput id="wlast" autoComplete="family-name" value={f.last} onChange={set('last')} /></Field>
+              </div>
+            ),
+            check: () => (f.first.trim() ? null : t('auth.errName')),
+          },
+          {
+            key: 'email', icon: 'send', title: t('deck.join.emailQ'), hint: t('deck.join.emailH'),
+            body: <Field label={t('auth.email')} id="wemail" required><TextInput id="wemail" type="email" inputMode="email" autoComplete="email" value={f.email} onChange={set('email')} /></Field>,
+            check: () => (EMAIL_RE.test(f.email.trim()) ? null : t('auth.errEmail')),
+          },
+          {
+            key: 'password', icon: 'lock', title: t('deck.join.pwdQ'), hint: t('deck.join.pwdH'),
+            body: (
+              <>
+                <Field label={t('auth.password')} id="wpass" required><Password id="wpass" autoComplete="new-password" value={f.password} onChange={set('password')} /></Field>
+                {f.password && (
+                  <div className="flex flex-col gap-2" aria-live="polite">
+                    <div className="deck-meter" data-score={score} aria-hidden="true"><span /><span /><span /><span /></div>
+                    <span className="text-[13px] font-semibold text-muted">{pwdWords[f.password.length < 8 ? 0 : score] ?? ''}</span>
+                  </div>
+                )}
+              </>
+            ),
+            check: () => (f.password.length >= 8 ? null : t('auth.errPwd')),
+          },
+          {
+            key: 'agree', icon: 'check', title: t('deck.join.agreeQ'), next: busy ? t('wa.creating') : t('wa.create'),
+            body: (
+              <label htmlFor="wconsent" className="flex cursor-pointer items-start gap-3 text-[14px] leading-normal text-ink-soft">
+                <input id="wconsent" type="checkbox" className="check mt-0.5" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+                <span>{t('auth.consentA')} <Link to="/privacy" target="_blank" rel="noreferrer" className="underline underline-offset-2">{t('auth.consentLink')}</Link> {t('auth.consentB')}</span>
+              </label>
+            ),
+            check: () => (consent ? null : t('wa.errAgree')),
+          },
+        ] satisfies DeckStep[]} />
+      </div>
       <Link to="/login" className="text-[14px] font-semibold no-underline">{t('wa.have')} {t('wa.signIn')}</Link>
     </AuthFrame>
   )

@@ -10,7 +10,7 @@ import {
 import { dietForDay, getDietPlan, getWorkoutPlan, groupMeals, idealWeight, memberPlans, totals, clock, type Recipe } from '../../db/training'
 import { fmtDay, plusDays, studioToday } from '../../lib/dates'
 import { isoWeekday } from '../../lib/format'
-import { Checkbox, Field, Notice, RadioGroup, Select, TextArea, TextInput } from '../../components/controls'
+import { Checkbox, Field, Notice, TextArea, TextInput } from '../../components/controls'
 import { useToast } from '../../components/toast'
 import { Icon, Loading, Pic, Sheet } from '../../components/ui'
 import { BarList, ColumnChart } from '../staff/analysis/kit'
@@ -19,6 +19,8 @@ import { useMeasurements, WeightChart } from '../staff/training/progress'
 import { FoodForm, MemberPage, useAppFlag, useCalorieTarget } from './Health'
 import { bestsText, myBests } from '../../db/sets'
 import { ShareButton } from '../../components/ShareCard'
+import { DeckChoices, DeckNumber, StepDeck, type DeckStep } from '../../components/StepDeck'
+import { haptic } from '../../lib/haptics'
 
 // Member app: fitness tools, recipes, free workout and diet plans, and my analysis (workout, diet, body).
 
@@ -53,22 +55,64 @@ function ToolsBody({ facts }: { facts?: Awaited<ReturnType<typeof bodyFacts>> })
   const fat = h >= 100 && f.gender && num(f.waist) > 0 && num(f.neck) > 0 ? navyBodyFat(male, h, num(f.waist) * 2.54, num(f.neck) * 2.54, num(f.hips) > 0 ? num(f.hips) * 2.54 : undefined) : null
   const range = h >= 100 && h <= 250 ? idealWeight(h) : null
   const prefilled = !!(facts?.height || facts?.weight || facts?.dob)
+  const okAge = age >= 10 && age <= 100
+  // Numbers already known (their details and latest measurements): the results first. Otherwise one card at a time.
+  const [asking, setAsking] = useState(() => !(f.gender && okAge && okHW))
+  const [deckKey, setDeckKey] = useState(0)
+  const steps: DeckStep[] = [
+    {
+      key: 'gender', icon: 'person', title: t('tools.d.genderQ'),
+      body: <DeckChoices name="tl-gender" columns={1} keep auto value={f.gender} onChange={set('gender')} options={[{ value: 'male', label: t('tools.male') }, { value: 'female', label: t('tools.female') }]} />,
+      check: () => (f.gender ? null : t('tools.d.needGender')),
+    },
+    {
+      key: 'age', icon: 'calendar', title: t('tools.d.ageQ'),
+      body: <DeckNumber id="tl-age" label={t('tools.age')} unit={t('tools.d.years')} value={f.age} onChange={set('age')} start={28} min={10} max={100} />,
+      check: () => (okAge ? null : t('tools.d.needAge')),
+    },
+    {
+      key: 'height', icon: 'ruler', title: t('tools.d.heightQ'),
+      body: <DeckNumber id="tl-height" label={t('tools.height')} unit="cm" value={f.height} onChange={set('height')} start={f.gender === 'female' ? 155 : 168} min={100} max={250} decimal />,
+      check: () => (h >= 100 && h <= 250 ? null : t('tools.d.needHeight')),
+    },
+    {
+      key: 'weight', icon: 'scale', title: t('tools.d.weightQ'),
+      body: <DeckNumber id="tl-weight" label={t('tools.weight')} unit="kg" value={f.weight} onChange={set('weight')} start={f.gender === 'female' ? 58 : 70} step={0.5} min={25} max={300} decimal />,
+      check: () => (w >= 25 && w <= 300 ? null : t('tools.d.needWeight')),
+    },
+    {
+      key: 'activity', icon: 'flame', title: t('tools.d.activityQ'),
+      body: <DeckChoices name="tl-act" columns={1} keep auto value={f.activity} onChange={set('activity')} options={ACTIVITY.map(([v, k]) => ({ value: String(v), label: t(`tools.act.${k}`) }))} />,
+      check: () => null,
+    },
+    {
+      key: 'measure', icon: 'ruler', title: t('tools.d.measureQ'), hint: t('tools.d.measureH'), optional: true, next: t('tools.d.see'),
+      body: (
+        <>
+          <DeckNumber id="tl-waist" label={t('tools.waist')} unit="in" value={f.waist} onChange={set('waist')} start={32} step={0.5} min={15} max={80} decimal />
+          <DeckNumber id="tl-neck" label={t('tools.neck')} unit="in" value={f.neck} onChange={set('neck')} start={14} step={0.5} min={8} max={30} decimal />
+          {f.gender !== 'male' && <DeckNumber id="tl-hips" label={t('tools.hips')} unit="in" value={f.hips} onChange={set('hips')} start={38} step={0.5} min={20} max={80} decimal />}
+        </>
+      ),
+      check: () => null,
+    },
+  ]
+  if (asking) {
+    return (
+      <MemberPage title={t('tools.title')}>
+        <p className="m-0 text-[14px] text-muted">{t('tools.intro')}{prefilled ? ` ${t('tools.fromProfile')}` : ''}</p>
+        <StepDeck key={deckKey} name="tools" steps={steps} onFinish={() => { haptic('success'); setAsking(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }} />
+      </MemberPage>
+    )
+  }
   return (
     <MemberPage title={t('tools.title')}>
-      <p className="m-0 text-[14px] text-muted">{t('tools.intro')}{prefilled ? ` ${t('tools.fromProfile')}` : ''}</p>
-      <section className="card flex flex-col gap-4 p-4" aria-label={t('tools.yourNumbers')}>
-        <RadioGroup name="tl-gender" legend={t('tools.gender')} value={f.gender} onChange={set('gender')} options={[{ value: 'male', label: t('tools.male') }, { value: 'female', label: t('tools.female') }]} />
-        <div className="grid grid-cols-3 gap-3">
-          <Field label={t('tools.age')} id="tl-age"><TextInput id="tl-age" inputMode="numeric" value={f.age} onChange={set('age')} /></Field>
-          <Field label={t('tools.height')} id="tl-height"><TextInput id="tl-height" inputMode="decimal" value={f.height} onChange={set('height')} /></Field>
-          <Field label={t('tools.weight')} id="tl-weight"><TextInput id="tl-weight" inputMode="decimal" value={f.weight} onChange={set('weight')} /></Field>
-        </div>
-        <Field label={t('tools.activity')} id="tl-act"><Select id="tl-act" value={f.activity} onChange={set('activity')} options={ACTIVITY.map(([v, k]) => ({ value: String(v), label: t(`tools.act.${k}`) }))} /></Field>
-        <div className="grid grid-cols-3 gap-3">
-          <Field label={t('tools.waist')} id="tl-waist"><TextInput id="tl-waist" inputMode="decimal" value={f.waist} onChange={set('waist')} /></Field>
-          <Field label={t('tools.neck')} id="tl-neck"><TextInput id="tl-neck" inputMode="decimal" value={f.neck} onChange={set('neck')} /></Field>
-          {f.gender !== 'male' && <Field label={t('tools.hips')} id="tl-hips"><TextInput id="tl-hips" inputMode="decimal" value={f.hips} onChange={set('hips')} /></Field>}
-        </div>
+      <p className="m-0 text-[14px] text-muted">{t('tools.intro')}</p>
+      <section className="card flex flex-wrap items-center justify-between gap-3 p-4" aria-label={t('tools.yourNumbers')} data-tools-numbers>
+        <span className="text-[14px] font-semibold">
+          {[f.gender ? t(`tools.${f.gender}`) : null, okAge ? `${age} ${t('tools.d.years')}` : null, h ? `${f.height} cm` : null, w ? `${f.weight} kg` : null].filter(Boolean).join(' · ')}
+        </span>
+        <button type="button" className="btn btn-sm" onClick={() => { haptic('tap'); setDeckKey((k) => k + 1); setAsking(true) }} data-tools-change><Icon name="edit" size={15} />{t('tools.d.change')}</button>
       </section>
       {!okHW && <Notice>{t('tools.need')}</Notice>}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" aria-live="polite">

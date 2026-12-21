@@ -161,10 +161,19 @@ with sync_playwright() as p:
 
     # Train now: lower body, 10 minutes, no equipment.
     page.goto(BASE + "/app/train")
-    page.get_by_role("button", name=re.compile("^Lower body")).click()
-    page.get_by_role("button", name="10 min").click()
-    page.get_by_role("button", name=re.compile("^No equipment")).click()
-    page.locator("[data-make-session]").click()
+    tr = page.locator("[data-deck=train]")
+    expect(tr).to_have_attribute("data-deck-at", "style")
+    tr.locator("[data-deck-next]").click()
+    expect(tr).to_have_attribute("data-deck-at", "focus")
+    tr.get_by_role("radio", name=re.compile("^Lower body")).click()            # a choice moves on by itself
+    expect(tr).to_have_attribute("data-deck-at", "time")
+    tr.get_by_role("radio", name="10 min").click()
+    expect(tr).to_have_attribute("data-deck-at", "level")
+    tr.locator("[data-deck-next]").click()
+    expect(tr).to_have_attribute("data-deck-at", "kit")
+    tr.get_by_role("button", name=re.compile("^No equipment")).click()
+    shot(page, "train-cards")
+    tr.get_by_role("button", name="Make my workout").click()
     items = page.locator("[data-session-item]")
     expect(items.first).to_be_visible()
     ids = items.evaluate_all("els => els.map(e => e.dataset.sessionItem)")

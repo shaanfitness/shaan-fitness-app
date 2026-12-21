@@ -606,10 +606,35 @@ function LeadForm({ site, page }: { site: SiteInfo | null; page: PageId }) {
   /** Which field the error belongs to; the message then sits under that field, which gets the focus. */
   const [bad, setBad] = useState<'name' | 'phone' | null>(null)
   const [sentName, setSentName] = useState('')
+  // One question a step: name, mobile, what for, when, anything else. A choice moves on by itself.
+  const STEPS = ['name', 'phone', 'interest', 'time', 'message'] as const
+  const [at, setAt] = useState(0)
+  const [dir, setDir] = useState<'fwd' | 'back'>('fwd')
+  const moved = useRef(false)
+  const timer = useRef<number | undefined>(undefined)
+  const stepBox = useRef<HTMLDivElement>(null)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  useEffect(() => {
+    if (!moved.current) return
+    stepBox.current?.querySelector<HTMLElement>('input:not([tabindex="-1"]), textarea')?.focus({ preventScroll: true })
+  }, [at])
+  const go = (to: number) => { window.clearTimeout(timer.current); moved.current = true; setDir(to > at ? 'fwd' : 'back'); setError(null); setBad(null); setAt(to) }
   const flag = (field: 'name' | 'phone', msg: string) => {
+    const k = STEPS.indexOf(field)
+    if (k !== at) { moved.current = true; setDir('back'); setAt(k) }
     setBad(field); setError(msg)
     requestAnimationFrame(() => document.getElementById(field === 'name' ? 'sf-l-name' : 'sf-l-phone')?.focus())
   }
+  const nameOk = () => f.name.trim().length >= 2
+  const phoneOk = () => /^[6-9]\d{9}$/.test(f.phone.replace(/\D/g, '').slice(-10)) && f.phone.replace(/\D/g, '').length >= 10
+  const onNext = () => {
+    const step = STEPS[at]
+    if (step === 'name' && !nameOk()) return flag('name', c.lead.errName)
+    if (step === 'phone' && !phoneOk()) return flag('phone', c.lead.errPhone)
+    if (at < STEPS.length - 1) return go(at + 1)
+    void submit()
+  }
+  const pickThenNext = () => { window.clearTimeout(timer.current); timer.current = window.setTimeout(() => go(Math.min(at + 1, STEPS.length - 1)), 380) }
   const wa = whatsappLink(site?.website.whatsapp || site?.studio.mobile, c.lead.waText)
   // A plan chosen higher up the page ("Choose 1:1 Elite") fills the interest.
   useEffect(() => {
@@ -654,41 +679,74 @@ function LeadForm({ site, page }: { site: SiteInfo | null; page: PageId }) {
       </div>
     )
   }
+  const step = STEPS[at]
+  const last = at === STEPS.length - 1
+  const q = { name: c.lead.d.nameQ, phone: c.lead.d.phoneQ, interest: c.lead.d.interestQ, time: c.lead.d.timeQ, message: c.lead.d.messageQ }[step]
   return (
-    <form className="sf-form" noValidate aria-labelledby="sf-lead-h" onSubmit={(e) => { e.preventDefault(); void submit() }}>
-      <h3 id="sf-lead-h" className="sf-h3" style={{ color: 'var(--sf-ink)' }}>{c.lead.title}</h3>
-      <div className="sf-field">
-        <label htmlFor="sf-l-name">{c.lead.name}</label>
-        <input id="sf-l-name" type="text" autoComplete="name" value={f.name} onChange={(e) => { setF({ ...f, name: e.target.value }); if (bad === 'name') setBad(null) }} maxLength={80}
-          aria-invalid={bad === 'name' || undefined} aria-describedby={bad === 'name' ? 'sf-l-err' : undefined} />
-        {bad === 'name' && <p id="sf-l-err" className="sf-field-err" role="alert">{error}</p>}
+    <form className="sf-form sf-lq" noValidate aria-labelledby="sf-lead-h" data-lead-step={step} onSubmit={(e) => { e.preventDefault(); if (state !== 'sending') onNext() }}>
+      <div className="sf-lq-top">
+        <h3 id="sf-lead-h" className="sf-h3" style={{ color: 'var(--sf-ink)' }}>{c.lead.title}</h3>
+        <ol className="sf-lq-bar" aria-label={fill(c.lead.d.progress, { n: at + 1, total: STEPS.length })}>
+          {STEPS.map((k, n) => <li key={k} data-state={n < at ? 'done' : n === at ? 'now' : 'todo'} />)}
+        </ol>
       </div>
-      <div className="sf-field">
-        <label htmlFor="sf-l-phone">{c.lead.phone}</label>
-        <input id="sf-l-phone" type="tel" inputMode="tel" autoComplete="tel" value={f.phone} onChange={(e) => { setF({ ...f, phone: e.target.value }); if (bad === 'phone') setBad(null) }} maxLength={16} placeholder="98480 12345"
-          aria-invalid={bad === 'phone' || undefined} aria-describedby={bad === 'phone' ? 'sf-l-err' : undefined} />
-        {bad === 'phone' && <p id="sf-l-err" className="sf-field-err" role="alert">{error}</p>}
+      <div key={step} ref={stepBox} className="sf-lq-card" data-dir={dir}>
+        <p className="sf-lq-n" aria-hidden="true">{at + 1}<span>/{STEPS.length}</span></p>
+        {step === 'name' && (
+          <div className="sf-field">
+            <label htmlFor="sf-l-name" className="sf-lq-q">{q}</label>
+            <input id="sf-l-name" type="text" autoComplete="name" value={f.name} onChange={(e) => { setF({ ...f, name: e.target.value }); if (bad === 'name') setBad(null) }} maxLength={80}
+              aria-invalid={bad === 'name' || undefined} aria-describedby={bad === 'name' ? 'sf-l-err' : undefined} />
+            {bad === 'name' && <p id="sf-l-err" className="sf-field-err" role="alert">{error}</p>}
+          </div>
+        )}
+        {step === 'phone' && (
+          <div className="sf-field">
+            <label htmlFor="sf-l-phone" className="sf-lq-q">{q}</label>
+            <p className="sf-small" style={{ margin: 0 }}>{c.lead.d.phoneH}</p>
+            <input id="sf-l-phone" type="tel" inputMode="tel" autoComplete="tel" value={f.phone} onChange={(e) => { setF({ ...f, phone: e.target.value }); if (bad === 'phone') setBad(null) }} maxLength={16} placeholder="98480 12345"
+              aria-invalid={bad === 'phone' || undefined} aria-describedby={bad === 'phone' ? 'sf-l-err' : undefined} />
+            {bad === 'phone' && <p id="sf-l-err" className="sf-field-err" role="alert">{error}</p>}
+          </div>
+        )}
+        {step === 'interest' && (
+          <fieldset>
+            <legend className="sf-lq-q">{q}</legend>
+            <div className="sf-chips">
+              {(Object.keys(c.lead.interests) as Interest[]).map((k) => (
+                <label key={k}><input type="radio" name="sf-interest" value={k} checked={f.interest === k} onChange={() => { setF({ ...f, interest: k }); pickThenNext() }} />{c.lead.interests[k]}</label>
+              ))}
+            </div>
+          </fieldset>
+        )}
+        {step === 'time' && (
+          <fieldset>
+            <legend className="sf-lq-q">{q}</legend>
+            <div className="sf-chips">
+              {(Object.keys(c.lead.times) as (keyof typeof c.lead.times)[]).map((k) => (
+                <label key={k}><input type="radio" name="sf-time" value={k} checked={f.time === k} onChange={() => { setF({ ...f, time: k }); pickThenNext() }} />{c.lead.times[k]}</label>
+              ))}
+            </div>
+          </fieldset>
+        )}
+        {step === 'message' && (
+          <div className="sf-field">
+            <label htmlFor="sf-l-msg" className="sf-lq-q">{q}</label>
+            <p className="sf-small" style={{ margin: 0 }}>{c.lead.d.messageH}</p>
+            <textarea id="sf-l-msg" value={f.message} onChange={(e) => setF({ ...f, message: e.target.value })} maxLength={500} />
+          </div>
+        )}
       </div>
-      <fieldset>
-        <legend>{c.lead.interest}</legend>
-        <div className="sf-chips">
-          {(Object.keys(c.lead.interests) as Interest[]).map((k) => (
-            <label key={k}><input type="radio" name="sf-interest" value={k} checked={f.interest === k} onChange={() => setF({ ...f, interest: k })} />{c.lead.interests[k]}</label>
-          ))}
-        </div>
-      </fieldset>
-      <fieldset>
-        <legend>{c.lead.time}</legend>
-        <div className="sf-chips">
-          {(Object.keys(c.lead.times) as (keyof typeof c.lead.times)[]).map((k) => (
-            <label key={k}><input type="radio" name="sf-time" value={k} checked={f.time === k} onChange={() => setF({ ...f, time: k })} />{c.lead.times[k]}</label>
-          ))}
-        </div>
-      </fieldset>
-      <div className="sf-field"><label htmlFor="sf-l-msg">{c.lead.message}</label><textarea id="sf-l-msg" value={f.message} onChange={(e) => setF({ ...f, message: e.target.value })} maxLength={500} /></div>
       <div className="sf-hp" aria-hidden="true"><label htmlFor="sf-l-web">Website</label><input id="sf-l-web" type="text" tabIndex={-1} autoComplete="off" value={f.website} onChange={(e) => setF({ ...f, website: e.target.value })} /></div>
       {error && !bad && <p className="sf-form-err" role="alert">{error}</p>}
-      <button type="submit" className="sf-btn sf-btn-red" disabled={state === 'sending'}>{state === 'sending' ? c.lead.sending : c.lead.send}</button>
+      <div className="sf-lq-nav">
+        <button type="button" className="sf-lq-back" onClick={() => go(at - 1)} disabled={at === 0 || state === 'sending'} aria-label={c.lead.d.back}>
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </button>
+        <button type="submit" className="sf-btn sf-btn-red sf-lq-next" disabled={state === 'sending'} data-lead-next>
+          {last ? (state === 'sending' ? c.lead.sending : c.lead.send) : c.lead.d.next}
+        </button>
+      </div>
       <p className="sf-small">{c.lead.privacy}{wa && <> {c.lead.orWhatsapp} <a href={wa} target="_blank" rel="noreferrer" className="sf-link" style={{ color: 'var(--sf-ink)' }}>{c.lead.whatsappIt}</a></>}</p>
     </form>
   )

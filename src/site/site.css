@@ -586,6 +586,32 @@
 .sf-form-ok p { font-size: 20px; font-weight: 700; }
 .sf-hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 .sf-form .sf-small { color: #4A5072; font-size: 14px; max-width: none; }
+/* The form one question at a time: a bar of steps, the question big, Back and Next; each step slides in from its side. */
+.sf-lq-top { display: grid; gap: 14px; }
+.sf-lq-bar { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.sf-lq-bar li { height: 6px; border-radius: 99px; background: #D5D9E8; overflow: hidden; position: relative; }
+.sf-lq-bar li::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--sf-crimson); transform: scaleX(0); transform-origin: left; transition: transform .45s var(--sf-ease); }
+.sf-lq-bar li[data-state='done']::after { transform: scaleX(1); }
+.sf-lq-bar li[data-state='now']::after { transform: scaleX(.5); }
+.sf-lq-card { position: relative; display: grid; gap: 12px; min-height: 172px; align-content: start; padding: 22px 20px 20px; border-radius: 22px; background: #fff;
+  box-shadow: 0 1px 0 rgba(255,255,255,.9) inset, 0 22px 44px -26px rgba(5, 7, 22, .45), 0 0 0 1px rgba(5, 7, 22, .06); animation: sf-lq-in .42s var(--sf-ease-out); }
+.sf-lq-card[data-dir='back'] { animation-name: sf-lq-in-back; }
+.sf-lq-card::before { content: ''; position: absolute; inset: 0 0 auto; height: 4px; border-radius: 22px 22px 0 0; background: linear-gradient(90deg, var(--sf-crimson), #FF8A5B); }
+.sf-lq-n { position: absolute; top: 18px; right: 18px; margin: 0; font-size: 20px; font-weight: 800; color: var(--sf-ink); font-variant-numeric: tabular-nums; }
+.sf-lq-n span { font-size: 13px; color: #8A90AE; }
+.sf-form .sf-lq-q { padding-right: 48px; font-size: clamp(22px, 2.4vw, 28px); font-weight: 800; line-height: 1.12; letter-spacing: -.01em; color: var(--sf-ink); }
+.sf-form legend.sf-lq-q { margin-bottom: 10px; }
+.sf-lq-card .sf-chips label { min-height: 48px; padding: 0 18px; font-size: 16px; }
+.sf-lq-nav { display: flex; align-items: center; gap: 10px; }
+.sf-lq-back { flex: none; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; border: 1.5px solid #C9CDE0; background: #fff; color: var(--sf-ink); cursor: pointer; transition: border-color .2s, transform .2s; }
+.sf-lq-back:hover:not(:disabled) { border-color: var(--sf-ink); transform: translateX(-2px); }
+.sf-lq-back:disabled { opacity: .35; cursor: default; }
+.sf-lq-back:focus-visible { outline: 2px solid var(--sf-crimson); outline-offset: 2px; }
+.sf-form .sf-lq-next { flex: 1; min-height: 54px; }
+/* Never sideways (nothing may scroll the page across): up a little and growing from the side it came from. */
+@keyframes sf-lq-in { from { transform: translateY(12px) scale(.96); transform-origin: 100% 50%; } }
+@keyframes sf-lq-in-back { from { transform: translateY(12px) scale(.96); transform-origin: 0% 50%; } }
+@media (prefers-reduced-motion: reduce) { .sf-lq-card { animation: none; } }
 
 /* FAQ */
 .sf-faq { border-top: 1px solid var(--sf-line); max-width: 980px; }

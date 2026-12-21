@@ -249,6 +249,11 @@ const en = {
     errName: 'Enter your name.', errPhone: 'Enter a 10-digit mobile number.', privacy: 'We use your number only to call you about your assessment.',
     busy: 'We’re getting a lot of requests right now. Please call or WhatsApp us.', failed: 'That didn’t send. Please try again, or call or WhatsApp us.',
     orWhatsapp: 'Prefer WhatsApp?', whatsappIt: 'Message us', waText: 'Hi Shaan Fitness, I’d like to book an assessment.',
+    d: {
+      nameQ: 'What should we call you?', phoneQ: 'Your mobile number', phoneH: 'We call within working hours to fix a time with a coach.',
+      interestQ: 'What are you here for?', timeQ: 'When do you like to train?', messageQ: 'Anything we should know?', messageH: 'An injury, a goal, a time that suits you. You can skip this.',
+      next: 'Next', back: 'Back', skip: 'Skip', progress: 'Step {{n}} of {{total}}',
+    },
   },
   cta: { title: 'Train with Shaan.', text: 'Limited places, a coach on every set and a plan written for one person: you. It starts with an assessment.' },
   faq: { title: 'Questions people ask' },
@@ -562,6 +567,11 @@ const te: Copy = {
     errName: 'మీ పేరు రాయండి.', errPhone: '10 అంకెల మొబైల్ నంబర్ రాయండి.', privacy: 'మీ నంబర్‌ను మీ అసెస్‌మెంట్ గురించి కాల్ చేయడానికి మాత్రమే వాడతాం.',
     busy: 'ఇప్పుడు చాలా రిక్వెస్ట్‌లు వస్తున్నాయి. దయచేసి కాల్ లేదా WhatsApp చేయండి.', failed: 'పంపడం కుదరలేదు. మళ్ళీ ప్రయత్నించండి, లేదా కాల్ లేదా WhatsApp చేయండి.',
     orWhatsapp: 'WhatsApp కావాలా?', whatsappIt: 'మెసేజ్ చేయండి', waText: 'హాయ్ షాన్ ఫిట్‌నెస్, నేను అసెస్‌మెంట్ బుక్ చేయాలనుకుంటున్నాను.',
+    d: {
+      nameQ: 'మిమ్మల్ని ఏమని పిలవాలి?', phoneQ: 'మీ మొబైల్ నంబర్', phoneH: 'కోచ్‌తో సమయం నిర్ణయించడానికి పని వేళల్లో కాల్ చేస్తాం.',
+      interestQ: 'మీరు దేని కోసం వచ్చారు?', timeQ: 'మీకు ఎప్పుడు ట్రైన్ అవ్వడం ఇష్టం?', messageQ: 'మేము తెలుసుకోవలసింది ఏదైనా?', messageH: 'గాయం, లక్ష్యం, మీకు అనువైన సమయం. దీన్ని దాటవేయవచ్చు.',
+      next: 'తర్వాత', back: 'వెనక్కి', skip: 'దాటవేయండి', progress: '{{total}}లో {{n}}వ దశ',
+    },
   },
   cta: { title: 'షాన్‌తో ట్రైన్ అవ్వండి.', text: 'పరిమిత స్థానాలు, ప్రతి సెట్‌పై కోచ్, ఒక్కరి కోసం రాసిన ప్లాన్: మీ కోసం. మొదలు అసెస్‌మెంట్‌తో.' },
   faq: { title: 'తరచుగా అడిగే ప్రశ్నలు' },
