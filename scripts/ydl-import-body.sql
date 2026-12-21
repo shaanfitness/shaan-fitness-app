@@ -67,6 +67,14 @@ begin
     update ydl_rows set r = jsonb_set(r, '{invoice_no}', to_jsonb((x.r->>'invoice_no') || ' (YDL)'))
     where kind in ('subscriptions', 'receipts') and r->>'invoice_no' = x.r->>'invoice_no';
   end loop;
+  -- The same for payments: a YDL receipt number the app has already given to another bill's payment comes in as
+  -- "<number> (YDL)", so YDL's payment isn't taken for that one.
+  for x in select n, r from ydl_rows where kind = 'receipts' and coalesce(r->>'receipt_no', '') <> '' loop
+    continue when not exists (select 1 from public.payments p left join public.subscriptions s on s.id = p.subscription_id
+                              where p.studio_id = v_studio and p.receipt_no = x.r->>'receipt_no'
+                                and coalesce(s.invoice_no, '') <> coalesce(x.r->>'invoice_no', ''));
+    update ydl_rows set r = jsonb_set(r, '{receipt_no}', to_jsonb((x.r->>'receipt_no') || ' (YDL)')) where kind = 'receipts' and n = x.n;
+  end loop;
 
   for x in select * from ydl_rows
            order by array_position(array['members', 'subscriptions', 'receipts', 'follow_ups', 'freezes', 'extensions', 'attendance'], kind), n loop

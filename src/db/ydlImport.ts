@@ -38,6 +38,18 @@ const memberFields: Field[] = [
   { key: 'city', label: 'City', aliases: ['city'] }, { key: 'pincode', label: 'Pincode', aliases: ['pincode', 'pin code', 'zip'] },
   { key: 'emergency_phone', label: 'Emergency number', type: 'phone', aliases: ['emergency contact number', 'emergency number', 'emergency contact'] },
   { key: 'notes', label: 'Notes', aliases: ['remarks', 'notes', 'note', 'comment'] },
+  // Part 72: the rest of YDL's client profile.
+  { key: 'street2', label: 'Address line 2', aliases: ['address line 2', 'street 2', 'street2', 'area'] },
+  { key: 'state', label: 'State', aliases: ['state'] }, { key: 'country', label: 'Country', aliases: ['country'] },
+  { key: 'emergency_name', label: 'Emergency contact', aliases: ['emergency contact name', 'emergency first name', 'emergency name'] },
+  { key: 'emergency_last_name', label: 'Emergency last name', aliases: ['emergency last name'] },
+  { key: 'emergency_email', label: 'Emergency email', aliases: ['emergency email', 'emergency contact email'] },
+  { key: 'emergency_relationship', label: 'Relationship', aliases: ['relationship', 'emergency relationship', 'relation'] },
+  { key: 'employment_status', label: 'Employment status', aliases: ['employment status', 'employment'] },
+  { key: 'referral', label: 'Referred by', aliases: ['outside referral', 'third party referral', 'referred by', 'referral'] },
+  { key: 'ref_no', label: 'Reference no.', aliases: ['reference no', 'reference number', 'ref no', 'ref no.'] },
+  { key: 'primary_tag', label: 'Primary tag', aliases: ['primary tag'] }, { key: 'secondary_tag', label: 'Secondary tag', aliases: ['secondary tag'] },
+  { key: 'source_enquiry', label: 'Source of enquiry', aliases: ['source of enquiry', 'enquiry source'] },
   // Client DataBase lists members and enquiries together.
   { key: 'type', label: 'Type', aliases: ['type', 'client type'] },
 ]

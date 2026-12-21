@@ -94,6 +94,14 @@ def main():
     def q(sql: str) -> str:
         return subprocess.run(psql + ["-c", sql], env=env, check=True, capture_output=True, text=True).stdout.strip()
 
+    # The app has already given receipt number SFG-R/09004/25-26 to another client's payment (its own numbering).
+    q("with m as (insert into public.members (studio_id, kind, first_name, phone, member_code) "
+      "select id, 'member', 'Other Client', '9000000199', 'SF-9300199' from public.studios order by created_at limit 1 returning id, studio_id), "
+      "pl as (select p.id from public.plans p, m where p.studio_id = m.studio_id order by p.created_at limit 1), "
+      "sub as (insert into public.subscriptions (studio_id, member_id, plan_id, kind, invoice_no, invoice_date, start_date, base_end_date, base_price, selling_price) "
+      "select m.studio_id, m.id, pl.id, 'gym', 'SFG/09199/25-26', '2026-01-01', '2026-01-01', '2026-01-31', 500, 500 from m, pl returning id, member_id, studio_id) "
+      "insert into public.payments (studio_id, member_id, subscription_id, kind, purpose, receipt_no, receipt_date, amount, mode, status) "
+      "select studio_id, member_id, id, 'payment', 'subscription', 'SFG-R/09004/25-26', '2026-01-01', 500, 'CASH', 'paid' from sub")
     with tempfile.TemporaryDirectory() as t:
         d = Path(t) / "exports"
         d.mkdir()
@@ -139,6 +147,11 @@ def main():
         check("balance from part payments", q(f"select s.total_amount - coalesce(sum(p.amount), 0) from public.subscriptions s left join public.payments p on p.subscription_id = s.id and p.status = 'paid' where s.invoice_no = 'SFG/09002/25-26' group by s.id"),
               "1000.00"),
         check("cancelled bill stays cancelled", q("select (cancelled_at is not null)::text from public.subscriptions where invoice_no = 'SFG/09004/25-26'"), "true"),
+        check("a YDL receipt number the app already used comes in with (YDL)",
+              q("select p.receipt_no || ' ' || p.amount from public.payments p join public.subscriptions s on s.id = p.subscription_id where s.invoice_no = 'SFG/09003/25-26'"),
+              "SFG-R/09004/25-26 (YDL) 999.00"),
+        check("the app's own payment with that number is untouched",
+              q("select p.amount::text from public.payments p join public.subscriptions s on s.id = p.subscription_id where s.invoice_no = 'SFG/09199/25-26'"), "500.00"),
         check("receipts say Imported from YDL", q("select string_agg(distinct reference, ',') from public.payments where receipt_no like 'SFG-R/0900%'"), "Imported from YDL"),
         check("check-in times kept", q(f"select to_char(check_in at time zone 'Asia/Kolkata', 'YYYY-MM-DD HH24:MI') || ' ' || coalesce(to_char(check_out at time zone 'Asia/Kolkata', 'HH24:MI'), '-') from public.attendance a join public.members m on m.id = a.member_id where m.member_code = 'SF-9100101' order by check_in limit 1"),
               "2026-01-06 06:05 07:20"),
