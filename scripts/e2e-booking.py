@@ -150,7 +150,7 @@ with sync_playwright() as p:
     assert "₹" not in dialog.inner_text(), "no prices before the consultation"
     shot(page, "popup-first-question", full=False)
     page.fill("#sf-q-name", "Ravi Kumar")
-    page.get_by_role("button", name="Next").click()
+    dialog.get_by_role("button", name="Next").click()
     expect(dialog.get_by_role("heading", name="Ravi, what do you want from the next 12 weeks?")).to_be_visible()
     tap(page, "Lose fat")
     expect(dialog.get_by_role("heading", name="Where are you starting from?")).to_be_visible()
@@ -817,8 +817,28 @@ with sync_playwright() as p:
     door = page.locator("[aria-labelledby='door-h']")
     expect(door.locator("[data-door-url]")).to_contain_text("/door/e2edoorcode0123456789")
     expect(door.locator("[data-door-recent]")).to_contain_text("Suresh Babu")
+    # The card says where the device is, and follows the opening: waiting, collected, the device's OK.
+    psql("update biometric_devices set last_seen_at = now() where serial = 'E2EDOOR1'")
+    expect(door.locator("[data-door-device]")).to_have_attribute("data-door-device", "online", timeout=15000)
     door.get_by_role("button", name="Open the door now").click()
     expect(door.locator("[data-door-recent]")).to_contain_text("Test from the dashboard", timeout=15000)
+    expect(door.locator("[data-door-status]")).to_have_attribute("data-door-status", "wait")
+    poll = psql("select public.device_poll('E2EDOOR1', '{}')")
+    cmd = re.search(r"C:(\d+):", poll).group(1)
+    expect(door.locator("[data-door-status]")).to_have_attribute("data-door-status", "sent", timeout=10000)
+    psql(f"select public.device_report('E2EDOOR1', 'ID={cmd}&Return=0&CMD=CONTROL')")
+    expect(door.locator("[data-door-status]")).to_have_attribute("data-door-status", "ok", timeout=10000)
+    expect(door.locator("[data-door-status]")).to_contain_text("The device said OK")
+    # A device that stopped checking in: the card says so, and an opening it never collected says why.
+    psql("update biometric_devices set last_seen_at = now() - interval '2 hours' where serial = 'E2EDOOR1'")
+    psql("update device_operations set created_at = created_at - interval '20 seconds' where operation = 'open_door'")   # one opening per person every 15 s
+    door.get_by_role("button", name="Open the door now").click()
+    expect(door.locator("[data-door-device]")).to_have_attribute("data-door-device", "offline", timeout=10000)
+    expect(door.locator("[data-door-status]")).to_contain_text("probably off or without internet", timeout=10000)
+    # What the device's next check-in does to an opening older than a minute.
+    psql("update device_operations set status = 'failed', done_at = now(), result = 'Not sent: the device didn''t ask within a minute' where operation = 'open_door' and status = 'queued'")
+    expect(door.locator("[data-door-status]")).to_have_attribute("data-door-status", "missed", timeout=10000)
+    expect(door.locator("[data-door-status]")).to_contain_text("never got the command")
     door.scroll_into_view_if_needed()
     shot(page, "dashboard-door-qr", full=False)
     # The desk sets a client's app password.

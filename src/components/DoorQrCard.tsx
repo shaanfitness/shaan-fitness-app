@@ -71,7 +71,14 @@ function BlurField({ id, label, hint, value, min, max, text, onSave }: {
 export function DoorQrCard({ studioId, owner, gym }: { studioId: string; owner: boolean; gym: string }) {
   const qc = useQueryClient()
   const toast = useToast()
-  const q = useQuery({ queryKey: ['door-admin', studioId], queryFn: () => doorAdmin(studioId), refetchInterval: 10_000 })
+  // After "Open the door now" the card follows that opening closely for a minute and a half: collected, OK, or why not.
+  // The tap: when (this phone's clock, only to stop following), the newest test opening before it (the server's clock),
+  // and when the server answered.
+  const [tap, setTap] = useState<{ at: number; before: string; answered?: number } | null>(null)
+  const [, tick] = useState(0)
+  const following = tap != null && Date.now() - tap.at < 90_000
+  const q = useQuery({ queryKey: ['door-admin', studioId], queryFn: () => doorAdmin(studioId), refetchInterval: following ? 1_500 : 10_000 })
+  useEffect(() => { const t = window.setInterval(() => tick((n) => n + 1), 5_000); return () => window.clearInterval(t) }, [])
   const [png, setPng] = useState<string | null>(null)
   const [exitPng, setExitPng] = useState<string | null>(null)
   const d = q.data
@@ -90,7 +97,11 @@ export function DoorQrCard({ studioId, owner, gym }: { studioId: string; owner: 
   })
   const test = useMutation({
     mutationFn: () => doorTest(studioId),
-    onSuccess: () => { toast('Asked the device to open the door'); void qc.invalidateQueries({ queryKey: ['door-admin', studioId] }) },
+    onMutate: () => setTap({ at: Date.now(), before: q.data?.recent.find((r) => r.kind === 'test')?.at ?? '' }),
+    onSuccess: () => {
+      setTap((x) => (x ? { ...x, answered: Date.now() } : x))
+      toast('Asked the device to open the door'); void qc.invalidateQueries({ queryKey: ['door-admin', studioId] })
+    },
     onError: (e: Error) => toast(e.message),
   })
   // The gym's place: this device's location when it is exact enough (a phone at the gym), or pasted from Google Maps.
@@ -161,9 +172,10 @@ export function DoorQrCard({ studioId, owner, gym }: { studioId: string; owner: 
           </div>
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap gap-2">
-              <button type="button" className="btn btn-sm" onClick={() => test.mutate()} disabled={test.isPending}><Icon name="lock" size={14} />Open the door now</button>
+              <button type="button" className="btn btn-sm" onClick={() => test.mutate()} disabled={test.isPending} data-door-open><Icon name="lock" size={14} />Open the door now</button>
               {owner && <button type="button" className="btn btn-sm" onClick={() => { if (window.confirm('Make new entrance and exit QRs? Both printed posters stop working.')) save.mutate({ new_code: true }) }}>New QRs</button>}
             </div>
+            <DoorTestStatus d={d} tap={tap} fetchedAt={q.dataUpdatedAt} failed={test.isError} />
               <Notice>After turning the QR on, restart the eSSL device once (Biometric Device Operations › Restart), so it checks for the door every 3 seconds.</Notice>
           </div>
           {owner && (
@@ -249,5 +261,53 @@ export function DoorQrCard({ studioId, owner, gym }: { studioId: string; owner: 
         </>
       )}
     </section>
+  )
+}
+
+/** Where the door device is, and where the last "Open the door now" got to: waiting, collected, OK or why not. */
+function DoorTestStatus({ d, tap, fetchedAt, failed }: { d: DoorAdmin; tap: { at: number; before: string; answered?: number } | null; fetchedAt: number; failed: boolean }) {
+  const dev = d.devices.find((x) => x.id === d.device_id) ?? d.devices[0]
+  const seen = dev?.last_seen_at ? new Date(dev.last_seen_at).getTime() : null
+  const ago = seen != null ? Math.max(0, Math.round((Date.now() - seen) / 1000)) : null
+  // The device checks in every few seconds; 90 seconds leaves room for a phone clock that is a little off.
+  const online = ago != null && ago < 90
+  const agoText = ago == null ? '' : ago < 60 ? `${ago} seconds ago` : ago < 3600 ? `${Math.round(ago / 60)} minutes ago` : fmtDateTime(dev!.last_seen_at!)
+  // The opening from this tap: a test newer than the newest one before it. Tapped again within 15 seconds, the server
+  // keeps the opening it already has; once the list is fresh and nothing newer came, that one is it.
+  const newest = d.recent.find((r) => r.kind === 'test')
+  const mine = !tap ? undefined : newest && newest.at > tap.before ? newest
+    : tap.answered && fetchedAt > tap.answered ? newest : undefined
+  const cmd = (d.command ?? '').trim()
+  const cmdHint = /^AC_UNLOCK$/i.test(cmd) ? '' : ` This device opened only with the device command AC_UNLOCK (5 Dec); it's now ${cmd ? `"${cmd}"` : 'empty (the usual CONTROL DEVICE)'}. Set "Device command (advanced)" below to AC_UNLOCK.`
+  let state: 'none' | 'wait' | 'sent' | 'ok' | 'missed' | 'refused' = 'none'
+  let text = ''
+  if (tap && !failed) {
+    if (!mine || mine.status === 'queued') {
+      state = 'wait'
+      text = online ? 'Waiting for the device to collect it (it checks in every few seconds)…'
+        : `Waiting for the device… It hasn't checked in ${ago == null ? 'yet' : `since ${agoText}`}, so it's probably off or without internet.`
+    } else if (mine.status === 'sent') {
+      state = 'sent'; text = 'The device collected it. Waiting for its answer…'
+    } else if (mine.status === 'done') {
+      state = 'ok'
+      text = `The device said OK at ${fmtDateTime(mine.at)}. If the door stayed shut, the command reached the device but the lock didn't move: check the lock's power supply, and on the device Access Control › Door Lock Delay (not 0).${cmdHint}`
+    } else if (/didn.t ask/i.test(mine.result ?? '')) {
+      state = 'missed'
+      text = `The device didn't check in for a minute, so it never got the command. It's offline${ago != null ? ` (last seen ${agoText})` : ''}: check that it's switched on, its network cable or Wi-Fi and the Jio router, then restart it.`
+    } else {
+      state = 'refused'
+      text = `The device refused it${mine.return_code != null ? ` (code ${mine.return_code})` : ''}${mine.result ? `: ${mine.result}` : ''}.${cmdHint}`
+    }
+  }
+  return (
+    <div className="flex flex-col gap-1.5" data-door-status={state} aria-live="polite">
+      <p className={`m-0 flex items-center gap-2 text-[13px] ${online ? 'text-green' : 'text-red'}`} data-door-device={online ? 'online' : 'offline'}>
+        <span aria-hidden="true" className={`inline-block size-2 rounded-full ${online ? 'bg-green' : 'bg-red'}`} />
+        {!dev ? 'No eSSL device is connected to the app yet.'
+          : online ? `${dev.name} is online: it checked in ${agoText}.`
+          : `${dev.name} is offline: ${ago == null ? 'it has never checked in.' : `it last checked in ${agoText}.`} The dashboard and the QRs can't open the door until it's back.`}
+      </p>
+      {text && <p className={`m-0 rounded-xl border px-3 py-2 text-[13px] leading-snug ${state === 'ok' ? 'border-green/50 bg-green/10' : state === 'missed' || state === 'refused' ? 'border-red/50 bg-red/10' : 'border-line bg-surface-2'}`}>{text}</p>}
+    </div>
   )
 }
