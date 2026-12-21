@@ -41,6 +41,30 @@ def login(page, email, home):
     page.wait_for_url("**" + home)
 
 
+def deck_to(dk, key, n=40):
+    """Next, card by card, until the deck shows the card `key` (forms ask one card at a time)."""
+    for _ in range(n):
+        cur = dk.get_attribute("data-deck-at")
+        if cur == key:
+            return
+        dk.locator("[data-deck-next]").click()
+        expect(dk).not_to_have_attribute("data-deck-at", cur)
+    raise AssertionError(f"the deck never reached {key}")
+
+
+def make_week(b, kit=None):
+    """The workout maker's cards (goals, level, days, equipment), then Make my week; or Make my week again once made."""
+    dk = b.locator("[data-deck=workout]")
+    if dk.count() == 0:
+        b.locator("[data-make-plan]").click()
+        return
+    deck_to(dk, "kit")
+    if kit:
+        b.locator(f'[data-kit-preset="{kit}"]').click()
+    dk.locator("[data-deck-next]").click()
+    expect(b.locator("[data-own-item]").first).to_be_visible()
+
+
 ROHIT = sql("select id from members where email = 'member@example.com'")
 sql(f"update members set photo_url = coalesce(photo_url, studio_id || '/' || id || '/selfie-1.jpg'), date_of_birth = coalesce(date_of_birth, date '1992-06-01'), "
     f"gender = coalesce(gender, 'male'), street1 = coalesce(street1, '5 Temple Street'), city = coalesce(city, 'Kakinada'), pincode = coalesce(pincode, '533001'), "
@@ -64,61 +88,128 @@ with sync_playwright() as p:
     page.goto(BASE + "/app/plan")
     page.wait_for_url("**/app/health-check?next=%2Fapp%2Fplan")
     shot(page, "asked-first")
-    page.get_by_label("Height (cm)").fill("")
-    page.locator("[data-hc-next]").click()
-    expect(page.get_by_text("Enter your height in cm")).to_be_visible()
+    # One question a card, in five parts.
+    hc = page.locator("[data-deck=health-check]")
+    at = lambda key: expect(hc).to_have_attribute("data-deck-at", key)
+    nxt = lambda: hc.locator("[data-deck-next]").click()
+    expect(hc.locator("[data-deck-part]")).to_have_count(5)
+    at("dob")
     page.fill("#hc-dob", "1990-04-12")
-    page.get_by_label("Height (cm)").fill("172")
-    page.get_by_label("Weight (kg)").fill("84")
-    page.get_by_role("group", name="Gender").get_by_role("button", name="Male", exact=True).click()
-    page.locator("[data-hc-goal=lose]").click()
-    page.locator("[data-hc-goal=recomp]").click()
-    expect(page.locator("[data-hc-goal=recomp]")).to_have_attribute("aria-pressed", "true")
-    expect(page.locator("[data-hc-goal=lose]")).to_have_attribute("aria-pressed", "true")
-    page.locator("[data-hc-next]").click()
-    # 2. Medical: pregnancy isn't asked of men; every question needs an answer.
-    expect(page.locator("[data-hc-q=pregnant]")).to_have_count(0)
-    page.locator("[data-hc-next]").click()
-    expect(page.get_by_text("Answer every question.")).to_be_visible()
-    for q in ["heart", "chest_pain", "faint", "diabetes", "asthma", "surgery", "doctor_limit", "smoker"]:
-        page.locator(f"[data-hc-q={q}] [data-answer=no]").click()
-    for q in ["high_bp", "joint_pain", "medication"]:
-        page.locator(f"[data-hc-q={q}] [data-answer=yes]").click()
-    page.locator("[data-hc-meds]").get_by_role("button", name="Blood pressure tablet").click()
-    shot(page, "medical", full=True)
-    page.locator("[data-hc-next]").click()
+    expect(hc.locator(".deck-fun")).to_contain_text("years young")
+    nxt()
+    at("gender")
+    hc.get_by_role("radio", name="Male", exact=True).click()                     # a choice moves on by itself
+    at("height")
+    hc.get_by_role("textbox", name="Height (cm)").fill("")
+    nxt()
+    expect(hc.get_by_text("Enter your height in cm")).to_be_visible()
+    hc.get_by_role("textbox", name="Height (cm)").fill("172")
+    nxt()
+    at("weight")
+    hc.get_by_role("textbox", name="Weight (kg)").fill("84")
+    expect(hc.get_by_text("BMI 28.4")).to_be_visible()
+    nxt()
+    at("goals")
+    hc.locator("[data-deck-chip=hc-goal][data-value=lose]").click()
+    hc.locator("[data-deck-chip=hc-goal][data-value=recomp]").click()
+    expect(hc.locator("[data-deck-chip=hc-goal][data-value=recomp]")).to_have_attribute("aria-pressed", "true")
+    expect(hc.locator("[data-deck-chip=hc-goal][data-value=lose]")).to_contain_text("1")
+    nxt()
+    at("activity")
+    nxt()
+    # 2. Medical: one question a card; pregnancy isn't asked of men; each needs an answer.
+    at("q-heart")
+    nxt()
+    expect(hc.get_by_text("Choose one to go on.")).to_be_visible()
+    order = ["heart", "chest_pain", "faint", "high_bp", "diabetes", "asthma", "joint_pain", "surgery", "doctor_limit", "medication", "smoker"]
+    for k, q in enumerate(order):
+        at(f"q-{q}")
+        hc.locator(f"[data-deck-step=q-{q}] [data-value={'yes' if q in ('high_bp', 'joint_pain', 'medication') else 'no'}]").click()
+        if q == "medication":
+            hc.locator("[data-hc-meds]").get_by_role("button", name="Blood pressure tablet").click()
+            shot(page, "medical")
+            nxt()
+    at("conditions")
+    assert "q-pregnant" not in page.content()
     # 3. Body: a slipped disc and a knee.
-    page.locator("[data-hc-cond=disc_herniation]").click()
-    page.locator("[data-hc-cond=hypertension]").click()
-    page.locator("[data-hc-area=knee]").click()
-    page.locator("[data-hc-injury=knee]").get_by_role("button", name="Moderate").click()
-    page.locator("[data-hc-injury=knee]").get_by_role("button", name="Left").click()
-    shot(page, "body", full=True)
-    page.locator("[data-hc-next]").click()
-    # 4. Blood test.
-    page.locator("[data-hc-next]").click()
-    expect(page.get_by_text("Enter a value, or tick")).to_be_visible()
+    hc.locator("[data-deck-chip=hc-cond][data-value=disc_herniation]").click()
+    hc.locator("[data-deck-chip=hc-cond][data-value=hypertension]").click()
+    nxt()
+    at("injuries")
+    hc.locator("[data-deck-chip=hc-area][data-value=knee]").click()
+    hc.locator("[data-hc-injury=knee]").get_by_role("radio", name="Moderate").click()
+    hc.locator("[data-hc-injury=knee]").get_by_role("radio", name="Left").click()
+    shot(page, "body")
+    nxt()
+    # 4. Blood test: the values only with a report.
+    at("blood")
+    nxt()
+    expect(hc.get_by_text("Choose one to go on.")).to_be_visible()
+    hc.locator("[data-deck-step=blood] [data-value=yes]").click()
+    at("labs")
+    nxt()
+    expect(hc.get_by_text("Enter at least one value")).to_be_visible()
     page.get_by_label("Vitamin D ng/mL").fill("14")
     page.get_by_label("Haemoglobin g/dL").fill("11.5")
-    page.locator("[data-hc-next]").click()
+    nxt()
     # 5. Food.
-    page.get_by_role("group", name="How you eat").get_by_role("button", name="Non-veg").click()
-    page.locator("[data-hc-allergies]").get_by_role("button", name="Prawns or crab").click()
+    at("eats")
+    hc.locator("[data-deck-step=eats] [data-value=nonveg]").click()
+    at("allergies")
+    hc.locator("[data-deck-chip=hc-allergy][data-value=shellfish]").click()
+    nxt()
+    at("dislikes")
     page.locator("[data-hc-words=dislike] input").fill("brinjal")
     page.locator("[data-hc-add=dislike]").click()
+    nxt()
+    at("likes")
     page.locator("[data-hc-words=like] input").fill("paneer")
-    page.locator("[data-hc-add=like]").click()
-    page.get_by_label("Tea or coffee a day (cups)").fill("3")
-    shot(page, "food", full=True)
-    page.locator("[data-hc-save]").click()
+    page.locator("[data-hc-words=like] input").press("Enter")                     # Enter adds the word, not the next card
+    at("likes")
+    expect(page.locator("[data-hc-words=like] li")).to_have_count(1)
+    nxt()
+    at("sleep")
+    hc.get_by_role("button", name="Skip").click()
+    at("water")
+    hc.get_by_role("button", name="More: Water a day (glasses)").click()        # + starts at 8
+    expect(hc.get_by_role("textbox", name="Water a day (glasses)")).to_have_value("8")
+    nxt()
+    at("tea")
+    hc.get_by_role("textbox", name="Tea or coffee a day (cups)").fill("3")
+    nxt()
+    at("alcohol")
+    hc.get_by_role("button", name="Skip").click()
+    at("stress")
+    hc.get_by_role("button", name="Skip").click()
+    at("notes")
+    shot(page, "food")
+    hc.get_by_role("button", name="Save my health check").click()
     expect(page.locator("[data-hc-result]")).to_have_attribute("data-hc-risk", "high")
     shot(page, "result")
-    brief = json.loads(sql(f"select json_build_object('c', conditions, 'm', medicines, 'a', allergies, 'd', dislikes, 'l', likes, 'risk', risk, 'labs', labs, 'inj', injuries, 'eats', habits->>'eats') from client_briefs where member_id = '{ROHIT}'"))
+    brief = json.loads(sql(f"select json_build_object('c', conditions, 'm', medicines, 'a', allergies, 'd', dislikes, 'l', likes, 'risk', risk, 'labs', labs, 'inj', injuries, 'eats', habits->>'eats', 'h', habits) from client_briefs where member_id = '{ROHIT}'"))
     assert brief["risk"] == "high" and "disc_herniation" in brief["c"] and brief["m"] == ["bp_tablet"] and brief["a"] == ["shellfish"], brief
     assert brief["d"] == ["brinjal"] and brief["l"] == ["paneer"] and brief["labs"]["vit_d"]["value"] == 14 and brief["inj"][0]["side"] == "left" and brief["eats"] == "nonveg", brief
+    assert brief["h"].get("water") == 8 and brief["h"].get("tea_coffee") == 3 and "sleep" not in brief["h"], brief["h"]
     assert sql(f"select (answers->>'back_pain_or_joints_pain') from member_medical where member_id = '{ROHIT}'") == "true", "PAR-Q filled from it"
     goal = sql(f"select assessment->>'goal' from client_briefs where member_id = '{ROHIT}'")
     assert goal.startswith("Lose fat;") and "recomposition" in goal, goal
+    # Changing the answers opens the cards again; a part opens straight from the bar.
+    page.get_by_role("button", name="Change my answers").click()
+    at("dob")
+    hc.locator("[data-deck-part=Food]").click()
+    at("eats")
+    hc.locator("[data-deck-part=Medical]").click()
+    at("q-heart")
+    expect(hc.locator("[data-deck-step=q-heart] [data-value=no]")).to_have_attribute("aria-checked", "true")
+    hc.locator("[data-deck-part=Food]").click()
+    for _ in range(9):
+        if hc.get_attribute("data-deck-at") == "notes":
+            break
+        nxt()
+        page.wait_for_timeout(150)
+    at("notes")
+    hc.get_by_role("button", name="Save my health check").click()
+    expect(page.locator("[data-hc-result]")).to_have_attribute("data-hc-risk", "high")
     page.locator("[data-hc-continue]").click()
     page.wait_for_url("**/app/plan")
 
@@ -154,7 +245,7 @@ with sync_playwright() as p:
     expect(builder.locator("[data-goal-how]")).to_contain_text("recomposition")
     expect(builder.locator("[data-goal-how]")).to_contain_text("Mobility")
     expect(builder.get_by_text("aren’t safe for your health check")).to_be_visible()
-    builder.locator("[data-make-plan]").click()
+    make_week(builder)
     names = builder.locator("[data-own-item] .text-\\[15px\\]").all_inner_texts()
     assert names and not any(n for n in names if any(w in n.lower() for w in ["deadlift", "crunch", "sit-up", "russian twist", "jump", "burpee"])), names
     shot(page, "basic-workout", full=True)
@@ -167,14 +258,20 @@ with sync_playwright() as p:
     page.locator("[data-own-cta='diet'] button.shrink-0").click()
     d = page.locator("[data-diet-builder]")
     expect(d.locator("[data-general-plan]")).to_be_visible()
-    styles = d.get_by_role("group", name="Diet style").get_by_role("button").all_inner_texts()
-    assert len(styles) == 2, styles
-    d.get_by_label("Age").fill("36")
-    d.get_by_role("group", name="Your goal").get_by_role("button", name="Build muscle", exact=True).click()
-    d.get_by_label("Goal weight (kg, optional)").fill("60")
+    dk = d.locator("[data-deck=diet-about]")
+    expect(dk).to_have_attribute("data-deck-at", "age")
+    d.get_by_role("textbox", name="Age").fill("36")
+    deck_to(dk, "goal")
+    dk.get_by_role("radio", name="Build muscle", exact=True).click()
+    expect(dk).to_have_attribute("data-deck-at", "pace")
+    deck_to(dk, "target")
+    d.get_by_role("textbox", name="Goal weight (kg, optional)").fill("60")
     expect(d.locator("[data-goal-plan=muscleCut]")).to_be_visible()
-    shot(page, "muscle-cut", full=True)
-    d.locator("[data-diet-next]").click()
+    shot(page, "muscle-cut")
+    deck_to(dk, "style")
+    expect(dk.locator("[data-deck-step=style] [role=radio]")).to_have_count(2)  # Basic: balanced and high protein
+    deck_to(dk, "meals")
+    dk.get_by_role("button", name="Work out my targets").click()
     expect(d.get_by_role("group", name="Menu").get_by_role("button")).to_have_count(1) if d.get_by_role("group", name="Menu").count() else None
     d.locator("[data-diet-make]").click()
     expect(d.locator("[data-diet-totals]")).to_be_visible()
@@ -285,6 +382,7 @@ with sync_playwright() as p:
     page.goto(BASE + "/app/plan")
     page.locator("[data-own-cta='workout'] button.shrink-0").click()
     builder = page.locator("[data-workout-builder]")
+    builder.locator("[data-own-change]").click()                                  # his plan is made: back to the cards
     assert builder.locator("[data-goal=bodybuilding]").get_attribute("data-locked") is None, "premium opens bodybuilding"
     assert builder.locator("[data-goal=hyrox]").get_attribute("data-locked") == "coach", "but not hard styles with a slipped disc"
     expect(builder.locator("[data-general-plan]")).to_have_count(0)

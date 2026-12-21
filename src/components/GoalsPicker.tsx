@@ -6,8 +6,10 @@ import { LockNote } from './Tier'
 // Up to three training goals, grouped; the first chosen is the main goal (it gets the most days). Mobility and core add a
 // short part to every day. Goals locked by the client's level or health show why.
 
-export function GoalsPicker({ value, onChange, locked, max = 3, label }: {
+export function GoalsPicker({ value, onChange, locked, max = 3, label, bare }: {
   value: GoalCode[]; onChange: (gs: GoalCode[]) => void; locked?: Map<GoalCode, 'premium' | 'coach'>; max?: number; label?: string
+  /** Without its own heading (a card that asks the question already). */
+  bare?: boolean
 }) {
   const { t } = useTranslation()
   const main = value[0] ?? 'general'
@@ -20,10 +22,12 @@ export function GoalsPicker({ value, onChange, locked, max = 3, label }: {
   }
   return (
     <div className="flex flex-col gap-3" data-goals-picker>
-      <div className="flex flex-col gap-0.5">
-        <span className="text-[14px] font-bold">{label ?? t('own.goalsQ')}</span>
-        <span className="text-[12px] text-muted">{t('own.goalsHint', { n: max })}</span>
-      </div>
+      {!bare && (
+        <div className="flex flex-col gap-0.5">
+          <span className="text-[14px] font-bold">{label ?? t('own.goalsQ')}</span>
+          <span className="text-[12px] text-muted">{t('own.goalsHint', { n: max })}</span>
+        </div>
+      )}
       {GOAL_GROUPS.map((grp) => (
         <div key={grp.id} className="flex flex-col gap-1.5">
           <span className="text-[12px] font-semibold text-muted">{t(`own.goalGroup.${grp.id}`)}</span>

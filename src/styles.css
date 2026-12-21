@@ -314,7 +314,7 @@
    16 px on touch screens. (Outside the layers on purpose, so it wins over smaller text set on a field.) */
 @media (pointer: coarse), (max-width: 1023px) {
   .input, .input-sm, textarea, select,
-  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]) { font-size: 16px; }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not(.deck-num-input) { font-size: 16px; }
 }
 /* An iPhone app added to the home screen while the status bar was see-through still draws under it: keep clear of it. */
 body { padding-top: env(safe-area-inset-top, 0px); }
@@ -377,7 +377,11 @@ select, select.input { max-width: 100%; }
     color: var(--color-red); background: color-mix(in srgb, var(--color-red) 12%, transparent); animation: deck-shake .4s; }
   .deck-err svg { flex: none; }
 
-  .deck-nav { display: flex; align-items: center; gap: 10px; }
+  /* Next stays in reach on a long card: it rides above the app's tab bar (or the screen's edge) as they scroll. */
+  .deck-nav { position: sticky; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 6; display: flex; align-items: center; gap: 10px; margin: 0 -6px; padding: 6px;
+    border-radius: 999px; background: color-mix(in srgb, var(--color-ground) 80%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+  .has-tabbar .deck-nav { bottom: calc(100px + env(safe-area-inset-bottom)); }
+  @media (min-width: 1024px) { .has-tabbar .deck-nav { bottom: 16px; } }
   .deck-back { flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; border: 1px solid var(--color-line-strong);
     background: var(--color-surface); color: var(--color-ink); cursor: pointer; transition: transform .2s, border-color .2s; }
   .deck-back:hover:not(:disabled) { border-color: var(--color-gold); transform: translateX(-2px); }
@@ -439,6 +443,77 @@ select, select.input { max-width: 100%; }
   .deck-photo-cam { position: absolute; right: 12px; bottom: 12px; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%;
     background: var(--color-gold); color: var(--color-on-gold); box-shadow: 0 6px 16px -4px rgba(0,0,0,.6); }
   .deck-fun { margin: 0; font-size: 14px; font-weight: 700; color: var(--color-gold); animation: deck-pop .35s cubic-bezier(.2,.9,.3,1.4); }
+
+  /* A long question reads as a sentence: smaller, and never shouted in capitals. */
+  .deck-q[data-long] { font-size: 24px; line-height: 1.15; }
+  :root[data-theme="club"] .deck-q[data-long] { text-transform: none; font-weight: 800; }
+
+  /* A long deck in parts: one bar per part, its name under it, each a way back to that part. */
+  .deck-top[data-parts] { align-items: flex-start; }
+  .deck-parts { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .deck-parts button { display: flex; flex-direction: column; gap: 7px; width: 100%; padding: 0; border: 0; background: none; color: var(--color-faint); text-align: left; cursor: pointer; }
+  .deck-parts button:focus-visible { outline: 2px solid var(--color-gold); outline-offset: 4px; border-radius: 4px; }
+  .deck-part-bar { position: relative; display: block; height: 6px; overflow: hidden; border-radius: 99px; background: var(--color-line); }
+  .deck-part-bar::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, var(--color-gold), var(--color-gold-light));
+    transform: scaleX(var(--fill, 0)); transform-origin: left; transition: transform .5s cubic-bezier(.2,.8,.2,1); }
+  .deck-parts li[data-state="done"] .deck-part-bar, .deck-parts li[data-state="now"] .deck-part-bar { box-shadow: 0 0 12px color-mix(in srgb, var(--color-gold) 45%, transparent); }
+  .deck-part-name { overflow: hidden; font-size: 11.5px; font-weight: 700; line-height: 1.1; white-space: nowrap; text-overflow: ellipsis; }
+  .deck-parts li[data-state="done"] .deck-part-name { color: var(--color-muted); }
+  .deck-parts li[data-state="now"] .deck-part-name { color: var(--color-gold); }
+
+  .deck-choices[data-cols="1"] { grid-template-columns: minmax(0, 1fr); }
+  .deck-choices[data-cols="1"] .deck-choice { min-height: 58px; }
+  .deck-choice:disabled { opacity: .4; cursor: default; transform: none; }
+
+  /* Several answers: chips that light up, with the order picked when it matters. */
+  .deck-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .deck-chip { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 9px 15px; border-radius: 999px; border: 1px solid var(--color-line-strong);
+    background: var(--color-field); color: var(--color-ink-soft); font-size: 14.5px; font-weight: 700; line-height: 1.2; text-align: left; cursor: pointer;
+    transition: transform .18s, border-color .2s, box-shadow .2s, background-color .2s; }
+  .deck-chip:hover:not(:disabled) { transform: translateY(-1px); border-color: color-mix(in srgb, var(--color-gold) 60%, var(--color-line-strong)); }
+  .deck-chip:focus-visible { outline: 2px solid var(--color-gold); outline-offset: 2px; }
+  .deck-chip[aria-pressed="true"], .deck-chip[aria-checked="true"] { border-color: var(--color-gold); color: var(--color-ink); background: color-mix(in srgb, var(--color-gold) 16%, var(--color-field));
+    box-shadow: 0 8px 20px -12px color-mix(in srgb, var(--color-gold) 95%, transparent); }
+  .deck-chip[data-dim], .deck-chip:disabled { opacity: .45; }
+  .deck-chip:disabled { cursor: default; }
+  .deck-chip-mark { display: grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--color-gold); color: var(--color-on-gold);
+    font-size: 11px; font-weight: 800; font-variant-numeric: tabular-nums; animation: deck-pop .25s cubic-bezier(.2,.9,.3,1.5); }
+  .deck-chip-why { font-size: 11px; font-weight: 600; color: var(--color-muted); }
+  .deck-group { display: flex; flex-direction: column; gap: 8px; }
+  .deck-group-name { margin: 0; font-size: 12.5px; font-weight: 700; color: var(--color-muted); }
+  .deck-sub { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px; border: 1px solid var(--color-line);
+    background: color-mix(in srgb, var(--color-field) 70%, transparent); animation: deck-pop .3s cubic-bezier(.2,.9,.3,1.2); }
+  .deck-sub-q { margin: 0; font-size: 14px; font-weight: 700; color: var(--color-ink); }
+
+  /* "None of these": a row of its own, set apart from the picks. */
+  .deck-none { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 10px 14px; border-radius: 16px; border: 1px dashed var(--color-line-strong);
+    background: transparent; color: var(--color-ink-soft); font-size: 15px; font-weight: 700; text-align: left; cursor: pointer; transition: border-color .2s, background-color .2s; }
+  .deck-none:focus-visible { outline: 2px solid var(--color-gold); outline-offset: 2px; }
+  .deck-none-box { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 8px; border: 1.5px solid var(--color-line-strong); color: transparent; transition: all .2s; }
+  .deck-none[aria-checked="true"] { border-style: solid; border-color: var(--color-gold); color: var(--color-ink); background: color-mix(in srgb, var(--color-gold) 10%, transparent); }
+  .deck-none[aria-checked="true"] .deck-none-box { border-color: var(--color-gold); background: var(--color-gold); color: var(--color-on-gold); }
+
+  /* One number, big in the middle, with − and + either side. */
+  .deck-num { display: grid; grid-template-columns: 58px minmax(0, 1fr) 58px; align-items: center; gap: 10px; }
+  .deck-num-btn { display: grid; place-items: center; width: 58px; height: 58px; border-radius: 50%; border: 1px solid var(--color-line-strong); background: var(--color-field);
+    color: var(--color-ink); cursor: pointer; transition: transform .15s, border-color .2s; }
+  .deck-num-btn:hover:not(:disabled) { border-color: var(--color-gold); }
+  .deck-num-btn:active:not(:disabled) { transform: scale(.92); }
+  .deck-num-btn:disabled { opacity: .35; cursor: default; }
+  .deck-num-btn:focus-visible { outline: 2px solid var(--color-gold); outline-offset: 2px; }
+  .deck-num-field { display: flex; align-items: baseline; justify-content: center; gap: 6px; min-width: 0; padding: 8px 10px; border-radius: 18px; border: 1px solid var(--color-line-strong);
+    background: var(--color-field); cursor: text; transition: border-color .2s, box-shadow .2s; }
+  .deck-num-field:focus-within { border-color: var(--color-gold); box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-gold) 22%, transparent); }
+  .deck-num-input { width: 100%; min-width: 0; max-width: 4.2ch; padding: 0; border: 0; outline: none; background: transparent; color: var(--color-ink); text-align: center;
+    font-family: var(--font-display); font-size: 44px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .deck-num-input::placeholder { color: var(--color-faint); }
+  .deck-num-unit { flex: none; font-size: 16px; font-weight: 700; color: var(--color-muted); }
+  /* Two units for one answer (cm, or feet and inches). */
+  .deck-units { display: inline-flex; align-self: center; gap: 4px; padding: 4px; border-radius: 999px; border: 1px solid var(--color-line); background: var(--color-field); }
+  .deck-units button { min-height: 36px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--color-muted); font-size: 13.5px; font-weight: 700; cursor: pointer; }
+  .deck-units button[aria-pressed="true"] { background: var(--color-gold); color: var(--color-on-gold); }
+  .deck-note { margin: 0; padding: 10px 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--color-gold) 40%, transparent);
+    background: color-mix(in srgb, var(--color-gold) 10%, transparent); font-size: 13px; line-height: 1.45; color: var(--color-ink); }
 
   .deck-done { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 36px 22px 28px; text-align: center; }
   .deck-done-tick { display: grid; place-items: center; width: 78px; height: 78px; border-radius: 50%; color: var(--color-on-gold); background: linear-gradient(145deg, var(--color-gold-light), var(--color-gold));

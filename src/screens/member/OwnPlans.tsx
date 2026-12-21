@@ -17,9 +17,10 @@ import { safeLibrary, withCare } from '../../lib/coaching'
 import { fallbackGoal, goalsFromCheck } from '../../lib/health'
 import { TierBadge, useMakerRules } from '../../components/Tier'
 import { GoalsPicker } from '../../components/GoalsPicker'
+import { DeckChoices, DeckPicks, StepDeck, type DeckStep } from '../../components/StepDeck'
 
-// Member app › Plan: the client's own workout plan (goal, level, days → a week made for them, then theirs to change) and
-// the week's sets by muscle. The diet maker is in DietMaker.tsx.
+// Member app › Plan: the client's own workout plan (goals, level, days, equipment, one card at a time → a week made for
+// them, then theirs to change) and the week's sets by muscle. The diet maker is in DietMaker.tsx.
 
 const LEVELS: LevelCode[] = ['Beginner', 'Intermediate', 'Advanced']
 const WD = ['wd1', 'wd2', 'wd3', 'wd4', 'wd5', 'wd6', 'wd7']
@@ -139,6 +140,8 @@ export function WorkoutBuilder({ initial, onDone }: { initial: OwnWorkout | null
   const [day, setDay] = useState(1)
   const [picking, setPicking] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const [asking, setAsking] = useState(() => !(initial?.items?.length))
+  const [deckKey, setDeckKey] = useState(0)
   const n = days.length
   const save = useMutation({
     mutationFn: () => saveMyWorkout({ id: initial?.id, name: name.trim() || t('own.myWorkoutName', { goal: t(`own.goalShort.${goal}`) }), goal: goalsName(goals), level, weekdays: [...days].sort(), items: items.filter((i) => i.day <= n) }),
@@ -164,28 +167,52 @@ export function WorkoutBuilder({ initial, onDone }: { initial: OwnWorkout | null
     const out = [...xs]; [out[idx], out[j]] = [out[j], out[idx]]; return out
   })
   if (lib.isLoading || rules.loading) return <Loading />
+  // A new plan asks one card at a time; then the week is theirs to change (and the answers to change again).
+  const ask = asking || items.length === 0
+  const steps: DeckStep[] = [
+    {
+      key: 'goals', icon: 'target', title: t('own.d.goalsQ'), hint: t('own.goalsHint', { n: 3 }),
+      body: <GoalsPicker bare value={goals} onChange={(g) => { picked.current = true; setGoals(g) }} locked={rules.locked} />,
+      check: () => null,
+    },
+    {
+      key: 'level', icon: 'chart', title: t('own.d.levelQ'),
+      body: <DeckChoices name="own-level" columns={1} keep auto value={level} onChange={(v) => setLevel(v as LevelCode)} options={LEVELS.map((l) => ({ value: l, label: t(`own.level.${l}`) }))} />,
+      check: () => null,
+    },
+    {
+      key: 'days', icon: 'calendar', title: t('own.d.daysQ'), hint: t('own.d.daysH'),
+      body: (
+        <>
+          <DeckChoices name="own-count" chips keep value={String(n)} onChange={(v) => setCount(Number(v))} options={[2, 3, 4, 5, 6].map((c) => ({ value: String(c), label: t('own.perWeek', { count: c }) }))} />
+          <DeckPicks name="own-day" label={t('own.whichDays')} values={days.map(String)} options={WD.map((k, i) => ({ value: String(i + 1), label: t(`plan.${k}`) }))} onToggle={(v) => toggleDay(Number(v))} />
+        </>
+      ),
+      check: () => null,
+    },
+    {
+      key: 'kit', icon: 'dumbbell', title: t('own.d.kitQ'), next: items.length ? t('own.remake') : t('own.make'),
+      body: <KitPicker value={kit} gymKit={gymKit} onChange={(v) => { setKit(v); saveKit(v) }} />,
+      check: () => (library.length === 0 ? t('own.empty') : null),
+    },
+  ]
   return (
-    <div className="flex flex-col gap-5" data-workout-builder data-tier={rules.tier}>
+    <div className="flex flex-col gap-5" data-workout-builder data-tier={rules.tier} data-asking={ask || undefined}>
       {!rules.premium && <p className="m-0 flex items-center gap-2 text-[12px] text-muted" data-general-plan><TierBadge tier={rules.tier} />{t('up.generalNote')}</p>}
-      <GoalsPicker value={goals} onChange={(g) => { picked.current = true; setGoals(g) }} locked={rules.locked} />
       {leftOut > 0 && <Notice>{t('up.safeNote', { count: leftOut })}{rules.care.notes.length > 0 && <span className="mt-1 block text-[12px]">{rules.care.notes[0]}</span>}</Notice>}
-      <section className="flex flex-col gap-2">
-        <h3 className="m-0 text-[14px] font-bold">{t('own.levelQ')}</h3>
-        <Pills items={LEVELS.map((l) => ({ v: l, label: t(`own.level.${l}`) }))} value={level} onChange={setLevel} label={t('own.levelQ')} />
-      </section>
-      <section className="flex flex-col gap-2">
-        <h3 className="m-0 text-[14px] font-bold">{t('own.daysQ')}</h3>
-        <Pills items={[2, 3, 4, 5, 6].map((c) => ({ v: c, label: t('own.perWeek', { count: c }) }))} value={n} onChange={setCount} label={t('own.daysQ')} />
-        <Pills items={WD.map((k, i) => ({ v: i + 1, label: t(`plan.${k}`) }))} value={days} onChange={toggleDay} label={t('own.whichDays')} />
-      </section>
-      <section className="flex flex-col gap-2">
-        <h3 className="m-0 text-[14px] font-bold">{t('kit.title')}</h3>
-        <KitPicker value={kit} gymKit={gymKit} onChange={(v) => { setKit(v); saveKit(v) }} />
-      </section>
-      <button type="button" className="btn-gold" onClick={make} disabled={library.length === 0} data-make-plan>
-        <Icon name="sparkle" size={18} />{items.length ? t('own.remake') : t('own.make')}
-      </button>
-      {items.length > 0 && (
+      {ask ? (
+        <StepDeck key={deckKey} name="workout" steps={steps} onFinish={() => { make(); setAsking(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }} />
+      ) : (
+        <section className="card flex flex-col gap-2.5 p-4" data-own-answers>
+          <span className="text-[15px] font-bold">{goals.map((g) => t(`own.goal.${g}`)).join(', ')}</span>
+          <span className="text-[13px] text-muted">{t(`own.level.${level}`)} · {[...days].sort().map((d) => t(`plan.${WD[d - 1]}`)).join(', ')}</span>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn btn-sm" onClick={() => { haptic('tap'); setAsking(true); setDeckKey((k) => k + 1) }} data-own-change><Icon name="edit" size={15} />{t('own.d.change')}</button>
+            <button type="button" className="btn btn-sm" onClick={make} disabled={library.length === 0} data-make-plan><Icon name="shuffle" size={15} />{t('own.remake')}</button>
+          </div>
+        </section>
+      )}
+      {!ask && items.length > 0 && (
         <section className="flex flex-col gap-3" aria-label={t('own.yourWeek')}>
           <div className="flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label={t('own.yourWeek')}>
             {Array.from({ length: n }, (_, i) => i + 1).map((d) => {
@@ -239,7 +266,7 @@ export function WorkoutBuilder({ initial, onDone }: { initial: OwnWorkout | null
             : <button type="button" className="btn self-start" onClick={() => setPicking(true)}><Icon name="plus" size={18} />{t('own.addExercise')}</button>}
         </section>
       )}
-      {items.length > 0 && (
+      {!ask && items.length > 0 && (
         <section className="flex flex-col gap-2 border-t border-line pt-4">
           <label className="flex flex-col gap-1 text-[13px] font-semibold">{t('own.name')}
             <TextInput value={name} onChange={setName} placeholder={t('own.myWorkoutName', { goal: t(`own.goalShort.${goal}`) })} maxLength={80} /></label>

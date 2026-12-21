@@ -133,8 +133,7 @@ def run(p):
     page.locator("[data-own-cta='workout']").get_by_role("button").click()
     b = page.locator("[data-workout-builder]")
     only_goal(b, "crossfit")
-    b.locator('[data-kit-preset="box"]').click()
-    b.locator("[data-make-plan]").click()
+    make_week(b, kit="box")
     expect(b.locator("[data-own-block]").first).to_be_visible()
     ob = b.locator("[data-own-block]").evaluate_all("els => els.map(e => e.textContent)")
     assert any(t.startswith("Metcon") for t in ob), ob
@@ -153,8 +152,34 @@ def run(p):
 
 
 
+def deck_to(dk, key, n=40):
+    """Next, card by card, until the deck shows the card `key` (forms ask one card at a time)."""
+    for _ in range(n):
+        cur = dk.get_attribute("data-deck-at")
+        if cur == key:
+            return
+        dk.locator("[data-deck-next]").click()
+        expect(dk).not_to_have_attribute("data-deck-at", cur)
+    raise AssertionError(f"the deck never reached {key}")
+
+
+def make_week(b, kit=None):
+    """The workout maker's cards (goals, level, days, equipment), then Make my week; or Make my week again once made."""
+    dk = b.locator("[data-deck=workout]")
+    if dk.count() == 0:
+        b.locator("[data-make-plan]").click()
+        return
+    deck_to(dk, "kit")
+    if kit:
+        b.locator(f'[data-kit-preset="{kit}"]').click()
+    dk.locator("[data-deck-next]").click()
+    expect(b.locator("[data-own-item]").first).to_be_visible()
+
+
 def only_goal(scope, g):
     """Leaves one goal picked in the goals picker (part 52: up to three)."""
+    if scope.locator("[data-own-change]").count():
+        scope.locator("[data-own-change]").click()
     pk = scope.locator("[data-goals-picker]").first
     b = pk.locator(f"[data-goal={g}]")
     expect(b).to_be_visible(timeout=20000)

@@ -72,7 +72,7 @@ export function MemberShell() {
           </div>
         </div>
       </header>
-      <main className={`mx-auto max-w-[1100px] ${inChat ? '' : 'pb-28 lg:pb-14'}`}>
+      <main className={`mx-auto max-w-[1100px] ${inChat ? '' : 'has-tabbar pb-28 lg:pb-14'}`}>
         <Outlet />
       </main>
       {!inChat && <nav aria-label="App" className={`fixed inset-x-0 bottom-0 z-40 grid ${gym ? 'grid-cols-6' : 'grid-cols-5'} border-t border-line bg-nav/95 px-1 pt-2 pb-[calc(10px+env(safe-area-inset-bottom))] backdrop-blur lg:hidden`}>

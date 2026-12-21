@@ -3,21 +3,21 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Notice, TextInput } from '../../components/controls'
+import { DeckChoices, DeckNone, DeckNumber, DeckPicks, StepDeck, type DeckStep } from '../../components/StepDeck'
 import { Icon, Loading } from '../../components/ui'
 import { haptic } from '../../lib/haptics'
 import { AREAS, CONDITIONS, CONDITION_GROUPS, MARKERS, type Injury, type Lab, type Severity } from '../../lib/coaching'
 import { MEDICINES, QUESTIONS, recommend, riskOf, type HealthCheck, type Risk } from '../../lib/health'
 import { saveHealthCheck, useAppTier, useHealthCheck } from '../../db/healthCheck'
 import { studioToday } from '../../lib/dates'
+import { ageFrom } from '../../lib/diet'
 import { MemberPage } from './Health'
-import { Pills } from './OwnPlans'
 
 // Member app › Health check (part 51). Everyone who uses the app answers it once (and again when something changes):
-// about them, the medical questions, conditions and injuries, their blood report, food and habits. The answers set the
+// about them, the medical questions, conditions and injuries, their blood report, food and habits, one question a card
+// in five parts. The answers set the
 // safety rules for every plan, the risk the coach sees, and what the app recommends: Basic, Premium or a coaching plan.
 
-type Step = 'you' | 'medical' | 'body' | 'blood' | 'food'
-const STEPS: Step[] = ['you', 'medical', 'body', 'blood', 'food']
 const GOALS = ['lose', 'recomp', 'muscle', 'gain', 'fit', 'strong', 'mobility', 'health', 'sport'] as const
 /** The goals as the coach reads them in the brief (in English, like the rest of the coach studio), main goal first. */
 const GOAL_TEXT: Record<(typeof GOALS)[number], string> = {
@@ -33,7 +33,7 @@ interface Form {
   dob: string; gender: 'male' | 'female' | 'other' | ''; height: string; weight: string; goals: string[]; activity: string
   answers: Record<string, boolean | string>; medicines: string[]
   conditions: string[]; condNone: boolean; injuries: Injury[]; injNone: boolean
-  labs: Record<string, string>; labOn: string; noReport: boolean
+  labs: Record<string, string>; labOn: string; report: '' | 'yes' | 'no'
   eats: string; allergies: string[]; allergyNone: boolean; dislikes: string[]; likes: string[]; notes: string
   sleep: string; water: string; tea: string; alcohol: string; stress: string
 }
@@ -45,7 +45,7 @@ function startForm(h: HealthCheck | null): Form {
     goals: goalsFrom(h?.assessment?.goal), activity: hb('activity') || 'light',
     answers: { ...(h?.answers ?? {}) }, medicines: h?.medicines ?? [],
     conditions: h?.conditions ?? [], condNone: done && !(h?.conditions.length), injuries: h?.injuries ?? [], injNone: done && !(h?.injuries.length),
-    labs: Object.fromEntries(Object.entries(h?.labs ?? {}).map(([k, v]) => [k, v?.value == null ? '' : String(v.value)])), labOn: '', noReport: done && !Object.keys(h?.labs ?? {}).length,
+    labs: Object.fromEntries(Object.entries(h?.labs ?? {}).map(([k, v]) => [k, v?.value == null ? '' : String(v.value)])), labOn: '', report: Object.keys(h?.labs ?? {}).length ? 'yes' : done ? 'no' : '',
     eats: hb('eats') || 'anything', allergies: h?.allergies ?? [], allergyNone: done && !(h?.allergies.length), dislikes: h?.dislikes ?? [], likes: h?.likes ?? [], notes: h?.food_notes ?? '',
     sleep: hb('sleep'), water: hb('water'), tea: hb('tea_coffee'), alcohol: hb('alcohol'), stress: hb('stress'),
   }
@@ -64,53 +64,18 @@ function HealthCheckForm({ initial }: { initial: HealthCheck | null }) {
   const nav = useNavigate()
   const [sp] = useSearchParams()
   const next = sp.get('next') || '/app'
-  const [step, setStep] = useState<Step>('you')
   const [f, setF] = useState<Form>(() => startForm(initial))
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((x) => ({ ...x, [k]: v }))
-  const [bad, setBad] = useState<string | null>(null)
+  // The deck restarts on a card when something is still missing there (key changes it).
+  const [deck, setDeck] = useState({ key: 0, start: 0, note: null as string | null })
   const [result, setResult] = useState<{ risk: Risk; red: string[]; bmi: number | null } | null>(null)
   const female = f.gender === 'female'
   const questions = QUESTIONS.filter((q) => !q.female || female)
 
-  const check = (s: Step): string | null => {
-    if (s === 'you') {
-      const h = num(f.height), w = num(f.weight)
-      if (!f.dob || f.dob > studioToday() || f.dob < '1920-01-01') return t('hc.need.dob')
-      if (!f.gender) return t('hc.need.gender')
-      if (h == null || h < 90 || h > 250) return t('hc.need.height')
-      if (w == null || w < 25 || w > 300) return t('hc.need.weight')
-      if (!f.goals.length) return t('hc.need.goal')
-    }
-    if (s === 'medical') {
-      if (questions.some((q) => typeof f.answers[q.id] !== 'boolean')) return t('hc.need.answers')
-      if (f.answers.diabetes === true && !f.answers.diabetes_type) return t('hc.need.diabetesType')
-      if (f.answers.medication === true && f.medicines.length === 0) return t('hc.need.meds')
-    }
-    if (s === 'body') {
-      if (!f.conditions.length && !f.condNone) return t('hc.need.conds')
-      if (!f.injuries.length && !f.injNone) return t('hc.need.inj')
-    }
-    if (s === 'blood') {
-      const any = Object.values(f.labs).some((v) => v.trim() !== '')
-      if (!any && !f.noReport) return t('hc.need.blood')
-      if (Object.values(f.labs).some((v) => v.trim() !== '' && (num(v) == null || num(v)! < 0 || num(v)! > 99999))) return t('hc.need.bloodNumber')
-    }
-    if (s === 'food') {
-      if (!f.allergies.length && !f.allergyNone) return t('hc.need.allergy')
-    }
-    return null
-  }
-  const go = (to: Step) => {
-    const i = STEPS.indexOf(step), j = STEPS.indexOf(to)
-    if (j > i) for (const s of STEPS.slice(0, j)) { const e = check(s); if (e) { setBad(e); setStep(s); haptic('error'); return } }
-    setBad(null); setStep(to); haptic('select')
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-  }
-
   const save = useMutation({
     mutationFn: () => {
       const labs: Record<string, Lab> = {}
-      for (const [k, v] of Object.entries(f.labs)) if (v.trim() !== '' && num(v) != null) labs[k] = { value: num(v)!, ...(f.labOn ? { on: f.labOn } : {}) }
+      if (f.report === 'yes') for (const [k, v] of Object.entries(f.labs)) if (v.trim() !== '' && num(v) != null) labs[k] = { value: num(v)!, ...(f.labOn ? { on: f.labOn } : {}) }
       const answers = { ...f.answers }
       if (!female) delete answers.pregnant
       if (answers.diabetes !== true) delete answers.diabetes_type
@@ -129,207 +94,251 @@ function HealthCheckForm({ initial }: { initial: HealthCheck | null }) {
       await Promise.all(['health-check', 'app-tier', 'my-details', 'diet-start', 'member-medical'].map((k) => qc.invalidateQueries({ queryKey: [k] })))
       window.scrollTo({ top: 0, behavior: 'smooth' })
     },
-    onError: (e: Error) => { haptic('error'); setBad(e.message) },
+    onError: () => haptic('error'),
   })
-  const submit = () => {
-    for (const s of STEPS) { const e = check(s); if (e) { setBad(e); setStep(s); haptic('error'); return } }
-    setBad(null); save.mutate()
+
+  if (result) return <HealthResult result={result} next={next} onRedo={() => { setResult(null); setDeck((d) => ({ key: d.key + 1, start: 0, note: null })) }} onGo={() => nav(next, { replace: true })} />
+
+  const S = { you: t('hc.step.you'), medical: t('hc.step.medical'), body: t('hc.step.body'), blood: t('hc.step.blood'), food: t('hc.step.food') }
+  const h = num(f.height), w = num(f.weight)
+  const age = f.dob && f.dob <= studioToday() && f.dob >= '1920-01-01' ? ageFrom(f.dob) : null
+  const bmi = h && w && h >= 90 && h <= 250 && w >= 25 && w <= 300 ? Math.round((w / (h / 100) ** 2) * 10) / 10 : null
+  const yesNo = (id: string) => (f.answers[id] === true ? 'yes' : f.answers[id] === false ? 'no' : '')
+  const answer = (id: string, v: string) => setF((x) => ({ ...x, answers: { ...x.answers, [id]: v === 'yes' } }))
+  const toggleInjury = (area: string) => setF((x) => ({
+    ...x, injNone: false, injuries: x.injuries.some((i) => i.area === area) ? x.injuries.filter((i) => i.area !== area) : [...x.injuries, { area, severity: 'mild' as Severity }],
+  }))
+  const editInjury = (area: string, patch: Partial<Injury>) => setF((x) => ({ ...x, injuries: x.injuries.map((i) => (i.area === area ? { ...i, ...patch } : i)) }))
+  const Q_ICON: Record<string, string> = {
+    heart: 'heart', chest_pain: 'heart', faint: 'wave', high_bp: 'heart', diabetes: 'drop', asthma: 'wave', joint_pain: 'bolt', surgery: 'plus', doctor_limit: 'alert',
+    medication: 'pill', pregnant: 'person', smoker: 'flame',
   }
 
-  if (result) return <HealthResult result={result} next={next} onRedo={() => { setResult(null); setStep('you') }} onGo={() => nav(next, { replace: true })} />
+  const steps: DeckStep[] = [
+    // You ---------------------------------------------------------------------------------------------------------------------
+    {
+      key: 'dob', section: S.you, icon: 'calendar', title: t('hc.d.dobQ'),
+      body: (
+        <>
+          <input id="hc-dob" type="date" className="input" aria-label={t('hc.dob')} value={f.dob} max={studioToday()} min="1920-01-01" onChange={(e) => set('dob', e.target.value)} />
+          {age != null && <p key={age} className="deck-fun">{t('deck.det.age', { n: age })}</p>}
+        </>
+      ),
+      check: () => (!f.dob || f.dob > studioToday() || f.dob < '1920-01-01' ? t('hc.need.dob') : null),
+    },
+    {
+      key: 'gender', section: S.you, icon: 'person', title: t('hc.d.genderQ'),
+      body: <DeckChoices name="hc-gender" columns={1} keep auto value={f.gender} onChange={(v) => set('gender', v as Form['gender'])}
+        options={(['male', 'female', 'other'] as const).map((g) => ({ value: g, label: t(`hc.${g}`) }))} />,
+      check: () => (f.gender ? null : t('hc.need.gender')),
+    },
+    {
+      key: 'height', section: S.you, icon: 'ruler', title: t('hc.d.heightQ'),
+      body: <DeckNumber id="hc-height" label={t('hc.height')} unit={t('hc.d.cm')} value={f.height} onChange={(v) => set('height', v)} start={f.gender === 'female' ? 155 : 168} min={90} max={250} />,
+      check: () => (h == null || h < 90 || h > 250 ? t('hc.need.height') : null),
+    },
+    {
+      key: 'weight', section: S.you, icon: 'scale', title: t('hc.d.weightQ'),
+      body: (
+        <>
+          <DeckNumber id="hc-weight" label={t('hc.weight')} unit={t('hc.d.kg')} value={f.weight} onChange={(v) => set('weight', v)} start={f.gender === 'female' ? 58 : 70} step={0.5} min={25} max={300} decimal />
+          {bmi != null && <p key={bmi} className="deck-fun text-center">{t('hc.d.bmi', { bmi })} · {t(`hc.band.${bandKey(bmi)}`)}</p>}
+        </>
+      ),
+      check: () => (w == null || w < 25 || w > 300 ? t('hc.need.weight') : null),
+    },
+    {
+      key: 'goals', section: S.you, icon: 'target', title: t('hc.d.goalQ'), hint: t('hc.d.goalH'),
+      body: (
+        <>
+          <DeckPicks name="hc-goal" numbered max={3} label={t('hc.d.goalQ')} values={f.goals} options={GOALS.map((g) => ({ value: g, label: t(`hc.goals.${g}`) }))}
+            onToggle={(g) => set('goals', f.goals.includes(g) ? f.goals.filter((x) => x !== g) : f.goals.length >= 3 ? f.goals : [...f.goals, g])} />
+          {f.goals.length > 0 && <p className="deck-fun" key={f.goals[0]}>{t('hc.main')}: {t(`hc.goals.${f.goals[0]}`)}</p>}
+        </>
+      ),
+      check: () => (f.goals.length ? null : t('hc.need.goal')),
+    },
+    {
+      key: 'activity', section: S.you, icon: 'flame', title: t('hc.d.activityQ'),
+      body: <DeckChoices name="hc-activity" columns={1} keep auto value={f.activity} onChange={(v) => set('activity', v)}
+        options={(['sedentary', 'light', 'moderate', 'active', 'athlete'] as const).map((a) => ({ value: a, label: t(`tools.act.${a}`) }))} />,
+      check: () => null,
+    },
+    // Medical: one question a card; "Yes" to sugar or medicines asks which on the same card. ------------------------------------------
+    ...questions.map((q, k): DeckStep => ({
+      key: `q-${q.id}`, section: S.medical, icon: Q_ICON[q.id] ?? 'heart', title: t(`hc.q.${q.id}`), hint: k === 0 ? t('hc.d.medH') : undefined,
+      body: (
+        <>
+          <DeckChoices name={`hc-q-${q.id}`} columns={2} keep value={yesNo(q.id)} onChange={(v) => answer(q.id, v)}
+            auto={(v) => !(v === 'yes' && (q.id === 'diabetes' || q.id === 'medication'))}
+            options={[{ value: 'yes', label: t('hc.yes') }, { value: 'no', label: t('hc.no') }]} />
+          {q.id === 'diabetes' && f.answers.diabetes === true && (
+            <div className="deck-sub" data-hc-diabetes>
+              <p className="deck-sub-q">{t('hc.diabetesType')}</p>
+              <DeckChoices name="hc-dt" chips keep auto value={String(f.answers.diabetes_type ?? '')} onChange={(v) => set('answers', { ...f.answers, diabetes_type: v })}
+                options={(['type1', 'type2', 'unsure'] as const).map((d) => ({ value: d, label: t(`hc.dt.${d}`) }))} />
+            </div>
+          )}
+          {q.id === 'medication' && f.answers.medication === true && (
+            <div className="deck-sub" data-hc-meds>
+              <p className="deck-sub-q">{t('hc.medsQ')}</p>
+              <DeckPicks name="hc-med" label={t('hc.medsQ')} values={f.medicines} options={MEDICINES.map((m) => ({ value: m as string, label: t(`hc.med.${m}`) }))}
+                onToggle={(v) => set('medicines', f.medicines.includes(v) ? f.medicines.filter((x) => x !== v) : [...f.medicines, v])} />
+            </div>
+          )}
+        </>
+      ),
+      check: () => {
+        if (typeof f.answers[q.id] !== 'boolean') return t('hc.d.needOne')
+        if (q.id === 'diabetes' && f.answers.diabetes === true && !f.answers.diabetes_type) return t('hc.need.diabetesType')
+        if (q.id === 'medication' && f.answers.medication === true && f.medicines.length === 0) return t('hc.need.meds')
+        return null
+      },
+    })),
+    // Body -----------------------------------------------------------------------------------------------------------------------
+    {
+      key: 'conditions', section: S.body, icon: 'heart', title: t('hc.d.condQ'), hint: t('hc.d.condH'),
+      body: (
+        <>
+          {CONDITION_GROUPS.map((g) => {
+            const list = CONDITIONS.filter((c) => c.group === g && (female || !['pregnancy', 'postpartum', 'pcos'].includes(c.id)))
+            return (
+              <div key={g} className="deck-group">
+                <p className="deck-group-name">{t(`hc.group.${g}`)}</p>
+                <DeckPicks name="hc-cond" label={t(`hc.group.${g}`)} values={f.conditions} options={list.map((c) => ({ value: c.id, label: t(`hc.cond.${c.id}`) }))}
+                  onToggle={(id) => setF((x) => ({ ...x, condNone: false, conditions: x.conditions.includes(id) ? x.conditions.filter((y) => y !== id) : [...x.conditions, id] }))} />
+              </div>
+            )
+          })}
+          <DeckNone id="cond" label={t('hc.condNone')} on={f.condNone} onChange={(on) => setF((x) => ({ ...x, condNone: on, conditions: on ? [] : x.conditions }))} />
+        </>
+      ),
+      check: () => (!f.conditions.length && !f.condNone ? t('hc.need.conds') : null),
+    },
+    {
+      key: 'injuries', section: S.body, icon: 'bolt', title: t('hc.d.injQ'), hint: t('hc.d.injH'),
+      body: (
+        <>
+          <DeckPicks name="hc-area" label={t('hc.d.injQ')} values={f.injuries.map((i) => i.area)} options={AREAS.map((a) => ({ value: a.id, label: t(`hc.area.${a.id}`) }))} onToggle={toggleInjury} />
+          {f.injuries.map((i) => (
+            <div key={i.area} className="deck-sub" data-hc-injury={i.area}>
+              <p className="deck-sub-q">{t(`hc.area.${i.area}`)}</p>
+              <DeckChoices name={`hc-sev-${i.area}`} chips keep value={i.severity} onChange={(v) => editInjury(i.area, { severity: v as Severity })}
+                options={(['mild', 'moderate', 'severe'] as const).map((s) => ({ value: s, label: t(`hc.sev.${s}`) }))} />
+              {!['neck', 'lower_back', 'upper_back'].includes(i.area) && (
+                <DeckChoices name={`hc-side-${i.area}`} chips keep value={i.side ?? ''} onChange={(v) => editInjury(i.area, { side: v as Injury['side'] })}
+                  options={(['left', 'right', 'both'] as const).map((s) => ({ value: s, label: t(`hc.side.${s}`) }))} />
+              )}
+              <TextInput small value={i.notes ?? ''} onChange={(v) => editInjury(i.area, { notes: v })} ariaLabel={t('hc.injNote')} placeholder={t('hc.injNote')} maxLength={200} />
+            </div>
+          ))}
+          <DeckNone id="inj" label={t('hc.injNone')} on={f.injNone} onChange={(on) => setF((x) => ({ ...x, injNone: on, injuries: on ? [] : x.injuries }))} />
+        </>
+      ),
+      check: () => (!f.injuries.length && !f.injNone ? t('hc.need.inj') : null),
+    },
+    // Blood test: the values only when they have a report. -----------------------------------------------------------------------
+    {
+      key: 'blood', section: S.blood, icon: 'drop', title: t('hc.d.bloodQ'), hint: t('hc.bloodIntro'),
+      body: <DeckChoices name="hc-blood" columns={1} keep auto value={f.report} onChange={(v) => set('report', v as Form['report'])}
+        options={[{ value: 'yes', label: t('hc.d.bloodYes') }, { value: 'no', label: t('hc.d.bloodNo') }]} />,
+      check: () => (f.report ? null : t('hc.d.needOne')),
+    },
+    ...(f.report === 'yes' ? [{
+      key: 'labs', section: S.blood, icon: 'drop', title: t('hc.d.labsQ'), hint: t('hc.d.labsH'),
+      body: (
+        <>
+          <label className="flex flex-col gap-1 text-[13px] font-semibold" htmlFor="hc-labon">{t('hc.bloodDate')}
+            <input id="hc-labon" type="date" className="input" value={f.labOn} max={studioToday()} onChange={(e) => set('labOn', e.target.value)} /></label>
+          <div className="grid grid-cols-2 gap-3" data-hc-labs>
+            {MARKERS.map((m) => (
+              <label key={m.id} className="flex flex-col gap-1 text-[13px] font-semibold">{m.label} <span className="text-[11px] font-normal text-muted">{m.unit}</span>
+                <TextInput small inputMode="decimal" value={f.labs[m.id] ?? ''} onChange={(v) => set('labs', { ...f.labs, [m.id]: v })} ariaLabel={`${m.label} ${m.unit}`} /></label>
+            ))}
+          </div>
+        </>
+      ),
+      check: () => {
+        if (!Object.values(f.labs).some((v) => v.trim() !== '')) return t('hc.d.needLab')
+        if (Object.values(f.labs).some((v) => v.trim() !== '' && (num(v) == null || num(v)! < 0 || num(v)! > 99999))) return t('hc.need.bloodNumber')
+        return null
+      },
+    } satisfies DeckStep] : []),
+    // Food and habits --------------------------------------------------------------------------------------------------------------
+    {
+      key: 'eats', section: S.food, icon: 'plate', title: t('hc.d.eatsQ'),
+      body: <DeckChoices name="hc-eats" columns={2} keep auto value={f.eats} onChange={(v) => set('eats', v)}
+        options={EATS.map((e) => ({ value: e as string, label: t(`dm.eats.${e}`), note: t(`dm.eatsHow.${e}`) }))} />,
+      check: () => null,
+    },
+    {
+      key: 'allergies', section: S.food, icon: 'alert', title: t('hc.d.allergyQ'), hint: t('hc.d.allergyH'),
+      body: (
+        <>
+          <DeckPicks name="hc-allergy" label={t('hc.allergyQ')} values={f.allergies} options={COMMON_ALLERGY.map((a) => ({ value: a as string, label: t(`hc.common.${a}`) }))}
+            onToggle={(v) => setF((x) => ({ ...x, allergyNone: false, allergies: x.allergies.includes(v) ? x.allergies.filter((y) => y !== v) : [...x.allergies, v] }))} />
+          <Words values={f.allergies.filter((a) => !(COMMON_ALLERGY as readonly string[]).includes(a))} label={t('hc.allergyAdd')} id="allergy"
+            onChange={(xs) => setF((x) => ({ ...x, allergyNone: false, allergies: [...x.allergies.filter((a) => (COMMON_ALLERGY as readonly string[]).includes(a)), ...xs] }))} />
+          <DeckNone id="allergy" label={t('hc.allergyNone')} on={f.allergyNone} onChange={(on) => setF((x) => ({ ...x, allergyNone: on, allergies: on ? [] : x.allergies }))} />
+        </>
+      ),
+      check: () => (!f.allergies.length && !f.allergyNone ? t('hc.need.allergy') : null),
+    },
+    {
+      key: 'dislikes', section: S.food, icon: 'block', title: t('hc.d.dislikeQ'), hint: t('hc.d.dislikeH'), optional: true,
+      body: <Words values={f.dislikes} onChange={(xs) => set('dislikes', xs)} label={t('hc.dislikeQ')} id="dislike" />, check: () => null,
+    },
+    {
+      key: 'likes', section: S.food, icon: 'heart', title: t('hc.d.likeQ'), hint: t('hc.d.likeH'), optional: true,
+      body: <Words values={f.likes} onChange={(xs) => set('likes', xs)} label={t('hc.likeQ')} id="like" />, check: () => null,
+    },
+    {
+      key: 'sleep', section: S.food, icon: 'moon', title: t('hc.d.sleepQ'), optional: true,
+      body: <DeckNumber id="hc-sleep" label={t('hc.sleepQ')} unit={t('hc.d.hours')} value={f.sleep} onChange={(v) => set('sleep', v)} start={7} step={0.5} min={2} max={14} decimal />,
+      check: () => (f.sleep.trim() && (num(f.sleep) == null || num(f.sleep)! > 24) ? t('hc.need.bloodNumber') : null),
+    },
+    {
+      key: 'water', section: S.food, icon: 'drop', title: t('hc.d.waterQ'), optional: true,
+      body: <DeckNumber id="hc-water" label={t('hc.waterQ')} unit={t('hc.d.glasses')} value={f.water} onChange={(v) => set('water', v)} start={8} max={30} />, check: () => null,
+    },
+    {
+      key: 'tea', section: S.food, icon: 'cup', title: t('hc.d.teaQ'), optional: true,
+      body: <DeckNumber id="hc-tea" label={t('hc.teaQ')} unit={t('hc.d.cups')} value={f.tea} onChange={(v) => set('tea', v)} start={2} max={20} />, check: () => null,
+    },
+    {
+      key: 'alcohol', section: S.food, icon: 'cup', title: t('hc.d.alcoholQ'), optional: true,
+      body: <DeckChoices name="hc-alcohol" columns={1} keep auto value={f.alcohol} onChange={(v) => set('alcohol', v)}
+        options={(['none', 'some', 'often'] as const).map((a) => ({ value: a, label: t(`hc.alcohol.${a}`) }))} />,
+      check: () => null,
+    },
+    {
+      key: 'stress', section: S.food, icon: 'wave', title: t('hc.d.stressQ'), optional: true,
+      body: <DeckChoices name="hc-stress" columns={1} keep auto value={f.stress} onChange={(v) => set('stress', v)}
+        options={(['low', 'medium', 'high'] as const).map((a) => ({ value: a, label: t(`hc.stress.${a}`) }))} />,
+      check: () => null,
+    },
+    {
+      key: 'notes', section: S.food, icon: 'doc', title: t('hc.d.notesQ'), hint: t('hc.d.notesH'), optional: true, next: save.isPending ? t('hc.saving') : t('hc.save'),
+      body: <textarea id="hc-notes" className="input min-h-28 py-3" aria-label={t('hc.notesQ')} value={f.notes} maxLength={1000} onChange={(e) => set('notes', e.target.value)} />,
+      check: () => null,
+    },
+  ]
 
-  const label = 'm-0 text-[14px] font-bold'
-  const stepper = (
-    <ol className="m-0 grid list-none grid-cols-5 gap-1 p-0" aria-label={t('hc.steps')}>
-      {STEPS.map((s, i) => (
-        <li key={s}>
-          <button type="button" onClick={() => go(s)} aria-current={s === step ? 'step' : undefined}
-            className={`flex w-full flex-col items-start gap-0.5 rounded-xl border px-2 py-1.5 text-left ${s === step ? 'border-gold bg-gold/10' : 'border-line bg-surface'}`}>
-            <span className={`text-[11px] font-bold tabular-nums ${s === step ? 'text-gold' : 'text-muted'}`}>{i + 1}</span>
-            <span className="text-[12px] font-semibold leading-tight">{t(`hc.step.${s}`)}</span>
-          </button>
-        </li>
-      ))}
-    </ol>
-  )
-  const yesNo = (id: string, text: string) => (
-    <div key={id} className="flex flex-col gap-2 border-b border-line-soft py-3 last:border-b-0" data-hc-q={id}>
-      <span className="text-[14px] leading-snug">{text}</span>
-      <div className="flex gap-2">
-        {[true, false].map((v) => (
-          <button key={String(v)} type="button" aria-pressed={f.answers[id] === v} onClick={() => { haptic('select'); set('answers', { ...f.answers, [id]: v }) }} data-answer={v ? 'yes' : 'no'}
-            className={`min-w-20 rounded-full border px-4 py-1.5 text-[13px] font-semibold ${f.answers[id] === v ? (v ? 'border-red bg-red text-white' : 'border-gold bg-gold text-on-gold') : 'border-line bg-surface'}`}>
-            {t(v ? 'hc.yes' : 'hc.no')}
-          </button>
-        ))}
-      </div>
-    </div>
-  )
+  // Saving: every card is checked once more; one still missing opens the deck on it.
+  const finish = async () => {
+    if (save.isPending) return
+    const at = steps.findIndex((s) => s.check())
+    if (at >= 0) { haptic('error'); setDeck((d) => ({ key: d.key + 1, start: at, note: steps[at].check() })); return }
+    await save.mutateAsync().catch(() => undefined)
+  }
 
   return (
     <MemberPage title={t('hc.title')} back={initial?.checked_at ? '/app/profile' : '/app'}>
-      <div className="flex flex-col gap-5" data-health-check data-hc-step={step}>
+      <div className="flex flex-col gap-4" data-health-check>
         {!initial?.checked_at && <Notice>{t('hc.must')}</Notice>}
         <p className="m-0 text-[13px] text-muted">{t('hc.intro')}</p>
-        {stepper}
-
-        {step === 'you' && (
-          <div className="flex flex-col gap-4">
-            <div className="grid grid-cols-2 gap-3">
-              <label className="col-span-2 flex flex-col gap-1 text-[13px] font-semibold" htmlFor="hc-dob">{t('hc.dob')}
-                <input id="hc-dob" type="date" className="input" value={f.dob} max={studioToday()} onChange={(e) => set('dob', e.target.value)} /></label>
-              <label className="flex flex-col gap-1 text-[13px] font-semibold">{t('hc.height')}
-                <TextInput inputMode="numeric" value={f.height} onChange={(v) => set('height', v)} ariaLabel={t('hc.height')} placeholder="cm" /></label>
-              <label className="flex flex-col gap-1 text-[13px] font-semibold">{t('hc.weight')}
-                <TextInput inputMode="decimal" value={f.weight} onChange={(v) => set('weight', v)} ariaLabel={t('hc.weight')} placeholder="kg" /></label>
-            </div>
-            <section className="flex flex-col gap-2"><h3 className={label}>{t('hc.gender')}</h3>
-              <Pills items={(['male', 'female', 'other'] as const).map((g) => ({ v: g, label: t(`hc.${g}`) }))} value={f.gender as 'male'} onChange={(v) => set('gender', v)} label={t('hc.gender')} /></section>
-            <section className="flex flex-col gap-2" data-hc-goals><h3 className={label}>{t('hc.goalQ')}</h3>
-              <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('hc.goalQ')}>
-                {GOALS.map((g) => {
-                  const at = f.goals.indexOf(g)
-                  return (
-                    <button key={g} type="button" aria-pressed={at >= 0} data-hc-goal={g}
-                      onClick={() => { haptic('select'); set('goals', at >= 0 ? f.goals.filter((x) => x !== g) : f.goals.length >= 3 ? f.goals : [...f.goals, g]) }}
-                      className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[14px] font-semibold ${at >= 0 ? 'border-gold bg-gold text-on-gold' : 'border-line bg-surface'} ${at < 0 && f.goals.length >= 3 ? 'opacity-50' : ''}`}>
-                      {at >= 0 && <span className="grid size-5 place-items-center rounded-full bg-on-gold/20 text-[11px] tabular-nums">{at + 1}</span>}{t(`hc.goals.${g}`)}
-                    </button>
-                  )
-                })}
-              </div>
-              {f.goals.length > 0 && <p className="m-0 text-[12px] text-muted">{t('hc.main')}: {t(`hc.goals.${f.goals[0]}`)}</p>}
-            </section>
-            <section className="flex flex-col gap-2"><h3 className={label}>{t('hc.activityQ')}</h3>
-              <Pills items={(['sedentary', 'light', 'moderate', 'active', 'athlete'] as const).map((a) => ({ v: a, label: t(`tools.act.${a}`) }))} value={f.activity} onChange={(v) => set('activity', v)} label={t('hc.activityQ')} /></section>
-          </div>
-        )}
-
-        {step === 'medical' && (
-          <div className="flex flex-col gap-4">
-            <section className="card px-4 py-1" aria-label={t('hc.step.medical')}>
-              {questions.map((q) => (
-                <div key={q.id}>
-                  {yesNo(q.id, t(`hc.q.${q.id}`))}
-                  {q.id === 'diabetes' && f.answers.diabetes === true && (
-                    <div className="flex flex-col gap-1.5 pb-3"><span className="text-[13px] font-semibold">{t('hc.diabetesType')}</span>
-                      <Pills items={(['type1', 'type2', 'unsure'] as const).map((d) => ({ v: d, label: t(`hc.dt.${d}`) }))} value={String(f.answers.diabetes_type ?? '')} onChange={(v) => set('answers', { ...f.answers, diabetes_type: v })} label={t('hc.diabetesType')} /></div>
-                  )}
-                  {q.id === 'medication' && f.answers.medication === true && (
-                    <div className="flex flex-col gap-1.5 pb-3" data-hc-meds><span className="text-[13px] font-semibold">{t('hc.medsQ')}</span>
-                      <Pills items={MEDICINES.map((m) => ({ v: m as string, label: t(`hc.med.${m}`) }))} value={f.medicines} onChange={(v) => set('medicines', f.medicines.includes(v) ? f.medicines.filter((x) => x !== v) : [...f.medicines, v])} label={t('hc.medsQ')} /></div>
-                  )}
-                </div>
-              ))}
-            </section>
-          </div>
-        )}
-
-        {step === 'body' && (
-          <div className="flex flex-col gap-5">
-            <section className="flex flex-col gap-3" data-hc-conditions>
-              <h3 className={label}>{t('hc.condQ')}</h3>
-              {CONDITION_GROUPS.map((g) => {
-                const list = CONDITIONS.filter((c) => c.group === g && (female || !['pregnancy', 'postpartum', 'pcos'].includes(c.id)))
-                return (
-                  <div key={g} className="flex flex-col gap-1.5">
-                    <span className="text-[12px] font-semibold text-muted">{t(`hc.group.${g}`)}</span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {list.map((c) => {
-                        const on = f.conditions.includes(c.id)
-                        return <button key={c.id} type="button" aria-pressed={on} data-hc-cond={c.id}
-                          onClick={() => { haptic('select'); setF((x) => ({ ...x, condNone: false, conditions: on ? x.conditions.filter((y) => y !== c.id) : [...x.conditions, c.id] })) }}
-                          className={`rounded-full border px-3 py-1.5 text-[13px] font-semibold ${on ? 'border-gold bg-gold text-on-gold' : 'border-line bg-surface'}`}>{t(`hc.cond.${c.id}`)}</button>
-                      })}
-                    </div>
-                  </div>
-                )
-              })}
-              <label className="flex items-center gap-2 text-[14px] font-semibold"><input type="checkbox" className="check" checked={f.condNone} data-hc-none="cond"
-                onChange={(e) => setF((x) => ({ ...x, condNone: e.target.checked, conditions: e.target.checked ? [] : x.conditions }))} />{t('hc.condNone')}</label>
-            </section>
-            <section className="flex flex-col gap-3" data-hc-injuries>
-              <h3 className={label}>{t('hc.injQ')}</h3>
-              <div className="flex flex-wrap gap-1.5">
-                {AREAS.map((a) => {
-                  const on = f.injuries.some((i) => i.area === a.id)
-                  return <button key={a.id} type="button" aria-pressed={on} data-hc-area={a.id}
-                    onClick={() => { haptic('select'); setF((x) => ({ ...x, injNone: false, injuries: on ? x.injuries.filter((i) => i.area !== a.id) : [...x.injuries, { area: a.id, severity: 'mild' as Severity }] })) }}
-                    className={`rounded-full border px-3 py-1.5 text-[13px] font-semibold ${on ? 'border-gold bg-gold text-on-gold' : 'border-line bg-surface'}`}>{t(`hc.area.${a.id}`)}</button>
-                })}
-              </div>
-              {f.injuries.map((i, k) => (
-                <div key={i.area} className="card flex flex-col gap-2 p-3.5" data-hc-injury={i.area}>
-                  <span className="text-[14px] font-bold">{t(`hc.area.${i.area}`)}</span>
-                  <Pills items={(['mild', 'moderate', 'severe'] as const).map((s) => ({ v: s, label: t(`hc.sev.${s}`) }))} value={i.severity} label={t('hc.sevQ')}
-                    onChange={(v) => set('injuries', f.injuries.map((x, j) => (j === k ? { ...x, severity: v } : x)))} />
-                  {!['neck', 'lower_back', 'upper_back'].includes(i.area) && (
-                    <Pills items={(['left', 'right', 'both'] as const).map((s) => ({ v: s, label: t(`hc.side.${s}`) }))} value={i.side ?? ''} label={t('hc.sideQ')}
-                      onChange={(v) => set('injuries', f.injuries.map((x, j) => (j === k ? { ...x, side: v } : x)))} />
-                  )}
-                  <TextInput small value={i.notes ?? ''} onChange={(v) => set('injuries', f.injuries.map((x, j) => (j === k ? { ...x, notes: v } : x)))} ariaLabel={t('hc.injNote')} placeholder={t('hc.injNote')} maxLength={200} />
-                </div>
-              ))}
-              <label className="flex items-center gap-2 text-[14px] font-semibold"><input type="checkbox" className="check" checked={f.injNone} data-hc-none="inj"
-                onChange={(e) => setF((x) => ({ ...x, injNone: e.target.checked, injuries: e.target.checked ? [] : x.injuries }))} />{t('hc.injNone')}</label>
-            </section>
-          </div>
-        )}
-
-        {step === 'blood' && (
-          <div className="flex flex-col gap-4" data-hc-blood>
-            <p className="m-0 text-[13px]">{t('hc.bloodIntro')}</p>
-            <label className="flex items-center gap-2 text-[14px] font-semibold"><input type="checkbox" className="check" checked={f.noReport} data-hc-none="blood"
-              onChange={(e) => set('noReport', e.target.checked)} />{t('hc.bloodNone')}</label>
-            {!f.noReport && <>
-              <label className="flex flex-col gap-1 text-[13px] font-semibold" htmlFor="hc-labon">{t('hc.bloodDate')}
-                <input id="hc-labon" type="date" className="input" value={f.labOn} max={studioToday()} onChange={(e) => set('labOn', e.target.value)} /></label>
-              <div className="grid grid-cols-2 gap-3">
-                {MARKERS.map((m) => (
-                  <label key={m.id} className="flex flex-col gap-1 text-[13px] font-semibold">{m.label} <span className="text-[11px] font-normal text-muted">{m.unit}</span>
-                    <TextInput small inputMode="decimal" value={f.labs[m.id] ?? ''} onChange={(v) => set('labs', { ...f.labs, [m.id]: v })} ariaLabel={`${m.label} ${m.unit}`} /></label>
-                ))}
-              </div>
-            </>}
-          </div>
-        )}
-
-        {step === 'food' && (
-          <div className="flex flex-col gap-5">
-            <section className="flex flex-col gap-2"><h3 className={label}>{t('dm.eatsQ')}</h3>
-              <Pills items={EATS.map((e) => ({ v: e as string, label: t(`dm.eats.${e}`) }))} value={f.eats} onChange={(v) => set('eats', v)} label={t('dm.eatsQ')} /></section>
-            <section className="flex flex-col gap-2" data-hc-allergies><h3 className={label}>{t('hc.allergyQ')}</h3>
-              <Pills items={COMMON_ALLERGY.map((a) => ({ v: a as string, label: t(`hc.common.${a}`) }))} value={f.allergies}
-                onChange={(v) => setF((x) => ({ ...x, allergyNone: false, allergies: x.allergies.includes(v) ? x.allergies.filter((y) => y !== v) : [...x.allergies, v] }))} label={t('hc.allergyQ')} />
-              <Words values={f.allergies.filter((a) => !(COMMON_ALLERGY as readonly string[]).includes(a))} onChange={(xs) => setF((x) => ({ ...x, allergyNone: false, allergies: [...x.allergies.filter((a) => (COMMON_ALLERGY as readonly string[]).includes(a)), ...xs] }))} label={t('hc.allergyAdd')} id="allergy" />
-              <label className="flex items-center gap-2 text-[14px] font-semibold"><input type="checkbox" className="check" checked={f.allergyNone} data-hc-none="allergy"
-                onChange={(e) => setF((x) => ({ ...x, allergyNone: e.target.checked, allergies: e.target.checked ? [] : x.allergies }))} />{t('hc.allergyNone')}</label>
-            </section>
-            <section className="flex flex-col gap-2"><h3 className={label}>{t('hc.dislikeQ')}</h3>
-              <Words values={f.dislikes} onChange={(xs) => set('dislikes', xs)} label={t('hc.dislikeQ')} id="dislike" /></section>
-            <section className="flex flex-col gap-2"><h3 className={label}>{t('hc.likeQ')}</h3>
-              <Words values={f.likes} onChange={(xs) => set('likes', xs)} label={t('hc.likeQ')} id="like" /></section>
-            <section className="grid grid-cols-2 gap-3">
-              <label className="flex flex-col gap-1 text-[13px] font-semibold">{t('hc.sleepQ')}<TextInput small inputMode="decimal" value={f.sleep} onChange={(v) => set('sleep', v)} ariaLabel={t('hc.sleepQ')} /></label>
-              <label className="flex flex-col gap-1 text-[13px] font-semibold">{t('hc.waterQ')}<TextInput small inputMode="numeric" value={f.water} onChange={(v) => set('water', v)} ariaLabel={t('hc.waterQ')} /></label>
-              <label className="flex flex-col gap-1 text-[13px] font-semibold">{t('hc.teaQ')}<TextInput small inputMode="numeric" value={f.tea} onChange={(v) => set('tea', v)} ariaLabel={t('hc.teaQ')} /></label>
-            </section>
-            <section className="flex flex-col gap-2"><h3 className={label}>{t('hc.alcoholQ')}</h3>
-              <Pills items={(['none', 'some', 'often'] as const).map((a) => ({ v: a, label: t(`hc.alcohol.${a}`) }))} value={f.alcohol} onChange={(v) => set('alcohol', v)} label={t('hc.alcoholQ')} /></section>
-            <section className="flex flex-col gap-2"><h3 className={label}>{t('hc.stressQ')}</h3>
-              <Pills items={(['low', 'medium', 'high'] as const).map((a) => ({ v: a, label: t(`hc.stress.${a}`) }))} value={f.stress} onChange={(v) => set('stress', v)} label={t('hc.stressQ')} /></section>
-            <label className="flex flex-col gap-1 text-[13px] font-semibold" htmlFor="hc-notes">{t('hc.notesQ')}
-              <textarea id="hc-notes" className="input min-h-20 py-2" value={f.notes} maxLength={1000} onChange={(e) => set('notes', e.target.value)} /></label>
-          </div>
-        )}
-
-        {bad && <Notice tone="error">{bad}</Notice>}
-        <div className="flex gap-2">
-          {step !== 'you' && <button type="button" className="btn flex-1" onClick={() => go(STEPS[STEPS.indexOf(step) - 1])}>{t('hc.back')}</button>}
-          {step !== 'food'
-            ? <button type="button" className="btn-gold flex-[2]" onClick={() => go(STEPS[STEPS.indexOf(step) + 1])} data-hc-next>{t('hc.next')}</button>
-            : <button type="button" className="btn-gold flex-[2]" disabled={save.isPending} onClick={submit} data-hc-save>{save.isPending ? t('hc.saving') : t('hc.save')}</button>}
-        </div>
+        <StepDeck key={deck.key} name="health-check" start={deck.start} startNote={deck.note} steps={steps} busy={save.isPending}
+          error={save.error ? (save.error as Error).message : null} onFinish={finish} />
         <p className="m-0 text-[12px] text-muted">{t('hc.privacy')}</p>
       </div>
     </MemberPage>
@@ -346,17 +355,19 @@ function Words({ values, onChange, label, id }: { values: string[]; onChange: (x
     haptic('tap'); onChange([...values, w]); setV('')
   }
   return (
-    <div className="flex flex-col gap-2" data-hc-words={id}>
+    // Enter adds the word (not the card's Next), and a word typed but not added is kept when they move on.
+    <div className="flex flex-col gap-2" data-hc-words={id} onKeyDown={(e) => { if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') { e.preventDefault(); add() } }}>
       {values.length > 0 && (
-        <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+        <ul className="deck-chips m-0 list-none p-0">
           {values.map((w) => (
-            <li key={w}><button type="button" className="chip flex items-center gap-1" onClick={() => onChange(values.filter((x) => x !== w))} aria-label={t('hc.remove', { name: w })}>{w}<Icon name="x" size={12} /></button></li>
+            <li key={w}><button type="button" className="deck-chip" aria-pressed="true" onClick={() => { haptic('tap'); onChange(values.filter((x) => x !== w)) }} aria-label={t('hc.remove', { name: w })}>
+              <span className="first-letter:uppercase">{w}</span><Icon name="close" size={14} stroke={2} /></button></li>
           ))}
         </ul>
       )}
       <div className="flex gap-2">
-        <TextInput small value={v} onChange={setV} ariaLabel={label} placeholder={t('hc.wordsHint')} maxLength={40} />
-        <button type="button" className="btn btn-sm shrink-0" onClick={add} data-hc-add={id}>{t('hc.add')}</button>
+        <TextInput small value={v} onChange={setV} onBlur={() => { if (v.trim()) add() }} ariaLabel={label} placeholder={t('hc.wordsHint')} maxLength={40} />
+        <button type="button" className="btn shrink-0" onClick={add} data-hc-add={id}><Icon name="plus" size={16} />{t('hc.add')}</button>
       </div>
     </div>
   )

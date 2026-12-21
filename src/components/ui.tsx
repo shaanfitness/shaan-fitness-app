@@ -58,6 +58,17 @@ const paths: Record<string, ReactNode> = {
   block: <><circle cx="12" cy="12" r="9" /><path d="m5.6 5.6 12.8 12.8" /></>,
   flag: <><path d="M5 21V4" /><path d="M5 4h11l-1.5 4L16 12H5" /></>,
   share: <><path d="M12 3v12" /><path d="m7.5 7.5 4.5-4.5 4.5 4.5" /><path d="M5 12v6.5A2.5 2.5 0 0 0 7.5 21h9a2.5 2.5 0 0 0 2.5-2.5V12" /></>,
+  minus: <path d="M5 12h14" />,
+  ruler: <><path d="M3.5 16.5 16.5 3.5l4 4-13 13z" /><path d="m7 13 2 2M10 10l1.5 1.5M13 7l2 2" /></>,
+  scale: <><rect x="3.5" y="3.5" width="17" height="17" rx="4" /><path d="M8 9a5.5 5.5 0 0 1 8 0" /><path d="m12 9.5 1.5-2" /></>,
+  drop: <path d="M12 3.5s6 6.6 6 11a6 6 0 0 1-12 0c0-4.4 6-11 6-11z" />,
+  moon: <path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z" />,
+  cup: <><path d="M4.5 9h12v5a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5z" /><path d="M16.5 10.5h1.5a2.5 2.5 0 0 1 0 5h-1.8" /><path d="M8.5 3.5v2.5M12.5 3.5v2.5" /></>,
+  leaf: <><path d="M5 19c0-9 5-14 15-14 0 10-5 15-14 15" /><path d="M5 19 13 11" /></>,
+  target: <><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="4.5" /><circle cx="12" cy="12" r=".8" /></>,
+  pill: <><rect x="2.8" y="8.5" width="18.4" height="7" rx="3.5" transform="rotate(-45 12 12)" /><path d="m9.5 9.5 5 5" /></>,
+  flame: <path d="M12 21a6.5 6.5 0 0 0 6.5-6.5c0-4-3.5-6-3.5-10-2.5 1.5-4 4-4 6-1-1-1.5-2-1.5-3C7 9.5 5.5 12 5.5 14.5A6.5 6.5 0 0 0 12 21z" />,
+  wave: <path d="M3 12c2-4 4-4 6 0s4 4 6 0 4-4 6 0" />,
 }
 
 export function Icon({ name, size = 22, stroke = 1.6, className, color }: { name: keyof typeof paths | string; size?: number; stroke?: number; className?: string; color?: string }) {

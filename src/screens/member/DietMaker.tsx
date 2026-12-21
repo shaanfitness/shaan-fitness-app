@@ -12,6 +12,7 @@ import {
 } from '../../lib/diet'
 import { BarcodeAdd } from '../../components/BarcodeFood'
 import { Notice, TextInput } from '../../components/controls'
+import { DeckChoices, DeckNone, DeckNumber, DeckPicks, StepDeck, type DeckStep } from '../../components/StepDeck'
 import { Icon, Loading, Sheet } from '../../components/ui'
 import { haptic } from '../../lib/haptics'
 import { studioToday } from '../../lib/dates'
@@ -122,6 +123,8 @@ function DietMaker({ initial, start, foods, onDone, rules }: { initial: OwnDiet 
   const [extra, setExtra] = useState<{ allergies: string[]; dislikes: string[]; likes: string[] }>({ allergies: [], dislikes: [], likes: [] })
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }))
   const [bad, setBad] = useState<string | null>(null)
+  // The about-you cards restart on a card when something there still needs an answer (key changes it).
+  const [deck, setDeck] = useState({ key: 0, start: 0, note: null as string | null })
   // Targets: worked out from the form, or saved ones, or (an old plan) its calories with usual shares.
   const saved = start?.goals
   const [tg, setTg] = useState<Targets | null>(() => {
@@ -243,93 +246,133 @@ function DietMaker({ initial, start, foods, onDone, rules }: { initial: OwnDiet 
     </ol>
   )
 
-  // Step 1 · About you ------------------------------------------------------------------------------------------------------------
+  // Step 1 · About you, one question a card ------------------------------------------------------------------------------------
   if (step === 'about') {
-    const label = 'text-[14px] font-bold m-0'
+    const age = num(form.age), w = num(form.weight), tk = num(form.target)
+    const cm = form.hUnit === 'cm' ? num(form.height) : (num(form.ft) ?? 0) * 30.48 + (num(form.inch) ?? 0) * 2.54
+    const setUnit = (v: 'cm' | 'ft') => setForm((f) => ({ ...f, hUnit: v, ...(cm ? { height: String(Math.round(cm)), ft: String(Math.floor(cm / 30.48)), inch: String(Math.round((cm / 2.54) % 12) % 12) } : {}) }))
+    // What the goal weight means for the goal, said before the numbers are made (67 kg to 60 kg while building muscle = a lean cut).
+    const gp = w && tk ? goalPlan({ goal: form.goal, pace: form.pace, weightKg: w, targetKg: tk }) : null
+    const steps: DeckStep[] = [
+      {
+        key: 'age', icon: 'calendar', title: t('dm.d.ageQ'),
+        body: <DeckNumber id="dm-age" label={t('dm.age')} unit={t('dm.years')} value={form.age} onChange={(v) => set('age', v)} start={28} min={13} max={90} />,
+        check: () => (age == null || age < 13 || age > 90 ? t('dm.bad.age') : null),
+      },
+      {
+        key: 'sex', icon: 'person', title: t('dm.d.sexQ'), hint: t('dm.d.sexH'),
+        body: <DeckChoices name="dm-sex" columns={1} keep auto value={form.sex ?? ''} onChange={(v) => set('sex', v as Sex)} options={SEXES.map((x) => ({ value: x, label: t(`dm.sexes.${x}`) }))} />,
+        check: () => (form.sex ? null : t('dm.bad.sex')),
+      },
+      {
+        key: 'height', icon: 'ruler', title: t('dm.d.heightQ'),
+        body: (
+          <>
+            <div className="deck-units" role="group" aria-label={t('dm.heightUnit')}>
+              {([['cm', 'cm'], ['ft', t('dm.ftIn')]] as const).map(([v, l]) => (
+                <button key={v} type="button" aria-pressed={form.hUnit === v} onClick={() => { haptic('select'); setUnit(v) }}>{l}</button>
+              ))}
+            </div>
+            {form.hUnit === 'cm'
+              ? <DeckNumber id="dm-cm" label={t('dm.heightCm')} unit="cm" value={form.height} onChange={(v) => set('height', v)} start={form.sex === 'female' ? 155 : 168} min={100} max={250} />
+              : <>
+                  <DeckNumber id="dm-ft" label={t('dm.feet')} unit={t('dm.ft')} value={form.ft} onChange={(v) => set('ft', v)} start={5} min={3} max={8} />
+                  <DeckNumber id="dm-in" label={t('dm.inches')} unit={t('dm.inch')} value={form.inch} onChange={(v) => set('inch', v)} start={6} min={0} max={11} />
+                </>}
+          </>
+        ),
+        check: () => (cm == null || cm < 100 || cm > 250 ? t('dm.bad.height') : null),
+      },
+      {
+        key: 'weight', icon: 'scale', title: t('dm.d.weightQ'),
+        body: <DeckNumber id="dm-kg" label={t('dm.weightKg')} unit="kg" value={form.weight} onChange={(v) => set('weight', v)} start={form.sex === 'female' ? 58 : 70} step={0.5} min={25} max={300} decimal />,
+        check: () => (w == null || w < 25 || w > 300 ? t('dm.bad.weight') : null),
+      },
+      {
+        key: 'activity', icon: 'flame', title: t('dm.d.activityQ'),
+        body: <DeckChoices name="dm-activity" columns={1} keep auto value={form.activity} onChange={(v) => set('activity', v as Activity)}
+          options={ACTIVITIES.map((a) => ({ value: a, label: t(`dm.activity.${a}`), note: t(`dm.activityHow.${a}`) }))} />,
+        check: () => null,
+      },
+      {
+        key: 'goal', icon: 'target', title: t('dm.d.goalQ'),
+        body: <DeckChoices name="dm-goal" columns={1} keep auto value={form.goal} onChange={(v) => set('goal', v as DietGoal)} options={GOALS.map((g) => ({ value: g, label: t(`dm.goal.${g}`) }))} />,
+        check: () => null,
+      },
+      ...(form.goal !== 'maintain' ? [{
+        key: 'pace', icon: 'bolt', title: t('dm.d.paceQ'),
+        body: <DeckChoices name="dm-pace" columns={1} keep auto value={form.pace} onChange={(v) => set('pace', v as Pace)}
+          options={PACES.map((p) => ({ value: p, label: t(`dm.pace.${p}`), note: t(`dm.paceHow.${form.goal}.${p}`) }))} />,
+        check: () => null,
+      } satisfies DeckStep] : []),
+      {
+        key: 'target', icon: 'flag', title: t('dm.d.targetQ'), hint: t('dm.d.targetH'), optional: true,
+        body: (
+          <>
+            <DeckNumber id="dm-target" label={t('dm.targetKg')} unit="kg" value={form.target} onChange={(v) => set('target', v)} start={w ?? 65} step={0.5} min={25} max={300} decimal />
+            {gp?.note && gp.note !== 'recomp' && <p className="deck-note" data-goal-plan={gp.note}>{t(`dm.notes.${gp.note}`)}</p>}
+          </>
+        ),
+        check: () => (tk != null && (tk < 25 || tk > 300) ? t('dm.bad.target') : null),
+      },
+      {
+        key: 'eats', icon: 'plate', title: t('dm.d.eatsQ'),
+        body: <DeckChoices name="dm-eats" columns={2} keep auto value={form.eats} onChange={(v) => set('eats', v as Eats)}
+          options={EATS.map((e) => ({ value: e, label: t(`dm.eats.${e}`), note: t(`dm.eatsHow.${e}`) }))} />,
+        check: () => null,
+      },
+      {
+        key: 'style', icon: 'leaf', title: t('dm.d.styleQ'),
+        body: (
+          <>
+            <DeckChoices name="dm-style" columns={1} keep auto value={form.style} onChange={(v) => set('style', v as Style)}
+              options={sr.list.map((x) => ({ value: x, label: t(`dm.style.${x}`), note: t(`dm.styleHow.${x}`) }))} />
+            {sr.forced && <p className="deck-note" data-style-forced>{t('up.lowGiForced')}</p>}
+            {sr.locked && <LockNote />}
+          </>
+        ),
+        check: () => null,
+      },
+      {
+        key: 'avoid', icon: 'block', title: t('dm.d.avoidQ'), hint: t('dm.d.avoidH'), optional: true,
+        body: <DeckPicks name="dm-avoid" label={t('dm.avoidQ')} values={form.avoid} options={AVOIDS.map((a) => ({ value: a, label: t(`dm.avoid.${a}`) }))} onToggle={(v) => set('avoid', toggle(form.avoid, v as Avoid))} />,
+        check: () => null,
+      },
+      {
+        key: 'cuisine', icon: 'heart', title: t('dm.d.cuisineQ'), hint: t('dm.d.cuisineH'),
+        body: <DeckPicks name="dm-cuisine" label={t('dm.cuisineQ')} values={form.cuisines} options={CUISINES.map((c) => ({ value: c, label: t(`dm.cuisine.${c}`) }))} onToggle={(v) => set('cuisines', toggle(form.cuisines, v as Cuisine))} />,
+        check: () => (form.cuisines.length ? null : t('dm.d.needCuisine')),
+      },
+      {
+        key: 'meals', icon: 'clock', title: t('dm.d.mealsQ'),
+        body: (
+          <>
+            <DeckChoices name="dm-meals" chips keep value={String(form.fasting ? 3 : form.meals)} onChange={(v) => setForm((f) => ({ ...f, meals: Number(v), fasting: false }))}
+              options={[3, 4, 5, 6].map((n) => ({ value: String(n), label: String(n) }))} />
+            <DeckNone id="fasting" label={t('dm.fasting')} on={form.fasting} onChange={(on) => setForm((f) => ({ ...f, fasting: on, ...(on ? { meals: 3 } : {}) }))} />
+          </>
+        ),
+        check: () => null,
+      },
+      ...(form.sex === 'female' ? [{
+        key: 'special', icon: 'heart', title: t('dm.specialQ'),
+        body: <DeckChoices name="dm-special" columns={1} keep auto value={form.special} onChange={(v) => set('special', v as Special)}
+          options={(['none', 'pregnant', 'breastfeeding'] as Special[]).map((x) => ({ value: x, label: t(`dm.special.${x}`) }))} />,
+        check: () => null,
+      } satisfies DeckStep] : []),
+    ]
+    steps[steps.length - 1].next = t('dm.next')
+    const finish = () => {
+      const at = steps.findIndex((x) => x.check())
+      if (at >= 0) { haptic('error'); setDeck((d) => ({ key: d.key + 1, start: at, note: steps[at].check() })); return }
+      toTargets()
+    }
     return (
       <div className="flex flex-col gap-5" data-diet-builder data-diet-step="about">
         {stepper}
         {!rules.premium && <p className="m-0 flex items-center gap-2 text-[12px] text-muted" data-general-plan><TierBadge tier={rules.tier} />{t('up.generalDiet')}</p>}
         <p className="m-0 text-[13px] text-muted">{t('dm.aboutSub')}</p>
-        <section className="grid grid-cols-2 gap-3">
-          <label className="flex flex-col gap-1 text-[13px] font-semibold">{t('dm.age')}
-            <TextInput inputMode="numeric" value={form.age} onChange={(v) => set('age', v)} ariaLabel={t('dm.age')} placeholder={t('dm.years')} /></label>
-          <label className="flex flex-col gap-1 text-[13px] font-semibold">{t('dm.weight')}
-            <TextInput inputMode="decimal" value={form.weight} onChange={(v) => set('weight', v)} ariaLabel={t('dm.weightKg')} placeholder="kg" /></label>
-          <div className="col-span-2 flex flex-col gap-1">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[13px] font-semibold" id="dm-h">{t('dm.height')}</span>
-              <Pills items={[{ v: 'cm' as const, label: 'cm' }, { v: 'ft' as const, label: t('dm.ftIn') }]} value={form.hUnit} onChange={(v) => {
-                const cm = form.hUnit === 'cm' ? num(form.height) : (num(form.ft) ?? 0) * 30.48 + (num(form.inch) ?? 0) * 2.54
-                setForm((f) => ({ ...f, hUnit: v, ...(cm ? { height: String(Math.round(cm)), ft: String(Math.floor(cm / 30.48)), inch: String(Math.round((cm / 2.54) % 12) % 12) } : {}) }))
-              }} label={t('dm.heightUnit')} />
-            </div>
-            {form.hUnit === 'cm'
-              ? <TextInput inputMode="numeric" value={form.height} onChange={(v) => set('height', v)} ariaLabel={t('dm.heightCm')} placeholder="cm" />
-              : <div className="grid grid-cols-2 gap-2">
-                  <TextInput inputMode="numeric" value={form.ft} onChange={(v) => set('ft', v)} ariaLabel={t('dm.feet')} placeholder={t('dm.ft')} />
-                  <TextInput inputMode="numeric" value={form.inch} onChange={(v) => set('inch', v)} ariaLabel={t('dm.inches')} placeholder={t('dm.inch')} />
-                </div>}
-          </div>
-          <div className="col-span-2 flex flex-col gap-1.5">
-            <span className="text-[13px] font-semibold">{t('dm.sex')}</span>
-            <Pills items={SEXES.map((s) => ({ v: s, label: t(`dm.sexes.${s}`) }))} value={form.sex ?? ('' as Sex)} onChange={(v) => set('sex', v)} label={t('dm.sex')} />
-          </div>
-        </section>
-        <section className="flex flex-col gap-2">
-          <h3 className={label}>{t('dm.activityQ')}</h3>
-          <Pills items={ACTIVITIES.map((a) => ({ v: a, label: t(`dm.activity.${a}`) }))} value={form.activity} onChange={(v) => set('activity', v)} label={t('dm.activityQ')} />
-          <p className="m-0 text-[12px] text-muted">{t(`dm.activityHow.${form.activity}`)}</p>
-        </section>
-        <section className="flex flex-col gap-2">
-          <h3 className={label}>{t('dm.goalQ')}</h3>
-          <Pills items={GOALS.map((g) => ({ v: g, label: t(`dm.goal.${g}`) }))} value={form.goal} onChange={(v) => set('goal', v)} label={t('dm.goalQ')} />
-          {form.goal !== 'maintain' && <>
-            <Pills items={PACES.map((p) => ({ v: p, label: t(`dm.pace.${p}`) }))} value={form.pace} onChange={(v) => set('pace', v)} label={t('dm.paceQ')} />
-            <p className="m-0 text-[12px] text-muted">{t(`dm.paceHow.${form.goal}.${form.pace}`)}</p>
-          </>}
-          <label className="flex items-center gap-2 text-[13px] font-semibold">{t('dm.targetKg')}
-            <TextInput small inputMode="decimal" className="w-24" value={form.target} onChange={(v) => set('target', v)} ariaLabel={t('dm.targetKg')} placeholder="kg" /></label>
-          {(() => {
-            // What the goal weight means for the goal, said before the numbers are made (67 kg to 60 kg while building muscle = a lean cut).
-            const w = num(form.weight), tk = num(form.target)
-            const gp = w && tk ? goalPlan({ goal: form.goal, pace: form.pace, weightKg: w, targetKg: tk }) : null
-            return gp?.note && gp.note !== 'recomp' ? <p className="m-0 rounded-xl border border-gold/40 bg-gold/10 px-3 py-2 text-[12px] leading-snug" data-goal-plan={gp.note}>{t(`dm.notes.${gp.note}`)}</p> : null
-          })()}
-        </section>
-        <section className="flex flex-col gap-2">
-          <h3 className={label}>{t('dm.eatsQ')}</h3>
-          <Pills items={EATS.map((e) => ({ v: e, label: t(`dm.eats.${e}`) }))} value={form.eats} onChange={(v) => set('eats', v)} label={t('dm.eatsQ')} />
-          <p className="m-0 text-[12px] text-muted">{t(`dm.eatsHow.${form.eats}`)}</p>
-        </section>
-        <section className="flex flex-col gap-2">
-          <h3 className={label}>{t('dm.styleQ')}</h3>
-          <Pills items={sr.list.map((s) => ({ v: s, label: t(`dm.style.${s}`) }))} value={form.style} onChange={(v) => set('style', v)} label={t('dm.styleQ')} />
-          <p className="m-0 text-[12px] text-muted">{t(`dm.styleHow.${form.style}`)}</p>
-          {sr.forced && <p className="m-0 text-[12px] font-semibold" data-style-forced>{t('up.lowGiForced')}</p>}
-          {sr.locked && <LockNote />}
-        </section>
-        <section className="flex flex-col gap-2">
-          <h3 className={label}>{t('dm.avoidQ')}</h3>
-          <Pills items={AVOIDS.map((a) => ({ v: a, label: t(`dm.avoid.${a}`) }))} value={form.avoid} onChange={(v) => set('avoid', toggle(form.avoid, v))} label={t('dm.avoidQ')} />
-        </section>
-        <section className="flex flex-col gap-2">
-          <h3 className={label}>{t('dm.cuisineQ')}</h3>
-          <Pills items={CUISINES.map((c) => ({ v: c, label: t(`dm.cuisine.${c}`) }))} value={form.cuisines} onChange={(v) => set('cuisines', toggle(form.cuisines, v))} label={t('dm.cuisineQ')} />
-        </section>
-        <section className="flex flex-col gap-2">
-          <h3 className={label}>{t('dm.mealsQ')}</h3>
-          <Pills items={[3, 4, 5, 6].map((n) => ({ v: n, label: String(n) }))} value={form.fasting ? 3 : form.meals} onChange={(v) => setForm((f) => ({ ...f, meals: v, fasting: false }))} label={t('dm.mealsQ')} />
-          <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={form.fasting} onChange={(e) => set('fasting', e.target.checked)} />{t('dm.fasting')}</label>
-        </section>
-        {form.sex === 'female' && (
-          <section className="flex flex-col gap-2">
-            <h3 className={label}>{t('dm.specialQ')}</h3>
-            <Pills items={(['none', 'pregnant', 'breastfeeding'] as Special[]).map((s) => ({ v: s, label: t(`dm.special.${s}`) }))} value={form.special} onChange={(v) => set('special', v)} label={t('dm.specialQ')} />
-          </section>
-        )}
-        {bad && <Notice tone="error">{bad}</Notice>}
-        <button type="button" className="btn-gold" onClick={toTargets} data-diet-next>{t('dm.next')}</button>
+        <StepDeck key={deck.key} name="diet-about" start={deck.start} startNote={deck.note} steps={steps} onFinish={finish} error={bad} />
         {rows.length > 0 && <button type="button" className="link-btn self-center text-[13px]" onClick={() => setStep('plan')}>{t('dm.backToDiet')}</button>}
       </div>
     )

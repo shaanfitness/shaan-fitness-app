@@ -78,8 +78,34 @@ sql(f"delete from member_diets where member_id = '{ROHIT}'")
 TODAY = datetime.now(ZoneInfo("Asia/Kolkata")).isoweekday()
 
 
+def deck_to(dk, key, n=40):
+    """Next, card by card, until the deck shows the card `key` (forms ask one card at a time)."""
+    for _ in range(n):
+        cur = dk.get_attribute("data-deck-at")
+        if cur == key:
+            return
+        dk.locator("[data-deck-next]").click()
+        expect(dk).not_to_have_attribute("data-deck-at", cur)
+    raise AssertionError(f"the deck never reached {key}")
+
+
+def make_week(b, kit=None):
+    """The workout maker's cards (goals, level, days, equipment), then Make my week; or Make my week again once made."""
+    dk = b.locator("[data-deck=workout]")
+    if dk.count() == 0:
+        b.locator("[data-make-plan]").click()
+        return
+    deck_to(dk, "kit")
+    if kit:
+        b.locator(f'[data-kit-preset="{kit}"]').click()
+    dk.locator("[data-deck-next]").click()
+    expect(b.locator("[data-own-item]").first).to_be_visible()
+
+
 def only_goal(scope, g):
     """Leaves one goal picked in the goals picker (part 52: up to three)."""
+    if scope.locator("[data-own-change]").count():
+        scope.locator("[data-own-change]").click()
     pk = scope.locator("[data-goals-picker]").first
     b = pk.locator(f"[data-goal={g}]")
     expect(b).to_be_visible(timeout=20000)
@@ -133,11 +159,14 @@ with sync_playwright() as p:
     expect(b).to_be_visible()
     only_goal(b, "muscle")
     expect(b).to_contain_text("4 sets of 10")
-    b.get_by_role("button", name="4 days").click()
+    dk = b.locator("[data-deck=workout]")
+    deck_to(dk, "days")
+    dk.get_by_role("radio", name="4 days").click()
     days = {1: "Mon", 2: "Tue", 3: "Wed", 4: "Thu", 5: "Fri", 6: "Sat", 7: "Sun"}
     if TODAY not in (1, 2, 4, 5):
         b.get_by_role("group", name="Which days").get_by_role("button", name=days[TODAY]).click()
-    b.locator("[data-make-plan]").click()
+    shot(page, "workout-days")
+    make_week(b)
     items = b.locator("[data-own-item]")
     expect(items.first).to_be_visible()
     n_first = items.count()
@@ -181,25 +210,39 @@ with sync_playwright() as p:
     dcta.get_by_role("button").click()
     d = page.locator("[data-diet-builder]")
     expect(d).to_have_attribute("data-diet-step", "about")
+    dk = d.locator("[data-deck=diet-about]")
     age = sql(f"select extract(year from age(app.today('{STUDIO}'), date_of_birth))::int from members where id = '{ROHIT}'")
     expect(d.get_by_role("textbox", name="Age")).to_have_value(age)          # from his date of birth
-    expect(d.get_by_role("button", name="Male", exact=True)).to_have_attribute("aria-pressed", "true")
     d.get_by_role("textbox", name="Age").fill("")
-    d.get_by_role("button", name="Work out my targets").click()
+    dk.locator("[data-deck-next]").click()
     expect(d.get_by_text("Enter your age (13 to 90).")).to_be_visible()
     d.get_by_role("textbox", name="Age").fill("28")
-    d.get_by_role("textbox", name="Weight in kg").fill("78")
+    dk.locator("[data-deck-next]").click()
+    expect(dk).to_have_attribute("data-deck-at", "sex")
+    expect(d.get_by_role("radio", name="Male", exact=True)).to_have_attribute("aria-checked", "true")
+    dk.locator("[data-deck-next]").click()
+    expect(dk).to_have_attribute("data-deck-at", "height")
     d.get_by_role("button", name="ft / in").click()
     d.get_by_role("textbox", name="Height, feet").fill("5")
     d.get_by_role("textbox", name="Height, inches").fill("9")                # 175.3 cm
-    d.get_by_role("button", name="Active", exact=True).click()
-    d.get_by_role("button", name="Build muscle", exact=True).click()
-    d.get_by_role("button", name="Eggetarian").click()
-    d.get_by_role("button", name="High protein").click()
-    d.get_by_role("button", name="Peanuts").click()
-    d.get_by_role("button", name="5", exact=True).click()
-    expect(d.get_by_text("Hard workouts", exact=False)).to_have_count(0)
-    shot(page, "diet-about", full=True)
+    dk.locator("[data-deck-next]").click()
+    expect(dk).to_have_attribute("data-deck-at", "weight")
+    d.get_by_role("textbox", name="Weight in kg").fill("78")
+    dk.locator("[data-deck-next]").click()
+    expect(dk).to_have_attribute("data-deck-at", "activity")
+    dk.locator("[data-value=moderate]").click()                              # "Active": moves on by itself
+    expect(dk).to_have_attribute("data-deck-at", "goal")
+    dk.get_by_role("radio", name="Build muscle", exact=True).click()
+    expect(dk).to_have_attribute("data-deck-at", "pace")
+    deck_to(dk, "eats")
+    dk.locator("[data-value=egg]").click()
+    expect(dk).to_have_attribute("data-deck-at", "style")
+    dk.locator("[data-value=highprotein]").click()
+    expect(dk).to_have_attribute("data-deck-at", "avoid")
+    dk.get_by_role("button", name="Peanuts").click()
+    deck_to(dk, "meals")
+    dk.get_by_role("radio", name="5", exact=True).click()
+    shot(page, "diet-about")
     d.get_by_role("button", name="Work out my targets").click()
     expect(d).to_have_attribute("data-diet-step", "targets")
     # 10×78 + 6.25×175 − 5×28 + 5 = 1,739 at rest; ×1.55 = 2,695; +250 to build muscle = 2,950. Protein 2.2 g/kg = 172 g.

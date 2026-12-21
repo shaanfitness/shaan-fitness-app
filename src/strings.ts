@@ -74,6 +74,7 @@ const en = {
   },
   deck: {
     progress: 'Step {{n}} of {{total}}', back: 'Back', skip: 'Skip', next: 'Next', wait: 'One moment…',
+    less: 'Less: {{label}}', more: 'More: {{label}}',
     join: {
       nameQ: 'What should we call you?', nameH: 'Your coach will use your first name.',
       mobileQ: 'Your mobile number', mobileH: 'The team calls you on this number to welcome you.',
@@ -354,6 +355,10 @@ const en = {
       core: 'Core circuits and posture work for a strong back.',
       ageing: 'Gentle strength, balance and walking, to keep moving well.',
     },
+    d: {
+      goalsQ: 'What do you want to train for?', levelQ: 'What’s your level?', daysQ: 'How many days a week?', daysH: 'Tap a day to swap it for another.',
+      kitQ: 'What do you have to train with?', change: 'Change my answers',
+    },
     goalQ: 'Your goal', levelQ: 'Your level', level: { Beginner: 'Beginner', Intermediate: 'Intermediate', Advanced: 'Advanced' },
     daysQ: 'Days a week', perWeek_one: '1 day', perWeek_other: '{{count}} days', whichDays: 'Which days',
     remake: 'Make my week again', make: 'Make my week', yourWeek: 'Your week', empty: 'Empty', up: 'Move up', down: 'Move down', remove: 'Remove {{name}}',
@@ -370,6 +375,12 @@ const en = {
     followMine: 'Follow my own plan instead', backToCoach: 'Back to my coach’s plan', switched: 'Done. This is the plan you follow now.',
   },
   dm: {
+    d: {
+      ageQ: 'How old are you?', sexQ: 'You are…', sexH: 'It changes how many calories your body uses.', heightQ: 'How tall are you?', weightQ: 'What do you weigh today?',
+      activityQ: 'How active are you?', goalQ: 'What’s your goal?', paceQ: 'How fast?', targetQ: 'A goal weight?', targetH: 'If you have one in mind. Skip it if not.',
+      eatsQ: 'How do you eat?', styleQ: 'Which diet style?', avoidQ: 'Anything to leave out?', avoidH: 'For an allergy, or just by choice.',
+      cuisineQ: 'What food do you like?', cuisineH: 'Choose one or more.', needCuisine: 'Choose at least one.', mealsQ: 'How many meals a day?',
+    },
     steps: 'Steps to your diet', stepAbout: 'About you', stepTargets: 'Your targets', stepPlan: 'Your diet',
     aboutSub: 'Your answers set your calories, protein, carbs and fats, and the foods in your meals. Change them any time.',
     age: 'Age', years: 'years', sex: 'Sex', sexes: { male: 'Male', female: 'Female', other: 'Other' },
@@ -766,6 +777,19 @@ const en = {
     },
     band: { under: 'underweight', healthy: 'healthy', over: 'overweight', obese1: 'obese', obese2: 'severely obese' },
     red: { heart: 'heart condition', chest_pain: 'chest pain', faint: 'dizziness or fainting', doctor_limit: 'doctor limits exercise', surgery: 'recent surgery', pregnant: 'pregnancy' },
+    d: {
+      dobQ: 'When were you born?', genderQ: 'You are…', heightQ: 'How tall are you?', weightQ: 'What do you weigh today?', bmi: 'BMI {{bmi}}', cm: 'cm', kg: 'kg',
+      goalQ: 'What do you want most?', goalH: 'Choose up to 3. The first one is your main goal.', activityQ: 'How active are you now?',
+      medH: 'Only your coach and the gym team see this. It keeps your training safe.',
+      condQ: 'Do you have any of these?', condH: 'Choose all that apply.', injQ: 'Any injury or pain right now?', injH: 'Tap where it hurts, then say how bad.',
+      bloodQ: 'Do you have a recent blood test?', bloodYes: 'Yes, I have the report', bloodNo: 'No recent test',
+      labsQ: 'Your blood test values', labsH: 'Fill in the ones on your report; leave the rest empty.',
+      needLab: 'Enter at least one value from your report, or go back and choose “No recent test”.', needOne: 'Choose one to go on.',
+      eatsQ: 'How do you eat?', allergyQ: 'Any food allergies?', allergyH: 'Choose them, or add one that isn’t here.',
+      dislikeQ: 'Foods you don’t eat or don’t like', dislikeH: 'Your diets leave them out.', likeQ: 'Foods you love', likeH: 'Your diets use them more.',
+      sleepQ: 'How long do you sleep?', hours: 'hours', waterQ: 'Water a day?', glasses: 'glasses', teaQ: 'Tea or coffee a day?', cups: 'cups',
+      alcoholQ: 'Do you drink alcohol?', stressQ: 'How is your stress lately?', notesQ: 'Anything else about your food?', notesH: 'Fasting days, meal timings, budget: anything that helps.',
+    },
     open: 'Health check', last: 'Updated {{date}}', notYet: 'Not filled yet',
   },
   prem: {
@@ -887,6 +911,7 @@ const te: typeof en = {
   },
   deck: {
     progress: '{{total}}లో {{n}}వ దశ', back: 'వెనక్కి', skip: 'దాటవేయండి', next: 'తర్వాత', wait: 'ఒక్క క్షణం…',
+    less: 'తగ్గించండి: {{label}}', more: 'పెంచండి: {{label}}',
     join: {
       nameQ: 'మిమ్మల్ని ఏమని పిలవాలి?', nameH: 'మీ కోచ్ మీ మొదటి పేరుతో పిలుస్తారు.',
       mobileQ: 'మీ మొబైల్ నంబర్', mobileH: 'మిమ్మల్ని స్వాగతించడానికి టీమ్ ఈ నంబర్‌కు కాల్ చేస్తుంది.',
@@ -1164,6 +1189,10 @@ const te: typeof en = {
       core: 'బలమైన వీపు కోసం కోర్ సర్క్యూట్లు, పోశ్చర్ వ్యాయామాలు.',
       ageing: 'తేలికైన బలం, బ్యాలెన్స్, నడక: బాగా కదులుతూ ఉండటానికి.',
     },
+    d: {
+      goalsQ: 'మీరు దేని కోసం ట్రైన్ అవ్వాలనుకుంటున్నారు?', levelQ: 'మీ స్థాయి ఏమిటి?', daysQ: 'వారానికి ఎన్ని రోజులు?', daysH: 'ఒక రోజును మార్చడానికి దాన్ని తాకండి.',
+      kitQ: 'ట్రైనింగ్‌కు మీ దగ్గర ఏమున్నాయి?', change: 'నా జవాబులు మార్చండి',
+    },
     goalQ: 'మీ లక్ష్యం', levelQ: 'మీ స్థాయి', level: { Beginner: 'ప్రారంభ', Intermediate: 'మధ్యస్థ', Advanced: 'అడ్వాన్స్‌డ్' },
     daysQ: 'వారానికి ఎన్ని రోజులు', perWeek_one: '1 రోజు', perWeek_other: '{{count}} రోజులు', whichDays: 'ఏ రోజులు',
     remake: 'మళ్ళీ తయారు చేయండి', make: 'నా వారం తయారు చేయండి', yourWeek: 'మీ వారం', empty: 'ఖాళీ', up: 'పైకి', down: 'కిందకు', remove: '{{name}} తీసివేయండి',
@@ -1180,6 +1209,12 @@ const te: typeof en = {
     followMine: 'బదులుగా నా సొంత ప్లాన్ ఫాలో అవుతా', backToCoach: 'నా కోచ్ ప్లాన్‌కి తిరిగి', switched: 'అయింది. ఇప్పుడు మీరు ఫాలో అయ్యే ప్లాన్ ఇదే.',
   },
   dm: {
+    d: {
+      ageQ: 'మీ వయసు ఎంత?', sexQ: 'మీరు…', sexH: 'మీ శరీరం ఎన్ని క్యాలరీలు వాడుతుందో దీనితో మారుతుంది.', heightQ: 'మీ ఎత్తు ఎంత?', weightQ: 'ఈ రోజు మీ బరువు ఎంత?',
+      activityQ: 'మీరు ఎంత యాక్టివ్‌గా ఉంటారు?', goalQ: 'మీ లక్ష్యం ఏమిటి?', paceQ: 'ఎంత వేగంగా?', targetQ: 'లక్ష్య బరువు ఉందా?', targetH: 'మనసులో ఒకటి ఉంటే. లేకపోతే దాటవేయండి.',
+      eatsQ: 'మీరు ఎలా తింటారు?', styleQ: 'ఏ డైట్ శైలి?', avoidQ: 'ఏదైనా వదిలేయాలా?', avoidH: 'అలర్జీ కోసం, లేదా మీ ఇష్టం కోసం.',
+      cuisineQ: 'మీకు ఏ ఆహారం ఇష్టం?', cuisineH: 'ఒకటి లేదా ఎక్కువ ఎంచుకోండి.', needCuisine: 'కనీసం ఒకటి ఎంచుకోండి.', mealsQ: 'రోజుకు ఎన్ని భోజనాలు?',
+    },
     steps: 'మీ డైట్‌కు దశలు', stepAbout: 'మీ గురించి', stepTargets: 'మీ టార్గెట్లు', stepPlan: 'మీ డైట్',
     aboutSub: 'మీ జవాబులతో మీ క్యాలరీలు, ప్రోటీన్, కార్బ్స్, ఫ్యాట్స్, భోజనాల్లో ఆహారాలు నిర్ణయమవుతాయి. ఎప్పుడైనా మార్చుకోవచ్చు.',
     age: 'వయసు', years: 'సంవత్సరాలు', sex: 'లింగం', sexes: { male: 'పురుషుడు', female: 'స్త్రీ', other: 'ఇతర' },
@@ -1572,6 +1607,19 @@ const te: typeof en = {
     },
     band: { under: 'తక్కువ బరువు', healthy: 'ఆరోగ్యకరం', over: 'అధిక బరువు', obese1: 'స్థూలకాయం', obese2: 'తీవ్ర స్థూలకాయం' },
     red: { heart: 'గుండె సమస్య', chest_pain: 'ఛాతీ నొప్పి', faint: 'తల తిరగడం లేదా స్పృహ తప్పడం', doctor_limit: 'డాక్టర్ వ్యాయామం తగ్గించమన్నారు', surgery: 'ఇటీవల ఆపరేషన్', pregnant: 'గర్భం' },
+    d: {
+      dobQ: 'మీరు ఎప్పుడు పుట్టారు?', genderQ: 'మీరు…', heightQ: 'మీ ఎత్తు ఎంత?', weightQ: 'ఈ రోజు మీ బరువు ఎంత?', bmi: 'BMI {{bmi}}', cm: 'సెం.మీ.', kg: 'కేజీ',
+      goalQ: 'మీకు ముఖ్యంగా ఏం కావాలి?', goalH: '3 వరకు ఎంచుకోండి. మొదటిది మీ ప్రధాన లక్ష్యం.', activityQ: 'ఇప్పుడు మీరు ఎంత యాక్టివ్‌గా ఉన్నారు?',
+      medH: 'ఇది మీ కోచ్, జిమ్ టీమ్ మాత్రమే చూస్తారు. మీ ట్రైనింగ్‌ను సురక్షితంగా ఉంచుతుంది.',
+      condQ: 'వీటిలో ఏదైనా మీకు ఉందా?', condH: 'వర్తించేవన్నీ ఎంచుకోండి.', injQ: 'ఇప్పుడు ఏదైనా గాయం లేదా నొప్పి ఉందా?', injH: 'నొప్పి ఉన్న చోటును తాకండి, తర్వాత ఎంత ఉందో చెప్పండి.',
+      bloodQ: 'ఇటీవల రక్త పరీక్ష చేయించుకున్నారా?', bloodYes: 'అవును, రిపోర్ట్ ఉంది', bloodNo: 'ఇటీవల చేయించుకోలేదు',
+      labsQ: 'మీ రక్త పరీక్ష విలువలు', labsH: 'మీ రిపోర్ట్‌లో ఉన్నవి నింపండి; మిగతావి ఖాళీగా వదిలేయండి.',
+      needLab: 'మీ రిపోర్ట్ నుండి కనీసం ఒక విలువ నింపండి, లేదా వెనక్కి వెళ్లి “ఇటీవల చేయించుకోలేదు” ఎంచుకోండి.', needOne: 'కొనసాగడానికి ఒకటి ఎంచుకోండి.',
+      eatsQ: 'మీరు ఎలా తింటారు?', allergyQ: 'ఏదైనా ఆహార అలర్జీ ఉందా?', allergyH: 'వాటిని ఎంచుకోండి, లేదా ఇక్కడ లేనిది జోడించండి.',
+      dislikeQ: 'మీరు తినని లేదా ఇష్టపడని ఆహారాలు', dislikeH: 'మీ డైట్‌లలో అవి ఉండవు.', likeQ: 'మీకు చాలా ఇష్టమైన ఆహారాలు', likeH: 'మీ డైట్‌లలో అవి ఎక్కువగా ఉంటాయి.',
+      sleepQ: 'మీరు ఎంత సేపు నిద్రపోతారు?', hours: 'గంటలు', waterQ: 'రోజుకు నీళ్లు?', glasses: 'గ్లాసులు', teaQ: 'రోజుకు టీ లేదా కాఫీ?', cups: 'కప్పులు',
+      alcoholQ: 'మీరు మద్యం తాగుతారా?', stressQ: 'ఈ మధ్య మీ ఒత్తిడి ఎలా ఉంది?', notesQ: 'మీ ఆహారం గురించి ఇంకేమైనా?', notesH: 'ఉపవాస రోజులు, భోజన సమయాలు, బడ్జెట్: ఉపయోగపడే ఏదైనా.',
+    },
     open: 'ఆరోగ్య పరీక్ష', last: '{{date}}న అప్‌డేట్ చేశారు', notYet: 'ఇంకా నింపలేదు',
   },
   prem: {

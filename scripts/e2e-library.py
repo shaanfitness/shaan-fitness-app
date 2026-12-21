@@ -62,8 +62,34 @@ sql(f"delete from food_logs where member_id = '{ROHIT}' and name ilike any (arra
 sql(f"delete from foods where barcode in ('{KNOWN}', '{UNKNOWN}')")
 
 
+def deck_to(dk, key, n=40):
+    """Next, card by card, until the deck shows the card `key` (forms ask one card at a time)."""
+    for _ in range(n):
+        cur = dk.get_attribute("data-deck-at")
+        if cur == key:
+            return
+        dk.locator("[data-deck-next]").click()
+        expect(dk).not_to_have_attribute("data-deck-at", cur)
+    raise AssertionError(f"the deck never reached {key}")
+
+
+def make_week(b, kit=None):
+    """The workout maker's cards (goals, level, days, equipment), then Make my week; or Make my week again once made."""
+    dk = b.locator("[data-deck=workout]")
+    if dk.count() == 0:
+        b.locator("[data-make-plan]").click()
+        return
+    deck_to(dk, "kit")
+    if kit:
+        b.locator(f'[data-kit-preset="{kit}"]').click()
+    dk.locator("[data-deck-next]").click()
+    expect(b.locator("[data-own-item]").first).to_be_visible()
+
+
 def only_goal(scope, g):
     """Leaves one goal picked in the goals picker (part 52: up to three)."""
+    if scope.locator("[data-own-change]").count():
+        scope.locator("[data-own-change]").click()
     pk = scope.locator("[data-goals-picker]").first
     b = pk.locator(f"[data-goal={g}]")
     expect(b).to_be_visible(timeout=20000)
@@ -175,8 +201,7 @@ with sync_playwright() as p:
     page.locator("[data-own-cta='workout']").get_by_role("button", name=re.compile("^(Make your own|My) workout plan")).click()
     b = page.locator("[data-workout-builder]")
     only_goal(b, "muscle")
-    b.get_by_role("button", name=re.compile("^Home kit")).click()
-    b.locator("[data-make-plan]").click()
+    make_week(b, kit="home")
     expect(b.locator("[data-own-item]").first).to_be_visible()
     first = b.locator("[data-own-item]").first
     expect(first.locator("svg.mv")).to_be_attached()
