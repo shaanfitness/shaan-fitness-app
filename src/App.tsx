@@ -65,6 +65,7 @@ const people = () => import('./screens/staff/analysis/People')
 const money = () => import('./screens/staff/analysis/Money')
 type Mod = Record<string, ComponentType>
 const page = (load: () => Promise<unknown>, name: string) => lazy(() => load().then((m) => ({ default: (m as Mod)[name] })))
+const BusinessReport = lazy(() => import('./screens/staff/analysis/BusinessReport'))
 const AN = {
   traffic: page(people, 'TrafficAnalysis'), members: page(people, 'MembersAnalysis'), stages: page(people, 'EnquiryStageAnalysis'),
   followUps: page(people, 'FollowUpAnalysis'), conversion: page(people, 'ConversionAnalysis'), enquiries: page(people, 'EnquiryAnalysis'),
@@ -205,6 +206,7 @@ const BUILT: Record<string, { el: ReactNode; roles: Role[] }> = {
   '/analysis/members': { el: <Lazy c={AN.members} />, roles: DESK },
   '/analysis/enquiry-stages': { el: <Lazy c={AN.stages} />, roles: DESK },
   '/analysis/collection': { el: <Lazy c={AN.collection} />, roles: ['owner'] },
+  '/analysis/business-report': { el: <Lazy c={BusinessReport} />, roles: ['owner'] },
   '/analysis/subscriptions': { el: <Lazy c={AN.subscriptions} />, roles: ['owner'] },
   '/analysis/follow-ups': { el: <Lazy c={AN.followUps} />, roles: DESK },
   '/analysis/conversion': { el: <Lazy c={AN.conversion} />, roles: DESK },

@@ -45,6 +45,7 @@ export const NAV: NavNode[] = [
     p('Other Branch Members', '/members/other-branches', '/merchant/fitness-centers/other-branch-member/', D, { built: true }),
   ], 'people'),
   g('Analysis', [
+    p('Business report', '/analysis/business-report', '', O, { built: true }),
     p('Traffic Analysis', '/analysis/traffic', '/gym-traffic/', D, { built: true }),
     p('Members Analysis', '/analysis/members', '/gym-members-report/', D, { built: true }),
     p('Enquiry FollowUp Stage Analysis', '/analysis/enquiry-stages', '/gym-enquiry-report/', D, { built: true }),
