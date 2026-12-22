@@ -4,7 +4,7 @@
 // Run: npx esbuild scripts/check-programs.ts --bundle --platform=node --format=esm --outfile=/tmp/check-programs.mjs && node /tmp/check-programs.mjs
 import { EXERCISES } from '../src/data/exercises'
 import { AESTHETIC_PHASE1 as AES, COACH_PROGRAMS, FEMALE_FAT_LOSS as FFL } from '../src/data/coachPrograms'
-import { calendar, dateOf, dayOn, mondayOf, nextLoad, planSession, replay, weekOn, type Check, type Decision, type ItemLog, type RunInput, type SessionLog } from '../src/lib/coachEngine'
+import { calendar, copyOf, dateOf, dayOn, mondayOf, nextLoad, personalProgram, planSession, replay, weekOn, type Check, type Decision, type ItemLog, type RunInput, type SessionLog } from '../src/lib/coachEngine'
 
 const fails: string[] = []
 const ok = (cond: unknown, what: string) => { if (!cond) fails.push(what) }
@@ -191,6 +191,28 @@ const blk = (plan: ReturnType<typeof planSession>, key: string) => plan.blocks.f
   ok(so.moments.some((m) => m.kind === 'spo2' && m.coach), 'a low oxygen reading tells the coach')
   eq(planSession(AES, ox, so, 1, 6, { today: '2026-12-26' }).hiit?.reason, 'spo2', 'and the intervals wait')
   ok(calendar(AES, A([]), replay(AES, A([])), '2027-01-03', []).some((m) => m.kind === 'review_due' && m.week === 2), 'Week 2 review due')
+}
+
+// A client's own copy (part 75): the coach's changes apply to that client only; a broken copy falls back to the guide.
+{
+  eq(personalProgram(FFL, null), FFL, 'no copy: the guide')
+  eq(personalProgram(FFL, { days: [] }), FFL, 'broken copy: the guide')
+  const copy = copyOf(FFL)
+  eq(personalProgram(FFL, copy).days, FFL.days, 'an untouched copy is the guide')
+  const d2 = copy.days.find((d) => d.n === 2)!
+  d2.items = d2.items.map((i) => (i.key === 'f2-squat' ? { ...i, sets: 4, lo: 6, hi: 8, cue: 'Pause at the bottom.' } : i)).filter((i) => i.key !== 'f2-pushdown')
+  d2.items.push({ key: 'c-test', name: 'Glute bridge', lib: 'glute-bridge', measure: 'reps', sets: 3, lo: 12, hi: 15, body: 'lower', role: 'secondary', cue: 'Squeeze at the top.', kit: 'bw' })
+  const mine = personalProgram(FFL, JSON.parse(JSON.stringify(copy)))
+  const sq = mine.days[1].items.find((i) => i.key === 'f2-squat')!
+  eq([sq.sets, sq.lo, sq.hi, sq.cue, sq.alts?.length], [4, 6, 8, 'Pause at the bottom.', 3], 'the coach’s change to one move')
+  eq(mine.days[1].items.find((i) => i.key === 'f2-curl')?.pair, undefined, 'a superset that lost its partner becomes straight sets')
+  ok(mine.days[1].items.some((i) => i.key === 'c-test'), 'an added move')
+  eq(FFL.days[1].items.find((i) => i.key === 'f2-squat')?.sets, 3, 'the guide itself is unchanged')
+  const r: RunInput = { id: 'p', code: 'ffl8', start: '2026-12-21', flags: {}, choices: {}, decisions: [], sessions: [] }
+  const plan = planSession(mine, r, replay(mine, r), 1, 2)
+  eq(plan.blocks.flatMap((b) => b.items).find((i) => i.item.key === 'f2-squat')?.sets.length, 4, 'the plan uses the client’s sets')
+  ok(plan.blocks.flatMap((b) => b.items).some((i) => i.item.key === 'c-test'), 'and the added move')
+  ok(!personalProgram(FFL, { days: copy.days.map((d) => ({ ...d, items: [{ key: 'x', name: '' }] as typeof d.items })) }).days.some((d) => d.items.some((i) => i.key === 'x')), 'a move with no name is left out')
 }
 
 if (fails.length) { console.log(fails.join('\n')); process.exit(1) }

@@ -116,6 +116,7 @@ with sync_playwright() as p:
         shot(page, f"{label}-coach-send")
         send.locator("[data-send-program]").click()
         expect(page.locator("[data-program-run=ffl8]")).to_be_visible()
+        expect(page.locator("[data-program-run=ffl8] h2").first).to_contain_text("Rohit’s 8-Week Fat Loss")   # his own program
         expect(page.locator("[data-coach-only]")).to_contain_text("left knee")
         shot(page, f"{label}-coach-run")
         ctx.close()
@@ -127,6 +128,7 @@ with sync_playwright() as p:
         login(page, "member@example.com", "/app")
         pop = page.locator("dialog[open][data-program-pop=start]")
         expect(pop).to_be_visible(timeout=10000)
+        expect(pop).to_contain_text("Rohit’s 8-Week Fat Loss")
         shot(page, f"{label}-welcome-pop")
         assert "start" in close_pops(page)
         card = page.locator("[data-program-card]")
@@ -234,6 +236,26 @@ with sync_playwright() as p:
         page.locator("[data-coach-day='2'] [data-open-plan]").click()
         expect(page.locator("[data-plan-line=f2-squat]")).to_contain_text("42.5 kg")
         shot(page, f"{label}-coach-plan")
+        # Made for Rohit alone: 4 sets of squats with a pause, and glute bridges added.
+        page.locator("[data-plan-line=f2-squat] [data-edit-item]").click()
+        ed = page.locator("[data-item-editor]")
+        ed.locator("[data-ed-sets]").fill("4")
+        ed.locator("[data-ed-cue]").fill("Pause one second at the bottom.")
+        shot(page, f"{label}-coach-edit")
+        ed.locator("[data-ed-save]").click()
+        expect(page.locator("[data-plan-line=f2-squat]")).to_contain_text("4 sets", timeout=10000)
+        expect(page.locator("[data-plan-line=f2-squat]")).to_contain_text("42.5 kg")   # the move kept its history
+        page.locator("[data-add-item='2']").click()
+        ed = page.locator("[data-item-editor]")
+        ed.locator("[data-ed-move]").select_option("glute-bridge")
+        expect(ed.locator("[data-ed-name]")).to_have_value("Glute bridge")
+        ed.locator("[data-ed-save]").click()
+        expect(page.locator("[data-coach-day='2']")).to_contain_text("Glute bridge", timeout=10000)
+        expect(page.locator("[data-program-run=ffl8]")).to_contain_text("personalised")
+        page.locator("[data-coach-day='2']").scroll_into_view_if_needed()
+        shot(page, f"{label}-coach-personal")
+        got = sql(f"select (select count(*) from jsonb_array_elements(program->'days'->1->'items') i where i->>'key' = 'f2-squat' and (i->>'sets')::int = 4) || ',' || ((program->'days'->1->'items') @> '[{{\"lib\":\"glute-bridge\"}}]')::text from program_runs where member_id = '{ROHIT}' and status = 'active'")
+        assert got == "1,true", got
         ctx.close()
 
         # Rohit: the note pops up; the pulldown shows the stand-in.
@@ -246,6 +268,7 @@ with sync_playwright() as p:
         close_pops(page)
         page.goto(f"{BASE}/app/program/3/2")
         expect(page.locator("[data-session-intro]")).to_contain_text("Inverted row")   # the coach's pain-free stand-in
+        expect(page.locator("[data-session-intro]")).to_contain_text("Glute bridge")   # added for him
         ctx.close()
 
     # Phase 1: Monday start, Wednesday's uneven superset, Saturday intervals waiting for clearance, Day 5 intervals.

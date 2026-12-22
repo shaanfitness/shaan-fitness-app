@@ -80,7 +80,7 @@ function Overview() {
   const todayDay = wk >= 1 && wk <= program.weeks.length ? days.find((d) => d.date === today) ?? null : null
   const wins = state.moments.filter((m) => m.client && m.tone === 'win').slice(-5).reverse()
   return (
-    <MemberPage title={program.name} back="/app/plan" wide>
+    <MemberPage title={v.title} back="/app/plan" wide>
       <ProgramPopups view={v} />
       <section className="card flex flex-col gap-3 p-5" data-program-cover>
         <div className="flex items-center gap-3">
@@ -828,8 +828,8 @@ function popsFor(v: RunView, t: T, session?: string | null): Pop[] {
   if (!session) {
     for (const c of v.calendar) {
       if (!c.client || seen.has(c.key)) continue
-      const vars: Record<string, unknown> = c.kind === 'start' ? { intro: program.intro } : c.kind === 'week' ? { week: c.week, title: c.vars.title, rule: weekRule(program, c.week).strength }
-        : c.kind === 'finished' ? { name: program.name } : c.vars
+      const vars: Record<string, unknown> = c.kind === 'start' ? { intro: program.intro, title: v.title } : c.kind === 'week' ? { week: c.week, title: c.vars.title, rule: weekRule(program, c.week).strength }
+        : c.kind === 'finished' ? { name: v.title } : c.vars
       const offer = c.kind === 'extra_offer' ? 'extra' : c.kind === 'partials_offer' ? 'partials' : undefined
       out.push({ key: c.key, kind: c.kind, tone: c.kind === 'finished' ? 'win' : 'info', title: t(`cp.m.${c.kind}.t`, vars), body: t(`cp.m.${c.kind}.b`, vars), offer,
         options: offer ? String(c.vars.options).split(',').filter(Boolean).map((k) => ({ value: k, label: label(k) })) : undefined })
@@ -920,7 +920,7 @@ export function ProgramHomeCard({ popups = true }: { popups?: boolean }) {
         <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-gold/15 text-gold"><Icon name="dumbbell" size={24} /></span>
         <span className="min-w-0 flex-1">
           <span className="block text-[12px] font-semibold text-gold">{t('cp.card.title')} · {wk === 0 ? t('cp.startsOn', { date: fmtDay(run.start, 'd MMM') }) : t('cp.weekOf', { week: wk, weeks: program.weeks.length })}</span>
-          <span className="block truncate text-[16px] font-bold">{wk === 0 ? program.name : day?.kind === 'rest' ? t('cp.card.rest') : done ? t('cp.card.done') : t('cp.card.today', { day: day?.title ?? '' })}</span>
+          <span className="block truncate text-[16px] font-bold">{wk === 0 ? v.title : day?.kind === 'rest' ? t('cp.card.rest') : done ? t('cp.card.done') : t('cp.card.today', { day: day?.title ?? '' })}</span>
           {wk >= 1 && day && day.kind !== 'rest' && !done && <span className="block text-[12px] text-muted">{t(`cp.kind.${day.kind}`)} · {t('cp.minutes', { lo: day.minutes[0], hi: day.minutes[1] })}</span>}
         </span>
         <Icon name="chevronRight" size={18} />

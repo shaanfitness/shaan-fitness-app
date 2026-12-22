@@ -261,7 +261,7 @@ const en = {
     notFound: 'There’s no Day {{n}}.', stateDone: ', done', stateNext: ', next',
   },
   cp: {
-    title: 'Coach program', fromCoach: 'From your coach {{name}}', weekOf: 'Week {{week}} of {{weeks}}', startsOn: 'Starts {{date}}', ended: 'This program has ended.',
+    title: 'Coach program', fromCoach: 'Made for you by your coach {{name}}', weekOf: 'Week {{week}} of {{weeks}}', startsOn: 'Starts {{date}}', ended: 'This program has ended.',
     paused: 'Your coach has paused this program.', none: 'No coach program yet. Your coach sends one from the coach app.', message: 'Message your coach',
     today: 'Today', todayIs: 'Today: {{day}}', rest: 'Rest day', restBody: 'No workout today. Sleep, water and good meals. An easy walk is fine if you feel well.',
     start: 'Start today’s session', startDay: 'Start {{day}}', again: 'Do it again', doneOn: 'Done · {{minutes}} min', done: 'Done', missed: 'Missed', upcoming: 'Coming up',
@@ -326,7 +326,7 @@ const en = {
       over: { t: 'Over {{cap}} minutes', b: 'To keep sessions within {{cap}} minutes, this comes out next time: {{drop}}.' },
       week_done: { t: 'Week {{week}} complete!', b: 'Every session done. That consistency is what changes bodies.' },
       milestone: { t: '{{n}} sessions!', b: '{{n}} sessions done. Look how far you’ve come.' },
-      start: { t: 'Your coach made you a plan', b: '{{intro}}' },
+      start: { t: 'Your personal program', b: '{{title}}, made for you. {{intro}}' },
       week: { t: 'Week {{week}}: {{title}}', b: '{{rule}}' },
       extra_offer: { t: 'Optional extra set', b: 'From this week you may add one set to ONE priority exercise, only if recovery and the 60-minute cap allow. Choose one, or not now.' },
       partials_offer: { t: 'Optional finisher', b: 'One controlled partial-rep finisher on the final set of ONE isolation exercise, stopping 1–2 reps short. Choose one, or not now.' },
@@ -334,7 +334,7 @@ const en = {
       note: { t: 'A note from {{name}}' }, review: { t: 'Week {{week}} review from {{name}}' },
     },
     notNow: 'Not now', gotIt: 'Got it', letsGo: 'Let’s go', nextPop: 'Next', choose: 'Choose this',
-    card: { title: 'Your coach program', today: 'Today: {{day}}', rest: 'Rest day today', done: 'Today’s session is done', open: 'Open' },
+    card: { title: 'Your personal program', today: 'Today: {{day}}', rest: 'Rest day today', done: 'Today’s session is done', open: 'Open' },
   },
   reels: {
     tab: 'Reels', title: 'Reels', newReel: 'New reel', reel: 'Reel', reelBy: 'Reel by {{name}}', back: 'Back', more: 'More reels',
@@ -1179,7 +1179,7 @@ const te: typeof en = {
     notFound: '{{n}}వ రోజు లేదు.', stateDone: ', పూర్తయింది', stateNext: ', తదుపరి',
   },
   cp: {
-    title: 'కోచ్ ప్రోగ్రామ్', fromCoach: 'మీ కోచ్ {{name}} నుండి', weekOf: '{{weeks}}లో వారం {{week}}', startsOn: '{{date}} నుండి మొదలు', ended: 'ఈ ప్రోగ్రామ్ ముగిసింది.',
+    title: 'కోచ్ ప్రోగ్రామ్', fromCoach: 'మీ కోచ్ {{name}} మీకోసమే తయారు చేశారు', weekOf: '{{weeks}}లో వారం {{week}}', startsOn: '{{date}} నుండి మొదలు', ended: 'ఈ ప్రోగ్రామ్ ముగిసింది.',
     paused: 'మీ కోచ్ ఈ ప్రోగ్రామ్‌ను ఆపారు.', none: 'ఇంకా కోచ్ ప్రోగ్రామ్ లేదు. మీ కోచ్ కోచ్ యాప్ నుండి పంపుతారు.', message: 'మీ కోచ్‌కి మెసేజ్ చేయండి',
     today: 'ఈరోజు', todayIs: 'ఈరోజు: {{day}}', rest: 'విశ్రాంతి రోజు', restBody: 'ఈరోజు వ్యాయామం లేదు. నిద్ర, నీరు, మంచి భోజనం. బాగుంటే తేలికపాటి నడక చాలు.',
     start: 'ఈరోజు సెషన్ మొదలుపెట్టండి', startDay: '{{day}} మొదలుపెట్టండి', again: 'మళ్లీ చేయండి', doneOn: 'పూర్తి · {{minutes}} ని', done: 'పూర్తి', missed: 'మిస్ అయింది', upcoming: 'రాబోతోంది',
@@ -1244,7 +1244,7 @@ const te: typeof en = {
       over: { t: '{{cap}} నిమిషాలు దాటింది', b: 'సెషన్లు {{cap}} నిమిషాల్లో ఉండేలా తదుపరిసారి ఇది తీసేస్తాం: {{drop}}.' },
       week_done: { t: 'వారం {{week}} పూర్తి!', b: 'ప్రతి సెషన్ పూర్తి. ఈ నిలకడే శరీరాన్ని మారుస్తుంది.' },
       milestone: { t: '{{n}} సెషన్లు!', b: '{{n}} సెషన్లు పూర్తి. మీరు ఎంత దూరం వచ్చారో చూడండి.' },
-      start: { t: 'మీ కోచ్ మీకోసం ప్లాన్ చేశారు', b: '{{intro}}' },
+      start: { t: 'మీ వ్యక్తిగత ప్రోగ్రామ్', b: '{{title}}, మీకోసమే తయారైంది. {{intro}}' },
       week: { t: 'వారం {{week}}: {{title}}', b: '{{rule}}' },
       extra_offer: { t: 'ఐచ్ఛిక అదనపు సెట్', b: 'ఈ వారం నుండి ఒక ముఖ్య వ్యాయామానికి మాత్రమే ఒక సెట్ జోడించవచ్చు, రికవరీ, 60 నిమిషాల పరిమితి అనుమతిస్తేనే. ఒకటి ఎంచుకోండి, లేదా ఇప్పుడు కాదు.' },
       partials_offer: { t: 'ఐచ్ఛిక ఫినిషర్', b: 'ఒక ఐసొలేషన్ వ్యాయామం చివరి సెట్‌లో మాత్రమే నియంత్రిత పాక్షిక రెప్స్, 1–2 ముందే ఆపండి. ఒకటి ఎంచుకోండి, లేదా ఇప్పుడు కాదు.' },
@@ -1252,7 +1252,7 @@ const te: typeof en = {
       note: { t: '{{name}} నుండి నోట్' }, review: { t: '{{name}} నుండి వారం {{week}} సమీక్ష' },
     },
     notNow: 'ఇప్పుడు కాదు', gotIt: 'సరే', letsGo: 'మొదలుపెడదాం', nextPop: 'తర్వాత', choose: 'ఇది ఎంచుకోండి',
-    card: { title: 'మీ కోచ్ ప్రోగ్రామ్', today: 'ఈరోజు: {{day}}', rest: 'ఈరోజు విశ్రాంతి రోజు', done: 'ఈరోజు సెషన్ పూర్తయింది', open: 'తెరవండి' },
+    card: { title: 'మీ వ్యక్తిగత ప్రోగ్రామ్', today: 'ఈరోజు: {{day}}', rest: 'ఈరోజు విశ్రాంతి రోజు', done: 'ఈరోజు సెషన్ పూర్తయింది', open: 'తెరవండి' },
   },
   reels: {
     tab: 'రీల్స్', title: 'రీల్స్', newReel: 'కొత్త రీల్', reel: 'రీల్', reelBy: '{{name}} రీల్', back: 'వెనక్కి', more: 'మరిన్ని రీల్స్',

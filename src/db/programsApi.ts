@@ -1,11 +1,12 @@
 import { olderDb, supabase } from '../lib/supabase'
-import type { Check, Decision, ItemLog, RunFlags, SessionLog } from '../lib/coachEngine'
+import type { Check, Decision, ItemLog, PersonalCopy, RunFlags, SessionLog } from '../lib/coachEngine'
 
 // Coach programs (part 74): a run sent by the coach, the sessions the client logs, the coach's notes and reviews.
 // Light on purpose (no program data, no rules engine): the home screen asks it whether there's a program.
 export interface ProgramNote { id: string; kind: 'note' | 'review'; week: number | null; body: string; decision: 'progress' | 'adjust' | 'repeat' | null; moment: string | null; by: string | null; at: string }
 export interface ProgramRun {
   id: string; code: string; name: string; weeks: number; member_id: string
+  /** The client's own program (part 75): its name, and the coach's changes for them. */ title?: string | null; program?: PersonalCopy | null
   start: string; status: 'active' | 'paused' | 'ended'
   flags: RunFlags; choices: Record<string, string>; decisions: Decision[]; note: string | null
   seen: string[]; created_at: string; ended_at: string | null; today: string
@@ -46,9 +47,9 @@ export const markSeen = (runId: string, keys: string[]) => rpc<void>('my_program
 // The coach -------------------------------------------------------------------------------------------------------------------
 export const coachPrograms = async () => ((await rpc<ProgramRun[]>('coach_programs')) ?? []).map((r) => tidyRun(r)!)
 export const coachProgram = async (memberId: string) => tidyRun(await rpc<ProgramRun | null>('coach_program', { p_member: memberId }))
-export const sendProgram = async (memberId: string, p: { code: string; start: string; flags: RunFlags; choices: Record<string, string>; note: string; coach_notes: string }) =>
+export const sendProgram = async (memberId: string, p: { code: string; title: string; program?: PersonalCopy | null; start: string; flags: RunFlags; choices: Record<string, string>; note: string; coach_notes: string }) =>
   tidyRun(await rpc<ProgramRun>('coach_program_send', { p_member: memberId, p }))!
-export const updateProgram = async (runId: string, p: Partial<{ start: string; flags: RunFlags; choices: Record<string, string>; note: string; coach_notes: string; status: ProgramRun['status'] }>) =>
+export const updateProgram = async (runId: string, p: Partial<{ start: string; flags: RunFlags; choices: Record<string, string>; note: string; coach_notes: string; status: ProgramRun['status']; title: string; program: PersonalCopy | null }>) =>
   tidyRun(await rpc<ProgramRun>('coach_program_update', { p_run: runId, p }))!
 export const coachDecide = async (runId: string, p: { kind: Decision['kind']; key?: string | null; value?: string | number | boolean | null }) =>
   tidyRun(await rpc<ProgramRun>('coach_program_decide', { p_run: runId, p }))!

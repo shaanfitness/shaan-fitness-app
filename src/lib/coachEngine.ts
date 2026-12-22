@@ -63,6 +63,34 @@ export interface RunInput {
   decisions: Decision[]
 }
 
+// A client's own copy --------------------------------------------------------------------------------------------------------------
+/** What the coach changed for one client (part 75): each day's moves in order (a move from the guide may carry only the
+ *  fields that changed; an added move carries them all), and the day's title, notes, warm-up and cool-down. */
+export interface PersonalCopy { days: { n: number; title?: string; notes?: string[]; warmup?: string; cooldown?: string; items: (Partial<PItem> & { key: string })[] }[]; name?: string; intro?: string }
+const MEASURES = new Set(['reps', 'secs', 'metres', 'mins'])
+const okItem = (x: Partial<PItem>): x is PItem =>
+  !!x.key && !!x.name && MEASURES.has(String(x.measure)) && (typeof x.sets === 'number' || Array.isArray(x.sets)) && Number(x.lo) > 0 && Number(x.hi) >= Number(x.lo)
+/** The program as this client has it: the guide, with the coach's changes for them on top. A broken copy falls back to the guide. */
+export function personalProgram(p: CoachProgram, copy: PersonalCopy | null | undefined): CoachProgram {
+  if (!copy || !Array.isArray(copy.days) || copy.days.length !== 7) return p
+  try {
+    const guide = new Map(p.days.flatMap((d) => d.items.map((i) => [i.key, i] as const)))
+    const days = p.days.map((d) => {
+      const c = copy.days.find((x) => Number(x.n) === d.n)
+      if (!c || !Array.isArray(c.items)) return d
+      const items = c.items.map((x) => ({ ...(guide.get(x.key) ?? {}), ...x })).filter(okItem) as PItem[]
+      // A pair needs both its moves: a lone one becomes a straight set.
+      const pairs = new Map<string, number>()
+      for (const i of items) if (i.pair) pairs.set(i.pair, (pairs.get(i.pair) ?? 0) + 1)
+      const fixed = items.map((i) => (i.pair && pairs.get(i.pair) !== 2 ? { ...i, pair: undefined, rest: i.rest ?? [60, 90] as [number, number] } : i))
+      return { ...d, title: c.title || d.title, notes: Array.isArray(c.notes) ? c.notes : d.notes, warmup: c.warmup ?? d.warmup, cooldown: c.cooldown ?? d.cooldown, items: fixed }
+    })
+    return { ...p, days, name: copy.name || p.name, intro: copy.intro || p.intro }
+  } catch { return p }
+}
+/** The copy to save: the program's days as the client has them. */
+export const copyOf = (p: CoachProgram): PersonalCopy => ({ days: p.days.map((d) => ({ n: d.n, title: d.title, notes: d.notes, warmup: d.warmup, cooldown: d.cooldown, items: d.items })) })
+
 // Dates ------------------------------------------------------------------------------------------------------------------------
 const DAY = 86_400_000
 const ms = (d: string) => Date.parse(`${d.slice(0, 10)}T00:00:00Z`)

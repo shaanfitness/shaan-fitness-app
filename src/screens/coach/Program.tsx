@@ -4,8 +4,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { COACH_PROGRAMS, programByCode, type CoachProgram, type PDay } from '../../data/coachPrograms'
 import type { LibExercise } from '../../data/exercises'
 import {
-  addDays, dateOf, mondayOf, noteIdeas, planSession, weekOn, weekRule, type CalendarMoment, type Moment, type PlanItem, type RunFlags, type SessionLog,
+  addDays, copyOf, dateOf, mondayOf, noteIdeas, planSession, weekOn, weekRule, type CalendarMoment, type Moment, type PlanItem, type RunFlags, type SessionLog,
 } from '../../lib/coachEngine'
+import type { Kit, Measure, PItem } from '../../data/coachPrograms'
 import { coachDecide, coachNote, coachProgram, coachPrograms, coachSeen, sendProgram, updateProgram, useRunView, viewOf, type ProgramRun, type RunView } from '../../db/programs'
 import { useLibrary } from '../../lib/library'
 import { unsafe, type Injury } from '../../lib/coaching'
@@ -93,6 +94,8 @@ function SendForm({ memberId, first, ended, onSent, onCancel }: { memberId: stri
   const today = studioToday()
   const [code, setCode] = useState<string>('ffl8')
   const p = programByCode(code)!
+  const defaultTitle = (c: string) => `${first}’s ${c === 'aes6' ? 'Phase 1 · Aesthetic Physique' : '8-Week Fat Loss'}`
+  const [title, setTitle] = useState(defaultTitle('ffl8'))
   const [start, setStart] = useState(today)
   const [flags, setFlags] = useState<RunFlags>({})
   const [choices, setChoices] = useState<Record<string, string>>({})
@@ -102,9 +105,9 @@ function SendForm({ memberId, first, ended, onSent, onCancel }: { memberId: stri
   const startOn = p.mondayStart ? mondayOf(start) : start
   const variations = p.days.flatMap((d) => d.items.filter((i) => i.alts?.length).map((i) => ({ i, d })))
   const send = useMutation({
-    mutationFn: () => sendProgram(memberId, { code, start: startOn, flags, choices, note, coach_notes: coachNotes }),
+    mutationFn: () => sendProgram(memberId, { code, title: title.trim() || defaultTitle(code), start: startOn, flags, choices, note, coach_notes: coachNotes }),
     onSuccess: async () => {
-      toast(`${p.name} sent to ${first}`)
+      toast(`${title.trim() || defaultTitle(code)} sent to ${first}`)
       await Promise.all([qc.invalidateQueries({ queryKey: ['coach-program', memberId] }), qc.invalidateQueries({ queryKey: ['coach-programs'] })])
       onSent()
     },
@@ -118,20 +121,27 @@ function SendForm({ memberId, first, ended, onSent, onCancel }: { memberId: stri
   return (
     <section className="card flex flex-col gap-4 p-5" data-program-send>
       <div className="flex items-start justify-between gap-3">
-        <h2 className="m-0 text-[18px] font-bold">Send a coach program to {first}</h2>
+        <div>
+          <h2 className="m-0 text-[18px] font-bold">Make {first}’s personal program</h2>
+          <p className="m-0 text-[13px] text-muted">It’s {first}’s alone: after sending, change any exercise, set, rep or rest for {first} in the plan below. Nobody else’s program changes.</p>
+        </div>
         {onCancel && <button type="button" className="btn btn-sm" onClick={onCancel}>Cancel</button>}
       </div>
       {ended && <p className="m-0 text-[13px] text-muted">{ended.name} ended {fmtDay(ended.ended_at ?? ended.today, 'd MMM')}.</p>}
-      <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Program">
+      <p className="m-0 text-[13px] font-semibold">Start from your guide</p>
+      <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Start from">
         {COACH_PROGRAMS.map((x) => (
-          <button key={x.code} type="button" role="radio" aria-checked={code === x.code} onClick={() => { setCode(x.code); setChoices({}) }} data-program={x.code}
+          <button key={x.code} type="button" role="radio" aria-checked={code === x.code} onClick={() => { setCode(x.code); setChoices({}); setTitle(defaultTitle(x.code)) }} data-program={x.code}
             className={`flex flex-col gap-1 rounded-2xl border p-4 text-left ${code === x.code ? 'border-gold bg-accent-tint' : 'border-line bg-surface'}`}>
-            <span className="text-[15px] font-bold">{x.name}</span>
+            <span className="text-[15px] font-bold">{x.name} guide</span>
             <span className="text-[12px] text-muted">{x.weeks.length} weeks · {x.days.filter((d) => d.kind !== 'rest').length} training days a week</span>
             <span className="text-[13px] text-ink-soft">{x.goal}</span>
           </button>
         ))}
       </div>
+      <label className="flex flex-col gap-1 text-[13px] font-semibold">Name of {first}’s program
+        <input className="input" value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} data-title />
+      </label>
       <label className="flex flex-col gap-1 text-[13px] font-semibold">Start
         <input type="date" className="input" value={start} onChange={(e) => setStart(e.target.value)} data-start />
         <span className="font-normal text-muted">{p.mondayStart ? `Monday to Sunday: Week 1 runs from Mon ${fmtDay(startOn, 'd MMM')}.` : `Day 1 is ${WD[(new Date(`${startOn}T00:00:00Z`).getUTCDay() + 6) % 7]} ${fmtDay(startOn, 'd MMM')}; Day 7 (rest) is ${fmtDay(addDays(startOn, 6), 'EEE d MMM')}.`}</span>
@@ -161,7 +171,7 @@ function SendForm({ memberId, first, ended, onSent, onCancel }: { memberId: stri
         <textarea className="input min-h-[70px]" value={coachNotes} maxLength={3000} onChange={(e) => setCoachNotes(e.target.value)} data-coach-notes />
       </label>
       {send.error && <Notice tone="error">{(send.error as Error).message}</Notice>}
-      <button type="button" className="btn-gold" disabled={send.isPending} onClick={() => send.mutate()} data-send-program>{send.isPending ? 'Sending…' : `Send ${p.name}`}</button>
+      <button type="button" className="btn-gold" disabled={send.isPending} onClick={() => send.mutate()} data-send-program>{send.isPending ? 'Sending…' : `Send to ${first}`}</button>
     </section>
   )
 }
@@ -186,6 +196,17 @@ function RunPanel({ view, first, onNew, injuries, conditions }: { view: RunView;
     onSuccess: (r) => { set(r); setNoteText(''); setNoteMoment(null); setReview(null); toast(`Sent to ${first}’s app`) },
   })
   const seen = useMutation({ mutationFn: (keys: string[]) => coachSeen(run.id, keys), onSuccess: () => qc.invalidateQueries({ queryKey: ['coach-program', run.member_id] }) })
+  // The client's own copy: every change here is theirs alone.
+  const personalise = useMutation({ mutationFn: (copy: ReturnType<typeof copyOf> | null) => updateProgram(run.id, { program: copy }), onSuccess: (r) => { set(r); toast(`Saved in ${first}’s program only`) } })
+  const [editing, setEditing] = useState<{ day: PDay; item: PItem | null } | null>(null)
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const editItem = (dayN: number, key: string | null, next: PItem | null) => {
+    const copy = copyOf(program)
+    const d = copy.days.find((x) => x.n === dayN)!
+    if (key == null) { if (next) d.items.push(next) } else d.items = next ? d.items.map((i) => (i.key === key ? next : i)) : d.items.filter((i) => i.key !== key)
+    personalise.mutate(copy)
+    setEditing(null)
+  }
   const { needs, recent } = coachMoments(view)
   const rule = weekRule(program, shown)
   // Moves that clash with the client's brief (injuries, conditions), unless already swapped.
@@ -199,8 +220,17 @@ function RunPanel({ view, first, onNew, injuries, conditions }: { view: RunView;
     <div className="flex flex-col gap-4" data-program-run={run.code}>
       <section className="card flex flex-col gap-3 p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="m-0 text-[18px] font-bold">{program.name}</h2>
+          <div className="min-w-0">
+            {renaming == null ? (
+              <h2 className="m-0 flex flex-wrap items-center gap-2 text-[18px] font-bold">{view.title}
+                <button type="button" className="text-[12px] font-semibold text-muted underline" onClick={() => setRenaming(view.title)} data-rename>Rename</button></h2>
+            ) : (
+              <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (renaming.trim()) update.mutate({ title: renaming.trim() }); setRenaming(null) }}>
+                <input className="input py-1" value={renaming} maxLength={80} onChange={(e) => setRenaming(e.target.value)} aria-label="Program name" autoFocus />
+                <button type="submit" className="btn btn-sm">Save</button>
+              </form>
+            )}
+            <p className="m-0 text-[12px] text-muted">{first}’s personal program · from the {view.guide.name} guide{run.program ? ' · personalised' : ''}</p>
             <p className="m-0 text-[13px] text-muted">{wk === 0 ? `Starts ${fmtDay(run.start, 'EEE d MMM')}` : wk > program.weeks.length ? 'Block finished' : `Week ${wk} of ${program.weeks.length} · ${rule.title}`} · from {fmtDay(run.start, 'd MMM')} · {state.done} sessions done</p>
           </div>
           <span className={`chip ${run.status === 'active' ? 'chip-green' : 'chip-amber'}`}>{run.status === 'active' ? 'Running' : 'Paused'}</span>
@@ -220,7 +250,8 @@ function RunPanel({ view, first, onNew, injuries, conditions }: { view: RunView;
           {state.deload > 0 ? <button type="button" className="btn btn-sm" onClick={() => decide.mutate({ kind: 'end_deload' })} data-end-deload>End recovery mode</button>
             : <button type="button" className="btn btn-sm" onClick={() => decide.mutate({ kind: 'deload', value: 3 })} data-start-deload>Recovery mode (3 sessions)</button>}
           <button type="button" className="btn btn-sm" onClick={() => update.mutate({ status: run.status === 'active' ? 'paused' : 'active' })}>{run.status === 'active' ? 'Pause' : 'Resume'}</button>
-          <button type="button" className="btn btn-sm" onClick={onNew}>Send another program</button>
+          {run.program && <button type="button" className="btn btn-sm" onClick={() => personalise.mutate(null)} data-reset-guide>Back to the guide</button>}
+          <button type="button" className="btn btn-sm" onClick={onNew}>Make a new program for {first}</button>
         </div>
         {run.coach_notes && <p className="m-0 whitespace-pre-line rounded-xl bg-surface-2 px-3 py-2 text-[13px]" data-coach-only><b>Coach only:</b> {run.coach_notes}</p>}
       </section>
@@ -307,7 +338,7 @@ function RunPanel({ view, first, onNew, injuries, conditions }: { view: RunView;
             return (
               <li key={d.n}>
                 <DayRow view={view} day={d} week={week} date={date} session={s ?? null} lib={lib} onOpen={() => s && setSession(s)}
-                  onDecide={(p) => decide.mutate(p)} />
+                  onDecide={(p) => decide.mutate(p)} onEdit={(item) => setEditing({ day: d, item })} />
               </li>
             )
           })}
@@ -328,6 +359,10 @@ function RunPanel({ view, first, onNew, injuries, conditions }: { view: RunView;
         <p className="m-0 mt-3 text-[13px] font-semibold">Safety</p>
         <ul className="m-0 flex list-disc flex-col gap-1 ps-5 text-[13px] text-ink-soft">{program.safety.map((x) => <li key={x}>{x}</li>)}</ul>
       </details>
+      <Sheet open={!!editing} onClose={() => setEditing(null)} title={editing?.item ? `${editing.item.name} · for ${first}` : `Add to ${editing?.day.title ?? ''}`} wide>
+        {editing && <ItemEditor item={editing.item} lib={lib} first={first} busy={personalise.isPending}
+          onSave={(next) => editItem(editing.day.n, editing.item?.key ?? null, next)} onRemove={editing.item ? () => editItem(editing.day.n, editing.item!.key, null) : undefined} />}
+      </Sheet>
       <Sheet open={!!session} onClose={() => setSession(null)} title={session ? `${program.days.find((d) => d.n === session.day)?.title} · Week ${session.week}` : ''} wide>
         {session && <SessionDetail program={program} session={session} />}
       </Sheet>
@@ -353,9 +388,9 @@ function ReviewFacts({ view, week }: { view: RunView; week: number }) {
   )
 }
 
-function DayRow({ view, day, week, date, session, lib, onOpen, onDecide }: {
+function DayRow({ view, day, week, date, session, lib, onOpen, onDecide, onEdit }: {
   view: RunView; day: PDay; week: number; date: string; session: SessionLog | null; lib: Map<string, LibExercise>; onOpen: () => void
-  onDecide: (p: Parameters<typeof coachDecide>[1]) => void
+  onDecide: (p: Parameters<typeof coachDecide>[1]) => void; onEdit: (item: PItem | null) => void
 }) {
   const [open, setOpen] = useState(false)
   const { run, program, input, state } = view
@@ -364,10 +399,10 @@ function DayRow({ view, day, week, date, session, lib, onOpen, onDecide }: {
   const plan = useMemo(() => (open ? planSession(program, input, state, week, day.n, { today: run.today }) : null), [open, program, input, state, week, day.n, run.today])
   return (
     <div className="rounded-xl border border-line" data-coach-day={day.n}>
-      <div className="flex items-center gap-3 p-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3">
         <span className="w-12 shrink-0 text-[12px] text-muted">{fmtDay(date, 'EEE')}<br /><b className="text-ink">{fmtDay(date, 'd MMM')}</b></span>
-        <span className="min-w-0 flex-1 text-[14px] font-semibold">{day.title}</span>
-        <span className={`chip ${status[0]}`}>{status[1]}</span>
+        <span className="min-w-[7rem] flex-1 text-[14px] font-semibold">{day.title}</span>
+        <span className={`chip shrink-0 ${status[0]}`}>{status[1]}</span>
         {session && <button type="button" className="btn btn-sm" onClick={onOpen} data-open-session>Sets</button>}
         {day.kind !== 'rest' && <button type="button" className="btn btn-sm" onClick={() => setOpen(!open)} aria-expanded={open} data-open-plan>{open ? 'Hide' : 'Plan'}</button>}
       </div>
@@ -377,7 +412,9 @@ function DayRow({ view, day, week, date, session, lib, onOpen, onDecide }: {
             <select className="input ms-2 inline-block w-auto py-1 text-[12px]" value="" onChange={(e) => e.target.value !== '' && onDecide({ kind: 'hiit', value: Number(e.target.value) })} aria-label="Interval level">
               <option value="">Set level…</option>{day.hiit!.levels.map((l, i) => <option key={i} value={i}>{l.name}</option>)}
             </select></p>}
-          {plan.blocks.map((b) => b.items.map((pi) => <PlanLine key={pi.item.key} pi={pi} pair={b.pair ? `${b.pair}${b.items.indexOf(pi) + 1}` : null} mode={b.mode} lib={lib} held={!!state.items[pi.item.key]?.hold} onDecide={onDecide} />))}
+          {plan.blocks.map((b) => b.items.map((pi) => <PlanLine key={pi.item.key} pi={pi} pair={b.pair ? `${b.pair}${b.items.indexOf(pi) + 1}` : null} mode={b.mode} lib={lib} held={!!state.items[pi.item.key]?.hold} onDecide={onDecide}
+            onEdit={() => onEdit(day.items.find((x) => x.key === pi.item.key) ?? null)} />))}
+          {!day.hiit && <button type="button" className="btn btn-sm self-start" onClick={() => onEdit(null)} data-add-item={day.n}><Icon name="plus" size={14} />Add an exercise</button>}
           {plan.notes.includes('deload') && <p className="m-0 text-[12px] text-amber">Recovery mode: sets reduced, no intervals, no load increases.</p>}
         </div>
       )}
@@ -385,26 +422,106 @@ function DayRow({ view, day, week, date, session, lib, onOpen, onDecide }: {
   )
 }
 
-function PlanLine({ pi, pair, mode, lib, held, onDecide }: { pi: PlanItem; pair: string | null; mode: string; lib: Map<string, LibExercise>; held: boolean; onDecide: (p: Parameters<typeof coachDecide>[1]) => void }) {
+function PlanLine({ pi, pair, mode, lib, held, onDecide, onEdit }: { pi: PlanItem; pair: string | null; mode: string; lib: Map<string, LibExercise>; held: boolean; onDecide: (p: Parameters<typeof coachDecide>[1]) => void; onEdit: () => void }) {
   const [kg, setKg] = useState('')
   const ex = lib.get(pi.lib ?? '')
   const targets = pi.sets.map((s) => s.target).join(', ')
   const why = { start: 'first time: find the load', raise: `up from ${num(pi.from)} kg`, add: 'add reps', same: 'same: RIR missed', top: 'at the top: load waits for the week', back: `back from ${num(pi.from)} kg`,
     down: `down from ${num(pi.from)} kg`, build: `build to ${pi.item.hi + pi.build} reps first`, held: 'held today', coach: 'your load' }[pi.why]
   return (
-    <div className="flex items-center gap-2 text-[13px]" data-plan-line={pi.item.key}>
+    <div className="flex flex-wrap items-center gap-2 text-[13px]" data-plan-line={pi.item.key}>
       {ex && <span className="w-12 shrink-0"><MoveFigure anim={ex.anim} at={0.5} crop label={ex.name} /></span>}
-      <span className="min-w-0 flex-1">
+      <span className="min-w-0 flex-1 basis-[12rem]">
         <b>{pair && <span className="text-gold">{pair} </span>}{pi.item.name}</b>{ex && pi.lib !== pi.item.lib && !pi.item.alts?.includes(pi.lib ?? '') ? <span className="text-amber"> → {ex.name}</span> : null}{pair ? <span className="text-muted"> · {mode}</span> : null}
         <span className="block text-ink-soft">{pi.skip ? `Out: ${pi.skip}` : `${pi.sets.length} sets · ${targets}${pi.item.measure === 'reps' ? '' : ` ${pi.item.measure}`}${pi.load != null ? ` · ${num(pi.load)} kg` : ''} · RIR ${pi.sets[0]?.rir.join('–')} · ${why}`}</span>
       </span>
+      <span className="ms-auto flex shrink-0 items-center gap-1">
       {pi.item.kit && pi.item.kit !== 'bw' && !pi.skip && (
-        <span className="flex shrink-0 items-center gap-1">
+        <>
           <input className="input w-16 py-1 text-[12px]" inputMode="decimal" placeholder="kg" value={kg} onChange={(e) => setKg(e.target.value.replace(/[^\d.]/g, ''))} aria-label={`Set the load for ${pi.item.name}`} />
           <button type="button" className="btn btn-sm" disabled={!kg} onClick={() => { onDecide({ kind: 'load', key: pi.item.key, value: Number(kg) }); setKg('') }}>Set</button>
           <button type="button" className="btn btn-sm" onClick={() => onDecide({ kind: held ? 'release' : 'hold', key: pi.item.key })} data-hold={pi.item.key}>{held ? 'Release' : 'Hold'}</button>
-        </span>
+        </>
       )}
+      <button type="button" className="btn btn-sm" onClick={onEdit} data-edit-item={pi.item.key}><Icon name="edit" size={14} />Edit</button>
+      </span>
+    </div>
+  )
+}
+
+const KITS: [Kit, string][] = [['bw', 'Bodyweight'], ['db', 'Dumbbells'], ['bb', 'Barbell'], ['ez', 'EZ bar'], ['kb', 'Kettlebell'], ['cable', 'Cable'], ['machine', 'Machine'], ['plate', 'Plate-loaded'], ['sled', 'Sled']]
+const MEASURE: [Measure, string][] = [['reps', 'Reps'], ['secs', 'Seconds'], ['mins', 'Minutes'], ['metres', 'Metres']]
+const kitFor = (e: LibExercise): Kit => (e.equip.includes('barbell') ? 'bb' : e.equip.includes('ez_bar') ? 'ez' : e.equip.includes('dumbbell') ? 'db' : e.equip.includes('kettlebell') ? 'kb'
+  : e.equip.includes('cable') ? 'cable' : e.equip.includes('sled') ? 'sled' : e.equip.includes('machine') ? 'machine' : 'bw')
+const bodyFor = (e: LibExercise): PItem['body'] => (['Quadriceps', 'Hamstrings', 'Glutes', 'Calves', 'Adductors'].includes(e.part) ? 'lower' : ['Abs', 'Lower Back'].includes(e.part) ? 'core'
+  : ['Cardio', 'Full Body'].includes(e.part) ? 'full' : 'upper')
+const roleFor = (e: LibExercise): PItem['role'] => (e.type === 'cardio' || e.type === 'hiit' ? 'cardio' : e.type === 'core' ? 'core' : ['mobility', 'stretch', 'yoga'].includes(e.type) ? 'mobility' : 'secondary')
+const measureFor = (e: LibExercise): Measure => (e.type === 'cardio' ? 'mins' : e.dose.secs && !e.dose.reps ? 'secs' : 'reps')
+
+/** Change one move of this client's program, or add one. */
+function ItemEditor({ item, lib, first, busy, onSave, onRemove }: { item: PItem | null; lib: Map<string, LibExercise>; first: string; busy: boolean; onSave: (it: PItem) => void; onRemove?: () => void }) {
+  const all = useMemo(() => [...lib.values()].sort((a, b) => a.name.localeCompare(b.name)), [lib])
+  const [move, setMove] = useState(item?.lib ?? '')
+  const [name, setName] = useState(item?.name ?? '')
+  const [measure, setMeasure] = useState<Measure>(item?.measure ?? 'reps')
+  const [sets, setSets] = useState(item ? (typeof item.sets === 'number' ? String(item.sets) : `${item.sets[0]}-${item.sets[1]}`) : '3')
+  const [lo, setLo] = useState(String(item?.lo ?? 10))
+  const [hi, setHi] = useState(String(item?.hi ?? 12))
+  const [restLo, setRestLo] = useState(String(item?.rest?.[0] ?? 60))
+  const [restHi, setRestHi] = useState(String(item?.rest?.[1] ?? 90))
+  const [kit, setKit] = useState<Kit>(item?.kit ?? 'bw')
+  const [each, setEach] = useState<string>(item?.each ?? '')
+  const [cue, setCue] = useState(item?.cue ?? '')
+  const [err, setErr] = useState<string | null>(null)
+  const pickMove = (id: string) => {
+    setMove(id)
+    const e = lib.get(id)
+    if (e && (!item || !name || name === lib.get(item.lib ?? '')?.name)) setName(e.name)
+    if (e && !item) { setMeasure(measureFor(e)); setKit(kitFor(e)); if (!cue) setCue(e.cues[0] ?? '') }
+  }
+  const save = () => {
+    const sm = sets.match(/^(\d+)\s*[-–]\s*(\d+)$/), sn = Number(sets)
+    const l = Number(lo), h = Number(hi), rl = Number(restLo), rh = Number(restHi)
+    if (!name.trim()) return setErr('Give it a name.')
+    if (!(sm || (sn >= 1 && sn <= 10))) return setErr('Sets: a number (3) or a range (2-3).')
+    if (!(l > 0 && h >= l)) return setErr('The range: a bottom and a top (top at least the bottom).')
+    if (!(rl >= 0 && rh >= rl && rh <= 600)) return setErr('Rest: seconds, the first no more than the second.')
+    const e = lib.get(move)
+    const fresh = `c${Date.now().toString(36)}`
+    const base: PItem = item ?? { key: fresh, name, measure, sets: 3, lo: l, hi: h, body: e ? bodyFor(e) : 'full', role: e ? roleFor(e) : 'secondary', cue }
+    // A different move is a new exercise for the engine: its weight starts again.
+    const moved = !!item && (move || '') !== (item.lib ?? '') && !item.alts?.includes(move)
+    onSave({ ...base, key: moved ? fresh : base.key, body: moved && e ? bodyFor(e) : base.body, role: moved && e ? (item!.role === 'compound' && roleFor(e) === 'secondary' ? 'compound' : roleFor(e)) : base.role, name: name.trim(), lib: move || undefined, alts: move && base.alts?.includes(move) ? base.alts : undefined, measure, sets: sm ? [Number(sm[1]), Number(sm[2])] : sn, lo: l, hi: h,
+      rest: [rl, rh], kit: measure === 'reps' || measure === 'metres' ? kit : kit === 'bw' ? 'bw' : kit, each: each === 'leg' || each === 'side' ? each : undefined, cue: cue.trim() })
+  }
+  const ex = lib.get(move)
+  return (
+    <div className="flex flex-col gap-3 text-[13px]" data-item-editor>
+      <p className="m-0 text-muted">Only {first}’s program changes.{item ? ' Changing the move starts its weight again.' : ''}</p>
+      {ex && <span className="mx-auto w-40"><MoveFigure anim={ex.anim} primary={ex.primary} secondary={ex.secondary} label={ex.name} /></span>}
+      <label className="flex flex-col gap-1 font-semibold">Move (figure and how-to)
+        <select className="input" value={move} onChange={(e) => pickMove(e.target.value)} data-ed-move>
+          <option value="">No figure</option>{all.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+        </select>
+      </label>
+      <label className="flex flex-col gap-1 font-semibold">Name {first} sees<input className="input" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} data-ed-name /></label>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <label className="flex flex-col gap-1 font-semibold">Measure<select className="input" value={measure} onChange={(e) => setMeasure(e.target.value as Measure)}>{MEASURE.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+        <label className="flex flex-col gap-1 font-semibold">Sets<input className="input" value={sets} onChange={(e) => setSets(e.target.value)} data-ed-sets /></label>
+        <label className="flex flex-col gap-1 font-semibold">From<input className="input" inputMode="numeric" value={lo} onChange={(e) => setLo(e.target.value.replace(/\D/g, ''))} data-ed-lo /></label>
+        <label className="flex flex-col gap-1 font-semibold">To<input className="input" inputMode="numeric" value={hi} onChange={(e) => setHi(e.target.value.replace(/\D/g, ''))} data-ed-hi /></label>
+        <label className="flex flex-col gap-1 font-semibold">Rest from (s)<input className="input" inputMode="numeric" value={restLo} onChange={(e) => setRestLo(e.target.value.replace(/\D/g, ''))} /></label>
+        <label className="flex flex-col gap-1 font-semibold">Rest to (s)<input className="input" inputMode="numeric" value={restHi} onChange={(e) => setRestHi(e.target.value.replace(/\D/g, ''))} /></label>
+        <label className="flex flex-col gap-1 font-semibold">Load<select className="input" value={kit} onChange={(e) => setKit(e.target.value as Kit)}>{KITS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+        <label className="flex flex-col gap-1 font-semibold">Each<select className="input" value={each} onChange={(e) => setEach(e.target.value)}><option value="">—</option><option value="leg">Leg</option><option value="side">Side</option></select></label>
+      </div>
+      <label className="flex flex-col gap-1 font-semibold">Cue for {first}<textarea className="input min-h-[60px]" value={cue} maxLength={300} onChange={(e) => setCue(e.target.value)} data-ed-cue /></label>
+      {item?.pair && <p className="m-0 text-muted">Part of superset {item.pair}. Removing it turns its partner into straight sets.</p>}
+      {err && <Notice tone="error">{err}</Notice>}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn-gold flex-1" disabled={busy} onClick={save} data-ed-save>{item ? `Save for ${first}` : `Add for ${first}`}</button>
+        {onRemove && <button type="button" className="btn border-red/50 text-red" disabled={busy} onClick={onRemove} data-ed-remove>Take it out</button>}
+      </div>
     </div>
   )
 }
@@ -469,7 +586,7 @@ export function ProgramUpdates() {
             <li key={v.run.id}>
               <Link to={`/coach/clients/${v.run.member_id}?tab=program`} className="flex items-center gap-3 rounded-xl border border-line p-3 text-ink no-underline hover:border-gold" data-update={first}>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[14px] font-semibold">{v.run.member?.name} <span className="font-normal text-muted">· {v.program.short} · {wk === 0 ? 'starts soon' : wk > v.program.weeks.length ? 'finished' : `Week ${wk}`}</span></span>
+                  <span className="block text-[14px] font-semibold">{v.run.member?.name} <span className="font-normal text-muted">· {v.title} · {wk === 0 ? 'starts soon' : wk > v.program.weeks.length ? 'finished' : `Week ${wk}`}</span></span>
                   {line && <span className="block truncate text-[12px] text-ink-soft">{line.title}: {line.body}</span>}
                 </span>
                 {needs.length > 0 && <span className="chip chip-red">{needs.length} need{needs.length === 1 ? 's' : ''} you</span>}
