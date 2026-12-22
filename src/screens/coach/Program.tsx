@@ -1,13 +1,15 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { COACH_PROGRAMS, programByCode, type CoachProgram, type PDay } from '../../data/coachPrograms'
+import { programByCode, type CoachProgram, type PDay } from '../../data/coachPrograms'
 import type { LibExercise } from '../../data/exercises'
 import {
-  addDays, copyOf, dateOf, mondayOf, noteIdeas, planSession, weekOn, weekRule, type CalendarMoment, type Moment, type PlanItem, type RunFlags, type SessionLog,
+  addDays, copyOf, dateOf, mondayOf, noteIdeas, personalProgram, planSession, weekOn, weekRule, type CalendarMoment, type Moment, type PlanItem, type RunFlags, type SessionLog,
 } from '../../lib/coachEngine'
 import type { Kit, Measure, PItem } from '../../data/coachPrograms'
 import { coachDecide, coachNote, coachProgram, coachPrograms, coachSeen, sendProgram, updateProgram, useRunView, viewOf, type ProgramRun, type RunView } from '../../db/programs'
+import { AUDIENCE, coachLibrary, suits, type LibraryProgram } from '../../db/programsApi'
+import { useMe } from '../../auth'
 import { useLibrary } from '../../lib/library'
 import { unsafe, type Injury } from '../../lib/coaching'
 import { fmtDay, studioToday } from '../../lib/dates'
@@ -23,7 +25,7 @@ import { Icon, Loading, Sheet } from '../../components/ui'
 
 const WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const num = (n: number | null | undefined) => (n == null ? '—' : Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100))
-const useLibMap = () => {
+export const useLibMap = () => {
   const q = useLibrary()
   return useMemo(() => new Map((q.data ?? []).map((e) => [e.id, e])), [q.data])
 }
@@ -78,24 +80,76 @@ function coachMoments(v: RunView) {
 }
 
 // The tab ---------------------------------------------------------------------------------------------------------------------------
-export function CoachProgramTab({ memberId, first, injuries = [], conditions = new Set<string>() }: { memberId: string; first: string; injuries?: Injury[]; conditions?: Set<string> }) {
+export function CoachProgramTab({ memberId, first, gender, injuries = [], conditions = new Set<string>() }: { memberId: string; first: string; gender?: string | null; injuries?: Injury[]; conditions?: Set<string> }) {
   const q = useQuery({ queryKey: ['coach-program', memberId], queryFn: () => coachProgram(memberId) })
   const v = useRunView(q.data)
   const [sending, setSending] = useState(false)
   if (q.isLoading) return <Loading />
   if (q.error) return <Notice tone="error">{(q.error as Error).message}</Notice>
-  if (!v || v.run.status === 'ended' || sending) return <SendForm memberId={memberId} first={first} ended={v?.run.status === 'ended' ? v.run : null} onSent={() => setSending(false)} onCancel={sending ? () => setSending(false) : undefined} />
+  if (!v || v.run.status === 'ended' || sending) return <AssignProgram memberId={memberId} first={first} gender={gender} ended={v?.run.status === 'ended' ? v.run : null} onSent={() => setSending(false)} onCancel={sending ? () => setSending(false) : undefined} />
   return <RunPanel view={v} first={first} onNew={() => setSending(true)} injuries={injuries} conditions={conditions} />
 }
 
-function SendForm({ memberId, first, ended, onSent, onCancel }: { memberId: string; first: string; ended: ProgramRun | null; onSent: () => void; onCancel?: () => void }) {
+export const useCoachLibrary = () => {
+  const me = useMe()
+  return useQuery({ queryKey: ['coach-library', me.studioId], queryFn: () => coachLibrary(me.studioId), staleTime: 30_000 })
+}
+const dayCount = (p: CoachProgram) => p.days.filter((d) => d.kind !== 'rest').length
+
+/** No program yet: the coach's own programs that suit this client, to assign; or make a new one. */
+function AssignProgram({ memberId, first, gender, ended, onSent, onCancel }: { memberId: string; first: string; gender?: string | null; ended: ProgramRun | null; onSent: () => void; onCancel?: () => void }) {
+  const lib = useCoachLibrary()
+  const [params] = useSearchParams()
+  const [pickedId, setPicked] = useState<string | null>(params.get('lib'))
+  const all = lib.data ?? []
+  const fit = all.filter((l) => suits(l.audience, gender))
+  const hidden = all.length - fit.length
+  const picked = fit.find((l) => l.id === pickedId) ?? null
+  if (picked) return <SendForm memberId={memberId} first={first} lib={picked} onSent={onSent} onBack={() => setPicked(null)} />
+  return (
+    <section className="card flex flex-col gap-4 p-5" data-program-assign>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="m-0 text-[18px] font-bold">{ended ? `${ended.title || ended.name} ended ${fmtDay(ended.ended_at ?? ended.today, 'd MMM')}` : `${first} has no program yet`}</h2>
+          <p className="m-0 text-[13px] text-muted">Assign one of your programs to {first}, or make a new one. {first} gets {gender === 'male' ? 'his' : gender === 'female' ? 'her' : 'their'} own copy, named for {gender === 'male' ? 'him' : gender === 'female' ? 'her' : 'them'}.</p>
+        </div>
+        {onCancel && <button type="button" className="btn btn-sm" onClick={onCancel}>Cancel</button>}
+      </div>
+      {lib.isLoading && <Loading />}
+      {lib.error && <Notice tone="error">{(lib.error as Error).message}</Notice>}
+      {lib.data && fit.length === 0 && <p className="m-0 text-[14px] text-muted">None of your programs suits {first} yet.</p>}
+      <div className="grid gap-2 sm:grid-cols-2">
+        {fit.map((l) => {
+          const p = personalProgram(programByCode(l.base)!, l.program)
+          return (
+            <div key={l.id} className="flex flex-col gap-2 rounded-2xl border border-line bg-surface p-4" data-library={l.base} data-library-id={l.id}>
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-[15px] font-bold">{l.name}</span>
+                <span className="chip shrink-0">{AUDIENCE[l.audience]}</span>
+              </div>
+              <span className="text-[12px] text-muted">Made by Coach {l.by?.split(' ')[0] ?? 'you'} · {p.weeks.length} weeks · {dayCount(p)} training days a week{l.assigned.length ? ` · ${l.assigned.length} client${l.assigned.length === 1 ? '' : 's'} on it` : ''}</span>
+              {l.intro && <span className="text-[13px] text-ink-soft">{l.intro}</span>}
+              <button type="button" className="btn btn-sm self-start" onClick={() => setPicked(l.id)} data-assign={l.base}>Assign to {first}</button>
+            </div>
+          )
+        })}
+      </div>
+      {hidden > 0 && <p className="m-0 text-[12px] text-muted" data-hidden-programs>{hidden} of your programs {hidden === 1 ? 'is' : 'are'} for {gender === 'male' ? 'women' : 'men'}, so not shown for {first}.</p>}
+      <div className="flex flex-wrap gap-2">
+        <Link to={`/coach/programs/new?for=${memberId}`} className="btn btn-sm" data-new-program><Icon name="plus" size={14} />Make a new program for {first}</Link>
+        <Link to="/coach/programs" className="btn btn-sm">Your programs</Link>
+      </div>
+    </section>
+  )
+}
+
+function SendForm({ memberId, first, lib: chosen, onSent, onBack }: { memberId: string; first: string; lib: LibraryProgram; onSent: () => void; onBack: () => void }) {
   const toast = useToast()
   const qc = useQueryClient()
   const today = studioToday()
-  const [code, setCode] = useState<string>('ffl8')
-  const p = programByCode(code)!
-  const defaultTitle = (c: string) => `${first}’s ${c === 'aes6' ? 'Phase 1 · Aesthetic Physique' : '8-Week Fat Loss'}`
-  const [title, setTitle] = useState(defaultTitle('ffl8'))
+  const p = useMemo(() => personalProgram(programByCode(chosen.base)!, chosen.program), [chosen])
+  const defaultTitle = `${first}’s ${chosen.name}`
+  const [title, setTitle] = useState(defaultTitle)
   const [start, setStart] = useState(today)
   const [flags, setFlags] = useState<RunFlags>({})
   const [choices, setChoices] = useState<Record<string, string>>({})
@@ -105,10 +159,10 @@ function SendForm({ memberId, first, ended, onSent, onCancel }: { memberId: stri
   const startOn = p.mondayStart ? mondayOf(start) : start
   const variations = p.days.flatMap((d) => d.items.filter((i) => i.alts?.length).map((i) => ({ i, d })))
   const send = useMutation({
-    mutationFn: () => sendProgram(memberId, { code, title: title.trim() || defaultTitle(code), start: startOn, flags, choices, note, coach_notes: coachNotes }),
+    mutationFn: () => sendProgram(memberId, { library: chosen.id, title: title.trim() || defaultTitle, start: startOn, flags, choices, note, coach_notes: coachNotes }),
     onSuccess: async () => {
-      toast(`${title.trim() || defaultTitle(code)} sent to ${first}`)
-      await Promise.all([qc.invalidateQueries({ queryKey: ['coach-program', memberId] }), qc.invalidateQueries({ queryKey: ['coach-programs'] })])
+      toast(`${title.trim() || defaultTitle} sent to ${first}`)
+      await Promise.all([qc.invalidateQueries({ queryKey: ['coach-program', memberId] }), qc.invalidateQueries({ queryKey: ['coach-programs'] }), qc.invalidateQueries({ queryKey: ['coach-library'] })])
       onSent()
     },
   })
@@ -122,22 +176,10 @@ function SendForm({ memberId, first, ended, onSent, onCancel }: { memberId: stri
     <section className="card flex flex-col gap-4 p-5" data-program-send>
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="m-0 text-[18px] font-bold">Make {first}’s personal program</h2>
-          <p className="m-0 text-[13px] text-muted">It’s {first}’s alone: after sending, change any exercise, set, rep or rest for {first} in the plan below. Nobody else’s program changes.</p>
+          <h2 className="m-0 text-[18px] font-bold">{chosen.name} for {first}</h2>
+          <p className="m-0 text-[13px] text-muted">Made by Coach {chosen.by?.split(' ')[0] ?? 'you'} · {p.weeks.length} weeks · {dayCount(p)} training days a week. {first} gets their own copy: change any exercise, set, rep or rest for {first} after sending, and nobody else’s program changes.</p>
         </div>
-        {onCancel && <button type="button" className="btn btn-sm" onClick={onCancel}>Cancel</button>}
-      </div>
-      {ended && <p className="m-0 text-[13px] text-muted">{ended.name} ended {fmtDay(ended.ended_at ?? ended.today, 'd MMM')}.</p>}
-      <p className="m-0 text-[13px] font-semibold">Start from your guide</p>
-      <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Start from">
-        {COACH_PROGRAMS.map((x) => (
-          <button key={x.code} type="button" role="radio" aria-checked={code === x.code} onClick={() => { setCode(x.code); setChoices({}); setTitle(defaultTitle(x.code)) }} data-program={x.code}
-            className={`flex flex-col gap-1 rounded-2xl border p-4 text-left ${code === x.code ? 'border-gold bg-accent-tint' : 'border-line bg-surface'}`}>
-            <span className="text-[15px] font-bold">{x.name} guide</span>
-            <span className="text-[12px] text-muted">{x.weeks.length} weeks · {x.days.filter((d) => d.kind !== 'rest').length} training days a week</span>
-            <span className="text-[13px] text-ink-soft">{x.goal}</span>
-          </button>
-        ))}
+        <button type="button" className="btn btn-sm shrink-0" onClick={onBack} data-choose-another>Choose another</button>
       </div>
       <label className="flex flex-col gap-1 text-[13px] font-semibold">Name of {first}’s program
         <input className="input" value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} data-title />
@@ -459,7 +501,7 @@ const roleFor = (e: LibExercise): PItem['role'] => (e.type === 'cardio' || e.typ
 const measureFor = (e: LibExercise): Measure => (e.type === 'cardio' ? 'mins' : e.dose.secs && !e.dose.reps ? 'secs' : 'reps')
 
 /** Change one move of this client's program, or add one. */
-function ItemEditor({ item, lib, first, busy, onSave, onRemove }: { item: PItem | null; lib: Map<string, LibExercise>; first: string; busy: boolean; onSave: (it: PItem) => void; onRemove?: () => void }) {
+export function ItemEditor({ item, lib, first, busy, onSave, onRemove, scope = 'client' }: { item: PItem | null; lib: Map<string, LibExercise>; first: string; busy: boolean; onSave: (it: PItem) => void; onRemove?: () => void; scope?: 'client' | 'program' }) {
   const all = useMemo(() => [...lib.values()].sort((a, b) => a.name.localeCompare(b.name)), [lib])
   const [move, setMove] = useState(item?.lib ?? '')
   const [name, setName] = useState(item?.name ?? '')
@@ -497,14 +539,14 @@ function ItemEditor({ item, lib, first, busy, onSave, onRemove }: { item: PItem 
   const ex = lib.get(move)
   return (
     <div className="flex flex-col gap-3 text-[13px]" data-item-editor>
-      <p className="m-0 text-muted">Only {first}’s program changes.{item ? ' Changing the move starts its weight again.' : ''}</p>
+      <p className="m-0 text-muted">{scope === 'program' ? 'For clients you assign this program to from now on.' : `Only ${first}’s program changes.${item ? ' Changing the move starts its weight again.' : ''}`}</p>
       {ex && <span className="mx-auto w-40"><MoveFigure anim={ex.anim} primary={ex.primary} secondary={ex.secondary} label={ex.name} /></span>}
       <label className="flex flex-col gap-1 font-semibold">Move (figure and how-to)
         <select className="input" value={move} onChange={(e) => pickMove(e.target.value)} data-ed-move>
           <option value="">No figure</option>{all.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
         </select>
       </label>
-      <label className="flex flex-col gap-1 font-semibold">Name {first} sees<input className="input" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} data-ed-name /></label>
+      <label className="flex flex-col gap-1 font-semibold">{scope === 'program' ? 'Name the client sees' : `Name ${first} sees`}<input className="input" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} data-ed-name /></label>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <label className="flex flex-col gap-1 font-semibold">Measure<select className="input" value={measure} onChange={(e) => setMeasure(e.target.value as Measure)}>{MEASURE.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
         <label className="flex flex-col gap-1 font-semibold">Sets<input className="input" value={sets} onChange={(e) => setSets(e.target.value)} data-ed-sets /></label>
@@ -515,11 +557,11 @@ function ItemEditor({ item, lib, first, busy, onSave, onRemove }: { item: PItem 
         <label className="flex flex-col gap-1 font-semibold">Load<select className="input" value={kit} onChange={(e) => setKit(e.target.value as Kit)}>{KITS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
         <label className="flex flex-col gap-1 font-semibold">Each<select className="input" value={each} onChange={(e) => setEach(e.target.value)}><option value="">—</option><option value="leg">Leg</option><option value="side">Side</option></select></label>
       </div>
-      <label className="flex flex-col gap-1 font-semibold">Cue for {first}<textarea className="input min-h-[60px]" value={cue} maxLength={300} onChange={(e) => setCue(e.target.value)} data-ed-cue /></label>
+      <label className="flex flex-col gap-1 font-semibold">{scope === 'program' ? 'Cue for the client' : `Cue for ${first}`}<textarea className="input min-h-[60px]" value={cue} maxLength={300} onChange={(e) => setCue(e.target.value)} data-ed-cue /></label>
       {item?.pair && <p className="m-0 text-muted">Part of superset {item.pair}. Removing it turns its partner into straight sets.</p>}
       {err && <Notice tone="error">{err}</Notice>}
       <div className="flex flex-wrap gap-2">
-        <button type="button" className="btn-gold flex-1" disabled={busy} onClick={save} data-ed-save>{item ? `Save for ${first}` : `Add for ${first}`}</button>
+        <button type="button" className="btn-gold flex-1" disabled={busy} onClick={save} data-ed-save>{scope === 'program' ? (item ? 'Save' : 'Add') : item ? `Save for ${first}` : `Add for ${first}`}</button>
         {onRemove && <button type="button" className="btn border-red/50 text-red" disabled={busy} onClick={onRemove} data-ed-remove>Take it out</button>}
       </div>
     </div>

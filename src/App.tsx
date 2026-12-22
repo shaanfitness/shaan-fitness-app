@@ -79,7 +79,9 @@ const workouts = () => import('./screens/staff/training/Workouts')
 const diets = () => import('./screens/staff/training/Diets')
 const library = () => import('./screens/staff/training/Library')
 const coachStudio = () => import('./screens/coach/Clients')
-const COACH = { clients: page(coachStudio, 'CoachClients'), client: page(coachStudio, 'CoachClient') }
+const coachPrograms = () => import('./screens/coach/Programs')
+const COACH = { clients: page(coachStudio, 'CoachClients'), client: page(coachStudio, 'CoachClient'), programs: page(coachPrograms, 'CoachPrograms'),
+  newProgram: page(coachPrograms, 'NewProgram'), program: page(coachPrograms, 'ProgramEditor') }
 const TR = {
   workoutList: page(workouts, 'WorkoutPlanList'), workoutForm: page(workouts, 'WorkoutPlanForm'), workoutDays: page(workouts, 'WorkoutPlanDays'),
   printWorkout: page(workouts, 'PrintWorkout'), dietList: page(diets, 'DietPlanList'), dietForm: page(diets, 'DietPlanForm'), dietMeals: page(diets, 'DietPlanMeals'),
@@ -542,6 +544,9 @@ export default function App() {
           <Route path="/coach" element={<Only roles={['coach']}><CoachHome /></Only>} />
           <Route path="/coach/clients" element={<Only roles={['coach', 'owner']}><Lazy c={COACH.clients} /></Only>} />
           <Route path="/coach/clients/:id" element={<Only roles={['coach', 'owner']}><Lazy c={COACH.client} /></Only>} />
+          <Route path="/coach/programs" element={<Only roles={['coach', 'owner']}><Lazy c={COACH.programs} /></Only>} />
+          <Route path="/coach/programs/new" element={<Only roles={['coach', 'owner']}><Lazy c={COACH.newProgram} /></Only>} />
+          <Route path="/coach/programs/:id" element={<Only roles={['coach', 'owner']}><Lazy c={COACH.program} /></Only>} />
           <Route path="/doctor" element={<Only roles={['doctor']}><DoctorHome /></Only>} />
           <Route path="/chat" element={<Only roles={STAFF}><Lazy c={CHAT.inbox} /></Only>} />
           <Route path="/chat/with/:key" element={<Only roles={STAFF}><Lazy c={CHAT.thread} /></Only>} />

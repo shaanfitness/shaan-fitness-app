@@ -47,7 +47,7 @@ export const markSeen = (runId: string, keys: string[]) => rpc<void>('my_program
 // The coach -------------------------------------------------------------------------------------------------------------------
 export const coachPrograms = async () => ((await rpc<ProgramRun[]>('coach_programs')) ?? []).map((r) => tidyRun(r)!)
 export const coachProgram = async (memberId: string) => tidyRun(await rpc<ProgramRun | null>('coach_program', { p_member: memberId }))
-export const sendProgram = async (memberId: string, p: { code: string; title: string; program?: PersonalCopy | null; start: string; flags: RunFlags; choices: Record<string, string>; note: string; coach_notes: string }) =>
+export const sendProgram = async (memberId: string, p: { code?: string; library?: string; title: string; program?: PersonalCopy | null; start: string; flags: RunFlags; choices: Record<string, string>; note: string; coach_notes: string }) =>
   tidyRun(await rpc<ProgramRun>('coach_program_send', { p_member: memberId, p }))!
 export const updateProgram = async (runId: string, p: Partial<{ start: string; flags: RunFlags; choices: Record<string, string>; note: string; coach_notes: string; status: ProgramRun['status']; title: string; program: PersonalCopy | null }>) =>
   tidyRun(await rpc<ProgramRun>('coach_program_update', { p_run: runId, p }))!
@@ -57,3 +57,24 @@ export const coachNote = async (runId: string, p: { kind: 'note' | 'review'; bod
   tidyRun(await rpc<ProgramRun>('coach_program_note', { p_run: runId, p }))!
 export const coachSeen = (runId: string, keys: string[]) => rpc<void>('coach_program_seen', { p_run: runId, p_keys: keys })
 
+
+// The coach's own programs (part 79) ---------------------------------------------------------------------------------------
+export type Audience = 'women' | 'men' | 'all'
+export interface LibraryProgram {
+  id: string; base: 'ffl8' | 'aes6'; name: string; audience: Audience; intro: string | null; program: PersonalCopy | null; weeks: number
+  by: string | null; created_at: string; updated_at: string; assigned: { member_id: string; name: string; status: string; title: string }[]
+}
+const NEEDS_LIB = 'Your programs come with the database update (part 79). Paste the Database update SQL in Supabase.'
+const libRpc = async <T>(fn: string, args: Record<string, unknown>) => {
+  const res = await supabase.rpc(fn, args)
+  if (res.error) throw new Error(/could not find the function|does not exist|program_library/i.test(res.error.message) ? NEEDS_LIB : res.error.message)
+  return res.data as T
+}
+export const coachLibrary = (studioId: string) => libRpc<LibraryProgram[]>('coach_library', { p_studio: studioId })
+export const saveLibraryProgram = (studioId: string, p: { id?: string; base?: string; name: string; audience: Audience; intro?: string | null; program?: PersonalCopy | null }) =>
+  libRpc<{ id: string }>('coach_library_save', { p_studio: studioId, p })
+export const archiveLibraryProgram = (id: string) => libRpc<null>('coach_library_archive', { p_id: id })
+/** Does a program suit this client? Women-only for women, men-only for men; no gender recorded: any. */
+export const suits = (audience: Audience, gender: string | null | undefined) =>
+  audience === 'women' ? gender !== 'male' : audience === 'men' ? gender !== 'female' : true
+export const AUDIENCE: Record<Audience, string> = { women: 'For women', men: 'For men', all: 'For anyone' }

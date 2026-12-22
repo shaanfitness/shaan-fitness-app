@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../../auth'
+import { callName } from '../../lib/callName'
 import { getClient } from '../../db/clients'
 import { clientBrief, coachClients, saveBrief, savePlanExtras, sendDiet, sendWorkout, type CoachClient, type CoachFood, type CoachItem, type PlanState, type RecipeExtra } from '../../db/coaching'
 import { endMemberPlan, memberPlans } from '../../db/training'
@@ -59,7 +60,7 @@ export function CoachClients() {
     && (show === 'all' || (show === 'none' ? !c.workout?.coach || !c.diet?.coach : ending(c))))
   return (
     <>
-      <PageHeader title="My clients" sub="Briefs, workouts and diets" />
+      <PageHeader title="My clients" sub="Briefs, workouts and diets" actions={<Link to="/coach/programs" className="btn btn-sm" data-your-programs>Your programs</Link>} />
       <div className="flex flex-col gap-4 px-5 pt-4 pb-10 lg:px-8" data-coach-clients>
         <ProgramUpdates />
         <input className="input" type="search" placeholder="Search clients" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search clients" />
@@ -140,7 +141,7 @@ export function CoachClient() {
           ))}
         </div>
         {tab === 'brief' && <BriefForm memberId={id} sex={sex} brief={brief.data} />}
-        {tab === 'program' && <CoachProgramTab memberId={id} first={c.first_name} injuries={brief.data.injuries} conditions={conds} />}
+        {tab === 'program' && <CoachProgramTab memberId={id} first={callName(c.first_name, c.full_name)} gender={c.gender} injuries={brief.data.injuries} conditions={conds} />}
         {tab === 'workout' && <WorkoutStudio memberId={id} first={c.first_name} brief={brief.data} sex={sex} age={age} />}
         {tab === 'diet' && <DietStudio memberId={id} first={c.first_name} brief={brief.data} sex={sex} age={age} kg={kg ? Number(kg) : null} cm={cm ? Number(cm) : null} />}
       </div>

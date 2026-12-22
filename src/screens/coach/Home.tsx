@@ -89,6 +89,14 @@ export default function CoachHome() {
           </span>
           <Icon name="chevronRight" size={18} />
         </Link>
+        <Link to="/coach/programs" className="card mt-2.5 flex items-center gap-3 p-4 text-ink no-underline hover:border-gold" data-coach-programs-link>
+          <Icon name="list" size={22} />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[15px] font-bold">Your programs</span>
+            <span className="block text-[13px] text-muted">Make programs and assign them to clients</span>
+          </span>
+          <Icon name="chevronRight" size={18} />
+        </Link>
       </Section>
 
       <div className="lg:grid lg:grid-cols-2">
