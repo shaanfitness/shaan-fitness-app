@@ -14,6 +14,29 @@ import { Icon, Loading } from '../../components/ui'
 
 const RELS = ['Parent', 'Spouse', 'Brother', 'Sister', 'Son', 'Daughter', 'Friend', 'Other'] as const
 
+// Where clients live, with each country's calling code (India first; clients abroad are mostly in these).
+const COUNTRIES: { name: string; iso: string; cc: string }[] = [
+  { name: 'India', iso: 'IN', cc: '+91' }, { name: 'United Kingdom', iso: 'GB', cc: '+44' }, { name: 'United States', iso: 'US', cc: '+1' },
+  { name: 'Canada', iso: 'CA', cc: '+1' }, { name: 'Australia', iso: 'AU', cc: '+61' }, { name: 'New Zealand', iso: 'NZ', cc: '+64' },
+  { name: 'United Arab Emirates', iso: 'AE', cc: '+971' }, { name: 'Saudi Arabia', iso: 'SA', cc: '+966' }, { name: 'Qatar', iso: 'QA', cc: '+974' },
+  { name: 'Oman', iso: 'OM', cc: '+968' }, { name: 'Kuwait', iso: 'KW', cc: '+965' }, { name: 'Bahrain', iso: 'BH', cc: '+973' },
+  { name: 'Singapore', iso: 'SG', cc: '+65' }, { name: 'Malaysia', iso: 'MY', cc: '+60' }, { name: 'Ireland', iso: 'IE', cc: '+353' },
+  { name: 'Germany', iso: 'DE', cc: '+49' }, { name: 'France', iso: 'FR', cc: '+33' }, { name: 'Netherlands', iso: 'NL', cc: '+31' },
+  { name: 'South Africa', iso: 'ZA', cc: '+27' },
+]
+const OTHER = 'Other'
+const inIndia = (c: string) => !c.trim() || /^(india|in|ind|bharat)$/i.test(c.trim())
+
+/** Where this client most likely lives: their saved country, else where they signed up from, else their phone's code. */
+function startCountry(d: MyDetails) {
+  if (d.country && !inIndia(d.country)) return d.country
+  const iso = d.app_country && d.app_country !== 'IN' ? COUNTRIES.find((c) => c.iso === d.app_country) : null
+  if (iso) return iso.name
+  const cc = d.country_code && d.country_code !== '+91' ? COUNTRIES.find((c) => c.cc === d.country_code) : null
+  return cc ? cc.name : 'India'
+}
+const ccOf = (country: string) => COUNTRIES.find((c) => c.name.toLowerCase() === country.trim().toLowerCase())?.cc ?? '+91'
+
 export default function MemberDetails() {
   const { t } = useTranslation()
   const q = useQuery({ queryKey: ['my-details'], queryFn: myDetails })
@@ -43,12 +66,32 @@ function DetailsForm({ d }: { d: MyDetails }) {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const next = params.get('next')
+  const country0 = startCountry(d)
+  const abroad0 = !inIndia(country0)
+  const em0 = d.emergency_phone ?? ''
+  const emCc0 = em0.startsWith('+') ? (COUNTRIES.map((c) => c.cc).sort((a, b) => b.length - a.length).find((c) => em0.startsWith(c)) ?? ccOf(country0)) : ccOf(abroad0 && em0 ? 'India' : country0)
   const [f, setF] = useState({
-    date_of_birth: d.date_of_birth ?? '', gender: d.gender ?? '', street1: d.street1 ?? '', street2: d.street2 ?? '', city: d.city ?? 'Kakinada',
-    state: d.state ?? 'Andhra Pradesh', pincode: d.pincode ?? '', emergency_first_name: d.emergency_first_name ?? '',
-    emergency_phone: d.emergency_phone ?? '', emergency_relationship: d.emergency_relationship ?? '',
+    date_of_birth: d.date_of_birth ?? '', gender: d.gender ?? '', street1: d.street1 ?? '', street2: d.street2 ?? '', city: d.city ?? (abroad0 ? '' : 'Kakinada'),
+    state: d.state ?? (abroad0 ? '' : 'Andhra Pradesh'), pincode: d.pincode ?? '', emergency_first_name: d.emergency_first_name ?? '',
+    emergency_phone: em0.startsWith('+') ? em0.slice(emCc0.length) : em0, emergency_relationship: d.emergency_relationship ?? '',
+    country: COUNTRIES.some((c) => c.name === country0) ? country0 : OTHER, country_other: COUNTRIES.some((c) => c.name === country0) ? '' : country0,
+    emergency_cc: emCc0,
   })
   const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }))
+  const countryName = f.country === OTHER ? f.country_other.trim() : f.country
+  const abroad = f.country === OTHER ? !inIndia(f.country_other) : f.country !== 'India'
+  // A new country: Kakinada's defaults go, and the emergency number's code follows (it can still be changed).
+  const pickCountry = (v: string) => setF((x) => {
+    const wasIndia = x.country === 'India'
+    const n = { ...x, country: v }
+    if (wasIndia && v !== 'India') {
+      if (x.city === 'Kakinada') n.city = ''
+      if (x.state === 'Andhra Pradesh') n.state = ''
+      if (/^\d{6}$/.test(x.pincode)) n.pincode = ''
+    }
+    if (!x.emergency_phone.trim() && v !== OTHER) n.emergency_cc = ccOf(v)
+    return n
+  })
   const [photo, setPhoto] = useState<string | null>(d.photo_url)
   const [preview, setPreview] = useState<string | null>(null)
   const [busyPhoto, setBusyPhoto] = useState(false)
@@ -72,7 +115,11 @@ function DetailsForm({ d }: { d: MyDetails }) {
   }
   const leave = () => navigate(next && next.startsWith('/') && !next.startsWith('/app/details') ? next : '/app', { replace: true })
   const save = useMutation({
-    mutationFn: () => saveMyDetails({ ...f, member_id: d.member_id, photo_url: photo }),
+    mutationFn: () => saveMyDetails({
+      date_of_birth: f.date_of_birth, gender: f.gender, street1: f.street1, street2: f.street2, city: f.city, state: f.state, pincode: f.pincode,
+      country: countryName || 'India', emergency_first_name: f.emergency_first_name, emergency_phone: f.emergency_phone, emergency_cc: f.emergency_cc,
+      emergency_relationship: f.emergency_relationship, member_id: d.member_id, photo_url: photo,
+    }),
     onSuccess: async (r) => {
       await qc.invalidateQueries({ queryKey: ['my-details'] })
       if (r.missing.length === 0) {
@@ -143,23 +190,43 @@ function DetailsForm({ d }: { d: MyDetails }) {
       key: 'address', icon: 'pin', title: t('deck.det.addrQ'), hint: t('deck.det.addrH'),
       body: (
         <>
+          <Field label={t('details.country')} id="det-country">
+            <select id="det-country" className="input" autoComplete="country-name" value={f.country} onChange={(e) => pickCountry(e.target.value)} data-det-country>
+              {COUNTRIES.map((c) => <option key={c.iso} value={c.name}>{c.name}</option>)}
+              <option value={OTHER}>{t('details.other')}</option>
+            </select>
+          </Field>
+          {f.country === OTHER && <Field label={t('details.countryOther')} id="det-country-other"><TextInput id="det-country-other" value={f.country_other} onChange={set('country_other')} maxLength={60} /></Field>}
           <Field label={t('details.address')} id="det-st1"><TextInput id="det-st1" autoComplete="address-line1" value={f.street1} onChange={set('street1')} maxLength={200} /></Field>
           <Field label={t('details.area')} id="det-st2"><TextInput id="det-st2" autoComplete="address-line2" value={f.street2} onChange={set('street2')} maxLength={200} /></Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label={t('details.city')} id="det-city"><TextInput id="det-city" autoComplete="address-level2" value={f.city} onChange={set('city')} maxLength={80} /></Field>
-            <Field label={t('details.pincode')} id="det-pin"><TextInput id="det-pin" inputMode="numeric" autoComplete="postal-code" maxLength={6} value={f.pincode} onChange={(v) => set('pincode')(v.replace(/\D/g, ''))} /></Field>
+            {abroad
+              ? <Field label={t('details.postcode')} id="det-pin"><TextInput id="det-pin" autoComplete="postal-code" maxLength={10} value={f.pincode} onChange={(v) => set('pincode')(v.toUpperCase())} /></Field>
+              : <Field label={t('details.pincode')} id="det-pin"><TextInput id="det-pin" inputMode="numeric" autoComplete="postal-code" maxLength={6} value={f.pincode} onChange={(v) => set('pincode')(v.replace(/\D/g, ''))} /></Field>}
           </div>
-          <Field label={t('details.state')} id="det-state"><TextInput id="det-state" autoComplete="address-level1" value={f.state} onChange={set('state')} maxLength={80} /></Field>
+          <Field label={abroad ? t('details.region') : t('details.state')} id="det-state"><TextInput id="det-state" autoComplete="address-level1" value={f.state} onChange={set('state')} maxLength={80} /></Field>
         </>
       ),
-      check: () => (f.street1.trim() && f.city.trim() && /^[1-9]\d{5}$/.test(f.pincode) ? null : t('deck.det.needAddr')),
+      check: () => {
+        if (f.country === OTHER && f.country_other.trim().length < 2) return t('deck.det.needAddrIntl')
+        const pinOk = abroad ? /^[A-Za-z0-9][A-Za-z0-9 -]{1,9}$/.test(f.pincode.trim()) : /^[1-9]\d{5}$/.test(f.pincode)
+        return f.street1.trim() && f.city.trim() && pinOk ? null : t(abroad ? 'deck.det.needAddrIntl' : 'deck.det.needAddr')
+      },
     },
     {
       key: 'emergency', icon: 'heart', title: t('deck.det.emQ'), hint: t('deck.det.emH'), next: save.isPending ? t('details.saving') : t('details.save'),
       body: (
         <>
           <Field label={t('details.emName')} id="det-emn"><TextInput id="det-emn" value={f.emergency_first_name} onChange={set('emergency_first_name')} maxLength={80} /></Field>
-          <Field label={t('details.emPhone')} id="det-emp"><TextInput id="det-emp" type="tel" inputMode="tel" value={f.emergency_phone} onChange={set('emergency_phone')} maxLength={16} /></Field>
+          <div className="grid grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)] gap-3">
+            <Field label={t('details.emCc')} id="det-emcc">
+              <select id="det-emcc" className="input" value={f.emergency_cc} onChange={(e) => set('emergency_cc')(e.target.value)} data-det-emcc>
+                {[...new Set(COUNTRIES.map((c) => c.cc))].map((cc) => <option key={cc} value={cc}>{cc} {COUNTRIES.filter((c) => c.cc === cc).map((c) => c.iso).join('/')}</option>)}
+              </select>
+            </Field>
+            <Field label={t('details.emPhone')} id="det-emp"><TextInput id="det-emp" type="tel" inputMode="tel" autoComplete="off" value={f.emergency_phone} onChange={set('emergency_phone')} maxLength={18} /></Field>
+          </div>
           <fieldset className="m-0 flex min-w-0 flex-col border-0 p-0">
             <legend className="mb-2 p-0 text-[12px] font-semibold text-muted">{t('details.emRel')}</legend>
             <DeckChoices name="det-emr" columns={4} value={f.emergency_relationship} onChange={set('emergency_relationship')}
@@ -168,8 +235,11 @@ function DetailsForm({ d }: { d: MyDetails }) {
         </>
       ),
       check: () => {
-        const p = f.emergency_phone.replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '')
-        return f.emergency_first_name.trim() && /^[6-9]\d{9}$/.test(p) && f.emergency_relationship ? null : t('deck.det.needEm')
+        const raw = f.emergency_phone.trim()
+        const india = f.emergency_cc === '+91' && !raw.startsWith('+')
+        const p = raw.replace(/\D/g, '')
+        const ok = india ? /^[6-9]\d{9}$/.test(p.replace(/^(91|0)(?=\d{10}$)/, '')) : (raw.startsWith('+') ? /^[1-9]\d{7,14}$/.test(p) : /^\d{5,14}$/.test(p.replace(/^0+/, '')))
+        return f.emergency_first_name.trim() && ok && f.emergency_relationship ? null : t(india ? 'deck.det.needEm' : 'deck.det.needEmIntl')
       },
     },
   ]

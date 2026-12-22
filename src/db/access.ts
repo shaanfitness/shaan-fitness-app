@@ -63,6 +63,7 @@ export interface MyDetails {
   photo_url: string | null; date_of_birth: string | null; gender: string | null; street1: string | null; street2: string | null
   city: string | null; state: string | null; pincode: string | null; emergency_first_name: string | null; emergency_last_name: string | null
   emergency_phone: string | null; emergency_relationship: string | null; phone_verified: boolean; has_plan: boolean; missing: string[]
+  country?: string | null; country_code?: string | null; app_country?: string | null; app_only?: boolean
 }
 export const myDetails = () => rpc<MyDetails | null>('my_details')
 export const saveMyDetails = (p: Record<string, unknown>) => rpc<{ missing: string[] }>('save_my_details', { p })
