@@ -13,8 +13,8 @@ import { ColumnChart, Meter } from './analysis/kit'
 // the dashboard's parts, so the same numbers and lists appear wherever they are used.
 
 export type SectionKey = 'shortcuts' | 'alerts' | 'cards' | 'expected' | 'mine' | 'missed' | 'batches' | 'traffic' | 'renewals' | 'celebrations'
-  | 'today' | 'compare' | 'trends' | 'groups' | 'board' | 'funnel' | 'classes' | 'pulse' | 'actions' | 'atrisk'
-export type DesignKey = 'D' | 'H' | 'N' | 'S' | 'S2' | 'E' | 'P' | 'PI' | 'ND'
+  | 'today' | 'compare' | 'trends' | 'groups' | 'board' | 'funnel' | 'classes' | 'pulse' | 'actions' | 'atrisk' | 'growth'
+export type DesignKey = 'D' | 'H' | 'N' | 'S' | 'S2' | 'E' | 'P' | 'PI' | 'ND' | 'G'
 
 export const DESIGNS: Record<DesignKey, { label: string; about: string; sections: SectionKey[] }> = {
   D: { label: 'Old UI/Default UI', about: 'Every number and list, one after another.',
@@ -33,6 +33,8 @@ export const DESIGNS: Record<DesignKey, { label: string; about: string; sections
     sections: ['shortcuts', 'funnel', 'atrisk', 'mine', 'renewals'] },
   PI: { label: 'Pilates UI', about: 'Classes, appointments and who is in today.',
     sections: ['shortcuts', 'today', 'atrisk', 'classes', 'batches', 'renewals', 'celebrations'] },
+  G: { label: 'Growth (Shaan Fitness)', about: 'This month against the target, the money still to bring in, today’s moves by money, coaching seats and where paying clients come from.',
+    sections: ['growth', 'atrisk', 'shortcuts', 'mine', 'renewals'] },
   ND: { label: 'New Dashboard Design', about: 'A greeting, the 14-day pulse and what needs doing.',
     sections: ['pulse', 'actions', 'atrisk', 'shortcuts', 'cards', 'celebrations'] },
 }

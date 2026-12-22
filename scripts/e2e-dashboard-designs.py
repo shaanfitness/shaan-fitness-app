@@ -24,6 +24,8 @@ DESIGNS = {
     "UI with Prospects,Trials,Paid Clients": (["From enquiry to paid client", "Prospects to call", "New paid clients"], ["Expected payments", "Studio numbers"]),
     "Pilates UI": (["Appointments today", "In the studio", "Today's batches"], ["Expected payments", "Studio numbers"]),
     "New Dashboard Design": (["To do", "Plans ending in the next", "Studio numbers"], ["Expected payments", "Missed follow-ups"]),
+    "Growth (Shaan Fitness)": (["Growth", "Money that can still come in this month", "Today's moves, by money", "Coaching", "Empty coaching seats today",
+                                "Where paying clients come from", "Clients at risk"], ["Expected payments", "Studio numbers"]),
 }
 
 
@@ -72,7 +74,7 @@ with sync_playwright() as p:
         print("ok", label)
     # A phone, on two of them.
     phone = sign_in(browser, "shaanfitnessgym@gmail.com", {"width": 390, "height": 844})
-    for label in ["New Dashboard Design", "UI with Enquiry,Tasks,Transaction,FollowUP"]:
+    for label in ["New Dashboard Design", "UI with Enquiry,Tasks,Transaction,FollowUP", "Growth (Shaan Fitness)"]:
         pick(phone, label)
         phone.goto(BASE + "/dashboard")
         expect(has_text(phone, DESIGNS[label][0][0])).to_be_visible(timeout=15000)
