@@ -13,28 +13,28 @@ import { ColumnChart, Meter } from './analysis/kit'
 // the dashboard's parts, so the same numbers and lists appear wherever they are used.
 
 export type SectionKey = 'shortcuts' | 'alerts' | 'cards' | 'expected' | 'mine' | 'missed' | 'batches' | 'traffic' | 'renewals' | 'celebrations'
-  | 'today' | 'compare' | 'trends' | 'groups' | 'board' | 'funnel' | 'classes' | 'pulse' | 'actions'
+  | 'today' | 'compare' | 'trends' | 'groups' | 'board' | 'funnel' | 'classes' | 'pulse' | 'actions' | 'atrisk'
 export type DesignKey = 'D' | 'H' | 'N' | 'S' | 'S2' | 'E' | 'P' | 'PI' | 'ND'
 
 export const DESIGNS: Record<DesignKey, { label: string; about: string; sections: SectionKey[] }> = {
   D: { label: 'Old UI/Default UI', about: 'Every number and list, one after another.',
-    sections: ['shortcuts', 'alerts', 'cards', 'expected', 'mine', 'batches', 'traffic', 'renewals', 'celebrations'] },
+    sections: ['shortcuts', 'alerts', 'atrisk', 'cards', 'expected', 'mine', 'batches', 'traffic', 'renewals', 'celebrations'] },
   H: { label: 'Old UI/Default UI- with Missed Follow-ups', about: 'The default page, with missed follow-ups under yours.',
-    sections: ['shortcuts', 'alerts', 'cards', 'expected', 'mine', 'missed', 'batches', 'traffic', 'renewals', 'celebrations'] },
+    sections: ['shortcuts', 'alerts', 'atrisk', 'cards', 'expected', 'mine', 'missed', 'batches', 'traffic', 'renewals', 'celebrations'] },
   N: { label: 'New UI', about: 'Today first, then your follow-ups and who renews next.',
-    sections: ['today', 'shortcuts', 'alerts', 'mine', 'renewals', 'cards', 'celebrations'] },
+    sections: ['today', 'shortcuts', 'alerts', 'atrisk', 'mine', 'renewals', 'cards', 'celebrations'] },
   S: { label: 'New UI with Summaries', about: 'Today, this month against last month, and the trends.',
-    sections: ['today', 'shortcuts', 'compare', 'trends', 'mine', 'renewals', 'cards', 'celebrations'] },
+    sections: ['today', 'atrisk', 'shortcuts', 'compare', 'trends', 'mine', 'renewals', 'cards', 'celebrations'] },
   S2: { label: 'New UI with Summaries Type 2', about: 'A summary for money, members, enquiries and attendance, then the lists.',
-    sections: ['groups', 'shortcuts', 'mine', 'missed', 'renewals', 'celebrations'] },
+    sections: ['groups', 'atrisk', 'shortcuts', 'mine', 'missed', 'renewals', 'celebrations'] },
   E: { label: 'UI with Enquiry,Tasks,Transaction,FollowUP', about: 'Four boards: new enquiries, your tasks, payments and missed follow-ups.',
-    sections: ['shortcuts', 'today', 'board', 'celebrations'] },
+    sections: ['shortcuts', 'today', 'atrisk', 'board', 'celebrations'] },
   P: { label: 'UI with Prospects,Trials,Paid Clients', about: 'The path from enquiry to trial to paid client.',
-    sections: ['shortcuts', 'funnel', 'mine', 'renewals'] },
+    sections: ['shortcuts', 'funnel', 'atrisk', 'mine', 'renewals'] },
   PI: { label: 'Pilates UI', about: 'Classes, appointments and who is in today.',
-    sections: ['shortcuts', 'today', 'classes', 'batches', 'renewals', 'celebrations'] },
+    sections: ['shortcuts', 'today', 'atrisk', 'classes', 'batches', 'renewals', 'celebrations'] },
   ND: { label: 'New Dashboard Design', about: 'A greeting, the 14-day pulse and what needs doing.',
-    sections: ['pulse', 'actions', 'shortcuts', 'cards', 'celebrations'] },
+    sections: ['pulse', 'actions', 'atrisk', 'shortcuts', 'cards', 'celebrations'] },
 }
 
 export function designOf(v: unknown): DesignKey {

@@ -15,6 +15,7 @@ import { useToast } from '../../components/toast'
 import { Icon, Loading, PageHeader, Section, Sheet } from '../../components/ui'
 
 const ProgramUpdates = lazy(() => import('./Program').then((m) => ({ default: m.ProgramUpdates })))
+const AtRiskPanel = lazy(() => import('../../components/AtRisk').then((m) => ({ default: m.AtRiskPanel })))
 
 // The coach app (YDL trainer app), phone first: my own check-in, today's classes with attendance,
 // PT sessions to record, appointments, follow-ups due, the members I train, and leave requests.
@@ -66,6 +67,7 @@ export default function CoachHome() {
     <>
       <PageHeader title={`${greet}, ${first}`} sub={`${fmtDay(c.date, 'EEE d MMM')} · ${c.classes.length} ${c.classes.length === 1 ? 'class' : 'classes'} · ${c.pt.length} PT · ${c.appointments.length} ${c.appointments.length === 1 ? 'appointment' : 'appointments'} · ${d.followUpCount} follow-ups due`} />
       <div className="px-5 pt-3 empty:hidden lg:px-8"><Suspense fallback={null}><ProgramUpdates /></Suspense></div>
+      <div className="px-5 pt-5 lg:px-8"><Suspense fallback={null}><AtRiskPanel studioId={me.studioId} coach limit={4} /></Suspense></div>
 
       <Section>
         <div className="card flex flex-wrap items-center justify-between gap-3 p-4" role="region" aria-label="My attendance">

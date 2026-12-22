@@ -1,5 +1,5 @@
 import { useAccess } from '../../access'
-import { Fragment, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, lazy, Suspense, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useMe } from '../../auth'
@@ -16,6 +16,7 @@ import { FollowUpDialog, FollowUpHistory, type FollowUpTarget } from '../../comp
 import { DataTable, type Column } from '../../components/table'
 import { Icon, PageHeader, Sheet } from '../../components/ui'
 import { AlertsBell } from './Alerts'
+const AtRiskPanel = lazy(() => import('../../components/AtRisk').then((m) => ({ default: m.AtRiskPanel })))
 import { Actions, Block, Board, Classes, DESIGNS, designOf, Funnel, MonthCompare, NEEDS_DESIGN_DATA, Pulse, SummaryGroups, TodayStrip, Trends, type SectionKey } from './DashboardDesigns'
 
 // YDL dashboard, section by section: alerts, filters, expected payments, my follow-ups,
@@ -419,6 +420,7 @@ export default function Dashboard() {
     classes: <Classes {...common} />,
     pulse: <Pulse {...common} name={me.name} />,
     actions: <Actions {...common} soonDays={soonDays} />,
+    atrisk: <div className="px-5 pt-7 lg:px-8"><Suspense fallback={null}><AtRiskPanel studioId={sid} limit={6} /></Suspense></div>,
   }
 
   return (
