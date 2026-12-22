@@ -137,6 +137,7 @@ const HL = {
 const alertsP = () => import('./screens/staff/Alerts')
 const MoveFromYdl = lazy(() => import('./screens/staff/MoveFromYdl'))
 const BookingReceipt = lazy(() => import('./site/book/Receipt'))
+const BillLink = lazy(() => import('./screens/BillLink'))
 const onlineBooking = () => import('./screens/staff/OnlineBooking')
 const OB = { settings: lazy(onlineBooking), list: page(onlineBooking, 'OnlineBookingsList') }
 const AppPremiumPage = lazy(() => import('./screens/staff/AppPremium'))
@@ -425,6 +426,7 @@ export default function App() {
       <Route path="/" element={<Website />} />
       {SITE_ROUTES.filter((r) => r.id !== 'home').map((r) => <Route key={r.id} path={r.path} element={<SitePage id={r.id} />} />)}
       <Route path="/booking/receipt/:token" element={<Suspense fallback={null}><BookingReceipt /></Suspense>} />
+      <Route path="/receipt/:token" element={<Suspense fallback={null}><BillLink /></Suspense>} />
       <Route path="/privacy" element={<Privacy />} />
       <Route path="/terms" element={<Terms />} />
       <Route path="/refund-policy" element={<Refunds />} />

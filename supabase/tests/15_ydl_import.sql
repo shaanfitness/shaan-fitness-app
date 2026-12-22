@@ -119,6 +119,6 @@ select public.ydl_import(:s9, 'members', '[]');
 reset role;
 insert into public.subscriptions (studio_id, member_id, plan_id, start_date, selling_price, invoice_date)
 select :s9, id, '00000000-0000-4000-8000-000000000fb1', :'t', 3000, :'t' from public.members where member_code = 'SF0101';
-select test.eq((select count(*) from public.messages where studio_id = :s9 and source = 'bill')::int, 1, 'a new bill after the import sends its WhatsApp');
+select test.eq((select count(*) from public.messages where studio_id = :s9 and source = 'bill' and channel = 'whatsapp')::int, 1, 'a new bill after the import sends its WhatsApp');
 
 select 'all ydl import tests passed';

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../../auth'
 import { useStudio } from '../../db/studio'
 import { guessColumns, importCounts, sendRows, STEPS, toRows, type ImportResult, type Step } from '../../db/ydlImport'
+import { readPhotoZip, sendPhotos, type PhotoFile, type PhotoResult } from '../../db/ydlPhotos'
 import { downloadCsv, parseCsv } from '../../lib/csv'
 import { money } from '../../lib/format'
 import { studioLine } from '../../components/crud'
@@ -47,6 +48,7 @@ export default function MoveFromYdl() {
           </dl>
         </section>
         {STEPS.map((s, i) => <StepCard key={s.id} n={i + 1} step={s} />)}
+        <PhotosCard n={STEPS.length + 1} />
       </div>
     </>
   )
@@ -170,3 +172,85 @@ function StepCard({ n, step }: { n: number; step: Step }) {
   )
 }
 
+
+const KIND_LABEL = { clients: 'client', staff: 'staff', trainers: 'trainer' } as const
+
+// Photos: the ZIP read from YDL's client, staff and trainer pages. Each photo goes on the record with the same code.
+function PhotosCard({ n }: { n: number }) {
+  const me = useMe()
+  const qc = useQueryClient()
+  const toast = useToast()
+  const [files, setFiles] = useState<PhotoFile[] | null>(null)
+  const [name, setName] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [replace, setReplace] = useState(false)
+  const [done, setDone] = useState(0)
+  const [result, setResult] = useState<PhotoResult | null>(null)
+  const read = async (f: File) => {
+    setError(null); setFiles(null); setResult(null); setDone(0); setName(f.name)
+    if (!/\.zip$/i.test(f.name)) return setError('Choose the ZIP file of photos ("YDL photos ….zip").')
+    try {
+      const list = readPhotoZip(await f.arrayBuffer())
+      if (!list.length) return setError('No photos found in this ZIP. It should have the folders clients, staff and trainers.')
+      setFiles(list)
+    } catch {
+      setError('This ZIP couldn’t be opened. Download it again from YDL.')
+    }
+  }
+  const count = (k: PhotoFile['kind']) => files?.filter((f) => f.kind === k).length ?? 0
+  const go = useMutation({
+    mutationFn: () => sendPhotos(me.studioId, files ?? [], replace, setDone),
+    onSuccess: (r) => {
+      setResult(r)
+      qc.invalidateQueries()
+      toast(`Photos: ${r.added} added${r.kept ? `, ${r.kept} already had one` : ''}`)
+    },
+    onError: (e: Error) => setError(e.message),
+  })
+  const left = result ? [...result.notFound.map((x) => ({ ...x, message: 'No client, staff or trainer here with this code' })), ...result.failed] : []
+  return (
+    <section className="card flex flex-col gap-3 p-5" aria-labelledby="mv-photos" data-ydl-photos>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="mv-photos" className="m-0 text-[17px] font-bold">{n}. Photos of clients, staff and trainers</h2>
+        {result && <span className="chip chip-green">Done</span>}
+      </div>
+      <p className="m-0 text-[13px] text-muted">
+        <strong className="text-ink-soft">From YDL:</strong> “YDL photos 2026-12-22.zip” in your Downloads (the profile photo of every client, staff member and trainer that had one in YDL).
+        Each photo goes on the record with the same code. Bring the members, staff and trainers over first.
+      </p>
+      <input type="file" accept=".zip,application/zip" className="input py-2" aria-label="Photos ZIP file" onChange={(e) => { const f = e.target.files?.[0]; if (f) void read(f) }} />
+      {error && <Notice tone="error">{error}</Notice>}
+      {files && (
+        <>
+          <p className="m-0 text-[14px]" role="status">
+            {name}: <strong>{count('clients').toLocaleString('en-IN')}</strong> client, <strong>{count('staff')}</strong> staff and <strong>{count('trainers')}</strong> trainer photos.
+          </p>
+          <label className="flex items-center gap-2 text-[14px]">
+            <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} />
+            Replace photos already in the app (otherwise those are kept)
+          </label>
+          <div>
+            <button type="button" className="btn-gold px-5" data-send-photos disabled={go.isPending} onClick={() => { setError(null); setResult(null); setDone(0); go.mutate() }}>
+              {go.isPending ? `Adding ${done} of ${files.length}…` : `Add ${files.length.toLocaleString('en-IN')} photos`}
+            </button>
+          </div>
+          {result && (
+            <Notice tone={left.length ? 'warn' : 'success'}>
+              {result.added.toLocaleString('en-IN')} photos added{result.kept ? `, ${result.kept} kept (they already had a photo)` : ''}
+              {left.length ? `; ${left.length} couldn’t go on a record (listed below).` : '.'}
+            </Notice>
+          )}
+          {left.length > 0 && (
+            <div className="max-h-[220px] overflow-auto rounded-xl border border-line">
+              <table className="tbl">
+                <caption className="sr-only">Photos that couldn’t go on a record</caption>
+                <thead><tr><th>Code</th><th>Who</th><th>Why</th></tr></thead>
+                <tbody>{left.slice(0, 200).map((p) => <tr key={`${p.kind}-${p.code}`}><td>{p.code}</td><td>{KIND_LABEL[p.kind]}</td><td className="text-red">{p.message}</td></tr>)}</tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  )
+}

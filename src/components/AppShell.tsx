@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { openAlertCount } from '../db/memberApp'
@@ -125,6 +125,80 @@ export function StaffMenu({ onNavigate }: { onNavigate?: () => void }) {
   )
 }
 
+// The menu across the top, as in YDL (Fitness Center Settings › Left Align the menu bar: No): the same groups in the
+// same order, each opening its pages in a drop-down. Sub-groups show as headings inside the drop-down.
+function DropItems({ nodes, onNavigate, depth = 0 }: { nodes: NavNode[]; onNavigate: () => void; depth?: number }) {
+  return (
+    <>
+      {nodes.map((n) => n.page ? (
+        <NavLink key={n.page.path} to={n.page.path} end onClick={onNavigate} role="menuitem"
+          className={({ isActive }) => `flex min-h-[34px] items-center justify-between gap-2 rounded-lg px-3 text-[13px] no-underline ${depth ? 'pl-5' : ''} ${isActive ? 'bg-surface-2 font-semibold text-gold' : 'text-ink-soft hover:bg-surface-2 hover:text-ink'}`}>
+          <span className="min-w-0 flex-1">{n.label}</span>
+          {!n.page.built && <span aria-label="being built" title="Being built" className="h-1.5 w-1.5 flex-none rounded-full bg-line-strong" />}
+        </NavLink>
+      ) : (
+        <div key={n.label} className="mt-1 first:mt-0" role="group" aria-label={n.label}>
+          <div className={`px-3 pt-2 pb-1 text-[12px] font-bold text-muted ${depth ? 'pl-5' : ''}`}>{n.label}</div>
+          <DropItems nodes={n.children ?? []} onNavigate={onNavigate} depth={depth + 1} />
+        </div>
+      ))}
+    </>
+  )
+}
+
+export function TopMenuBar() {
+  const me = useMe()
+  const { pathname } = useLocation()
+  const access = useAccess()
+  const nodes = useMemo(() => navFor(me.role, access.page), [me.role, access.page])
+  const [open, setOpen] = useState<string | null>(null)
+  const ref = useRef<HTMLElement>(null)
+  useEffect(() => { setOpen(null) }, [pathname])
+  useEffect(() => {
+    if (!open) return
+    const away = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(null) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(null) }
+    document.addEventListener('mousedown', away)
+    document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc) }
+  }, [open])
+  const top = `flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-xl border-0 bg-transparent px-2.5 text-[13.5px] font-semibold no-underline`
+  return (
+    <nav ref={ref} aria-label="Main" className="flex flex-wrap items-center gap-x-0.5 gap-y-1" data-top-menu>
+      {me.role === 'coach' && (
+        <NavLink to="/coach" end className={({ isActive }) => `${top} ${isActive ? 'bg-surface-2 text-gold' : 'text-ink-soft hover:text-ink'}`}><Icon name="home" size={16} />Today</NavLink>
+      )}
+      {nodes.map((n, i) => {
+        if (n.page) {
+          return (
+            <NavLink key={n.page.path} to={n.page.path} end className={({ isActive }) => `${top} ${isActive ? 'bg-surface-2 text-gold' : 'text-ink-soft hover:text-ink'}`}>
+              <Icon name={n.icon ?? 'list'} size={15} />{n.label}
+            </NavLink>
+          )
+        }
+        const isOpen = open === n.label
+        const here = containsPath(n, pathname)
+        return (
+          <div key={n.label} className="relative">
+            <button type="button" aria-expanded={isOpen} aria-haspopup="menu" data-top-group={n.label}
+              onClick={() => setOpen(isOpen ? null : n.label)}
+              className={`${top} ${isOpen ? 'bg-surface-2 text-ink' : here ? 'text-gold' : 'text-ink-soft hover:text-ink'}`}>
+              <Icon name={n.icon ?? 'list'} size={15} />{n.label}
+              <Icon name="chevronRight" size={11} className={`transition-transform ${isOpen ? '-rotate-90' : 'rotate-90'}`} />
+            </button>
+            {isOpen && (
+              <div role="menu" aria-label={n.label} data-top-drop={n.label}
+                className={`absolute top-full z-50 mt-1 max-h-[70vh] w-[290px] overflow-y-auto rounded-2xl border border-line bg-surface p-2 shadow-[0_18px_50px_rgba(0,0,0,0.45)] ${i > nodes.length / 2 ? 'right-0' : 'left-0'}`}>
+                <DropItems nodes={n.children ?? []} onNavigate={() => setOpen(null)} />
+              </div>
+            )}
+          </div>
+        )
+      })}
+    </nav>
+  )
+}
+
 // Notifications from the app and the website waiting for the gym (YDL top-bar bell).
 function AlertsLink() {
   const me = useMe()
@@ -157,12 +231,12 @@ export function useOpenAs() {
   return (role: Role) => { switchRole(role); navigate(homeFor(role), { replace: true }) }
 }
 
-function RoleSwitch() {
+function RoleSwitch({ inline }: { inline?: boolean }) {
   const { user } = useAuth()
   const openAs = useOpenAs()
   if (!user || user.roles.length < 2) return null
   return (
-    <label className="flex flex-col gap-1 text-[11px] font-semibold text-muted">
+    <label className={`flex ${inline ? 'items-center gap-2 whitespace-nowrap' : 'flex-col gap-1'} text-[11px] font-semibold text-muted`}>
       Open as
       <select className="input input-sm" value={user.role} onChange={(e) => openAs(e.target.value as Role)}>
         {user.roles.map((r) => <option key={r.role} value={r.role}>{ROLE_LABEL[r.role]}</option>)}
@@ -250,9 +324,31 @@ export function AppShell() {
   const links = useQuery({ queryKey: ['staff-links', me.studioId], queryFn: () => staffBookingLinks(me.studioId), enabled: staff && !!me.studioId, staleTime: 300_000 })
   const myCode = links.data?.find((x) => x.me)?.code
   const websiteHref = myCode ? `/?ref=${encodeURIComponent(myCode)}` : '/'
+  // Fitness Center Settings › Left Align the menu bar: No (as in YDL) puts the menu across the top on a computer.
+  const leftMenu = !staff || (studio?.settings as { center?: { nav_left_align?: unknown } } | undefined)?.center?.nav_left_align === true
   return (
-    <div className="min-h-dvh lg:flex">
-      <aside className="sticky top-0 hidden h-dvh w-[260px] flex-none flex-col border-r border-line bg-nav lg:flex">
+    <div className={`min-h-dvh ${leftMenu ? 'lg:flex' : ''}`} data-menu-layout={leftMenu ? 'left' : 'top'}>
+      {!leftMenu && (
+        <header className="sticky top-0 z-40 hidden border-b border-line bg-nav/95 backdrop-blur lg:block" data-top-header>
+          <div className="mx-auto flex max-w-[1440px] items-center gap-5 px-6 pt-3 pb-1">
+            <BrandMark size={30} />
+            <div className="ml-auto flex items-center gap-5">
+              <RoleSwitch inline />
+              {(me.role === 'owner' || me.role === 'front_desk') && <AlertsLink />}
+              {me.role !== 'doctor' && <MessagesLink />}
+              <a href={websiteHref} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-[12px] font-semibold text-muted no-underline hover:text-ink">
+                Open the website <Icon name="chevronRight" size={14} />
+              </a>
+              <NavLink to="/more" className="flex items-center gap-2 rounded-2xl border border-line py-1 pr-3 pl-1 no-underline hover:border-gold">
+                <Avatar name={me.name} size={30} gold />
+                <span className="max-w-[160px] truncate text-[13px] font-bold text-ink">{me.name}</span>
+              </NavLink>
+            </div>
+          </div>
+          <div className="mx-auto max-w-[1440px] px-4 pb-2"><TopMenuBar /></div>
+        </header>
+      )}
+      {leftMenu && <aside className="sticky top-0 hidden h-dvh w-[260px] flex-none flex-col border-r border-line bg-nav lg:flex">
         <div className="px-6 pt-7 pb-5"><BrandMark size={36} /></div>
         <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
           {staff ? <StaffMenu /> : (
@@ -281,7 +377,7 @@ export function AppShell() {
             </div>
           </NavLink>
         </div>
-      </aside>
+      </aside>}
 
       <main className={`min-w-0 flex-1 ${inChat ? '' : 'pb-28 lg:pb-12'}`}>
         <div className="mx-auto max-w-[1280px]">

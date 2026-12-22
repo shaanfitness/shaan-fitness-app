@@ -54,7 +54,7 @@ const CENTER_ROWS: SRow[] = [
     { key: 'auto_approve_community', type: 'yesno', label: 'Auto Approve ( Community Posts )' }] },
   { label: 'Messages', hint: 'Members can always message the team. A message from someone they don’t follow arrives as a request.', items: [
     { key: 'member_messages', type: 'yesno', label: 'Members can message each other' }] },
-  { label: 'Dashboard Homepage Design', hint: 'The design changes the dashboard’s home page for the whole team once you save; the dashboard shows which one is on. The menu stays on the left on a computer and at the bottom on a phone.', items: [
+  { label: 'Dashboard Homepage Design', hint: 'The design changes the dashboard’s home page for the whole team once you save; the dashboard shows which one is on. Left Align the menu bar: No puts the menu across the top on a computer, as in YDL; Yes puts it on the left. On a phone the menu is always at the bottom.', items: [
     { key: 'dashboard_design', type: 'select', label: 'Design', options: (Object.keys(DESIGNS) as DesignKey[]).map((k) => ({ value: k, label: DESIGNS[k].label })) },
     { key: 'nav_left_align', type: 'yesno', label: 'Left Align the menu bar' }] },
   { label: 'Check(IN/Out) Search By', later: BIO, items: [{ key: 'checkin_search_by', type: 'select', placeholder: 'Search By',

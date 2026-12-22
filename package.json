@@ -18,6 +18,7 @@
     "@zxing/browser": "^0.2.1",
     "@zxing/library": "^0.23.0",
     "date-fns": "^4.4.0",
+    "fflate": "^0.8.2",
     "html2canvas-pro": "^1.6.7",
     "i18next": "^26.4.2",
     "jspdf": "^4.2.1",

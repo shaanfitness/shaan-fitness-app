@@ -1,3 +1,4 @@
+import { ByHandPanel } from '../../../components/ByHand'
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../../../auth'
@@ -15,7 +16,7 @@ import { MessageHistory, SendResult, useMessageSettings } from './common'
 // YDL Notification & WhatsApp › WhatsApp (Third Party): QR Manager, WhatsApp Settings, Messages History.
 
 export const WA_DEFAULTS = {
-  provider: 'none', instance_id: '' as string | null, number: '' as string | null, send_scope: 'website' as 'website' | 'all', api_url: '' as string | null, waba_id: '' as string | null,
+  provider: 'none', instance_id: '' as string | null, number: '' as string | null, send_scope: 'app' as 'website' | 'app' | 'all', api_url: '' as string | null, waba_id: '' as string | null,
   birthday: true, balance_due: true, on_expiry: true, before_expiry: true, after_expiry: true, irregular: true,
   on_enquiry: true, on_bill: true, on_paid_balance: false, auto_resend: true, internationalization: true, customized_bill: true,
   salutation: 'Dear', before_expiry_days: 3, after_expiry_days: 7, irregular_days: 10,
@@ -105,7 +106,7 @@ export function QrManager() {
   const [test, setTest] = useState({ cc: '91', mobile: '', body: 'Test message from Shaan Fitness.' })
   const [testId, setTestId] = useState<string | null>(null)
   const scope = useMutation({
-    mutationFn: (v: 'website' | 'all') => saveMessageSettings(me.studioId, 'whatsapp', { send_scope: v }),
+    mutationFn: (v: 'website' | 'app' | 'all') => saveMessageSettings(me.studioId, 'whatsapp', { send_scope: v }),
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['studio'] }); toast('Saved') },
     onError: (e: Error) => toast(e.message),
   })
@@ -184,12 +185,14 @@ export function QrManager() {
         </section>
         {owner && connected && wa.provider !== 'cloud_api' && <LinkWhatsApp studioId={me.studioId} />}
         {owner && wa.provider === 'cloud_api' && <MetaTemplates studioId={me.studioId} />}
+        <ByHandPanel studioId={me.studioId} compact />
         <section className="card flex flex-col gap-3 p-5" aria-labelledby="wa-scope">
           <h2 id="wa-scope" className="m-0 text-[17px] font-bold">Messages this app sends</h2>
-          <RadioGroup name="wa-scope-choice" legend="Send automatically" value={wa.send_scope} onChange={(v) => owner && scope.mutate(v as 'website' | 'all')}
+          <RadioGroup name="wa-scope-choice" legend="Send automatically" value={wa.send_scope} onChange={(v) => owner && scope.mutate(v as 'website' | 'app' | 'all')}
             options={[
-              { value: 'website', label: 'Website messages only: receipts for online payments, welcomes for website enquiries (while YDL sends the rest)' },
-              { value: 'all', label: 'All automatic messages: birthdays, expiry and balance reminders, bills and every enquiry (once YDL is switched off)' },
+              { value: 'app', label: 'This app’s messages: receipts for every bill made here (with the client’s receipt link), welcomes for every enquiry added here, payments, login links. YDL keeps sending the daily reminders until switch day.' },
+              { value: 'all', label: 'All automatic messages: this app’s, plus birthdays, renewal, expiry and balance reminders and “we miss you” (once YDL is switched off)' },
+              { value: 'website', label: 'Website messages only: receipts for online payments, welcomes for website enquiries (YDL sends the rest)' },
             ]} />
           <p className="m-0 text-[12px] text-muted">{owner ? 'Messages you send by hand (tests, bulk, to one client) always go.' : 'Only the owner changes this.'} Emails follow the same choice.</p>
         </section>

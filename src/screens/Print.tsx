@@ -36,7 +36,6 @@ export function BillDoc({ kind, id, embedded }: { kind: 'invoice' | 'receipt'; i
   const s = sub.data
   const r = receipt.data
   const rows: Receipt[] = kind === 'invoice' ? (recs.data ?? []).filter((x) => x.status === 'paid') : r ? [r] : []
-  const address = [studio!.street1, studio!.street2, studio!.city, studio!.state, studio!.pincode].filter(Boolean).join(', ')
   // Who signs: the team member who made the sale or took the payment at the desk (or whose booking link the client
   // came through); "Website Enrolled" when the client booked and paid online on their own.
   const online = kind === 'invoice' ? /^Booked online/i.test(s?.note ?? '') : r?.mode === 'RazorPay' || /^Paid online/i.test(r?.note ?? '')
@@ -51,9 +50,31 @@ export function BillDoc({ kind, id, embedded }: { kind: 'invoice' | 'receipt'; i
       setPdf('idle')
     } catch { setPdf('failed') }
   }
-  const gstNo = studio!.settings.gst?.number
   return (
-    <div className={`print-page${embedded ? ' is-embedded' : ''}`} ref={page}>
+    <BillView kind={kind} embedded={embedded} pageRef={page} studio={{ ...studio!, gst_number: studio!.settings.gst?.number ?? null }} s={s ?? null} r={r ?? null}
+      rows={rows} signedBy={signedBy} pdf={pdf} onDownload={() => { void download() }}
+      onPrint={() => { if (embedded) window.open(`/print/${kind}/${id}`, '_blank'); else window.print() }} />
+  )
+}
+
+export interface BillStudio { name: string; branch_name?: string | null; street1?: string | null; street2?: string | null; city?: string | null; state?: string | null; pincode?: string | null; mobile?: string | null; email?: string | null; gst_number?: string | null }
+export interface BillSub {
+  invoice_no: string | null; invoice_date: string; member_name: string | null; client_code: string | null; member_phone?: string | null; member_country_code?: string | null
+  member_email?: string | null; customer_address?: string | null; plan_name: string | null; trainer_name?: string | null; start_date: string; end_date: string
+  selling_price: number; sign_up_fee: number; coupon_discount: number; igst: boolean; gst_rate: number; gst_amount: number; total_amount: number
+  paid_amount: number; balance_amount: number; balance_due_date: string | null
+}
+export interface BillRow { id: string; receipt_no: string | null; receipt_date: string; kind: string; mode: string | null; reference?: string | null; amount: number }
+
+// The bill as it's printed: the desk's print, the member app's pop-up, and the client's receipt link.
+export function BillView({ kind, embedded, pageRef, studio, s, r, rows, signedBy, pdf, onDownload, onPrint }: {
+  kind: 'invoice' | 'receipt'; embedded?: boolean; pageRef?: React.Ref<HTMLDivElement>; studio: BillStudio; s: BillSub | null; r: BillRow | null
+  rows: BillRow[]; signedBy: string | null; pdf: 'idle' | 'making' | 'failed'; onDownload: () => void; onPrint: () => void
+}) {
+  const address = [studio.street1, studio.street2, studio.city, studio.state, studio.pincode].filter(Boolean).join(', ')
+  const gstNo = studio.gst_number
+  return (
+    <div className={`print-page${embedded ? ' is-embedded' : ''}`} ref={pageRef}>
       <style>{`
         ${embedded ? '.print-page.is-embedded { background: #fff; border-radius: 14px; padding: 18px !important; overflow-x: auto; }' : 'body { background: #fff !important; color: #111 !important; }'}
         .print-page { max-width: 760px; margin: 0 auto; padding: 32px; font: 13px/1.5 system-ui, sans-serif; color: #111; }
@@ -79,8 +100,8 @@ export function BillDoc({ kind, id, embedded }: { kind: 'invoice' | 'receipt'; i
       <div className="bill-head" style={{ display: 'flex', justifyContent: 'space-between', gap: 16, alignItems: 'flex-start' }}>
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
           <img src="/icon-192.png" alt="" width={56} height={56} style={{ borderRadius: 12 }} />
-          <div><h1>{studio!.name}{studio!.branch_name ? ` (${studio!.branch_name})` : ''}</h1>
-            <div className="muted">{address}</div><div className="muted">{[studio!.mobile, studio!.email].filter(Boolean).join(' · ')}</div>
+          <div><h1>{studio.name}{studio.branch_name ? ` (${studio.branch_name})` : ''}</h1>
+            <div className="muted">{address}</div><div className="muted">{[studio.mobile, studio.email].filter(Boolean).join(' · ')}</div>
             {gstNo && <div className="muted">GSTIN: {gstNo}</div>}</div>
         </div>
         <div className="bill-no" style={{ textAlign: 'right' }}>
@@ -92,7 +113,7 @@ export function BillDoc({ kind, id, embedded }: { kind: 'invoice' | 'receipt'; i
       {s && (
         <>
           <p style={{ marginTop: 20 }}><strong>Bill to:</strong> {s.member_name} ({s.client_code})<br />
-            <span className="muted">{s.member_phone ? `${s.member_country_code} ${s.member_phone}` : ''} {s.member_email ?? ''} {s.customer_address ?? ''}</span></p>
+            <span className="muted">{s.member_phone ? `${s.member_country_code ?? ''} ${s.member_phone}` : ''} {s.member_email ?? ''} {s.customer_address ?? ''}</span></p>
           <table className="stack">
             <thead><tr><th>Membership</th><th>Period</th><th className="r">Plan Price</th><th className="r">Sign Up Fee</th><th className="r">Discount</th><th className="r">Taxes</th><th className="r">Total</th></tr></thead>
             <tbody><tr>
@@ -120,13 +141,13 @@ export function BillDoc({ kind, id, embedded }: { kind: 'invoice' | 'receipt'; i
           <div className="muted" style={{ marginTop: 4 }}>Authorised signature</div>
         </div>
       )}
-      <p className="muted" style={{ marginTop: 32 }}>This is a computer generated document. Thank you for training with {studio!.name}.</p>
+      <p className="muted" style={{ marginTop: 32 }}>This is a computer generated document. Thank you for training with {studio.name}.</p>
       <div className="noprint" data-pdf-skip style={{ marginTop: 16, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <button type="button" onClick={() => { void download() }} disabled={pdf === 'making'}
+        <button type="button" onClick={onDownload} disabled={pdf === 'making'}
           style={{ padding: '10px 18px', fontWeight: 700, background: '#111', color: '#fff', border: '1px solid #111', borderRadius: 10, cursor: 'pointer' }}>
           {pdf === 'making' ? 'Preparing PDF…' : 'Download PDF'}
         </button>
-        <button type="button" onClick={() => { if (embedded) window.open(`/print/${kind}/${id}`, '_blank'); else window.print() }} style={{ padding: '10px 18px', background: '#fff', color: '#111', border: '1px solid #bbb', borderRadius: 10, cursor: 'pointer' }}>Print</button>
+        <button type="button" onClick={onPrint} style={{ padding: '10px 18px', background: '#fff', color: '#111', border: '1px solid #bbb', borderRadius: 10, cursor: 'pointer' }}>Print</button>
         {pdf === 'failed' && <span role="alert" style={{ color: '#B3132A' }}>The PDF couldn't be made here. Use Print and choose "Save as PDF".</span>}
       </div>
     </div>

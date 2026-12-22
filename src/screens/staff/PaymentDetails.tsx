@@ -8,6 +8,7 @@ import {
 import { useList, useStudio, useTeam } from '../../db/studio'
 import { fmtDay, studioToday } from '../../lib/dates'
 import { waLink } from '../../lib/format'
+import { billLink } from '../../db/messages'
 import { Checkbox, Field, Notice, RadioGroup, Select, TextArea, TextInput, opts } from '../../components/controls'
 import { useToast } from '../../components/toast'
 import { Icon, Loading, PageHeader, Sheet } from '../../components/ui'
@@ -51,6 +52,8 @@ export default function PaymentDetails() {
     onSuccess: () => { refresh(); toast(Number(rec.amount) > 0 ? (rec.status === 'write_off' ? 'Balance written off' : 'Payment received') : 'Saved'); setRec((r) => ({ ...r, ref: '', no: '' })) },
     onError: (e: Error) => setError(e.message),
   })
+  // The client's own receipt link (www.shaanfitness.com/receipt/…), for WhatsApp, email and Copy link.
+  const link = useQuery({ queryKey: ['bill-link', subId], queryFn: () => billLink(subId), enabled: !!subId, staleTime: Infinity, retry: false })
 
   if (subQ.isLoading) return <Loading />
   if (subQ.error || !s) return <div className="px-5 py-10 lg:px-8"><Notice tone="error">{(subQ.error as Error)?.message ?? 'Subscription not found'}</Notice></div>
@@ -67,7 +70,7 @@ export default function PaymentDetails() {
     if (manualReceipt && a > 0 && !rec.no.trim()) return setError('Enter the receipt number.')
     save.mutate()
   }
-  const summary = `${studio?.name ?? 'Shaan Fitness'}: ${s.plan_name} (${fmtDay(s.start_date, 'dd-MM-yyyy')} to ${fmtDay(s.end_date, 'dd-MM-yyyy')}). Bill ${amt(s.total_amount)}, paid ${amt(s.paid_amount)}, balance ${amt(s.balance_amount)}.${s.invoice_no ? ` Invoice ${s.invoice_no}.` : ''}`
+  const summary = `${studio?.name ?? 'Shaan Fitness'}: ${s.plan_name} (${fmtDay(s.start_date, 'dd-MM-yyyy')} to ${fmtDay(s.end_date, 'dd-MM-yyyy')}). Bill ${amt(s.total_amount)}, paid ${amt(s.paid_amount)}, balance ${amt(s.balance_amount)}.${s.invoice_no ? ` Invoice ${s.invoice_no}.` : ''}${link.data ? `\n\nYour receipt: ${link.data}` : ''}`
 
   return (
     <>
@@ -76,6 +79,7 @@ export default function PaymentDetails() {
           <Link to="/registers/receipts" className="btn btn-sm">Go to Receipt Register</Link>
           {s.member_email && <a className="btn btn-sm" href={`mailto:${s.member_email}?subject=${encodeURIComponent(`Receipt from ${studio?.name ?? 'Shaan Fitness'}`)}&body=${encodeURIComponent(summary)}`}>Email Receipt</a>}
           <a className="btn btn-sm" href={`/print/invoice/${s.id}`} target="_blank" rel="noreferrer"><Icon name="doc" size={16} />Print Receipt</a>
+          {link.data && <button type="button" className="btn btn-sm" data-copy-receipt-link onClick={() => { void navigator.clipboard?.writeText(link.data!).then(() => toast('Receipt link copied'), () => toast(link.data!)) }}>Copy receipt link</button>}
           {s.member_phone && <a className="btn btn-sm" href={waLink(`${s.member_country_code}${s.member_phone}`.replace(/\D/g, ''), summary)} target="_blank" rel="noreferrer"><Icon name="whatsapp" size={16} />Send Whatsapp</a>}
           {owner && !closed && <button type="button" className="btn btn-sm btn-danger" onClick={() => setDialog('cancel')}>Cancel Subscription</button>}
           {owner && !s.deleted_at && <button type="button" className="btn btn-sm btn-danger" onClick={() => setDialog('delete')}>Delete Subscription</button>}

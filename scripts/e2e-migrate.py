@@ -106,15 +106,15 @@ def run(p):
     toast("Receipts: 1 added")
     assert sql("select amount || ' ' || mode from payments where receipt_no = 'SFG-R/09001/25-26'") == "1000.00 UPI"
 
-    # Follow-ups (a done one is left out) ----------------------------------------------------------------------------------------------
+    # Follow-ups (a done one comes over as done) ----------------------------------------------------------------------------------------------
     fu_csv = ("Name & Number,Follow Up Type,Follow Up Date & Time,Assigned To,Remarks,Status\n"
               f"Testa Ravi 9000000002,Membership Renewal,{d(2)} 10:30 AM,{DESK},Call after 6,Open\n"
               f"Testa Lakshmi 9000000001,Balance due,{d(-3)} 11:00 AM,{DESK},Paid,Done\n")
     upload("6. Follow-ups", "followups.csv", fu_csv)
-    expect(section("6. Follow-ups").get_by_role("status")).to_contain_text("1 ready")
-    expect(section("6. Follow-ups").get_by_role("status")).to_contain_text("1 left out (Already handled in YDL)")
-    section("6. Follow-ups").get_by_role("button", name="Bring 1 row over").click()
-    toast("Follow-ups: 1 added")
+    # Since part 70 a closed follow-up comes over too, as done (each client's history is the same as in YDL).
+    expect(section("6. Follow-ups").get_by_role("status")).to_contain_text("2 ready")
+    section("6. Follow-ups").get_by_role("button", name="Bring 2 rows over").click()
+    toast("Follow-ups: 2 added")
     assert sql("select type || ' ' || to_char(due_at at time zone 'Asia/Kolkata', 'HH24:MI') from follow_ups f join members m on m.id = f.member_id where m.member_code = 'SF9002'") == "Membership Renewal 10:30"
 
     # A freeze with YDL's "Freeze Dates" range -----------------------------------------------------------------------------------------------

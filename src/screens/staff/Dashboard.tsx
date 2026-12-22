@@ -1,3 +1,4 @@
+import { ByHandPanel } from '../../components/ByHand'
 import { useAccess } from '../../access'
 import { Fragment, lazy, Suspense, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
@@ -437,6 +438,7 @@ export default function Dashboard() {
           ? 'This design’s numbers come with the database update (part 73). Paste the Database update SQL in Supabase to see them.'
           : `Some numbers for this design couldn’t load: ${(extra.error as Error).message}`}
       </p>}
+      {(me.role === 'owner' || me.role === 'front_desk') && <ByHandPanel studioId={me.studioId} />}
       {parts.map((k) => <Fragment key={k}>{part[k]}</Fragment>)}
 
       <QuickFollowUp open={quick} onClose={() => setQuick(false)} onPick={(t) => { setQuick(false); setRespond(t) }} />

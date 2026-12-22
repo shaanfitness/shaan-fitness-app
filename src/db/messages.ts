@@ -102,3 +102,13 @@ export const markNotificationsRead = (ids?: string[]) => rpc<number>('mark_notif
 
 /** The placeholders a message can use (YDL's names). */
 export const PLACEHOLDERS = ['{cust_first_name}', '{cust_last_name}', '{fitness_center_name}', '{fitness_center_phone}', '{website_url}']
+
+// Messages WhatsApp couldn't send (part 80): the desk sends each from its own WhatsApp.
+export interface ByHandItem { id: string; created_at: string; source: string; to_name: string | null; to_address: string; body: string; status: MessageStatus; member_id: string | null }
+export interface ByHand { ready: boolean; down: boolean; why: string | null; items: ByHandItem[] }
+export const messagesByHand = async (studioId: string) =>
+  throwIf(await supabase.rpc('messages_by_hand', { p_studio: studioId })) as ByHand
+export const markByHand = async (id: string, action: 'sent' | 'skip') =>
+  throwIf(await supabase.rpc('message_by_hand', { p_id: id, p_action: action }))
+export const billLink = async (subId: string) =>
+  throwIf(await supabase.rpc('bill_link', { p_sub: subId })) as string

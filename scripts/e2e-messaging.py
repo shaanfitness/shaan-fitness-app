@@ -103,7 +103,7 @@ def run(p):
     # The sender marks it; the page shows the outcome.
     sql("update messages set status = 'sent', sent_at = now() where source = 'test' and to_address = '919848012345'")
     expect(page.get_by_text(re.compile(r"^Sent .*Check the phone or inbox"))).to_be_visible(timeout=10000)
-    expect(page.get_by_role("radio", name=re.compile("Website messages only"))).to_be_checked()
+    expect(page.get_by_role("radio", name=re.compile("This app’s messages"))).to_be_checked()
     page.select_option("#wa-provider", "ultramsg")
     page.fill("#wa-instance", "instance99999")
     page.get_by_role("button", name="Save connection").click()
@@ -191,7 +191,7 @@ def run(p):
     dialog().locator("#em-body").fill("Hi {cust_first_name}, great work this month!")
     dialog().get_by_role("button", name="Send Email").click()
     toast("1 emails queued")
-    assert sql("select subject || ' | ' || body from messages where channel = 'email'") == "Your progress, Rohit | Hi Rohit, great work this month!"
+    assert sql("select subject || ' | ' || body from messages where channel = 'email' and source = 'single'") == "Your progress, Rohit | Hi Rohit, great work this month!"
     shot("email")
 
     # Notifications from the Enquiry list --------------------------------------------------------------------------------

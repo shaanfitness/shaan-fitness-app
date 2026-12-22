@@ -49,9 +49,9 @@ insert into public.subscriptions (id, studio_id, member_id, plan_id, kind, invoi
 insert into public.payments (studio_id, member_id, subscription_id, receipt_date, amount, mode) values
   (:s3, '00000000-0000-4000-8000-0000000009f2', '00000000-0000-4000-8000-0000000009c1', :'t'::date - 27, 2000, 'CASH');
 commit;
-select test.eq((select count(*) from public.messages where member_id = '00000000-0000-4000-8000-0000000009f2' and source = 'bill')::int, 1, 'a new bill sends the bill message once');
+select test.eq((select count(*) from public.messages where member_id = '00000000-0000-4000-8000-0000000009f2' and source = 'bill' and channel = 'whatsapp')::int, 1, 'a new bill sends the bill message once');
 select test.eq((select body like 'Dear Sita Rao,%Thanks for subscribing ''Gym 1 Month'', Your Total Billing Amount is Rs. 2000.%Feel free to contact us%'
-  from public.messages where member_id = '00000000-0000-4000-8000-0000000009f2' and source = 'bill'), true, 'the bill message reads like YDL''s');
+  from public.messages where member_id = '00000000-0000-4000-8000-0000000009f2' and source = 'bill' and channel = 'whatsapp'), true, 'the bill message reads like YDL''s');
 insert into public.subscriptions (id, studio_id, member_id, plan_id, kind, invoice_date, start_date, base_end_date, selling_price, balance_due_date) values
   ('00000000-0000-4000-8000-0000000009c2', :s3, '00000000-0000-4000-8000-0000000009f3', '00000000-0000-4000-8000-0000000009d1', 'gym', :'t'::date - 30, :'t'::date - 30, :'t'::date, 2000, :'t'::date),
   ('00000000-0000-4000-8000-0000000009c3', :s3, '00000000-0000-4000-8000-0000000009f4', '00000000-0000-4000-8000-0000000009d1', 'gym', :'t'::date - 37, :'t'::date - 37, :'t'::date - 7, 2000, null),
