@@ -428,7 +428,11 @@ export default function Dashboard() {
           {access.can('fitness_center', 'edit') && <Link to="/centers/settings" className="btn btn-sm hidden sm:inline-flex" title="Change it in Fitness Center Settings">Design: {DESIGNS[design].label}</Link>}
           <AlertsBell />
         </div>} />
-      {extra.error && <p className="m-0 px-5 pt-4 text-[13px] text-muted lg:px-8">Some numbers for this design couldn’t load: {(extra.error as Error).message}</p>}
+      {extra.error && <p className="m-0 px-5 pt-4 text-[13px] text-amber lg:px-8" role="status">
+        {/dashboard_designs|could not find the function/i.test((extra.error as Error).message)
+          ? 'This design’s numbers come with the database update (part 73). Paste the Database update SQL in Supabase to see them.'
+          : `Some numbers for this design couldn’t load: ${(extra.error as Error).message}`}
+      </p>}
       {parts.map((k) => <Fragment key={k}>{part[k]}</Fragment>)}
 
       <QuickFollowUp open={quick} onClose={() => setQuick(false)} onPick={(t) => { setQuick(false); setRespond(t) }} />
