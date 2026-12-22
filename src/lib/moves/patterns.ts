@@ -298,6 +298,11 @@ export function row(o: O = {}): Move {
     const top: Pose = { ...hang, x: 102.3, y: 149, t: 114.4, h: 118 }
     return { frames: [fr(hang, 900, 150), fr(top, 800, 250)], props: [o.straps ? { k: 'trx', x: 178 } : { k: 'bar', y: 118, x1: 120, x2: 205 }] }
   }
+  if (kind === 'chestsup') {
+    // Chest on an incline pad, a T-bar pivoting on the floor in front: arms hang, then elbows drive back.
+    const lean: Pose = { x: 98, y: 132, t: 128, h: 120, an: T(138, 154, -1), af: T(135, 155, -1), ln: T(116, G), lf: T(113, G) }
+    return { frames: [fr(lean, 900, 120), fr({ ...lean, an: T(114, 118, -1), af: T(111, 119, -1) }, 800, 300)], props: [{ k: 'bench', x: 92, y: 140, w: 18, back: 56, a: 128 }, { k: 'landmine', x: 214 }] }
+  }
   if (kind === 'onearm') {
     const p: Pose = { x: 96, y: 120, t: 96, h: 100, an: [0, 0], af: T(142, 155, -1), ln: T(84, G), lf: [2, 90], ff: 180 }
     return { frames: [fr(p, 900, 120), fr({ ...p, an: T(112, 124, -1) }, 800, 300)], props: [{ k: 'bench', x: 60, y: 160, w: 96 }, { k: 'db' }] }
@@ -466,6 +471,12 @@ export function core(o: O = {}): Move {
       const a: Pose = { x: 104, y: 180, t: 90, h: 92, an: [90, 90], af: [88, 88], ln: [-90, -90], lf: [-88, -88], fn: -175, ff: -175 }
       return { frames: [fr(a, 800, 100), fr({ ...a, t: 100, h: 106, an: [104, 104], af: [102, 102], ln: [-100, -100], lf: [-98, -98] }, 700, 500)], props: [mat] }
     }
+    case 'pallof': {
+      // Standing side-on to a cable at chest height: press the handle straight out, hold, bring it back. The cable pulls
+      // from the side; the body doesn't turn.
+      const a: Pose = { ...stand(116), an: T(134, 84, -1), af: T(131, 85, -1) }
+      return { frames: [fr(a, 900, 150), fr({ ...a, an: [92, 92], af: [90, 90] }, 900, 700)], props: [{ k: 'cable', x: 104, y: 80, colX: 96, hand: 'both' }] }
+    }
     case 'backext': {
       const a: Pose = { x: 112, y: 122, t: 20, h: 10, ...sym([160, -120]), rel: true, ln: T(62, 176), lf: T(59, 176), fn: 0, ff: 0 }
       return { frames: [fr(a, 900, 100), fr({ ...a, t: 124, h: 126 }, 800, 300)], props: [{ k: 'bench', x: 104, y: 128, w: 26 }, { k: 'pad', dx: -2, dy: 8 }] }
@@ -545,6 +556,19 @@ export function cardio(o: O = {}): Move {
       const pt = (deg: number): Limb => ({ x: cx + r * Math.sin((deg * Math.PI) / 180), y: cy - r * Math.cos((deg * Math.PI) / 180), s: 1 })
       const base: Pose = { x: 112, y: 116, t: 148, h: 160, an: T(152, 104, -1), af: T(150, 105, -1), ln: pt(0), lf: pt(180), fn: 100, ff: 100 }
       return { frames: [0, 90, 180, 270].map((d) => fr({ ...base, ln: pt(d), lf: pt(d + 180) }, 260)), props: [{ k: 'bike', sx: 112, sy: 118, cx, cy }] }
+    }
+    case 'elliptical': {
+      // Feet on pedals that travel in an oval, hands on the moving handles: near hand forward as the near foot goes back.
+      const cx = 124, cy = G - 15, rx = 15, ry = 5
+      const pt = (deg: number): Limb => ({ x: cx + rx * Math.cos((deg * Math.PI) / 180), y: cy + ry * Math.sin((deg * Math.PI) / 180), s: 1 })
+      const base: Pose = { x: 117, y: 102, t: 178, h: 182, an: T(150, 94, -1), af: T(148, 95, -1), ln: pt(0), lf: pt(180), fn: 96, ff: 96 }
+      return {
+        frames: [0, 90, 180, 270].map((d) => {
+          const c = Math.cos((d * Math.PI) / 180)
+          return fr({ ...base, y: 102 - 1.5 * Math.sin((d * Math.PI) / 180), ln: pt(d), lf: pt(d + 180), an: T(150 - 9 * c, 94, -1), af: T(148 + 9 * c, 95, -1) }, 340)
+        }),
+        props: [{ k: 'elliptical', x: 62, hx: 176, hy: 66 }],
+      }
     }
     case 'row': {
       const catchP: Pose = { x: 100, y: 164, t: 140, h: 150, an: T(150, 150, -1), af: T(148, 151, -1), ln: T(150, 172), lf: T(147, 172), fn: 110, ff: 110 }
@@ -655,6 +679,18 @@ export function machine(o: O = {}): Move {
       const s: Pose = { x: 104, y: 146, t: 186, h: 184, an: [10, 30], af: [10, 30], ln: [92, 2], lf: [90, 0] }
       return { frames: [fr(s, 800, 100), fr({ ...s, ln: [92, 92], lf: [90, 90] }, 700, 300)], props: [{ k: 'bench', x: 70, y: 152, w: 56, back: 58, a: 186 }, { k: 'pad', dx: 2, dy: 4 }] }
     }
+    case 'hack': {
+      // Leaning back on the sled's pad at 45°, feet on the platform: the hips travel down the rail, knees towards the chest.
+      const t = 225
+      const up: Pose = { x: 116, y: 120, t, h: t - 4, an: T(97, 98, -1), af: T(95, 99, -1), ln: T(166, G - 12), lf: T(163, G - 11), fn: 140, ff: 140 }
+      const down: Pose = { ...up, x: 138, y: 142, an: T(119, 120, -1), af: T(117, 121, -1) }
+      return { frames: [fr(up, 1000, 200), fr(down, 1000, 120)], props: [{ k: 'hack' }] }
+    }
+    case 'seatcurl': {
+      // Seated, a pad on top of the thighs and one behind the ankles: legs straight out, then curl the heels down and under.
+      const s: Pose = { x: 104, y: 146, t: 184, h: 184, an: [14, 40], af: [12, 38], ln: [92, 92], lf: [90, 90] }
+      return { frames: [fr(s, 800, 100), fr({ ...s, ln: [92, -14], lf: [90, -16] }, 800, 300)], props: [{ k: 'bench', x: 70, y: 152, w: 56, back: 58, a: 186 }, { k: 'pad', at: 'thigh', dx: -9, dy: -8 }, { k: 'pad', dx: -2, dy: 7 }] }
+    }
     case 'legcurl': {
       const p: Pose = { x: 96, y: 142, t: 90, h: 96, an: [20, 90], af: [18, 88], ln: [-90, -90], lf: [-88, -88], fn: -175, ff: -175 }
       return { frames: [fr(p, 800, 100), fr({ ...p, ln: [-90, 160], lf: [-88, 158] }, 700, 300)], props: [{ k: 'bench', x: 40, y: 150, w: 120 }, { k: 'pad', dx: -2, dy: -6 }] }
@@ -698,6 +734,24 @@ export function stretch(o: O = {}): Move {
     case 'catcow': {
       const p: Pose = { x: 96, y: 144, t: 92, h: 70, an: T(146, G, 1), af: T(143, G, 1), ln: T(70, 180, 1), lf: T(67, 180, 1), fn: -150, ff: -150 }
       return { frames: [fr(p, 1400, 200), fr({ ...p, y: 138, t: 100, h: 140 }, 1400, 200)], props: [mat] }
+    }
+    case 'thoracic': {
+      // On hands and knees: the far hand behind the head, then the elbow and arm open up to the ceiling, eyes following.
+      const p: Pose = { x: 96, y: 144, t: 92, h: 84, an: T(146, G, 1), af: [100, 230], ln: T(70, 180, 1), lf: T(67, 180, 1), fn: -150, ff: -150 }
+      return { frames: [fr(p, 1100, 200), fr({ ...p, t: 96, h: 150, af: [178, 178] }, 1100, 600)], props: [{ k: 'mat', x: 30, w: 170 }] }
+    }
+    case 'ankle': {
+      // Half-kneeling, front foot flat: rock the front knee forward over the toes, heel down, then back.
+      const p: Pose = { x: 114, y: 138, t: 182, h: 182, an: T(150, 128, -1), af: T(148, 129, -1), ln: T(150, G), lf: T(80, 180, 1), ff: -150 }
+      return { frames: [fr(p, 900, 200), fr({ ...p, x: 126, y: 140, t: 176, an: T(164, 130, -1), af: T(162, 131, -1) }, 900, 400)], props: [{ k: 'mat', x: 30, w: 170 }] }
+    }
+    case 'ninety': {
+      // Seated, hands behind: both knees swing from one side to the other (90/90), the chest tall.
+      const mid: Pose = { x: 100, y: 176, t: 182, h: 184, an: T(80, G, 1), af: T(78, G, 1), ln: T(146, G), lf: T(142, G) }
+      return {
+        frames: [fr(mid, 700, 100), fr({ ...mid, h: 176, ln: [96, -72], lf: T(142, G) }, 900, 500), fr(mid, 700, 100), fr({ ...mid, h: 192, ln: T(146, G), lf: [94, -74] }, 900, 500)],
+        props: [{ k: 'mat', x: 30, w: 170 }],
+      }
     }
     case 'cobra': {
       const p: Pose = { x: 96, y: 178, t: 90, h: 92, an: T(146, G, 1), af: T(143, G, 1), ln: [-90, -90], lf: [-88, -88], fn: -175, ff: -175 }

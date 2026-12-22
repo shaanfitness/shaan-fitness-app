@@ -146,6 +146,31 @@ function propMarkup(pr: Prop, b: Body, pose: Pose, u: number, front: boolean): {
       if (pr.rope) s += poly([[x, GROUND - 8], [mid([x, GROUND - 8], hands)[0], mid([x, GROUND - 8], hands)[1] + 10], hands], 1.6, 'mv-prop')
       return { back: s, front: '' }
     }
+    case 'elliptical': {
+      // A cross-trainer: a long base, a flywheel at the back, a column at the front with two moving handles; pedal arms
+      // from each foot to the flywheel.
+      const x = num(pr.x, 62), hx = num(pr.hx, 176), hy = num(pr.hy, 66)
+      const fly: P = [x + 14, GROUND - 20]
+      const aN = b.legs[0].a, aF = b.legs[1].a
+      return {
+        back: rect(x, GROUND - 9, 140, 9, 4, 'mv-machine') + circ(fly, 15, 'mv-machine-o') + line([x + 128, GROUND - 9], [hx - 4, hy + 20], 6, 'mv-machine-l')
+          + line([hx, hy], wF, 3, 'mv-machine-l mv-dim') + line(aF, fly, 3, 'mv-machine-l mv-dim'),
+        front: line([hx, hy], wN, 3.2, 'mv-machine-l') + line(aN, fly, 3.2, 'mv-machine-l') + rect(aN[0] - 8, aN[1] + 2, 20, 4, 2, 'mv-machine'),
+      }
+    }
+    case 'hack': {
+      // A hack squat: the back pad along the torso, its rail behind, and the foot platform square to the rail.
+      const [ts, tc] = dir(pose.t), [bs, bc] = dir(pose.t + 90)
+      const pad0: P = [b.hip[0] + bs * 7 - ts * 4, b.hip[1] + bc * 7 - tc * 4], pad1: P = [b.sh[0] + bs * 7 + ts * 16, b.sh[1] + bc * 7 + tc * 16]
+      const r0: P = [pad0[0] + bs * 9 - ts * 70, pad0[1] + bc * 9 - tc * 70], r1: P = [pad1[0] + bs * 9 + ts * 20, pad1[1] + bc * 9 + tc * 20]
+      const a = b.legs[0].a
+      const plate: P = [a[0] - ts * 6, a[1] - tc * 6]
+      return {
+        back: line(r0, r1, 4, 'mv-machine-l mv-faint') + line(pad0, pad1, 10, 'mv-machine-l') + line([plate[0] - bs * 18, plate[1] - bc * 18], [plate[0] + bs * 16, plate[1] + bc * 16], 7, 'mv-machine-l')
+          + line([plate[0] + bs * 16, plate[1] + bc * 16], [plate[0] + bs * 16, GROUND], 4, 'mv-machine-l mv-faint'),
+        front: '',
+      }
+    }
     case 'stepper': {
       const x = num(pr.x, 80)
       return { back: rect(x, GROUND - 12, 90, 12, 3, 'mv-machine') + line([x + 84, GROUND - 12], [x + 92, 92], 5, 'mv-machine-l'), front: '' }

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Suspense, lazy, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../../auth'
@@ -13,6 +13,8 @@ import { Field, Notice, RadioGroup, Select, TextArea, TextInput } from '../../co
 import { FollowUpDialog, type FollowUpTarget } from '../../components/FollowUp'
 import { useToast } from '../../components/toast'
 import { Icon, Loading, PageHeader, Section, Sheet } from '../../components/ui'
+
+const ProgramUpdates = lazy(() => import('./Program').then((m) => ({ default: m.ProgramUpdates })))
 
 // The coach app (YDL trainer app), phone first: my own check-in, today's classes with attendance,
 // PT sessions to record, appointments, follow-ups due, the members I train, and leave requests.
@@ -63,6 +65,7 @@ export default function CoachHome() {
   return (
     <>
       <PageHeader title={`${greet}, ${first}`} sub={`${fmtDay(c.date, 'EEE d MMM')} · ${c.classes.length} ${c.classes.length === 1 ? 'class' : 'classes'} · ${c.pt.length} PT · ${c.appointments.length} ${c.appointments.length === 1 ? 'appointment' : 'appointments'} · ${d.followUpCount} follow-ups due`} />
+      <div className="px-5 pt-3 empty:hidden lg:px-8"><Suspense fallback={null}><ProgramUpdates /></Suspense></div>
 
       <Section>
         <div className="card flex flex-wrap items-center justify-between gap-3 p-4" role="region" aria-label="My attendance">

@@ -532,9 +532,13 @@ select, select.input { max-width: 100%; }
   @keyframes deck-sheen { 0% { transform: translateX(-120%); } 32%, 100% { transform: translateX(120%); } }
   @keyframes deck-shake { 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
   @keyframes deck-burst { to { transform: rotate(calc(var(--k) * 30deg)) translateY(-82px) scale(1); opacity: 0; } }
+  /* Coach program: the breathing pacer (in for 4, out for 6). */
+  .cp-breathe { animation: cp-breathe 10s ease-in-out infinite; transform: scale(.55); }
+  @keyframes cp-breathe { 0%, 100% { transform: scale(.55); } 40% { transform: scale(1); } }
   @media (prefers-reduced-motion: reduce) {
     .deck-light, .deck-next::before, .deck-bar li[data-state="now"]::after { animation: none; }
     .deck-card { animation-duration: .2s; }
+    .cp-breathe { animation: none; transform: none; }
   }
 }
 

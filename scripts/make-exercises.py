@@ -699,6 +699,36 @@ E("sit-to-stand", "Sit-to-stand", "bodyweight", "Quadriceps", ["quads", "glutes"
   ["Sit near the front of a sturdy chair, feet flat.", "Lean forward a little and stand up without using your hands.", "Sit back down slowly."],
   ["Use your hands only if you need to.", "Stand all the way up."], ["Dropping into the chair.", "Knees caving in."], alias=["Chair stand", "Chair squat"])
 
+# --------------------------------------------------------------------------------------- Coach programs (part 74, 22 Dec 2026)
+E("elliptical", "Elliptical", "cardio", "Cardio", ["cardio", "quads", "glutes"], ["hamstrings", "chest", "back"], ["machine"], B, ("cardio", {"kind": "elliptical"}),
+  ["Step onto the pedals and hold the moving handles.", "Push and pull the handles as your feet travel in a smooth oval.", "Stand tall and keep a steady rhythm for the time."],
+  ["Lower the resistance if your form or breathing slips.", "Whole foot on the pedal."], ["Leaning on the handles.", "Bouncing on the toes."], alias=["Cross trainer", "Elliptical trainer"])
+E("hack-squat", "Hack squat", "machine", "Quadriceps", ["quads", "glutes"], ["hamstrings", "adductors"], ["machine"], I, ("machine", {"kind": "hack"}),
+  ["Stand on the platform with your back flat on the pad and your shoulders under the pads.", "Release the safety and lower yourself by bending your knees, as deep as stays pain-free.",
+   "Press through your whole foot to straighten your legs without locking your knees hard."],
+  ["Feet about shoulder-width, a little forward on the platform.", "Keep your lower back on the pad."], ["Heels lifting.", "Knees caving in.", "Locking out hard at the top."], alias=["Hack squats", "Machine hack squat"])
+E("seated-leg-curl", "Seated leg curl", "machine", "Hamstrings", ["hamstrings"], ["calves"], ["machine"], B, ("machine", {"kind": "seatcurl"}),
+  ["Sit with the pad on top of your thighs and the lower pad behind your ankles.", "Curl your heels down and back under the seat.", "Return slowly until your legs are almost straight."],
+  ["Control both ways.", "Keep your hips on the seat."], ["Lifting the hips.", "Letting the weight drop back."], alias=["Seated hamstring curl", "Leg curl (seated)"])
+E("chest-supported-row", "Chest-supported T-bar row", "strength", "Back", ["back", "lats"], ["biceps", "shoulders"], ["machine"], I, ("row", {"kind": "chestsup"}),
+  ["Lie chest-down on the incline pad and take the handles with straight arms.", "Pull your elbows back until the handles reach your lower chest.", "Squeeze your shoulder blades, then lower with control."],
+  ["Chest stays on the pad.", "Lead with your elbows."], ["Lifting the chest off the pad.", "Shrugging the shoulders up."], alias=["T-bar row", "Chest supported row", "Incline T-bar row"])
+E("reverse-pec-deck", "Reverse pec deck", "machine", "Shoulder", ["shoulders"], ["back", "traps"], ["machine"], B, ("fly", {"kind": "pullapart"}),
+  ["Sit facing the pad and hold the handles in front of you, arms long.", "Open your arms out wide in an arc through your rear delts.", "Pause, then bring them back slowly."],
+  ["Soft elbows that don't bend more.", "Shoulders down, away from your ears."], ["Shrugging.", "Swinging the weight."], alias=["Rear delt machine", "Reverse fly machine", "Rear pec deck"])
+E("thoracic-rotation", "Thoracic rotation", "mobility", "Back", ["back"], ["obliques", "shoulders"], [], B, ("stretch", {"kind": "thoracic"}),
+  ["On hands and knees, place one hand behind your head.", "Turn your upper back to open that elbow up towards the ceiling, eyes following.", "Bring it back down under control. Finish the reps, then switch sides."],
+  ["Hips stay still over the knees.", "Turn from the upper back, not the lower back."], ["Shifting the hips.", "Forcing the range."], alias=["Thoracic rotations", "Open book rotation", "T-spine rotation"])
+E("ankle-rock", "Ankle mobility rock", "mobility", "Calves", ["calves"], [], [], B, ("stretch", {"kind": "ankle"}),
+  ["Half-kneel with the front foot flat on the floor.", "Rock your front knee forward over your toes, keeping the heel down.", "Rock back and repeat, then switch legs."],
+  ["Heel stays on the floor.", "Move only as far as is comfortable."], ["Lifting the heel.", "Letting the knee drop inwards."], alias=["Ankle dorsiflexion mobilisation", "Ankle mobility rocks", "Knee-to-wall ankle mobility"])
+E("hip-90-90", "90/90 hip rotation", "mobility", "Glutes", ["glutes"], ["hipflexors", "adductors"], [], B, ("stretch", {"kind": "ninety"}),
+  ["Sit on the floor with both knees bent and your hands behind you.", "Let both knees drop to one side so each leg makes a 90° angle.", "Lift and swing your knees over to the other side, chest tall."],
+  ["Move slowly.", "Don't force the end range."], ["Slumping the back.", "Bouncing into the floor."], alias=["90-90 hip switch", "Hip 90/90", "90/90 hip switches"])
+E("pallof-press", "Pallof press", "core", "Abs", ["abs", "obliques"], ["shoulders"], ["cable"], B, ("core", {"kind": "pallof"}),
+  ["Stand side-on to a cable set at chest height and hold the handle at your chest with both hands.", "Press it straight out in front of you without letting your body turn.", "Hold for a moment, then bring it back to your chest. Finish the reps, then face the other way."],
+  ["Brace as if someone might push you.", "Hips and shoulders stay square."], ["Twisting towards the cable.", "Standing too close to feel the pull."], alias=["Pallof", "Cable anti-rotation press"])
+
 for e in LIB:
     assert e["type"] in {"strength", "bodyweight", "cardio", "hiit", "plyometric", "core", "mobility", "stretch", "yoga", "olympic", "kettlebell", "machine"}, e["id"]
 ids = [e["id"] for e in LIB]

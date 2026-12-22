@@ -120,6 +120,7 @@ const memberTools = () => import('./screens/member/Tools')
 const ExerciseLibraryPage = lazy(() => import('./screens/member/Library'))
 const TrainNowPage = lazy(() => import('./screens/member/Train'))
 const Challenge66Page = lazy(() => import('./screens/member/Challenge66'))
+const ProgramPage = lazy(() => import('./screens/member/Program'))
 const challenges66 = () => import('./screens/member/Challenges66')
 const C66 = { folder: lazy(challenges66), habits: page(challenges66, 'Habits66Page') }
 /** The plan's first address (part 60) now lives in Challenges › 66 Days Challenge. */
@@ -446,6 +447,8 @@ export default function App() {
           <Route index element={<MemberHome />} />
           <Route path="book" element={<Lazy c={MA.book} />} />
           <Route path="plan" element={<Lazy c={TR.memberPlan} />} />
+          <Route path="program" element={<Lazy c={ProgramPage} />} />
+          <Route path="program/:week/:day" element={<Lazy c={ProgramPage} />} />
           <Route path="notifications" element={<Lazy c={MSG.memberNotifications} />} />
           <Route path="community" element={<Lazy c={CM.feed} />} />
           <Route path="community/me" element={<Lazy c={CM.profile} />} />

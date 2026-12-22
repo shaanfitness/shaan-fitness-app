@@ -32,6 +32,7 @@ import { CoachCover, CoachEnded } from '../../components/CoachCover'
 import { saveFoodPrefs, useHealthCheck } from '../../db/healthCheck'
 import type { RecipeExtra } from '../../db/coaching'
 import { parse } from '../../lib/assistant'
+import { ProgramSlot } from './Home'
 
 // Member app › Plan: today's workout (tick each exercise off), the diet for each day of the week,
 // and progress (measurements, weight chart, photos). App Settings › On/Off Permission decide what shows.
@@ -103,6 +104,7 @@ export default function MemberPlan() {
         <>
           {tab === 'workout' && (
             <>
+              <ProgramSlot popups={false} />
               <div className="grid grid-cols-2 gap-2" data-train-links>
                 <Link to="/app/train" className="card flex flex-col gap-0.5 border-gold/40 bg-accent-tint p-3.5 no-underline">
                   <span className="flex items-center gap-1.5 text-[15px] font-bold text-ink"><Icon name="bolt" size={16} className="text-gold" />{t('train.title')}</span>

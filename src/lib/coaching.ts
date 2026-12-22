@@ -125,12 +125,12 @@ export function unsafe(e: LibExercise, injuries: Injury[], conditions: Set<strin
     switch (i.area) {
       case 'knee':
         if (JUMPY(e) || m === 'olympic') return why
-        if (s >= 2 && (['squat', 'sumoSquat', 'lunge', 'stepUp'].includes(m) || /wall ball|thruster|pistol|sissy|step.?up|lunge|squat jump/.test(NAME(e)))) return why
+        if (s >= 2 && (['squat', 'sumoSquat', 'lunge', 'stepUp'].includes(m) || /wall ball|thruster|pistol|sissy|step.?up|lunge|squat jump|hack squat/.test(NAME(e)))) return why
         if (s >= 3 && (e.part === 'Quadriceps' || m === 'machine' && e.part === 'Quadriceps')) return why
         break
       case 'lower_back':
         if (m === 'hinge' || m === 'olympic' || /good morning|deadlift|bent.?over|barbell row/.test(NAME(e))) return why
-        if (s >= 2 && (CRUNCH(e) || (m === 'squat' && e.equip.includes('barbell')) || (OVERHEAD(e) && e.equip.includes('barbell')))) return why
+        if (s >= 2 && (CRUNCH(e) || (m === 'squat' && e.equip.includes('barbell')) || /hack squat/.test(NAME(e)) || (OVERHEAD(e) && e.equip.includes('barbell')))) return why
         if (s >= 3 && (JUMPY(e) || m === 'row' || m === 'lunge')) return why
         break
       case 'shoulder':
@@ -164,9 +164,9 @@ export function unsafe(e: LibExercise, injuries: Injury[], conditions: Set<strin
   // Spine
   if (conditions.has('disc_herniation') || conditions.has('sciatica')) {
     const why = conditions.has('disc_herniation') ? 'slipped disc' : 'sciatica'
-    if (AXIAL(e) || (m === 'hinge' && e.equip.length > 0) || CRUNCH(e) || TWIST(e) || JUMPY(e) || HANGING_CORE(e) || /leg press|bent.?over|jefferson|toe touch|sit.?up/.test(NAME(e))) return why
+    if (AXIAL(e) || (m === 'hinge' && e.equip.length > 0) || CRUNCH(e) || TWIST(e) || JUMPY(e) || HANGING_CORE(e) || /leg press|hack squat|deadlift|bent.?over|jefferson|toe touch|sit.?up/.test(NAME(e))) return why
   }
-  if (conditions.has('lumbar_spondylosis') && (AXIAL(e) || CRUNCH(e) || /bent.?over|barbell row|good morning/.test(NAME(e)))) return 'lumbar spondylosis'
+  if (conditions.has('lumbar_spondylosis') && (AXIAL(e) || CRUNCH(e) || /bent.?over|barbell row|good morning|hack squat/.test(NAME(e)))) return 'lumbar spondylosis'
   if (conditions.has('cervical_spondylosis') && (m === 'olympic' || CRUNCH(e) || /shrug|neck|handstand|headstand|behind the neck/.test(NAME(e)) || (BARBELL(e) && (m === 'squat' || OVERHEAD(e))))) return 'cervical spondylosis'
   if (conditions.has('ankylosing_spondylitis') && (JUMPY(e) || AXIAL(e))) return 'ankylosing spondylitis'
   if (conditions.has('scoliosis') && AXIAL(e)) return 'scoliosis'

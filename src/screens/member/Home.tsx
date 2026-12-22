@@ -23,9 +23,18 @@ import { HomeExtras } from './AppPages'
 import { ChallengeCard } from '../../components/ChallengeCard'
 import { TodayRings } from './TodayRings'
 import { NotificationBell } from './Notifications'
+import { myProgram } from '../../db/programsApi'
 
 const TrafficCard = lazy(() => import('./Account').then((m) => ({ default: m.TrafficCard })))
 const TodayCard = lazy(() => import('./Health').then((m) => ({ default: m.TodayCard })))
+const ProgramHomeCard = lazy(() => import('./Program').then((m) => ({ default: m.ProgramHomeCard })))
+
+/** The coach program's card (part 74), only for clients with one: the program's screens load only then. */
+export function ProgramSlot({ popups = true }: { popups?: boolean }) {
+  const q = useQuery({ queryKey: ['my-program'], queryFn: myProgram, staleTime: 30_000 })
+  if (!q.data || q.data.status === 'ended') return null
+  return <Suspense fallback={null}><ProgramHomeCard popups={popups} /></Suspense>
+}
 
 // Member home in the member's own look (Settings › Look):
 //   A · Noir and gold   ring of sessions, serif headings
@@ -84,6 +93,7 @@ export default function MemberHome() {
         </div>
       </header>
       {look === 'club' ? <ClubHome {...props} /> : look === 'clinic' ? <ClinicHome {...props} /> : <NoirHome {...props} />}
+      <div className="px-5 pt-3 empty:hidden"><ProgramSlot /></div>
       {!c && tier.data?.app_only && <AppWelcome />}
       {c && <TodayRings />}
       {c && (studio?.settings.app as Record<string, unknown> | undefined)?.live_gym_traffic !== false && (

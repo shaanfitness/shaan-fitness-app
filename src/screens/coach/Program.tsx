@@ -1,0 +1,494 @@
+import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { COACH_PROGRAMS, programByCode, type CoachProgram, type PDay } from '../../data/coachPrograms'
+import type { LibExercise } from '../../data/exercises'
+import {
+  addDays, dateOf, mondayOf, noteIdeas, planSession, weekOn, weekRule, type CalendarMoment, type Moment, type PlanItem, type RunFlags, type SessionLog,
+} from '../../lib/coachEngine'
+import { coachDecide, coachNote, coachProgram, coachPrograms, coachSeen, sendProgram, updateProgram, useRunView, viewOf, type ProgramRun, type RunView } from '../../db/programs'
+import { useLibrary } from '../../lib/library'
+import { unsafe, type Injury } from '../../lib/coaching'
+import { fmtDay, studioToday } from '../../lib/dates'
+import { MoveFigure } from '../../components/MoveFigure'
+import { Notice } from '../../components/controls'
+import { useToast } from '../../components/toast'
+import { Icon, Loading, Sheet } from '../../components/ui'
+
+// The coach app › a client › Program (part 74): send one of the head coach's programs, then follow it. What the rules
+// engine decided (loads up, reps added, recovery mode, intervals, a split superset, time over) shows with a button to
+// change it; what needs the coach (pain, symptoms, low oxygen, a missed week, a review) comes first; every win comes
+// with a note to send in one tap (no "sorry": thanks instead). The client's app pops each note up.
+
+const WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+const num = (n: number | null | undefined) => (n == null ? '—' : Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100))
+const useLibMap = () => {
+  const q = useLibrary()
+  return useMemo(() => new Map((q.data ?? []).map((e) => [e.id, e])), [q.data])
+}
+const itemOf = (p: CoachProgram, key: string | null | undefined) => {
+  for (const d of p.days) { const it = d.items.find((i) => i.key === key); if (it) return { item: it, day: d } }
+  return null
+}
+
+/** What a moment says to the coach. */
+export function coachLine(p: CoachProgram, m: Moment | CalendarMoment, first: string): { title: string; body: string } {
+  const v = m.vars as Record<string, string | number>
+  const it = 'item' in m ? itemOf(p, m.item) : null
+  switch (m.kind) {
+    case 'raise': return { title: `${first} levelled up`, body: `${v.name}: ${v.from} → ${v.to} kg next time (every set at the top of the range).` }
+    case 'top': return { title: `${first} hit the top`, body: `${v.name}: top of the range; the load goes up in Week ${v.week}.` }
+    case 'back': return { title: 'Back to the previous load', body: `${v.name}: the step to ${v.from} kg dropped reps below the range; back to ${v.to} kg, building to ${v.reps} reps first.` }
+    case 'down': return { title: 'Load down a step', body: `${v.name}: too heavy (reps well under the range or RIR missed); ${v.to} kg next time.` }
+    case 'reps': return { title: `+${v.n} reps`, body: `${first} did ${v.n} more reps than last time on ${v.day}.` }
+    case 'best': return { title: 'New best', body: `${v.name}: ${v.n} at ${v.kg} kg.` }
+    case 'pain': return { title: `${first} stopped for pain`, body: `${v.name}${it ? ` (${it.day.title})` : ''}. Choose a pain-free alternative below.` }
+    case 'split': return { title: 'Superset split', body: `${first} split pair ${v.pair} on ${v.day} into straight sets (technique or breathing).` }
+    case 'deload': return { title: 'Recovery mode started', body: `Two sessions in a row showed ${v.why === 'performance' ? 'falling performance' : v.why === 'effort' ? 'the RIR target missed' : 'poor recovery'}. The next 3 sessions have about a third fewer sets and no intervals.` }
+    case 'deload_end': return { title: 'Recovery mode ended', body: `${first} is back to building.` }
+    case 'hiit_up': return { title: 'Intervals up a level', body: `Next time: ${v.level} (breathing settled and form held).` }
+    case 'hiit_down': return { title: 'Intervals down a level', body: `Next time: ${v.level} (recovery or form wasn’t there).` }
+    case 'over': return { title: `Over ${v.cap} minutes`, body: `${v.day} took ${v.minutes} min.${v.drop ? ` ${v.drop} comes out next time.` : ''}` }
+    case 'symptoms': return { title: 'Symptoms before a session', body: `${first} reported pain, dizziness, chest discomfort or unusual breathlessness before ${v.day}. Call ${first} today.` }
+    case 'spo2': return { title: `Oxygen ${v.spo2}%`, body: Number(v.spo2) <= 92 ? 'A resting SpO₂ of 92% or lower: urgent medical assessment. Intervals are paused.' : 'A resting SpO₂ of 93–94%: a clinician should review it soon. Intervals are paused.' }
+    case 'stopped': return { title: 'Session stopped', body: `${first} stopped ${v.day} early.` }
+    case 'lighter': return { title: 'Lighter day', body: `Poor sleep, very sore or low energy before ${v.day}: fewer sets, no load increases.` }
+    case 'week_done': return { title: `Week ${v.week} complete`, body: `${first} did every planned session.` }
+    case 'milestone': return { title: `${v.n} sessions`, body: `${first} has done ${v.n} sessions.` }
+    case 'session': return { title: `${v.day} done`, body: `Week ${v.week}${v.minutes ? ` · ${v.minutes} min` : ''}.` }
+    case 'review_due': return { title: `Week ${v.week} review due`, body: Number(v.end) ? 'The end-of-block review: compare with Week 1 and decide the next block.' : 'Check technique, attendance, energy, recovery and performance.' }
+    case 'missed': return { title: `${v.n} sessions missed`, body: `${first} missed ${v.n} planned sessions in the last 7 days.` }
+    case 'finished': return { title: 'Block finished', body: `${first} reached the end of ${p.name}.` }
+    default: return { title: m.kind, body: '' }
+  }
+}
+const ALERT = new Set(['pain', 'symptoms', 'spo2', 'stopped', 'deload', 'missed', 'review_due', 'split', 'over', 'finished'])
+const toneChip = (tone: string) => (tone === 'alert' ? 'chip-red' : tone === 'care' ? 'chip-amber' : tone === 'win' ? 'chip-green' : 'chip-muted')
+
+/** What needs the coach, newest first, and the rest of the coach's moments. */
+function coachMoments(v: RunView) {
+  const seen = new Set(v.run.coach_seen ?? [])
+  const cal = v.calendar.filter((c) => c.coach).map((c) => ({ ...c, tone: c.kind === 'finished' ? 'win' as const : 'alert' as const, date: v.run.today }))
+  const ms = v.state.moments.filter((m) => m.coach)
+  const all = [...cal, ...ms].map((m) => ({ m, seen: seen.has(m.key) }))
+  const needs = all.filter((x) => ALERT.has(x.m.kind) && !x.seen && (x.m.kind !== 'deload' || v.state.deload > 0)).sort((a, b) => b.m.date.localeCompare(a.m.date))
+  const recent = ms.filter((m) => !ALERT.has(m.kind)).slice(-12).reverse()
+  return { needs, recent, unseen: all.filter((x) => !x.seen && x.m.kind !== 'session').length }
+}
+
+// The tab ---------------------------------------------------------------------------------------------------------------------------
+export function CoachProgramTab({ memberId, first, injuries = [], conditions = new Set<string>() }: { memberId: string; first: string; injuries?: Injury[]; conditions?: Set<string> }) {
+  const q = useQuery({ queryKey: ['coach-program', memberId], queryFn: () => coachProgram(memberId) })
+  const v = useRunView(q.data)
+  const [sending, setSending] = useState(false)
+  if (q.isLoading) return <Loading />
+  if (q.error) return <Notice tone="error">{(q.error as Error).message}</Notice>
+  if (!v || v.run.status === 'ended' || sending) return <SendForm memberId={memberId} first={first} ended={v?.run.status === 'ended' ? v.run : null} onSent={() => setSending(false)} onCancel={sending ? () => setSending(false) : undefined} />
+  return <RunPanel view={v} first={first} onNew={() => setSending(true)} injuries={injuries} conditions={conditions} />
+}
+
+function SendForm({ memberId, first, ended, onSent, onCancel }: { memberId: string; first: string; ended: ProgramRun | null; onSent: () => void; onCancel?: () => void }) {
+  const toast = useToast()
+  const qc = useQueryClient()
+  const today = studioToday()
+  const [code, setCode] = useState<string>('ffl8')
+  const p = programByCode(code)!
+  const [start, setStart] = useState(today)
+  const [flags, setFlags] = useState<RunFlags>({})
+  const [choices, setChoices] = useState<Record<string, string>>({})
+  const [note, setNote] = useState('')
+  const [coachNotes, setCoachNotes] = useState('')
+  const lib = useLibMap()
+  const startOn = p.mondayStart ? mondayOf(start) : start
+  const variations = p.days.flatMap((d) => d.items.filter((i) => i.alts?.length).map((i) => ({ i, d })))
+  const send = useMutation({
+    mutationFn: () => sendProgram(memberId, { code, start: startOn, flags, choices, note, coach_notes: coachNotes }),
+    onSuccess: async () => {
+      toast(`${p.name} sent to ${first}`)
+      await Promise.all([qc.invalidateQueries({ queryKey: ['coach-program', memberId] }), qc.invalidateQueries({ queryKey: ['coach-programs'] })])
+      onSent()
+    },
+  })
+  const flag = (k: keyof RunFlags, label: string, hint: string) => (
+    <label className="flex items-start gap-3 rounded-xl border border-line p-3 text-[14px]">
+      <input type="checkbox" className="mt-1" checked={!!flags[k]} onChange={(e) => setFlags((f) => ({ ...f, [k]: e.target.checked }))} data-flag={k} />
+      <span><b>{label}</b><span className="block text-[12px] text-muted">{hint}</span></span>
+    </label>
+  )
+  return (
+    <section className="card flex flex-col gap-4 p-5" data-program-send>
+      <div className="flex items-start justify-between gap-3">
+        <h2 className="m-0 text-[18px] font-bold">Send a coach program to {first}</h2>
+        {onCancel && <button type="button" className="btn btn-sm" onClick={onCancel}>Cancel</button>}
+      </div>
+      {ended && <p className="m-0 text-[13px] text-muted">{ended.name} ended {fmtDay(ended.ended_at ?? ended.today, 'd MMM')}.</p>}
+      <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Program">
+        {COACH_PROGRAMS.map((x) => (
+          <button key={x.code} type="button" role="radio" aria-checked={code === x.code} onClick={() => { setCode(x.code); setChoices({}) }} data-program={x.code}
+            className={`flex flex-col gap-1 rounded-2xl border p-4 text-left ${code === x.code ? 'border-gold bg-accent-tint' : 'border-line bg-surface'}`}>
+            <span className="text-[15px] font-bold">{x.name}</span>
+            <span className="text-[12px] text-muted">{x.weeks.length} weeks · {x.days.filter((d) => d.kind !== 'rest').length} training days a week</span>
+            <span className="text-[13px] text-ink-soft">{x.goal}</span>
+          </button>
+        ))}
+      </div>
+      <label className="flex flex-col gap-1 text-[13px] font-semibold">Start
+        <input type="date" className="input" value={start} onChange={(e) => setStart(e.target.value)} data-start />
+        <span className="font-normal text-muted">{p.mondayStart ? `Monday to Sunday: Week 1 runs from Mon ${fmtDay(startOn, 'd MMM')}.` : `Day 1 is ${WD[(new Date(`${startOn}T00:00:00Z`).getUTCDay() + 6) % 7]} ${fmtDay(startOn, 'd MMM')}; Day 7 (rest) is ${fmtDay(addDays(startOn, 6), 'EEE d MMM')}.`}</span>
+      </label>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {flag('beginner', 'New to training', 'Day 1 beginner changes: 2 rounds, shorter ropes, sled optional; set ranges at the low end.')}
+        {flag('hiitReady', 'Already used to intervals', 'Weeks 1–2 intervals at 2 rounds instead of easy cardio and short intervals.')}
+        {p.code === 'aes6' && flag('cardioCleared', 'Cardio clearance confirmed', 'Saturday intervals stay easy walking until you tick this (clinician clearance for strenuous cardio).')}
+        {p.code === 'aes6' && flag('spo2', 'Ask for an oxygen (SpO₂) reading', 'In the check-in. 94% or lower pauses intervals and tells the team.')}
+      </div>
+      {variations.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <p className="m-0 text-[13px] font-semibold">Variations</p>
+          {variations.map(({ i, d }) => (
+            <label key={i.key} className="flex flex-col gap-1 text-[13px]">{i.name} · {d.title}
+              <select className="input" value={choices[i.key] ?? i.alts![0]} onChange={(e) => setChoices((c) => ({ ...c, [i.key]: e.target.value }))} data-choice={i.key}>
+                {i.alts!.map((a) => <option key={a} value={a}>{lib.get(a)?.name ?? a}</option>)}
+              </select>
+            </label>
+          ))}
+        </div>
+      )}
+      <label className="flex flex-col gap-1 text-[13px] font-semibold">Note for {first} (on the program’s cover)
+        <textarea className="input min-h-[70px]" value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} placeholder={`Welcome to your plan, ${first}! Start light and log every set.`} data-note />
+      </label>
+      <label className="flex flex-col gap-1 text-[13px] font-semibold">Coach-only notes (health, clearance, grips)
+        <textarea className="input min-h-[70px]" value={coachNotes} maxLength={3000} onChange={(e) => setCoachNotes(e.target.value)} data-coach-notes />
+      </label>
+      {send.error && <Notice tone="error">{(send.error as Error).message}</Notice>}
+      <button type="button" className="btn-gold" disabled={send.isPending} onClick={() => send.mutate()} data-send-program>{send.isPending ? 'Sending…' : `Send ${p.name}`}</button>
+    </section>
+  )
+}
+
+function RunPanel({ view, first, onNew, injuries, conditions }: { view: RunView; first: string; onNew: () => void; injuries: Injury[]; conditions: Set<string> }) {
+  const { run, program, state } = view
+  const toast = useToast()
+  const qc = useQueryClient()
+  const lib = useLibMap()
+  const wk = weekOn(program, run.start, run.today)
+  const shown = Math.min(Math.max(wk, 1), program.weeks.length)
+  const [week, setWeek] = useState(shown)
+  const [session, setSession] = useState<SessionLog | null>(null)
+  const [noteText, setNoteText] = useState('')
+  const [noteMoment, setNoteMoment] = useState<string | null>(null)
+  const [review, setReview] = useState<number | null>(null)
+  const set = (r: ProgramRun) => { qc.setQueryData(['coach-program', r.member_id], r); void qc.invalidateQueries({ queryKey: ['coach-programs'] }) }
+  const decide = useMutation({ mutationFn: (p: Parameters<typeof coachDecide>[1]) => coachDecide(run.id, p), onSuccess: (r) => { set(r); toast('Saved') } })
+  const update = useMutation({ mutationFn: (p: Parameters<typeof updateProgram>[1]) => updateProgram(run.id, p), onSuccess: (r) => { set(r); toast('Saved') } })
+  const note = useMutation({
+    mutationFn: (p: Parameters<typeof coachNote>[1]) => coachNote(run.id, p),
+    onSuccess: (r) => { set(r); setNoteText(''); setNoteMoment(null); setReview(null); toast(`Sent to ${first}’s app`) },
+  })
+  const seen = useMutation({ mutationFn: (keys: string[]) => coachSeen(run.id, keys), onSuccess: () => qc.invalidateQueries({ queryKey: ['coach-program', run.member_id] }) })
+  const { needs, recent } = coachMoments(view)
+  const rule = weekRule(program, shown)
+  // Moves that clash with the client's brief (injuries, conditions), unless already swapped.
+  const clashes = program.days.flatMap((d) => d.items.map((it) => {
+    const ex = lib.get(run.choices[it.key] ?? it.lib ?? '')
+    const why = ex && !state.items[it.key]?.sub ? unsafe(ex, injuries, conditions) : null
+    return why ? { it, d, why, part: ex?.part ?? null } : null
+  })).filter(Boolean) as { it: PDay['items'][number]; d: PDay; why: string; part: string | null }[]
+  const idea = (m: Moment | CalendarMoment) => { setNoteText(noteIdeas(m, first, program)[0]); setNoteMoment(m.key); document.getElementById('cp-note')?.focus() }
+  return (
+    <div className="flex flex-col gap-4" data-program-run={run.code}>
+      <section className="card flex flex-col gap-3 p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="m-0 text-[18px] font-bold">{program.name}</h2>
+            <p className="m-0 text-[13px] text-muted">{wk === 0 ? `Starts ${fmtDay(run.start, 'EEE d MMM')}` : wk > program.weeks.length ? 'Block finished' : `Week ${wk} of ${program.weeks.length} · ${rule.title}`} · from {fmtDay(run.start, 'd MMM')} · {state.done} sessions done</p>
+          </div>
+          <span className={`chip ${run.status === 'active' ? 'chip-green' : 'chip-amber'}`}>{run.status === 'active' ? 'Running' : 'Paused'}</span>
+        </div>
+        <div className="flex flex-wrap gap-1.5 text-[12px]">
+          {state.deload > 0 && <span className="chip chip-amber" data-deload>Recovery mode · {state.deload} session{state.deload === 1 ? '' : 's'} left</span>}
+          {run.flags.beginner && <span className="chip">Beginner</span>}
+          {run.flags.hiitReady && <span className="chip">Used to intervals</span>}
+          {program.code === 'aes6' && <span className={`chip ${run.flags.cardioCleared ? 'chip-green' : 'chip-red'}`}>{run.flags.cardioCleared ? 'Cardio cleared' : 'Cardio clearance pending'}</span>}
+          {state.extra && <span className="chip">Extra set: {itemOf(program, state.extra)?.item.name}</span>}
+          {state.partials && <span className="chip">Partials: {itemOf(program, state.partials)?.item.name}</span>}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {program.code === 'aes6' && <button type="button" className="btn btn-sm" onClick={() => update.mutate({ flags: { cardioCleared: !run.flags.cardioCleared } })} data-toggle-cardio>{run.flags.cardioCleared ? 'Undo cardio clearance' : 'Cardio clearance confirmed'}</button>}
+          <button type="button" className="btn btn-sm" onClick={() => update.mutate({ flags: { hiitReady: !run.flags.hiitReady } })}>{run.flags.hiitReady ? 'Not used to intervals' : 'Used to intervals'}</button>
+          <button type="button" className="btn btn-sm" onClick={() => update.mutate({ flags: { beginner: !run.flags.beginner } })}>{run.flags.beginner ? 'Not a beginner' : 'Beginner'}</button>
+          {state.deload > 0 ? <button type="button" className="btn btn-sm" onClick={() => decide.mutate({ kind: 'end_deload' })} data-end-deload>End recovery mode</button>
+            : <button type="button" className="btn btn-sm" onClick={() => decide.mutate({ kind: 'deload', value: 3 })} data-start-deload>Recovery mode (3 sessions)</button>}
+          <button type="button" className="btn btn-sm" onClick={() => update.mutate({ status: run.status === 'active' ? 'paused' : 'active' })}>{run.status === 'active' ? 'Pause' : 'Resume'}</button>
+          <button type="button" className="btn btn-sm" onClick={onNew}>Send another program</button>
+        </div>
+        {run.coach_notes && <p className="m-0 whitespace-pre-line rounded-xl bg-surface-2 px-3 py-2 text-[13px]" data-coach-only><b>Coach only:</b> {run.coach_notes}</p>}
+      </section>
+
+      {clashes.length > 0 && (
+        <section className="card flex flex-col gap-3 border-amber/50 p-5" data-clashes>
+          <h3 className="m-0 text-[16px] font-bold">Check against {first}’s brief</h3>
+          {clashes.map(({ it, d, why, part }) => (
+            <div key={it.key} className="flex flex-wrap items-center justify-between gap-2 text-[13px]" data-clash={it.key}>
+              <span><b>{it.name}</b> · {d.title} · <span className="text-amber">{why}</span></span>
+              <SubPicker item={it.key} lib={lib} part={part} onPick={(value) => decide.mutate({ kind: 'sub', key: it.key, value })} />
+            </div>
+          ))}
+        </section>
+      )}
+
+      {needs.length > 0 && (
+        <section className="card flex flex-col gap-3 border-red/40 p-5" data-needs>
+          <h3 className="m-0 text-[16px] font-bold">Needs you</h3>
+          {needs.map(({ m }) => {
+            const line = coachLine(program, m, first)
+            const it = 'item' in m ? itemOf(program, m.item) : null
+            return (
+              <div key={m.key} className="flex flex-col gap-2 rounded-xl border border-line p-3" data-need={m.kind}>
+                <p className="m-0 text-[14px]"><b>{line.title}</b> <span className="text-[12px] text-muted">{fmtDay(m.date, 'EEE d MMM')}</span></p>
+                <p className="m-0 text-[13px] text-ink-soft">{line.body}</p>
+                <div className="flex flex-wrap gap-2">
+                  {m.kind === 'pain' && it && <SubPicker item={it.item.key} lib={lib} part={lib.get(it.item.lib ?? '')?.part ?? null} onPick={(value) => { decide.mutate({ kind: 'sub', key: it.item.key, value }); seen.mutate([m.key]) }} />}
+                  {m.kind === 'split' && 'item' in m && it && <button type="button" className="btn btn-sm" onClick={() => { decide.mutate({ kind: 'join', key: `${it.day.n}:${it.item.pair}` }); seen.mutate([m.key]) }}>Bring the pair back</button>}
+                  {m.kind === 'deload' && <button type="button" className="btn btn-sm" onClick={() => { decide.mutate({ kind: 'end_deload' }); seen.mutate([m.key]) }}>End recovery mode</button>}
+                  {m.kind === 'over' && <button type="button" className="btn btn-sm" onClick={() => { for (const d of program.days) for (const x of d.items) if (x.dropFirst) decide.mutate({ kind: 'restore', key: x.key }); seen.mutate([m.key]) }}>Keep them in</button>}
+                  {m.kind === 'review_due' && <button type="button" className="btn btn-sm btn-gold" onClick={() => { setReview(m.week); setNoteText(''); setNoteMoment(m.key) }} data-write-review>Write the review</button>}
+                  {m.kind !== 'review_due' && <button type="button" className="btn btn-sm" onClick={() => idea(m)}>Send a note</button>}
+                  {m.kind !== 'review_due' && <button type="button" className="btn btn-sm" onClick={() => seen.mutate([m.key])} data-seen>Done</button>}
+                </div>
+              </div>
+            )
+          })}
+        </section>
+      )}
+
+      <section className="card flex flex-col gap-3 p-5" data-motivate>
+        <h3 className="m-0 text-[16px] font-bold">{review ? `Week ${review} review` : `Motivate ${first}`}</h3>
+        {!review && recent.length > 0 && (
+          <ul className="m-0 flex list-none flex-col gap-2 p-0">
+            {recent.slice(0, 6).map((m) => {
+              const line = coachLine(program, m, first)
+              return (
+                <li key={m.key} className="flex items-start justify-between gap-3 text-[13px]" data-moment={m.kind}>
+                  <span className="min-w-0"><span className={`chip ${toneChip(m.tone)} me-1.5`}>{line.title}</span>{line.body} <span className="text-muted">· {fmtDay(m.date, 'd MMM')}</span></span>
+                  <button type="button" className="btn btn-sm shrink-0" onClick={() => idea(m)} data-idea={m.kind}>Note</button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        {review && <ReviewFacts view={view} week={review} />}
+        <textarea id="cp-note" className="input min-h-[80px]" value={noteText} maxLength={2000} onChange={(e) => setNoteText(e.target.value)}
+          placeholder={review ? 'What went well, what changes, and the decision.' : `A short note for ${first}: it pops up in their app.`} data-note-text />
+        {review && (
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Decision">
+            {(['progress', 'adjust', 'repeat'] as const).map((d) => <button key={d} type="button" className="btn btn-sm" onClick={() => note.mutate({ kind: 'review', body: noteText || `Week ${review} reviewed.`, week: review, decision: d, moment: noteMoment })}
+              data-review={d}>{d === 'progress' ? 'Progress' : d === 'adjust' ? 'Adjust' : 'Repeat'} and send</button>)}
+            <button type="button" className="btn btn-sm" onClick={() => setReview(null)}>Cancel</button>
+          </div>
+        )}
+        {!review && <button type="button" className="btn-gold" disabled={!noteText.trim() || note.isPending} onClick={() => note.mutate({ kind: 'note', body: noteText, moment: noteMoment })} data-send-note>{note.isPending ? 'Sending…' : `Send to ${first}`}</button>}
+        {note.error && <Notice tone="error">{(note.error as Error).message}</Notice>}
+      </section>
+
+      <section className="card flex flex-col gap-3 p-5" data-week-grid>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="m-0 text-[16px] font-bold">Week {week}</h3>
+          <div className="flex gap-1">
+            <button type="button" className="icon-btn" disabled={week <= 1} onClick={() => setWeek(week - 1)} aria-label="Week before"><Icon name="chevronLeft" size={18} /></button>
+            <button type="button" className="icon-btn" disabled={week >= program.weeks.length} onClick={() => setWeek(week + 1)} aria-label="Week after"><Icon name="chevronRight" size={18} /></button>
+          </div>
+        </div>
+        <p className="m-0 text-[12px] text-muted">{weekRule(program, week).strength}</p>
+        <ul className="m-0 flex list-none flex-col gap-2 p-0">
+          {program.days.map((d) => {
+            const s = run.sessions.find((x) => x.week === week && x.day === d.n)
+            const date = dateOf(run.start, week, d.n)
+            return (
+              <li key={d.n}>
+                <DayRow view={view} day={d} week={week} date={date} session={s ?? null} lib={lib} onOpen={() => s && setSession(s)}
+                  onDecide={(p) => decide.mutate(p)} />
+              </li>
+            )
+          })}
+        </ul>
+      </section>
+
+      {run.notes.length > 0 && (
+        <section className="card flex flex-col gap-2 p-5">
+          <h3 className="m-0 text-[16px] font-bold">Notes and reviews sent</h3>
+          {[...run.notes].reverse().map((n) => (
+            <p key={n.id} className="m-0 rounded-xl bg-surface-2 px-3 py-2 text-[13px]"><span className="text-muted">{n.kind === 'review' ? `Week ${n.week} review${n.decision ? ` · ${n.decision}` : ''}` : 'Note'} · {fmtDay(n.at, 'd MMM')}</span><br />{n.body}</p>
+          ))}
+        </section>
+      )}
+      <details className="card p-5">
+        <summary className="cursor-pointer text-[15px] font-bold">The rules this program follows</summary>
+        <dl className="m-0 mt-3 flex flex-col gap-2 text-[13px]">{program.rules.map((r) => <div key={r.title}><dt className="font-semibold">{r.title}</dt><dd className="m-0 text-ink-soft">{r.body}</dd></div>)}</dl>
+        <p className="m-0 mt-3 text-[13px] font-semibold">Safety</p>
+        <ul className="m-0 flex list-disc flex-col gap-1 ps-5 text-[13px] text-ink-soft">{program.safety.map((x) => <li key={x}>{x}</li>)}</ul>
+      </details>
+      <Sheet open={!!session} onClose={() => setSession(null)} title={session ? `${program.days.find((d) => d.n === session.day)?.title} · Week ${session.week}` : ''} wide>
+        {session && <SessionDetail program={program} session={session} />}
+      </Sheet>
+    </div>
+  )
+}
+
+function ReviewFacts({ view, week }: { view: RunView; week: number }) {
+  const { run, program, state } = view
+  const planned = program.days.filter((d) => d.kind !== 'rest' && !d.optional).length
+  const weeks = Array.from({ length: week }, (_, i) => i + 1)
+  const done = weeks.map((w) => run.sessions.filter((s) => s.week === w && s.status === 'done').length)
+  const checks = run.sessions.filter((s) => s.week <= week && s.check)
+  const avg = (k: 'sleep' | 'sore' | 'energy') => { const xs = checks.map((s) => s.check[k]).filter((x) => x != null) as number[]; return xs.length ? (xs.reduce((a, b) => a + b, 0) / xs.length).toFixed(1) : '—' }
+  const firstVsNow = Object.entries(state.items).filter(([, s]) => s.lastLoad != null && s.best).slice(0, 8)
+  return (
+    <div className="flex flex-col gap-2 rounded-xl bg-surface-2 p-3 text-[13px]" data-review-facts>
+      <p className="m-0"><b>Attendance:</b> {done.map((n, i) => `W${i + 1} ${n}/${planned}`).join(' · ')}</p>
+      <p className="m-0"><b>Check-ins (1–3):</b> sleep {avg('sleep')} · soreness {avg('sore')} (0–3) · energy {avg('energy')}</p>
+      {firstVsNow.length > 0 && <p className="m-0"><b>Best sets:</b> {firstVsNow.map(([k, s]) => `${itemOf(program, k)?.item.name ?? k} ${num(s.best!.kg)} kg × ${s.best!.amount}`).join(' · ')}</p>}
+      <p className="m-0 text-muted">{program.review.join(' ')}</p>
+    </div>
+  )
+}
+
+function DayRow({ view, day, week, date, session, lib, onOpen, onDecide }: {
+  view: RunView; day: PDay; week: number; date: string; session: SessionLog | null; lib: Map<string, LibExercise>; onOpen: () => void
+  onDecide: (p: Parameters<typeof coachDecide>[1]) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const { run, program, input, state } = view
+  const status = session?.status === 'done' ? ['chip-green', `Done · ${session.minutes ?? '?'} min`] : session ? ['chip-amber', session.status === 'stopped' ? 'Stopped' : 'Skipped']
+    : day.kind === 'rest' ? ['chip-muted', 'Rest'] : date < run.today ? ['chip-red', day.optional ? 'Not done' : 'Missed'] : date === run.today ? ['chip-amber', 'Today'] : ['chip-muted', 'Coming']
+  const plan = useMemo(() => (open ? planSession(program, input, state, week, day.n, { today: run.today }) : null), [open, program, input, state, week, day.n, run.today])
+  return (
+    <div className="rounded-xl border border-line" data-coach-day={day.n}>
+      <div className="flex items-center gap-3 p-3">
+        <span className="w-12 shrink-0 text-[12px] text-muted">{fmtDay(date, 'EEE')}<br /><b className="text-ink">{fmtDay(date, 'd MMM')}</b></span>
+        <span className="min-w-0 flex-1 text-[14px] font-semibold">{day.title}</span>
+        <span className={`chip ${status[0]}`}>{status[1]}</span>
+        {session && <button type="button" className="btn btn-sm" onClick={onOpen} data-open-session>Sets</button>}
+        {day.kind !== 'rest' && <button type="button" className="btn btn-sm" onClick={() => setOpen(!open)} aria-expanded={open} data-open-plan>{open ? 'Hide' : 'Plan'}</button>}
+      </div>
+      {open && plan && (
+        <div className="flex flex-col gap-2 border-t border-line p-3">
+          {plan.hiit && <p className="m-0 text-[13px]"><b>Intervals:</b> {plan.hiit.level.name}{plan.hiit.reason ? ` (${plan.hiit.reason})` : ''}
+            <select className="input ms-2 inline-block w-auto py-1 text-[12px]" value="" onChange={(e) => e.target.value !== '' && onDecide({ kind: 'hiit', value: Number(e.target.value) })} aria-label="Interval level">
+              <option value="">Set level…</option>{day.hiit!.levels.map((l, i) => <option key={i} value={i}>{l.name}</option>)}
+            </select></p>}
+          {plan.blocks.map((b) => b.items.map((pi) => <PlanLine key={pi.item.key} pi={pi} pair={b.pair ? `${b.pair}${b.items.indexOf(pi) + 1}` : null} mode={b.mode} lib={lib} held={!!state.items[pi.item.key]?.hold} onDecide={onDecide} />))}
+          {plan.notes.includes('deload') && <p className="m-0 text-[12px] text-amber">Recovery mode: sets reduced, no intervals, no load increases.</p>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function PlanLine({ pi, pair, mode, lib, held, onDecide }: { pi: PlanItem; pair: string | null; mode: string; lib: Map<string, LibExercise>; held: boolean; onDecide: (p: Parameters<typeof coachDecide>[1]) => void }) {
+  const [kg, setKg] = useState('')
+  const ex = lib.get(pi.lib ?? '')
+  const targets = pi.sets.map((s) => s.target).join(', ')
+  const why = { start: 'first time: find the load', raise: `up from ${num(pi.from)} kg`, add: 'add reps', same: 'same: RIR missed', top: 'at the top: load waits for the week', back: `back from ${num(pi.from)} kg`,
+    down: `down from ${num(pi.from)} kg`, build: `build to ${pi.item.hi + pi.build} reps first`, held: 'held today', coach: 'your load' }[pi.why]
+  return (
+    <div className="flex items-center gap-2 text-[13px]" data-plan-line={pi.item.key}>
+      {ex && <span className="w-12 shrink-0"><MoveFigure anim={ex.anim} at={0.5} crop label={ex.name} /></span>}
+      <span className="min-w-0 flex-1">
+        <b>{pair && <span className="text-gold">{pair} </span>}{pi.item.name}</b>{ex && pi.lib !== pi.item.lib && !pi.item.alts?.includes(pi.lib ?? '') ? <span className="text-amber"> → {ex.name}</span> : null}{pair ? <span className="text-muted"> · {mode}</span> : null}
+        <span className="block text-ink-soft">{pi.skip ? `Out: ${pi.skip}` : `${pi.sets.length} sets · ${targets}${pi.item.measure === 'reps' ? '' : ` ${pi.item.measure}`}${pi.load != null ? ` · ${num(pi.load)} kg` : ''} · RIR ${pi.sets[0]?.rir.join('–')} · ${why}`}</span>
+      </span>
+      {pi.item.kit && pi.item.kit !== 'bw' && !pi.skip && (
+        <span className="flex shrink-0 items-center gap-1">
+          <input className="input w-16 py-1 text-[12px]" inputMode="decimal" placeholder="kg" value={kg} onChange={(e) => setKg(e.target.value.replace(/[^\d.]/g, ''))} aria-label={`Set the load for ${pi.item.name}`} />
+          <button type="button" className="btn btn-sm" disabled={!kg} onClick={() => { onDecide({ kind: 'load', key: pi.item.key, value: Number(kg) }); setKg('') }}>Set</button>
+          <button type="button" className="btn btn-sm" onClick={() => onDecide({ kind: held ? 'release' : 'hold', key: pi.item.key })} data-hold={pi.item.key}>{held ? 'Release' : 'Hold'}</button>
+        </span>
+      )}
+    </div>
+  )
+}
+
+function SubPicker({ item, lib, part, onPick }: { item: string; lib: Map<string, LibExercise>; part: string | null; onPick: (value: string) => void }) {
+  const [v, setV] = useState('')
+  const options = [...lib.values()].filter((e) => !part || e.part === part).slice(0, 40)
+  return (
+    <span className="flex flex-wrap items-center gap-1.5" data-sub={item}>
+      <select className="input w-auto py-1 text-[12px]" value={v} onChange={(e) => setV(e.target.value)} aria-label="Pain-free alternative">
+        <option value="">Pain-free alternative…</option>
+        {options.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+        <option value="skip">Leave it out</option>
+      </select>
+      <button type="button" className="btn btn-sm btn-gold" disabled={!v} onClick={() => onPick(v)}>Use it</button>
+    </span>
+  )
+}
+
+function SessionDetail({ program, session }: { program: CoachProgram; session: SessionLog }) {
+  const day = program.days.find((d) => d.n === session.day)
+  const c = session.check ?? {}
+  const word = (k: string, n: number | null | undefined) => (n == null ? '—' : ({ sleep: ['', 'poor', 'OK', 'good'], sore: ['none', 'mild', 'sore', 'very sore'], energy: ['', 'low', 'OK', 'good'], felt: ['', 'too easy', 'about right', 'too hard'] } as Record<string, string[]>)[k][n])
+  return (
+    <div className="flex flex-col gap-3 text-[14px]" data-session-detail>
+      <p className="m-0 text-muted">{fmtDay(session.date, 'EEE d MMM')} · {session.minutes ?? '?'} min · {session.status}</p>
+      <p className="m-0">Sleep {word('sleep', c.sleep)} · soreness {word('sore', c.sore)} · energy {word('energy', c.energy)} · felt {word('felt', c.felt)}
+        {c.symptoms ? ' · symptoms reported' : ''}{c.legs ? ' · legs sore' : ''}{c.weight ? ` · ${c.weight} kg` : ''}{c.waist ? ` · waist ${c.waist} cm` : ''}{c.spo2 ? ` · SpO₂ ${c.spo2}%` : ''}</p>
+      {session.hiit && <p className="m-0">Intervals: {day?.hiit?.levels[session.hiit.level]?.name} · {session.hiit.rounds} rounds{c.recovered != null ? ` · recovered ${c.recovered ? 'yes' : 'no'}` : ''}{c.form != null ? ` · form ${c.form ? 'held' : 'slipped'}` : ''}</p>}
+      <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+        {Object.entries(session.items).map(([k, it]) => {
+          const name = day?.items.find((i) => i.key === k)?.name ?? k
+          return (
+            <li key={k} className="rounded-xl bg-surface-2 px-3 py-2">
+              <b>{name}</b>{it.pain ? <span className="chip chip-red ms-1.5">Pain</span> : null}{it.split ? <span className="chip chip-amber ms-1.5">Split</span> : null}{it.skipped ? <span className="chip ms-1.5">Skipped</span> : null}
+              <span className="block text-[13px] text-ink-soft">{it.sets.map((s) => `${s.kg ? `${num(s.kg)} kg × ` : ''}${s.reps ?? s.secs ?? s.m ?? s.mins ?? 0}${s.secs ? ' s' : s.m ? ' m' : s.mins ? ' min' : ''}${s.rir != null ? ` @${s.rir}` : ''}`).join(' · ') || '—'}</span>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
+// Program updates across clients (coach home, my clients) -------------------------------------------------------------------------
+export function useCoachPrograms() { return useQuery({ queryKey: ['coach-programs'], queryFn: coachPrograms, staleTime: 30_000 }) }
+export function ProgramUpdates() {
+  const q = useCoachPrograms()
+  const views = useMemo(() => (q.data ?? []).map((r) => viewOf(r)).filter(Boolean) as RunView[], [q.data])
+  if (q.isLoading || q.error || !views.length) return null
+  return (
+    <section className="card flex flex-col gap-3 p-5" data-program-updates>
+      <h2 className="m-0 text-[16px] font-bold">Coach programs</h2>
+      <ul className="m-0 flex list-none flex-col gap-2 p-0">
+        {views.map((v) => {
+          const first = v.run.member?.first ?? v.run.member?.name ?? ''
+          const { needs, recent } = coachMoments(v)
+          const wk = weekOn(v.program, v.run.start, v.run.today)
+          const top = needs[0]?.m ?? recent[0]
+          const line = top ? coachLine(v.program, top, first) : null
+          return (
+            <li key={v.run.id}>
+              <Link to={`/coach/clients/${v.run.member_id}?tab=program`} className="flex items-center gap-3 rounded-xl border border-line p-3 text-ink no-underline hover:border-gold" data-update={first}>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[14px] font-semibold">{v.run.member?.name} <span className="font-normal text-muted">· {v.program.short} · {wk === 0 ? 'starts soon' : wk > v.program.weeks.length ? 'finished' : `Week ${wk}`}</span></span>
+                  {line && <span className="block truncate text-[12px] text-ink-soft">{line.title}: {line.body}</span>}
+                </span>
+                {needs.length > 0 && <span className="chip chip-red">{needs.length} need{needs.length === 1 ? 's' : ''} you</span>}
+                <Icon name="chevronRight" size={16} />
+              </Link>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
+/** A client card's chip: "Program · Week 2" (and how many need the coach). */
+export function programChip(runs: ProgramRun[] | undefined, memberId: string): { text: string; cls: string } | null {
+  const r = runs?.find((x) => x.member_id === memberId && x.status !== 'ended')
+  const v = r ? viewOf(r) : null
+  if (!v) return null
+  const wk = weekOn(v.program, v.run.start, v.run.today)
+  const n = coachMoments(v).needs.length
+  return { text: `${v.program.short.split(' · ')[0]} · ${wk === 0 ? 'starts soon' : wk > v.program.weeks.length ? 'finished' : `Week ${wk}`}${n ? ` · ${n} need${n === 1 ? 's' : ''} you` : ''}`, cls: n ? 'chip-red' : 'chip-info' }
+}

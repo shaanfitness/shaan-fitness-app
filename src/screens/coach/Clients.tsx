@@ -28,6 +28,7 @@ import { Notice } from '../../components/controls'
 import { useToast } from '../../components/toast'
 import { Icon, Loading, PageHeader, Sheet } from '../../components/ui'
 import { useMeasurements } from '../staff/training/progress'
+import { CoachProgramTab, ProgramUpdates, programChip, useCoachPrograms } from './Program'
 
 // The coach studio (part 48), phone and computer: my clients with their plans and end dates; for each client a brief
 // (assessment, injuries, conditions, blood report, habits) and studios that make a workout or a diet from it, which the
@@ -50,6 +51,7 @@ const initials = (n: string) => n.split(/\s+/).map((x) => x[0]).filter(Boolean).
 export function CoachClients() {
   const today = studioToday()
   const q = useQuery({ queryKey: ['coach-clients'], queryFn: coachClients })
+  const programs = useCoachPrograms()
   const [search, setSearch] = useState('')
   const [show, setShow] = useState<'all' | 'none' | 'ending'>('all')
   const ending = (c: CoachClient) => [c.workout, c.diet].some((p) => p?.coach && p.ends && daysBetween(today, p.ends) <= 7)
@@ -59,6 +61,7 @@ export function CoachClients() {
     <>
       <PageHeader title="My clients" sub="Briefs, workouts and diets" />
       <div className="flex flex-col gap-4 px-5 pt-4 pb-10 lg:px-8" data-coach-clients>
+        <ProgramUpdates />
         <input className="input" type="search" placeholder="Search clients" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search clients" />
         <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Show">
           {([['all', 'All'], ['none', 'Needs a plan'], ['ending', 'Ending this week']] as const).map(([k, l]) => (
@@ -72,6 +75,7 @@ export function CoachClients() {
           <ul className="m-0 grid list-none gap-3 p-0 md:grid-cols-2 xl:grid-cols-3">
             {rows.map((c) => {
               const [w, wt] = planChip(c.workout, today); const [d, dt] = planChip(c.diet, today)
+              const pc = programChip(programs.data, c.id)
               return (
                 <li key={c.id}>
                   <Link to={`/coach/clients/${c.id}`} className="card flex items-center gap-3 p-4 text-ink no-underline hover:border-gold" data-coach-client={c.name}>
@@ -80,6 +84,7 @@ export function CoachClients() {
                       <span className="block truncate text-[15px] font-semibold">{c.name}</span>
                       <span className="block truncate text-[12px] text-muted">{c.plan ?? 'Plan'}{c.flags ? ` · ${c.flags} health note${c.flags === 1 ? '' : 's'}` : c.brief ? '' : ' · No brief yet'}</span>
                       <span className="mt-1.5 flex flex-wrap gap-1.5">
+                        {pc && <span className={`chip ${pc.cls}`} data-program-chip>{pc.text}</span>}
                         <span className={`chip ${wt}`}>Workout: {w}</span><span className={`chip ${dt}`}>Diet: {d}</span>
                         {c.checked === false && <span className="chip chip-muted" data-no-check>No health check yet</span>}
                         {c.risk === 'high' && <span className="chip chip-red" data-risk="high">Needs a doctor’s OK</span>}
@@ -102,7 +107,7 @@ export function CoachClients() {
 export function CoachClient() {
   const { id = '' } = useParams()
   const [params, setParams] = useSearchParams()
-  const tab = (params.get('tab') ?? 'brief') as 'brief' | 'workout' | 'diet'
+  const tab = (params.get('tab') ?? 'brief') as 'brief' | 'program' | 'workout' | 'diet'
   const client = useQuery({ queryKey: ['client', id], queryFn: () => getClient(id) })
   const brief = useQuery({ queryKey: ['client-brief', id], queryFn: () => clientBrief(id) })
   const ms = useMeasurements(id)
@@ -129,12 +134,13 @@ export function CoachClient() {
           </div>
         )}
         <div role="tablist" aria-label="Coaching" className="flex gap-1 rounded-2xl border border-line bg-surface p-1">
-          {([['brief', 'Brief'], ['workout', 'Workout'], ['diet', 'Diet']] as const).map(([k, l]) => (
+          {([['brief', 'Brief'], ['program', 'Program'], ['workout', 'Workout'], ['diet', 'Diet']] as const).map(([k, l]) => (
             <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setParams({ tab: k }, { replace: true })} data-coach-tab={k}
               className={`flex-1 rounded-xl px-3 py-2.5 text-[14px] font-semibold ${tab === k ? 'bg-surface-3 text-gold' : 'text-muted'}`}>{l}</button>
           ))}
         </div>
         {tab === 'brief' && <BriefForm memberId={id} sex={sex} brief={brief.data} />}
+        {tab === 'program' && <CoachProgramTab memberId={id} first={c.first_name} injuries={brief.data.injuries} conditions={conds} />}
         {tab === 'workout' && <WorkoutStudio memberId={id} first={c.first_name} brief={brief.data} sex={sex} age={age} />}
         {tab === 'diet' && <DietStudio memberId={id} first={c.first_name} brief={brief.data} sex={sex} age={age} kg={kg ? Number(kg) : null} cm={cm ? Number(cm) : null} />}
       </div>
