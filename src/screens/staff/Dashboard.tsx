@@ -1,9 +1,9 @@
 import { useAccess } from '../../access'
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useMe } from '../../auth'
-import { batchSummary, celebrations, dashboardSummary, expiredSubscriptions, upcomingRenewals } from '../../db/dashboard'
+import { batchSummary, celebrations, dashboardDesigns, dashboardSummary, expiredSubscriptions, upcomingRenewals } from '../../db/dashboard'
 import { listFollowUps } from '../../db/followUps'
 import { listClients } from '../../db/clients'
 import { useLists, useStudio, useTeam } from '../../db/studio'
@@ -16,6 +16,7 @@ import { FollowUpDialog, FollowUpHistory, type FollowUpTarget } from '../../comp
 import { DataTable, type Column } from '../../components/table'
 import { Icon, PageHeader, Sheet } from '../../components/ui'
 import { AlertsBell } from './Alerts'
+import { Actions, Block, Board, Classes, DESIGNS, designOf, Funnel, MonthCompare, NEEDS_DESIGN_DATA, Pulse, SummaryGroups, TodayStrip, Trends, type SectionKey } from './DashboardDesigns'
 
 // YDL dashboard, section by section: alerts, filters, expected payments, my follow-ups,
 // missed follow-ups, today's batches, the twelve cards, traffic, quick links,
@@ -39,18 +40,6 @@ function RangePicker({ kind, value, onChange, label }: { kind: Parameters<typeof
         </>
       )}
     </div>
-  )
-}
-
-function Block({ title, right, children, id }: { title: React.ReactNode; right?: React.ReactNode; children: React.ReactNode; id: string }) {
-  return (
-    <section aria-labelledby={id} className="flex flex-col gap-3 px-5 pt-7 lg:px-8">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <h2 id={id} className="m-0 text-[17px] font-bold">{title}</h2>
-        {right}
-      </div>
-      {children}
-    </section>
   )
 }
 
@@ -107,31 +96,36 @@ export default function Dashboard() {
   const [history, setHistory] = useState<{ id: string; name: string } | null>(null)
   const [quick, setQuick] = useState(false)
 
+  // Fitness Center Settings › Dashboard Homepage Design: which parts show, in which order.
+  const design = designOf((studio?.settings as { center?: { dashboard_design?: unknown } } | undefined)?.center?.dashboard_design)
+  const parts = DESIGNS[design].sections
+  const has = (...k: SectionKey[]) => k.some((x) => parts.includes(x))
   const summary = useQuery({ queryKey: ['dashboard', 'summary', sid], queryFn: () => dashboardSummary(sid) })
+  const extra = useQuery({ queryKey: ['dashboard', 'designs', sid], enabled: has(...NEEDS_DESIGN_DATA), queryFn: () => dashboardDesigns(sid) })
   const expected = useQuery({
-    queryKey: ['followups', 'dash-expected', sid, fuRange.range, fuStaff, epType],
+    queryKey: ['followups', 'dash-expected', sid, fuRange.range, fuStaff, epType], enabled: has('expected'),
     queryFn: () => listFollowUps(sid, { mode: 'expected', from: fuRange.range.from, to: fuRange.range.to, assignedTo: fuStaff || undefined, type: epType || undefined }, 0, 100),
   })
   const mine = useQuery({
-    queryKey: ['followups', 'dash-mine', sid, fuRange.range, fuStaff, myType, myConv, me.staffId],
+    queryKey: ['followups', 'dash-mine', sid, fuRange.range, fuStaff, myType, myConv, me.staffId], enabled: has('mine', 'board'),
     queryFn: () => listFollowUps(sid, {
       mode: 'due', from: fuRange.range.from, to: fuRange.range.to, assignedTo: fuStaff || me.staffId,
       type: myType || undefined, convertibility: myConv ? (lists?.convertibility ?? []).filter((c) => c.kind === myConv).map((c) => c.label) : undefined,
     }, 0, 100),
   })
   const missed = useQuery({
-    queryKey: ['followups', 'dash-missed', sid, missRange.range, missStaff],
+    queryKey: ['followups', 'dash-missed', sid, missRange.range, missStaff], enabled: has('missed', 'board'),
     queryFn: () => listFollowUps(sid, { mode: 'due', from: missRange.range.from, to: missRange.range.to, assignedTo: missStaff || undefined }, 0, 50),
   })
   const batches = useQuery({
     queryKey: ['dashboard', 'batches', sid, batchRange.range],
-    enabled: !!batchRange.range.from && !!batchRange.range.to,
+    enabled: has('batches') && !!batchRange.range.from && !!batchRange.range.to,
     queryFn: () => batchSummary(sid, batchRange.range.from!, batchRange.range.to!),
   })
   const soonDays = studio?.settings.about_to_expire_days ?? 7
-  const expired = useQuery({ queryKey: ['dashboard', 'expired', sid, today], queryFn: () => expiredSubscriptions(sid, today) })
-  const renewals = useQuery({ queryKey: ['dashboard', 'renewals', sid, today, soonDays], queryFn: () => upcomingRenewals(sid, today, soonDays) })
-  const parties = useQuery({ queryKey: ['dashboard', 'celebrations', sid, today], queryFn: () => celebrations(sid, today) })
+  const expired = useQuery({ queryKey: ['dashboard', 'expired', sid, today], enabled: has('renewals'), queryFn: () => expiredSubscriptions(sid, today) })
+  const renewals = useQuery({ queryKey: ['dashboard', 'renewals', sid, today, soonDays], enabled: has('renewals'), queryFn: () => upcomingRenewals(sid, today, soonDays) })
+  const parties = useQuery({ queryKey: ['dashboard', 'celebrations', sid, today], enabled: has('celebrations'), queryFn: () => celebrations(sid, today) })
 
   const s = summary.data
   const expectedTotal = useMemo(() => (expected.data?.rows ?? []).reduce((a, r) => a + Number(r.expected_amount ?? 0), 0), [expected.data])
@@ -208,11 +202,10 @@ export default function Dashboard() {
   const wish = (name: string, kind: 'birthday' | 'anniversary') =>
     kind === 'birthday' ? `Happy Birthday ${name} from ${studio?.name ?? 'Shaan Fitness'}! Have a great year ahead.` : `Happy anniversary with ${studio?.name ?? 'Shaan Fitness'}, ${name}! Thank you for training with us.`
 
-  return (
-    <>
-      <PageHeader title="Dashboard" sub={`${studio?.name ?? ''}${studio?.branch_name ? ` (${studio.branch_name})` : ''} · ${fmtDay(today, 'EEEE, d MMMM yyyy')}`}
-        actions={<AlertsBell />} />
-
+  const moneyRights = { today: access.can('dashboard_cards', 'today'), month: access.can('dashboard_cards', 'month'), balance: access.can('dashboard_cards', 'balance') }
+  const common = { d: extra.data, s, money: moneyRights }
+  const part: Record<SectionKey, ReactNode> = {
+    shortcuts: (<>
       {/* YDL's shortcut bar */}
       <nav aria-label="Shortcuts" className="no-scrollbar flex gap-2 overflow-x-auto px-5 pt-5 sm:flex-wrap lg:px-8 [&>*]:shrink-0">
         <Link to="/enquiries/new" className="btn-gold min-h-11"><Icon name="userPlus" size={18} />Add enquiry</Link>
@@ -233,7 +226,8 @@ export default function Dashboard() {
           ...(me.role === 'owner' ? [{ to: '/analysis/branches', label: 'View branch analysis' }] : []),
         ].map((l) => <Link key={l.label} to={l.to} className="chip chip-muted min-h-9 no-underline">{l.label}</Link>)}
       </nav>
-
+    </>),
+    alerts: (<>
       {/* Alerts */}
       <div className="grid grid-cols-1 gap-3 px-5 pt-5 sm:grid-cols-3 lg:px-8">
         {/* YDL counts the clients in today's traffic (checked in today); before the database update, all clients. */}
@@ -253,7 +247,8 @@ export default function Dashboard() {
           <span className="text-[12px] text-muted">{ydl ? 'Checked in today · view clients' : s ? `${money(s.balance_amount)} to collect` : ''}</span>
         </Link>
       </div>
-
+    </>),
+    cards: (<>
       {/* The twelve cards */}
       <section aria-label="Studio numbers" className="grid grid-cols-2 gap-3 px-5 pt-4 md:grid-cols-3 xl:grid-cols-4 lg:px-8">
         {summary.isLoading && <div className="col-span-full py-6 text-center text-[14px] text-muted" role="status">Loading…</div>}
@@ -265,7 +260,8 @@ export default function Dashboard() {
           </Link>
         ))}
       </section>
-
+    </>),
+    expected: (<>
       {/* Filters for expected payments and my follow-ups */}
       <Block id="filters-h" title="Filters">
         <div className="card flex flex-wrap items-center gap-2 p-3">
@@ -280,7 +276,8 @@ export default function Dashboard() {
         <DataTable caption="Expected payments" rows={expected.data?.rows ?? []} loading={expected.isLoading} rowKey={(r) => r.id}
           columns={fuColumns(true)} card={fuCard(true)} empty="No payments expected in this period." />
       </Block>
-
+    </>),
+    mine: (<>
       <Block id="mine-h" title={`My follow ups — total follow ups (${mine.data?.total ?? 0})`}
         right={<div className="flex flex-wrap gap-2">
           <Select small ariaLabel="Follow-up type" value={myType} onChange={setMyType} placeholder="Select follow up type" options={followUpTypes} className="w-auto min-w-[190px]" />
@@ -291,7 +288,8 @@ export default function Dashboard() {
         <DataTable caption="My follow-ups" rows={mine.data?.rows ?? []} loading={mine.isLoading} rowKey={(r) => r.id}
           columns={fuColumns(false)} card={fuCard(false)} empty="No follow-ups due for you in this period." />
       </Block>
-
+    </>),
+    missed: (<>
       <Block id="missed-h" title={`Missed follow-ups (${missed.data?.total ?? 0})`}
         right={<div className="flex flex-wrap gap-2">
           <Select small ariaLabel="Staff" value={missStaff} onChange={setMissStaff} placeholder="All staff" options={staffOptions} className="w-auto min-w-[160px]" />
@@ -301,7 +299,8 @@ export default function Dashboard() {
         <DataTable caption="Missed follow-ups" rows={missed.data?.rows ?? []} loading={missed.isLoading} rowKey={(r) => r.id}
           columns={fuColumns(false)} card={fuCard(false)} empty="No missed follow-ups. Well done." />
       </Block>
-
+    </>),
+    batches: (<>
       <Block id="batches-h" title="Today's batches — batchwise attendance"
         right={<RangePicker kind="batch" label="Attendance period" value={batchRange} onChange={setBatchRange} />}>
         <DataTable caption="Batchwise attendance" rows={batches.data ?? []} loading={batches.isLoading} rowKey={(r) => r.batch_id}
@@ -323,7 +322,8 @@ export default function Dashboard() {
             </div>
           )} empty="No batches run in this period." />
       </Block>
-
+    </>),
+    traffic: (<>
       <div className="grid grid-cols-1 gap-0 lg:grid-cols-2">
         <Block id="traffic-h" title={`Current traffic (${fmtDay(today)})`} right={<Link to="/reports/traffic" className="btn btn-sm">See traffic insights</Link>}>
           <div className="card grid grid-cols-2 gap-3 p-4 sm:grid-cols-3">
@@ -356,7 +356,8 @@ export default function Dashboard() {
           </div>
         </Block>
       </div>
-
+    </>),
+    renewals: (<>
       <div className="grid grid-cols-1 gap-0 xl:grid-cols-2">
         <Block id="expired-h" title="Expired subscriptions" right={<Link to="/registers/expired" className="btn btn-sm">View all</Link>}>
           <DataTable caption="Expired subscriptions" rows={expired.data ?? []} loading={expired.isLoading} rowKey={(r) => r.id}
@@ -387,7 +388,8 @@ export default function Dashboard() {
             empty={`No plans end in the next ${soonDays} days.`} />
         </Block>
       </div>
-
+    </>),
+    celebrations: (<>
       <div className="grid grid-cols-1 gap-0 lg:grid-cols-2">
         {(['birthdays', 'anniversaries'] as const).map((k) => {
           const rows = parties.data?.[k] ?? []
@@ -407,6 +409,27 @@ export default function Dashboard() {
           )
         })}
       </div>
+    </>),
+    today: <TodayStrip {...common} />,
+    compare: <MonthCompare {...common} />,
+    trends: <Trends {...common} />,
+    groups: <SummaryGroups {...common} />,
+    board: <Board {...common} mine={mine.data?.rows ?? []} missed={missed.data?.rows ?? []} onRespond={(r) => setRespond({ memberId: r.member_id, memberName: r.member_name, followUp: r })} />,
+    funnel: <Funnel {...common} />,
+    classes: <Classes {...common} />,
+    pulse: <Pulse {...common} name={me.name} />,
+    actions: <Actions {...common} soonDays={soonDays} />,
+  }
+
+  return (
+    <>
+      <PageHeader title="Dashboard" sub={`${studio?.name ?? ''}${studio?.branch_name ? ` (${studio.branch_name})` : ''} · ${fmtDay(today, 'EEEE, d MMMM yyyy')}`}
+        actions={<div className="flex items-center gap-2">
+          {access.can('fitness_center', 'edit') && <Link to="/centers/settings" className="btn btn-sm hidden sm:inline-flex" title="Change it in Fitness Center Settings">Design: {DESIGNS[design].label}</Link>}
+          <AlertsBell />
+        </div>} />
+      {extra.error && <p className="m-0 px-5 pt-4 text-[13px] text-muted lg:px-8">Some numbers for this design couldn’t load: {(extra.error as Error).message}</p>}
+      {parts.map((k) => <Fragment key={k}>{part[k]}</Fragment>)}
 
       <QuickFollowUp open={quick} onClose={() => setQuick(false)} onPick={(t) => { setQuick(false); setRespond(t) }} />
       <FollowUpDialog target={respond} onClose={() => setRespond(null)} />

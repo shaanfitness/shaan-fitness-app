@@ -35,3 +35,27 @@ export async function celebrations(studioId: string, today: string) {
   if (a.error) throw new Error(a.error.message)
   return { birthdays: (b.data ?? []) as Partial<MemberOverview>[], anniversaries: (a.data ?? []) as Partial<MemberOverview>[] }
 }
+
+// Part 73: what the dashboard designs add (trends, month against last month, the enquiry-to-paid funnel, today's lists).
+export interface DesignPerson { id: string; full_name: string; client_code: string | null; country_code: string | null; phone: string | null }
+export interface DashboardDesignData {
+  today: string
+  days: { date: string; checkins: number; enquiries: number; collected: number }[]
+  months: { month: string; collected: number; new_clients: number; renewals: number }[]
+  compare: { collected: [number, number]; checkins: [number, number]; enquiries: [number, number]; new_clients: [number, number]; renewals: [number, number]; days: number }
+  today_counts: { enquiries: number; receipts: number; collected: number; due: number; overdue: number; done: number; new_clients: number; appointments: number }
+  funnel: { prospects: number; enquiries_month: number; trials: number; trials_month: number; paid_month: number; renewed_month: number }
+  lists: {
+    enquiries: (DesignPerson & { source_enquiry: string | null; convertibility: string | null; lead_status: string | null; on_day: string })[]
+    receipts: { id: string; member_id: string; member_name: string; client_code: string | null; member_country_code: string | null; member_phone: string | null
+      amount: number; mode: string | null; plan_name: string | null; receipt_no: string | null; receipt_date: string }[]
+    prospects: (DesignPerson & { convertibility: string | null; source_enquiry: string | null; next_follow_up_at: string | null; on_day: string })[]
+    trials: (DesignPerson & { plan_name: string | null; start_date: string; end_date: string })[]
+    paid: (DesignPerson & { plan_name: string | null; invoice_date: string; total_amount: number })[]
+    appointments: { id: string; title: string; start_time: string; end_time: string; status: string; member_id: string | null; full_name: string | null }[]
+  }
+}
+
+export async function dashboardDesigns(studioId: string) {
+  return throwIf(await supabase.rpc('dashboard_designs', { p_studio: studioId })) as DashboardDesignData
+}

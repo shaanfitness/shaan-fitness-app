@@ -8,6 +8,7 @@ import { studioLine } from '../../components/crud'
 import { Notice, TextInput } from '../../components/controls'
 import { Loading, PageHeader } from '../../components/ui'
 import { useToast } from '../../components/toast'
+import { DESIGNS, type DesignKey } from './DashboardDesigns'
 
 // YDL "Fitness Center Settings" and App Settings › "On/Off Permission" and "Measurement Settings".
 const opts = (xs: (string | [string, string])[]) => xs.map((x) => (Array.isArray(x) ? { value: x[0], label: x[1] } : { value: x, label: x }))
@@ -53,10 +54,8 @@ const CENTER_ROWS: SRow[] = [
     { key: 'auto_approve_community', type: 'yesno', label: 'Auto Approve ( Community Posts )' }] },
   { label: 'Messages', hint: 'Members can always message the team. A message from someone they don’t follow arrives as a request.', items: [
     { key: 'member_messages', type: 'yesno', label: 'Members can message each other' }] },
-  { label: 'Dashboard Homepage Design', hint: 'This app has one dashboard design; your choice is kept for later layouts.', items: [
-    { key: 'dashboard_design', type: 'select', label: 'Design', options: opts([['D', 'Old UI/Default UI'], ['H', 'Old UI/Default UI- with Missed Follow-ups'], ['N', 'New UI'],
-      ['S', 'New UI with Summaries'], ['S2', 'New UI with Summaries Type 2'], ['E', 'UI with Enquiry,Tasks,Transaction,FollowUP'], ['P', 'UI with Prospects,Trials,Paid Clients'],
-      ['PI', 'Pilates UI'], ['ND', 'New Dashboard Design']]) },
+  { label: 'Dashboard Homepage Design', hint: 'The design changes the dashboard’s home page for the whole team once you save; the dashboard shows which one is on. The menu stays on the left on a computer and at the bottom on a phone.', items: [
+    { key: 'dashboard_design', type: 'select', label: 'Design', options: (Object.keys(DESIGNS) as DesignKey[]).map((k) => ({ value: k, label: DESIGNS[k].label })) },
     { key: 'nav_left_align', type: 'yesno', label: 'Left Align the menu bar' }] },
   { label: 'Check(IN/Out) Search By', later: BIO, items: [{ key: 'checkin_search_by', type: 'select', placeholder: 'Search By',
     options: opts([['REF', 'Reference Number'], ['CN', 'Mobile Number'], ['EM', 'Email'], ['MC', 'Member Code']]) }] },
