@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { PageLoading } from './PageLoading'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { openAlertCount } from '../db/memberApp'
@@ -382,7 +383,7 @@ export function AppShell() {
       <main className={`min-w-0 flex-1 ${inChat ? '' : 'pb-28 lg:pb-12'}`}>
         <div className="mx-auto max-w-[1280px]">
           {(me.role === 'owner' || me.role === 'front_desk') && <DbBehindBanner />}
-          <Outlet />
+          <Suspense fallback={<PageLoading />}><Outlet /></Suspense>
         </div>
       </main>
 
@@ -401,3 +402,4 @@ export function AppShell() {
     </div>
   )
 }
+

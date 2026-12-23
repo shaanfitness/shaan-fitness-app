@@ -3,8 +3,11 @@ import { createRoot, hydrateRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import './styles.css'
+// The website's styles come with the first file, so its pages (finished HTML from the build) show styled at once.
+import './site/site.css'
 import i18n from './i18n'
-import Root from './Root'
+import { Suspense, type ComponentType } from 'react'
+import { ScrollToTop } from './ScrollToTop'
 import { AuthProvider } from './auth'
 import { ThemeProvider } from './theme'
 import { ToastProvider } from './components/toast'
@@ -24,14 +27,14 @@ if (seed !== undefined) queryClient.setQueryData(['site'], normalizeSite(seed), 
 registerServiceWorker()
 installHaptics()
 
-const tree = (
+const tree = (Top: ComponentType) => (
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <ThemeProvider>
           <ToastProvider>
             <BrowserRouter>
-              <Root />
+              <Top />
             </BrowserRouter>
           </ToastProvider>
         </ThemeProvider>
@@ -40,8 +43,25 @@ const tree = (
   </StrictMode>
 )
 
+// Website pages (finished HTML from the build) load the website first; the app's addresses (log in, member app, coach,
+// the CRM) load the app straight away, without the website's code.
 const root = document.getElementById('root')!
-// The HTML is in English: pick it up where it is, unless this visitor reads the site in Telugu.
-// Hydrating as a transition lets the browser answer taps in between, instead of one long freeze on big pages.
-if (document.documentElement.dataset.prerendered === '1' && root.firstElementChild && i18n.language === 'en') startTransition(() => { hydrateRoot(root, tree) })
-else createRoot(root).render(tree)
+const prerendered = document.documentElement.dataset.prerendered === '1' && !!root.firstElementChild
+function AppTop({ App }: { App: ComponentType }) {
+  return (
+    <>
+      <ScrollToTop />
+      <Suspense fallback={<div className="grid min-h-dvh place-items-center bg-ground text-[14px] text-muted" role="status">Loading…</div>}><App /></Suspense>
+    </>
+  )
+}
+if (prerendered) {
+  void import('./Root').then(({ default: Root }) => {
+    // The HTML is in English: pick it up where it is, unless this visitor reads the site in Telugu.
+    // Hydrating as a transition lets the browser answer taps in between, instead of one long freeze on big pages.
+    if (i18n.language === 'en') startTransition(() => { hydrateRoot(root, tree(Root)) })
+    else createRoot(root).render(tree(Root))
+  })
+} else {
+  void import('./App').then(({ default: App }) => { createRoot(root).render(tree(() => <AppTop App={App} />)) })
+}

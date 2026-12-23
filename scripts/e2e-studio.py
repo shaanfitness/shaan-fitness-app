@@ -118,7 +118,7 @@ def run(p):
     # The workout studio -----------------------------------------------------------------------------------------------------
     page.locator('[data-coach-tab="workout"]').click()
     left = page.locator("[data-left-out]")
-    expect(left).to_contain_text("Left out for Rohit", timeout=30000)
+    expect(left).to_contain_text("Kept out of Rohit", timeout=30000)
     left.locator("summary").click()
     expect(left).to_contain_text("knee")
     only_goal(page.locator("[data-workout-studio]"), "fat")

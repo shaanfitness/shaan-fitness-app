@@ -48,6 +48,9 @@ with sync_playwright() as p:
         page.fill("#email", "member@example.com")
         page.fill("#password", "local-test")
         page.get_by_role("button", name="Sign in").click()
+        page.wait_for_url(re.compile(r"/app$"), timeout=20000)
+        # In straight away; Home's "Finish setting up" card opens the details.
+        page.locator("[data-setup-card] [data-setup=details]").click()
         page.wait_for_url(re.compile(r"/app/details\?next="), timeout=20000)
         # The first card still needed: where they live.
         expect(page.locator("#det-country")).to_be_visible(timeout=15000)

@@ -7,11 +7,11 @@ import { useMe } from '../../auth'
 import { memberHome } from '../../db/care'
 import { mapsLink, prettyPhone, requestCallback, telLink, useSite, whatsappLink } from '../../db/site'
 import { fmtClock, fmtDay, fmtTime, studioToday } from '../../lib/dates'
-import { myTimes, mySession } from '../../db/access'
+import { myDetails, myTimes, mySession } from '../../db/access'
 import { TimesPanel } from './Times'
 import { CheckInSheet } from '../../components/CheckInSheet'
 import { initials, isoWeekday, money, moneyIn } from '../../lib/format'
-import { useAppTier } from '../../db/healthCheck'
+import { useAppTier, useHealthCheck } from '../../db/healthCheck'
 import { BrandMark, Icon, Loading, Sheet } from '../../components/ui'
 import { Notice } from '../../components/controls'
 import { SalePlans } from './Plans'
@@ -92,6 +92,7 @@ export default function MemberHome() {
           <span className="me-avatar" aria-hidden="true">{initials(me.name)}</span>
         </div>
       </header>
+      <SetupCard />
       {look === 'club' ? <ClubHome {...props} /> : look === 'clinic' ? <ClinicHome {...props} /> : <NoirHome {...props} />}
       <div className="px-5 pt-3 empty:hidden"><ProgramSlot /></div>
       {!c && tier.data?.app_only && <AppWelcome />}
@@ -476,5 +477,38 @@ function Welcome({ memberId }: { memberId: string }) {
         </section>
       )}
     </>
+  )
+}
+
+// What's still to fill, on one card (the app no longer stops clients for these when they sign in): the details for the
+// door and the health check for their plans. Gone once both are done.
+function SetupCard() {
+  const { t } = useTranslation()
+  const det = useQuery({ queryKey: ['my-details'], queryFn: myDetails, staleTime: 5 * 60_000, retry: false })
+  const hc = useHealthCheck()
+  const needDetails = !!det.data?.has_plan && (det.data?.missing.length ?? 0) > 0
+  const needCheck = !!hc.data && !hc.data.checked_at
+  if (!needDetails && !needCheck) return null
+  const afterDetails = needCheck ? '/app/health-check?next=%2Fapp' : '/app'
+  const rows = [
+    needDetails && { key: 'details', to: `/app/details?next=${encodeURIComponent(afterDetails)}`, icon: 'person', title: t('details.setupDetails'), hint: t('details.setupDetailsH'), cta: t('details.setupAdd') },
+    needCheck && { key: 'health', to: '/app/health-check?next=%2Fapp', icon: 'heart', title: t('details.setupHc'), hint: t('details.setupHcH'), cta: t('details.setupGo') },
+  ].filter(Boolean) as { key: string; to: string; icon: string; title: string; hint: string; cta: string }[]
+  return (
+    <section className="mx-5 mt-4 rounded-2xl border border-gold/50 bg-surface p-4" aria-labelledby="setup-h" data-setup-card>
+      <h2 id="setup-h" className="m-0 text-[16px] font-bold">{t('details.setupTitle')}</h2>
+      <p className="m-0 mt-1 text-[13px] text-muted">{t('details.setupSub')}</p>
+      <ul className="m-0 mt-3 flex list-none flex-col gap-2 p-0">
+        {rows.map((r) => (
+          <li key={r.key}>
+            <Link to={r.to} className="flex items-center gap-3 rounded-xl bg-surface-2 p-3 text-ink no-underline" data-setup={r.key}>
+              <span className="grid h-10 w-10 flex-none place-items-center rounded-xl bg-gold/15 text-gold"><Icon name={r.icon} size={18} /></span>
+              <span className="min-w-0 flex-1"><strong className="block text-[14px]">{r.title}</strong><span className="block text-[12px] text-muted">{r.hint}</span></span>
+              <span className="btn-gold btn-sm flex-none">{r.cta}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

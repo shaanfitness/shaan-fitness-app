@@ -103,16 +103,10 @@ function HealthCheckForm({ initial }: { initial: HealthCheck | null }) {
   const h = num(f.height), w = num(f.weight)
   const age = f.dob && f.dob <= studioToday() && f.dob >= '1920-01-01' ? ageFrom(f.dob) : null
   const bmi = h && w && h >= 90 && h <= 250 && w >= 25 && w <= 300 ? Math.round((w / (h / 100) ** 2) * 10) / 10 : null
-  const yesNo = (id: string) => (f.answers[id] === true ? 'yes' : f.answers[id] === false ? 'no' : '')
-  const answer = (id: string, v: string) => setF((x) => ({ ...x, answers: { ...x.answers, [id]: v === 'yes' } }))
   const toggleInjury = (area: string) => setF((x) => ({
     ...x, injNone: false, injuries: x.injuries.some((i) => i.area === area) ? x.injuries.filter((i) => i.area !== area) : [...x.injuries, { area, severity: 'mild' as Severity }],
   }))
   const editInjury = (area: string, patch: Partial<Injury>) => setF((x) => ({ ...x, injuries: x.injuries.map((i) => (i.area === area ? { ...i, ...patch } : i)) }))
-  const Q_ICON: Record<string, string> = {
-    heart: 'heart', chest_pain: 'heart', faint: 'wave', high_bp: 'heart', diabetes: 'drop', asthma: 'wave', joint_pain: 'bolt', surgery: 'plus', doctor_limit: 'alert',
-    medication: 'pill', pregnant: 'person', smoker: 'flame',
-  }
 
   const steps: DeckStep[] = [
     // You ---------------------------------------------------------------------------------------------------------------------
@@ -165,36 +159,49 @@ function HealthCheckForm({ initial }: { initial: HealthCheck | null }) {
       check: () => null,
     },
     // Medical: one question a card; "Yes" to sugar or medicines asks which on the same card. ------------------------------------------
-    ...questions.map((q, k): DeckStep => ({
-      key: `q-${q.id}`, section: S.medical, icon: Q_ICON[q.id] ?? 'heart', title: t(`hc.q.${q.id}`), hint: k === 0 ? t('hc.d.medH') : undefined,
+    // One card for the medical questions (23 Dec 2026: twelve yes/no cards were too many): tap each that applies; the
+    // rest count as no. "None of these" answers no to all.
+    {
+      key: 'medical', section: S.medical, icon: 'heart', title: t('hc.d.medQ'), hint: t('hc.d.medPickH'),
       body: (
         <>
-          <DeckChoices name={`hc-q-${q.id}`} columns={2} keep value={yesNo(q.id)} onChange={(v) => answer(q.id, v)}
-            auto={(v) => !(v === 'yes' && (q.id === 'diabetes' || q.id === 'medication'))}
-            options={[{ value: 'yes', label: t('hc.yes') }, { value: 'no', label: t('hc.no') }]} />
-          {q.id === 'diabetes' && f.answers.diabetes === true && (
+          <DeckPicks name="hc-med-q" label={t('hc.d.medQ')} values={questions.filter((q) => f.answers[q.id] === true).map((q) => q.id)}
+            options={questions.map((q) => ({ value: q.id, label: t(`hc.q.${q.id}`) }))}
+            onToggle={(id) => setF((x) => {
+              const answers: Form['answers'] = { ...x.answers }
+              for (const q of questions) if (typeof answers[q.id] !== 'boolean') answers[q.id] = false
+              answers[id] = x.answers[id] !== true
+              return { ...x, answers }
+            })} />
+          {f.answers.diabetes === true && (
             <div className="deck-sub" data-hc-diabetes>
               <p className="deck-sub-q">{t('hc.diabetesType')}</p>
-              <DeckChoices name="hc-dt" chips keep auto value={String(f.answers.diabetes_type ?? '')} onChange={(v) => set('answers', { ...f.answers, diabetes_type: v })}
+              <DeckChoices name="hc-dt" chips keep value={String(f.answers.diabetes_type ?? '')} onChange={(v) => set('answers', { ...f.answers, diabetes_type: v })}
                 options={(['type1', 'type2', 'unsure'] as const).map((d) => ({ value: d, label: t(`hc.dt.${d}`) }))} />
             </div>
           )}
-          {q.id === 'medication' && f.answers.medication === true && (
+          {f.answers.medication === true && (
             <div className="deck-sub" data-hc-meds>
               <p className="deck-sub-q">{t('hc.medsQ')}</p>
               <DeckPicks name="hc-med" label={t('hc.medsQ')} values={f.medicines} options={MEDICINES.map((m) => ({ value: m as string, label: t(`hc.med.${m}`) }))}
                 onToggle={(v) => set('medicines', f.medicines.includes(v) ? f.medicines.filter((x) => x !== v) : [...f.medicines, v])} />
             </div>
           )}
+          <DeckNone id="med" label={t('hc.condNone')} on={questions.every((q) => f.answers[q.id] === false)}
+            onChange={(on) => setF((x) => {
+              const answers: Form['answers'] = { ...x.answers }
+              for (const q of questions) { if (on) answers[q.id] = false; else delete answers[q.id] }
+              return { ...x, answers, medicines: on ? [] : x.medicines }
+            })} />
         </>
       ),
       check: () => {
-        if (typeof f.answers[q.id] !== 'boolean') return t('hc.d.needOne')
-        if (q.id === 'diabetes' && f.answers.diabetes === true && !f.answers.diabetes_type) return t('hc.need.diabetesType')
-        if (q.id === 'medication' && f.answers.medication === true && f.medicines.length === 0) return t('hc.need.meds')
+        if (questions.some((q) => typeof f.answers[q.id] !== 'boolean')) return t('hc.d.needMed')
+        if (f.answers.diabetes === true && !f.answers.diabetes_type) return t('hc.need.diabetesType')
+        if (f.answers.medication === true && f.medicines.length === 0) return t('hc.need.meds')
         return null
       },
-    })),
+    },
     // Body -----------------------------------------------------------------------------------------------------------------------
     {
       key: 'conditions', section: S.body, icon: 'heart', title: t('hc.d.condQ'), hint: t('hc.d.condH'),
@@ -292,29 +299,23 @@ function HealthCheckForm({ initial }: { initial: HealthCheck | null }) {
       key: 'likes', section: S.food, icon: 'heart', title: t('hc.d.likeQ'), hint: t('hc.d.likeH'), optional: true,
       body: <Words values={f.likes} onChange={(xs) => set('likes', xs)} label={t('hc.likeQ')} id="like" />, check: () => null,
     },
+    // Your day, on one card (optional): sleep, water, tea or coffee, alcohol, stress.
     {
-      key: 'sleep', section: S.food, icon: 'moon', title: t('hc.d.sleepQ'), optional: true,
-      body: <DeckNumber id="hc-sleep" label={t('hc.sleepQ')} unit={t('hc.d.hours')} value={f.sleep} onChange={(v) => set('sleep', v)} start={7} step={0.5} min={2} max={14} decimal />,
-      check: () => (f.sleep.trim() && (num(f.sleep) == null || num(f.sleep)! > 24) ? t('hc.need.bloodNumber') : null),
-    },
-    {
-      key: 'water', section: S.food, icon: 'drop', title: t('hc.d.waterQ'), optional: true,
-      body: <DeckNumber id="hc-water" label={t('hc.waterQ')} unit={t('hc.d.glasses')} value={f.water} onChange={(v) => set('water', v)} start={8} max={30} />, check: () => null,
-    },
-    {
-      key: 'tea', section: S.food, icon: 'cup', title: t('hc.d.teaQ'), optional: true,
-      body: <DeckNumber id="hc-tea" label={t('hc.teaQ')} unit={t('hc.d.cups')} value={f.tea} onChange={(v) => set('tea', v)} start={2} max={20} />, check: () => null,
-    },
-    {
-      key: 'alcohol', section: S.food, icon: 'cup', title: t('hc.d.alcoholQ'), optional: true,
-      body: <DeckChoices name="hc-alcohol" columns={1} keep auto value={f.alcohol} onChange={(v) => set('alcohol', v)}
-        options={(['none', 'some', 'often'] as const).map((a) => ({ value: a, label: t(`hc.alcohol.${a}`) }))} />,
-      check: () => null,
-    },
-    {
-      key: 'stress', section: S.food, icon: 'wave', title: t('hc.d.stressQ'), optional: true,
-      body: <DeckChoices name="hc-stress" columns={1} keep auto value={f.stress} onChange={(v) => set('stress', v)}
-        options={(['low', 'medium', 'high'] as const).map((a) => ({ value: a, label: t(`hc.stress.${a}`) }))} />,
+      key: 'day', section: S.food, icon: 'moon', title: t('hc.d.dayQ'), optional: true,
+      body: (
+        <div className="flex flex-col gap-1" data-hc-day>
+          <p className="deck-sub-q">{t('hc.sleepQ')}</p>
+          <DeckChoices name="hc-sleep" chips value={f.sleep} onChange={(v) => set('sleep', v)} options={['5', '6', '7', '8', '9'].map((v) => ({ value: v, label: v === '5' ? '≤5' : v === '9' ? '9+' : v }))} />
+          <p className="deck-sub-q">{t('hc.waterQ')}</p>
+          <DeckChoices name="hc-water" chips value={f.water} onChange={(v) => set('water', v)} options={['4', '6', '8', '10', '12'].map((v) => ({ value: v, label: v === '4' ? '≤4' : v === '12' ? '12+' : v }))} />
+          <p className="deck-sub-q">{t('hc.teaQ')}</p>
+          <DeckChoices name="hc-tea" chips value={f.tea} onChange={(v) => set('tea', v)} options={['0', '1', '2', '3', '4'].map((v) => ({ value: v, label: v === '4' ? '4+' : v }))} />
+          <p className="deck-sub-q">{t('hc.d.alcoholQ')}</p>
+          <DeckChoices name="hc-alcohol" chips value={f.alcohol} onChange={(v) => set('alcohol', v)} options={(['none', 'some', 'often'] as const).map((a) => ({ value: a, label: t(`hc.alcohol.${a}`) }))} />
+          <p className="deck-sub-q">{t('hc.d.stressQ')}</p>
+          <DeckChoices name="hc-stress" chips value={f.stress} onChange={(v) => set('stress', v)} options={(['low', 'medium', 'high'] as const).map((a) => ({ value: a, label: t(`hc.stress.${a}`) }))} />
+        </div>
+      ),
       check: () => null,
     },
     {
@@ -324,11 +325,16 @@ function HealthCheckForm({ initial }: { initial: HealthCheck | null }) {
     },
   ]
 
+  // The first time, what the app already knows isn't asked again (birthday and gender from their details, height and
+  // weight from their measurements); it's all on the cards when they come back to change something.
+  const known = new Set(initial?.checked_at ? [] : [initial?.dob && 'dob', initial?.gender && 'gender', initial?.height_cm && 'height', initial?.weight_kg && 'weight'].filter(Boolean) as string[])
+  const shown = steps.filter((x) => !known.has(x.key))
+
   // Saving: every card is checked once more; one still missing opens the deck on it.
   const finish = async () => {
     if (save.isPending) return
-    const at = steps.findIndex((s) => s.check())
-    if (at >= 0) { haptic('error'); setDeck((d) => ({ key: d.key + 1, start: at, note: steps[at].check() })); return }
+    const at = shown.findIndex((s) => s.check())
+    if (at >= 0) { haptic('error'); setDeck((d) => ({ key: d.key + 1, start: at, note: shown[at].check() })); return }
     await save.mutateAsync().catch(() => undefined)
   }
 
@@ -337,7 +343,7 @@ function HealthCheckForm({ initial }: { initial: HealthCheck | null }) {
       <div className="flex flex-col gap-4" data-health-check>
         {!initial?.checked_at && <Notice>{t('hc.must')}</Notice>}
         <p className="m-0 text-[13px] text-muted">{t('hc.intro')}</p>
-        <StepDeck key={deck.key} name="health-check" start={deck.start} startNote={deck.note} steps={steps} busy={save.isPending}
+        <StepDeck key={deck.key} name="health-check" start={deck.start} startNote={deck.note} steps={shown} busy={save.isPending}
           error={save.error ? (save.error as Error).message : null} onFinish={finish} />
         <p className="m-0 text-[12px] text-muted">{t('hc.privacy')}</p>
       </div>

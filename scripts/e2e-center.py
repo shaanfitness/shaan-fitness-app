@@ -227,8 +227,8 @@ with sync_playwright() as p:
     expect(page.get_by_role("heading", name="Check your email")).to_be_visible()
     page.request.post(API + "/auth/v1/_test/confirm", data={"email": "ravi.app@example.com"})
     sign_in(page, "ravi.app@example.com", "strongpass1")
-    # A new client fills the health check first (part 51); here it's marked done to look at the rest.
-    expect(page.get_by_role("heading", name="Your health check")).to_be_visible()
+    # A new client goes straight in; Home asks for the health check (part 51); here it's marked done to look at the rest.
+    expect(page.locator("[data-setup-card] [data-setup=health]")).to_be_visible(timeout=15000)
     sql("insert into client_briefs (member_id, studio_id, checked_at, risk) select id, studio_id, now(), 'low' from members where email = 'ravi.app@example.com' "
         "on conflict (member_id) do update set checked_at = now()")
     page.goto(BASE + "/app")

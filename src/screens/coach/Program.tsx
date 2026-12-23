@@ -1,17 +1,17 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { programByCode, type CoachProgram, type PDay } from '../../data/coachPrograms'
 import type { LibExercise } from '../../data/exercises'
 import {
-  addDays, copyOf, dateOf, mondayOf, noteIdeas, personalProgram, planSession, weekOn, weekRule, type CalendarMoment, type Moment, type PlanItem, type RunFlags, type SessionLog,
+  addDays, copyOf, dateOf, mondayOf, noteIdeas, personalProgram, planSession, weekOn, weekRule, type CalendarMoment, type Moment, type PersonalCopy, type PlanItem, type RunFlags, type SessionLog,
 } from '../../lib/coachEngine'
 import type { Kit, Measure, PItem } from '../../data/coachPrograms'
 import { coachDecide, coachNote, coachProgram, coachPrograms, coachSeen, sendProgram, updateProgram, useRunView, viewOf, type ProgramRun, type RunView } from '../../db/programs'
 import { AUDIENCE, coachLibrary, suits, type LibraryProgram } from '../../db/programsApi'
 import { useMe } from '../../auth'
 import { useLibrary } from '../../lib/library'
-import { unsafe, type Injury } from '../../lib/coaching'
+import { safeAlternative, unsafe, type Injury } from '../../lib/coaching'
 import { fmtDay, studioToday } from '../../lib/dates'
 import { MoveFigure } from '../../components/MoveFigure'
 import { Notice } from '../../components/controls'
@@ -33,6 +33,49 @@ const itemOf = (p: CoachProgram, key: string | null | undefined) => {
   for (const d of p.days) { const it = d.items.find((i) => i.key === key); if (it) return { item: it, day: d } }
   return null
 }
+
+// Safe for the client (part 82) -------------------------------------------------------------------------------------------------
+/** The move an item uses for this client: their variation, or the program's. */
+const libOf = (it: PItem, choices: Record<string, string>) => (choices[it.key] && it.alts?.includes(choices[it.key]) ? choices[it.key] : it.lib)
+/** A move that clashes with the client's brief, and the safe move it becomes (null: left out, nothing safe fits). */
+export interface SafeSwap { key: string; day: PDay; from: LibExercise; why: string; to: LibExercise | null }
+/** Every move in the program that the client's injuries or conditions rule out, each with the closest safe move of the
+ *  same muscle (the coach's own variations first). picks: the coach's choice for a move ('skip' leaves it out). */
+export function safeSwaps(p: CoachProgram, choices: Record<string, string>, lib: Map<string, LibExercise>, injuries: Injury[], conditions: Set<string>,
+  o: { picks?: Record<string, string>; skip?: (it: PItem, ex: LibExercise) => boolean } = {}): SafeSwap[] {
+  if (!lib.size || (!injuries.length && !conditions.size)) return []
+  const all = [...lib.values()]
+  const out: SafeSwap[] = []
+  for (const d of p.days) {
+    const used = new Set(d.items.map((i) => libOf(i, choices)).filter(Boolean) as string[])
+    for (const it of d.items) {
+      const ex = lib.get(libOf(it, choices) ?? '')
+      const why = ex ? unsafe(ex, injuries, conditions) : null
+      if (!ex || !why || o.skip?.(it, ex)) continue
+      const pick = o.picks?.[it.key]
+      const to = pick === 'skip' ? null : pick ? lib.get(pick) ?? null : safeAlternative(ex, all, injuries, conditions, { avoid: used, prefer: it.alts })
+      if (to) used.add(to.id)
+      out.push({ key: it.key, day: d, from: ex, why, to })
+    }
+  }
+  return out
+}
+/** The client's copy with the swaps made: the safe move under a new key (its weight starts again), or left out. */
+export function withSwaps(p: CoachProgram, swaps: SafeSwap[]): PersonalCopy {
+  const copy = copyOf(p)
+  const by = new Map(swaps.map((x) => [x.key, x]))
+  for (const d of copy.days) d.items = d.items.flatMap((it) => {
+    const x = by.get(it.key)
+    if (!x) return [it]
+    if (!x.to) return []
+    return [{ ...it, key: `${it.key}-s`.slice(0, 40), lib: x.to.id, name: x.to.name, alts: undefined, kit: it.kit ? kitFor(x.to) : undefined, cue: x.to.cues[0] ?? it.cue }]
+  })
+  return copy
+}
+const swapLine = (x: SafeSwap) => (x.to ? `${x.from.name} → ${x.to.name} (${x.why})` : `${x.from.name} left out (${x.why})`)
+/** Safe moves of the same muscle for a move, to choose from. */
+const safeChoices = (from: LibExercise, lib: Map<string, LibExercise>, injuries: Injury[], conditions: Set<string>) =>
+  [...lib.values()].filter((e) => e.part === from.part && e.id !== from.id && !unsafe(e, injuries, conditions)).sort((a, b) => a.name.localeCompare(b.name))
 
 /** What a moment says to the coach. */
 export function coachLine(p: CoachProgram, m: Moment | CalendarMoment, first: string): { title: string; body: string } {
@@ -86,7 +129,7 @@ export function CoachProgramTab({ memberId, first, gender, injuries = [], condit
   const [sending, setSending] = useState(false)
   if (q.isLoading) return <Loading />
   if (q.error) return <Notice tone="error">{(q.error as Error).message}</Notice>
-  if (!v || v.run.status === 'ended' || sending) return <AssignProgram memberId={memberId} first={first} gender={gender} ended={v?.run.status === 'ended' ? v.run : null} onSent={() => setSending(false)} onCancel={sending ? () => setSending(false) : undefined} />
+  if (!v || v.run.status === 'ended' || sending) return <AssignProgram memberId={memberId} first={first} gender={gender} injuries={injuries} conditions={conditions} ended={v?.run.status === 'ended' ? v.run : null} onSent={() => setSending(false)} onCancel={sending ? () => setSending(false) : undefined} />
   return <RunPanel view={v} first={first} onNew={() => setSending(true)} injuries={injuries} conditions={conditions} />
 }
 
@@ -97,7 +140,7 @@ export const useCoachLibrary = () => {
 const dayCount = (p: CoachProgram) => p.days.filter((d) => d.kind !== 'rest').length
 
 /** No program yet: the coach's own programs that suit this client, to assign; or make a new one. */
-function AssignProgram({ memberId, first, gender, ended, onSent, onCancel }: { memberId: string; first: string; gender?: string | null; ended: ProgramRun | null; onSent: () => void; onCancel?: () => void }) {
+function AssignProgram({ memberId, first, gender, injuries, conditions, ended, onSent, onCancel }: { memberId: string; first: string; gender?: string | null; injuries: Injury[]; conditions: Set<string>; ended: ProgramRun | null; onSent: () => void; onCancel?: () => void }) {
   const lib = useCoachLibrary()
   const [params] = useSearchParams()
   const [pickedId, setPicked] = useState<string | null>(params.get('lib'))
@@ -105,7 +148,7 @@ function AssignProgram({ memberId, first, gender, ended, onSent, onCancel }: { m
   const fit = all.filter((l) => suits(l.audience, gender))
   const hidden = all.length - fit.length
   const picked = fit.find((l) => l.id === pickedId) ?? null
-  if (picked) return <SendForm memberId={memberId} first={first} lib={picked} onSent={onSent} onBack={() => setPicked(null)} />
+  if (picked) return <SendForm memberId={memberId} first={first} lib={picked} injuries={injuries} conditions={conditions} onSent={onSent} onBack={() => setPicked(null)} />
   return (
     <section className="card flex flex-col gap-4 p-5" data-program-assign>
       <div className="flex items-start justify-between gap-3">
@@ -143,7 +186,7 @@ function AssignProgram({ memberId, first, gender, ended, onSent, onCancel }: { m
   )
 }
 
-function SendForm({ memberId, first, lib: chosen, onSent, onBack }: { memberId: string; first: string; lib: LibraryProgram; onSent: () => void; onBack: () => void }) {
+function SendForm({ memberId, first, lib: chosen, injuries, conditions, onSent, onBack }: { memberId: string; first: string; lib: LibraryProgram; injuries: Injury[]; conditions: Set<string>; onSent: () => void; onBack: () => void }) {
   const toast = useToast()
   const qc = useQueryClient()
   const today = studioToday()
@@ -158,8 +201,14 @@ function SendForm({ memberId, first, lib: chosen, onSent, onBack }: { memberId: 
   const lib = useLibMap()
   const startOn = p.mondayStart ? mondayOf(start) : start
   const variations = p.days.flatMap((d) => d.items.filter((i) => i.alts?.length).map((i) => ({ i, d })))
+  // Moves the client's brief rules out are swapped for safe ones before it goes (part 82); the coach can pick another.
+  const [picks, setPicks] = useState<Record<string, string>>({})
+  const swaps = useMemo(() => safeSwaps(p, choices, lib, injuries, conditions, { picks }), [p, choices, lib, injuries, conditions, picks])
   const send = useMutation({
-    mutationFn: () => sendProgram(memberId, { library: chosen.id, title: title.trim() || defaultTitle, start: startOn, flags, choices, note, coach_notes: coachNotes }),
+    mutationFn: () => sendProgram(memberId, { library: chosen.id, title: title.trim() || defaultTitle, start: startOn, flags, note,
+      choices: Object.fromEntries(Object.entries(choices).filter(([k]) => !swaps.some((x) => x.key === k))),
+      coach_notes: swaps.length ? `${coachNotes.trim() ? `${coachNotes.trim()}\n` : ''}Made safe for the brief: ${swaps.map(swapLine).join('; ')}`.slice(0, 3000) : coachNotes,
+      ...(swaps.length ? { program: withSwaps(p, swaps) } : {}) }),
     onSuccess: async () => {
       toast(`${title.trim() || defaultTitle} sent to ${first}`)
       await Promise.all([qc.invalidateQueries({ queryKey: ['coach-program', memberId] }), qc.invalidateQueries({ queryKey: ['coach-programs'] }), qc.invalidateQueries({ queryKey: ['coach-library'] })])
@@ -206,6 +255,20 @@ function SendForm({ memberId, first, lib: chosen, onSent, onBack }: { memberId: 
           ))}
         </div>
       )}
+      {swaps.length > 0 && (
+        <div className="flex flex-col gap-2 rounded-xl border border-gold/50 bg-gold/10 p-3 text-[13px]" data-made-safe={swaps.length}>
+          <p className="m-0 font-semibold">Made safe for {first}: {swaps.length} move{swaps.length === 1 ? '' : 's'} that {first}’s injuries or conditions rule out {swaps.length === 1 ? 'is' : 'are'} swapped in {first}’s copy</p>
+          {swaps.map((x) => (
+            <label key={x.key} className="flex flex-wrap items-center justify-between gap-2" data-swap={x.key}>
+              <span>{x.day.title}: <s className="text-muted">{x.from.name}</s> <span className="text-amber">({x.why})</span></span>
+              <select className="input w-auto py-1 text-[12px]" value={picks[x.key] ?? x.to?.id ?? 'skip'} onChange={(e) => setPicks((v) => ({ ...v, [x.key]: e.target.value }))} aria-label={`Instead of ${x.from.name}`}>
+                {[...(x.to ? [x.to] : []), ...safeChoices(x.from, lib, injuries, conditions).filter((e) => e.id !== x.to?.id)].map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+                <option value="skip">Leave it out</option>
+              </select>
+            </label>
+          ))}
+        </div>
+      )}
       <label className="flex flex-col gap-1 text-[13px] font-semibold">Note for {first} (on the program’s cover)
         <textarea className="input min-h-[70px]" value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} placeholder={`Welcome to your plan, ${first}! Start light and log every set.`} data-note />
       </label>
@@ -239,16 +302,48 @@ function RunPanel({ view, first, onNew, injuries, conditions }: { view: RunView;
   })
   const seen = useMutation({ mutationFn: (keys: string[]) => coachSeen(run.id, keys), onSuccess: () => qc.invalidateQueries({ queryKey: ['coach-program', run.member_id] }) })
   // The client's own copy: every change here is theirs alone.
-  const personalise = useMutation({ mutationFn: (copy: ReturnType<typeof copyOf> | null) => updateProgram(run.id, { program: copy }), onSuccess: (r) => { set(r); toast(`Saved in ${first}’s program only`) } })
+  const personalise = useMutation({
+    mutationFn: (x: { copy: PersonalCopy | null; choices?: Record<string, string> }) => updateProgram(run.id, { program: x.copy, ...(x.choices ? { choices: x.choices } : {}) }),
+    onSuccess: (r) => { set(r); toast(`Saved in ${first}’s program only`) },
+  })
   const [editing, setEditing] = useState<{ day: PDay; item: PItem | null } | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
   const editItem = (dayN: number, key: string | null, next: PItem | null) => {
     const copy = copyOf(program)
     const d = copy.days.find((x) => x.n === dayN)!
+    // A move the brief rules out stays only when the coach says so; then it isn't swapped again.
+    const ex = next?.lib ? lib.get(next.lib) : undefined
+    const why = ex ? unsafe(ex, injuries, conditions) : null
+    if (ex && why && !window.confirm(`${ex.name} isn’t safe with ${first}’s ${why}. Keep it for ${first} anyway?`)) return
     if (key == null) { if (next) d.items.push(next) } else d.items = next ? d.items.map((i) => (i.key === key ? next : i)) : d.items.filter((i) => i.key !== key)
-    personalise.mutate(copy)
+    personalise.mutate({ copy, ...(ex && why && next ? { choices: { ...run.choices, [`keep:${next.key}`.slice(0, 40)]: ex.id } } : {}) })
     setEditing(null)
   }
+  // Moves that clash with the brief are swapped for safe ones by themselves (part 82), and the swap is noted for the
+  // coach; a move the coach kept on purpose, or already swapped by hand, stays.
+  const autoSwaps = useMemo(() => (run.status === 'ended' ? [] : safeSwaps(program, run.choices, lib, injuries, conditions, {
+    skip: (it, ex) => run.choices[`keep:${it.key}`.slice(0, 40)] === ex.id || !!state.items[it.key]?.sub,
+  })), [program, run.choices, run.status, lib, injuries, conditions, state.items])
+  const [madeSafe, setMadeSafe] = useState<SafeSwap[]>([])
+  // Day 1 on another weekday (part 82): the whole week moves with it.
+  const [moving, setMoving] = useState<string | null>(null)
+  const moveStart = useMutation({ mutationFn: (start: string) => updateProgram(run.id, { start }), onSuccess: (r) => { set(r); setMoving(null); toast(`Day 1 is now ${fmtDay(r.start, 'EEEE')}`) },
+    onError: (e: Error) => toast(e.message.includes('logged before') ? `${first} has logged sessions before that day; choose a day on or before the first one.` : e.message) })
+  const makeSafe = useMutation({
+    mutationFn: (sw: SafeSwap[]) => updateProgram(run.id, {
+      program: withSwaps(program, sw),
+      coach_notes: `${run.coach_notes ? `${run.coach_notes}\n` : ''}Made safe for the brief ${fmtDay(run.today, 'd MMM')}: ${sw.map(swapLine).join('; ')}`.slice(-3000),
+    }),
+    onSuccess: (r, sw) => { set(r); setMadeSafe(sw); toast(`${sw.length} move${sw.length === 1 ? '' : 's'} swapped for ${first}’s health`) },
+  })
+  const swapped = useRef<string | null>(null)
+  useEffect(() => {
+    if (!autoSwaps.length) { swapped.current = null; return }
+    const sig = `${run.id}:${autoSwaps.map((x) => x.key).join(',')}`
+    if (swapped.current === sig || makeSafe.isPending) return
+    swapped.current = sig
+    makeSafe.mutate(autoSwaps)
+  }, [autoSwaps, run.id, makeSafe])
   const { needs, recent } = coachMoments(view)
   const rule = weekRule(program, shown)
   // Moves that clash with the client's brief (injuries, conditions), unless already swapped.
@@ -292,13 +387,17 @@ function RunPanel({ view, first, onNew, injuries, conditions }: { view: RunView;
           {state.deload > 0 ? <button type="button" className="btn btn-sm" onClick={() => decide.mutate({ kind: 'end_deload' })} data-end-deload>End recovery mode</button>
             : <button type="button" className="btn btn-sm" onClick={() => decide.mutate({ kind: 'deload', value: 3 })} data-start-deload>Recovery mode (3 sessions)</button>}
           <button type="button" className="btn btn-sm" onClick={() => update.mutate({ status: run.status === 'active' ? 'paused' : 'active' })}>{run.status === 'active' ? 'Pause' : 'Resume'}</button>
-          {run.program && <button type="button" className="btn btn-sm" onClick={() => personalise.mutate(null)} data-reset-guide>Back to the guide</button>}
+          {!program.mondayStart && <button type="button" className="btn btn-sm" onClick={() => setMoving(run.start)} data-change-days>Change days</button>}
+          {run.program && <button type="button" className="btn btn-sm" onClick={() => personalise.mutate({ copy: null })} data-reset-guide>Back to the guide</button>}
           <button type="button" className="btn btn-sm" onClick={onNew}>Make a new program for {first}</button>
         </div>
         {run.coach_notes && <p className="m-0 whitespace-pre-line rounded-xl bg-surface-2 px-3 py-2 text-[13px]" data-coach-only><b>Coach only:</b> {run.coach_notes}</p>}
       </section>
 
-      {clashes.length > 0 && (
+      {madeSafe.length > 0 && (
+        <Notice tone="success"><span data-made-safe={madeSafe.length}>Made safe for {first}’s health: {madeSafe.map(swapLine).join('; ')}. Change any of them in the week below.</span></Notice>
+      )}
+      {clashes.length > 0 && !makeSafe.isPending && (
         <section className="card flex flex-col gap-3 border-amber/50 p-5" data-clashes>
           <h3 className="m-0 text-[16px] font-bold">Check against {first}’s brief</h3>
           {clashes.map(({ it, d, why, part }) => (
@@ -404,6 +503,19 @@ function RunPanel({ view, first, onNew, injuries, conditions }: { view: RunView;
       <Sheet open={!!editing} onClose={() => setEditing(null)} title={editing?.item ? `${editing.item.name} · for ${first}` : `Add to ${editing?.day.title ?? ''}`} wide>
         {editing && <ItemEditor item={editing.item} lib={lib} first={first} busy={personalise.isPending}
           onSave={(next) => editItem(editing.day.n, editing.item?.key ?? null, next)} onRemove={editing.item ? () => editItem(editing.day.n, editing.item!.key, null) : undefined} />}
+      </Sheet>
+      <Sheet open={!!moving} onClose={() => setMoving(null)} title={`${first}’s training days`}>
+        {moving && (
+          <div className="flex flex-col gap-3 text-[14px]" data-move-start>
+            <p className="m-0 text-muted">Day 1 falls on the start day, and the week follows it. Pick the day Day 1 should be.</p>
+            <div className="flex flex-wrap gap-1.5">{Array.from({ length: 7 }, (_, i) => addDays(run.start, i - ((new Date(`${run.start}T00:00:00Z`).getUTCDay() + 6) % 7))).map((d) => (
+              <button key={d} type="button" aria-pressed={d === moving} onClick={() => setMoving(d)} data-start-on={WD[(new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7]}
+                className={`rounded-full border px-3 py-1.5 text-[13px] font-semibold ${d === moving ? 'border-gold bg-gold text-on-gold' : 'border-line bg-surface'}`}>{fmtDay(d, 'EEE d')}</button>))}</div>
+            <label className="flex flex-col gap-1 text-[13px] font-semibold">Or a date<input type="date" className="input" value={moving} onChange={(e) => e.target.value && setMoving(e.target.value)} /></label>
+            <ul className="m-0 flex list-none flex-col gap-1 p-0 text-[13px]">{program.days.map((d) => <li key={d.n}><b>{fmtDay(addDays(moving, d.n - 1), 'EEE')}</b> · {d.title}</li>)}</ul>
+            <button type="button" className="btn-gold" disabled={moveStart.isPending || moving === run.start} onClick={() => moveStart.mutate(moving)} data-save-start>{moveStart.isPending ? 'Saving…' : 'Save the days'}</button>
+          </div>
+        )}
       </Sheet>
       <Sheet open={!!session} onClose={() => setSession(null)} title={session ? `${program.days.find((d) => d.n === session.day)?.title} · Week ${session.week}` : ''} wide>
         {session && <SessionDetail program={program} session={session} />}

@@ -485,7 +485,10 @@ with sync_playwright() as p:
     expect(page.get_by_role("heading", name="My memberships")).to_be_attached()
     assert psql("select phone_verified_at is not null from members where phone = '9703155577'") == "t", "the confirmed mobile number is on the client's record"
     sheet.get_by_role("button", name="Go to my app").click()
-    # Before using the gym: their details.
+    # In the app straight away; Home's "Finish setting up" card: the details, then the health check.
+    page.wait_for_url(re.compile(r"/app$"), timeout=15000)
+    expect(page.locator("[data-setup-card] [data-setup=health]")).to_be_visible(timeout=15000)
+    page.locator("[data-setup-card] [data-setup=details]").click()
     page.wait_for_url(re.compile(r"/app/details\?next="), timeout=15000)
     expect(page.get_by_role("heading", name="Your details")).to_be_visible()
     # One card at a time, from the photo: each card says what it still needs.
@@ -513,9 +516,9 @@ with sync_playwright() as p:
     shot(page, "app-details", full=False)
     page.get_by_role("button", name="Save and continue").click()
     expect(page.locator(".deck-done")).to_be_visible(timeout=15000)
-    page.wait_for_url(re.compile(r"/app$"), timeout=15000)
+    page.wait_for_url(re.compile(r"/app/health-check\?next="), timeout=15000)
     assert psql("select pincode || '|' || emergency_phone || '|' || (photo_url like '%/selfie-%.jpg')::text from members where phone = '9703155577'") == "533003|9703155578|true"
-    # Then the health check every client fills (part 51); marked done here to look at the rest.
+    # Then straight on to the health check (part 51); marked done here to look at the rest.
     expect(page.get_by_role("heading", name="Your health check")).to_be_visible()
     psql("insert into client_briefs (member_id, studio_id, checked_at, risk) select id, studio_id, now(), 'low' from members where phone = '9703155577' "
          "on conflict (member_id) do update set checked_at = now()")

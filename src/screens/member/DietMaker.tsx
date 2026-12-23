@@ -22,7 +22,7 @@ import { Pills } from './OwnPlans'
 import { Link } from 'react-router-dom'
 import { LockNote, TierBadge, useMakerRules } from '../../components/Tier'
 import { guardFrom } from '../../lib/health'
-import { allowed, boosters, checkDiet, foodRules, matches, type Finding, type Guard } from '../../lib/nutrition'
+import { allowed, autoFixDiet, boosters, checkDiet, foodRules, matches, type Finding, type Guard } from '../../lib/nutrition'
 import { answer, foodsNamed, parse } from '../../lib/assistant'
 import { saveFoodPrefs } from '../../db/healthCheck'
 
@@ -201,7 +201,12 @@ function DietMaker({ initial, start, foods, onDone, rules }: { initial: OwnDiet 
     if (!profile) return
     const days = weekly && rules.premium ? [1, 2, 3, 4, 5, 6, 7] : [0]
     const out = makeDiet(foods, { profile, targets: x, days, seed: s, guard, personal: rules.premium })
-    setRows(out.map(({ role: _r, ...m }) => ({ ...m, base: byId.get(m.food_id) ?? null })))
+    // The diet check's own fixes first (part 82): nothing it warns about for their health stays in the diet.
+    const made: Row[] = out.map(({ role: _r, ...m }) => ({ ...m, base: byId.get(m.food_id) ?? null }))
+    setRows(autoFixDiet(made, {
+      check: (xs) => checkDiet(xs, guard, foods, { calories: x.calories, protein: x.protein, carbs: x.carbs, fats: x.fats }),
+      swap: (r) => swapOut(r), boost: (xs, at) => boostRow(xs, at.weekday, at.meal),
+    }).rows)
     setDay(weekly && rules.premium ? isoWeekday(studioToday()) : 0)
     if (!rules.premium) setWeekly(false)
     setStep('plan')
@@ -247,6 +252,21 @@ function DietMaker({ initial, start, foods, onDone, rules }: { initial: OwnDiet 
   )
 
   // Step 1 · About you, one question a card ------------------------------------------------------------------------------------
+  // Swaps and added proteins, for the check's fixes (here, before the steps: making the diet uses them too).
+  const swapOut = (r: Row): Row | null => {
+    const alt = swapsFor(foods, r, prefs, undefined, guard)[0]
+    return alt ? { ...r, food_id: alt.f.id, item_name: alt.f.name, quantity: alt.qty, unit: alt.f.unit, ...scaled(alt.f, alt.qty), base: alt.f } : null
+  }
+  /** A good protein (eggs, dairy, fish, meat or soy, as they eat) to add to a snack. */
+  const boostRow = (xs: Row[], d0?: number, meal?: string | null): Row | null => {
+    const d = d0 ?? (weekly ? day : 0)
+    const have = new Set(dayRows(xs, d).map((r) => r.food_id))
+    const b = boosters(foods, guard, (f) => fits(f, prefs)).find((f) => !have.has(f.id))
+    if (!b) return null
+    const snack = meal ?? [...new Set(xs.map((r) => r.meal))].find((m) => /snack|mid/i.test(m)) ?? 'Evening Snack'
+    const q0 = Number(b.serving_qty ?? b.quantity)
+    return { weekday: d, meal: snack, meal_time: MEAL_TIME[snack] ?? null, food_id: b.id, item_name: b.name, quantity: q0, unit: b.unit, ...scaled(b, q0), base: b }
+  }
   if (step === 'about') {
     const age = num(form.age), w = num(form.weight), tk = num(form.target)
     const cm = form.hUnit === 'cm' ? num(form.height) : (num(form.ft) ?? 0) * 30.48 + (num(form.inch) ?? 0) * 2.54
@@ -463,20 +483,6 @@ function DietMaker({ initial, start, foods, onDone, rules }: { initial: OwnDiet 
   const swapRow = swap == null ? null : rows[swap]
   // The diet check: their health rules, food combinations and protein quality, on what they have now.
   const findings = checkDiet(rows, guard, foods, tg ? { calories: tg.calories, protein: tg.protein, carbs: tg.carbs, fats: tg.fats } : null)
-  const swapOut = (r: Row): Row | null => {
-    const alt = swapsFor(foods, r, prefs, undefined, guard)[0]
-    return alt ? { ...r, food_id: alt.f.id, item_name: alt.f.name, quantity: alt.qty, unit: alt.f.unit, ...scaled(alt.f, alt.qty), base: alt.f } : null
-  }
-  /** A good protein (eggs, dairy, fish, meat or soy, as they eat) to add to a snack. */
-  const boostRow = (xs: Row[]): Row | null => {
-    const d = weekly ? day : 0
-    const have = new Set(dayRows(xs, d).map((r) => r.food_id))
-    const b = boosters(foods, guard, (f) => fits(f, prefs)).find((f) => !have.has(f.id))
-    if (!b) return null
-    const snack = [...new Set(xs.map((r) => r.meal))].find((m) => /snack|mid/i.test(m)) ?? 'Evening Snack'
-    const q0 = Number(b.serving_qty ?? b.quantity)
-    return { weekday: d, meal: snack, meal_time: MEAL_TIME[snack] ?? null, food_id: b.id, item_name: b.name, quantity: q0, unit: b.unit, ...scaled(b, q0), base: b }
-  }
   const boost = () => { const r = boostRow(rows); if (r) setRows((xs) => [...xs, r]); return r?.item_name ?? null }
   const fix = (fd: Finding) => {
     haptic('success')

@@ -74,6 +74,7 @@ sql(f"update members set photo_url = coalesce(photo_url, studio_id || '/' || id 
 sql(f"update client_briefs set checked_at = null, risk = null, answers = '{{}}', conditions = '{{}}', injuries = '[]', medicines = '{{}}', allergies = '{{}}', "
     f"dislikes = '{{}}', likes = '{{}}', labs = '{{}}', habits = '{{}}', assessment = '{{}}' where member_id = '{ROHIT}'")
 sql("delete from staff_alerts where kind = 'health'")
+sql(f"delete from measurements where member_id = '{ROHIT}'")   # no height or weight on record yet
 
 with sync_playwright() as p:
     browser = p.chromium.launch()
@@ -82,24 +83,21 @@ with sync_playwright() as p:
     page.route("**/rpc/booking_track", lambda r: r.fulfill(status=200, body="null", content_type="application/json"))
     watch(page)
 
-    # 1. The app asks first -------------------------------------------------------------------------------------------------
-    login(page, "member@example.com", "/app/health-check?next=%2Fapp")
-    expect(page.locator("[data-health-check]")).to_be_visible()
+    # 1. In straight away; Home says what's left; making a plan asks first ----------------------------------------------------
+    login(page, "member@example.com", "/app")
+    expect(page.locator("[data-setup-card] [data-setup=health]")).to_be_visible(timeout=15000)
+    expect(page.locator("[data-setup-card] [data-setup=details]")).to_have_count(0)           # the details are all there
+    shot(page, "setup-card")
     page.goto(BASE + "/app/plan")
     page.wait_for_url("**/app/health-check?next=%2Fapp%2Fplan")
     shot(page, "asked-first")
-    # One question a card, in five parts.
+    # One question a card, in five parts; the birthday and gender from the details aren't asked again.
     hc = page.locator("[data-deck=health-check]")
     at = lambda key: expect(hc).to_have_attribute("data-deck-at", key)
     nxt = lambda: hc.locator("[data-deck-next]").click()
     expect(hc.locator("[data-deck-part]")).to_have_count(5)
-    at("dob")
-    page.fill("#hc-dob", "1990-04-12")
-    expect(hc.locator(".deck-fun")).to_contain_text("years young")
-    nxt()
-    at("gender")
-    hc.get_by_role("radio", name="Male", exact=True).click()                     # a choice moves on by itself
     at("height")
+    assert hc.locator("[data-deck-step=dob]").count() == 0 and hc.locator("[data-deck-step=gender]").count() == 0
     hc.get_by_role("textbox", name="Height (cm)").fill("")
     nxt()
     expect(hc.get_by_text("Enter your height in cm")).to_be_visible()
@@ -117,20 +115,17 @@ with sync_playwright() as p:
     nxt()
     at("activity")
     nxt()
-    # 2. Medical: one question a card; pregnancy isn't asked of men; each needs an answer.
-    at("q-heart")
+    # 2. Medical: one card; tap what applies, the rest count as no; pregnancy isn't asked of men.
+    at("medical")
     nxt()
-    expect(hc.get_by_text("Choose one to go on.")).to_be_visible()
-    order = ["heart", "chest_pain", "faint", "high_bp", "diabetes", "asthma", "joint_pain", "surgery", "doctor_limit", "medication", "smoker"]
-    for k, q in enumerate(order):
-        at(f"q-{q}")
-        hc.locator(f"[data-deck-step=q-{q}] [data-value={'yes' if q in ('high_bp', 'joint_pain', 'medication') else 'no'}]").click()
-        if q == "medication":
-            hc.locator("[data-hc-meds]").get_by_role("button", name="Blood pressure tablet").click()
-            shot(page, "medical")
-            nxt()
+    expect(hc.get_by_text("or “None of these”")).to_be_visible()
+    for q in ("high_bp", "joint_pain", "medication"):
+        hc.locator(f"[data-deck-chip=hc-med-q][data-value={q}]").click()
+    assert hc.locator("[data-deck-chip=hc-med-q][data-value=pregnant]").count() == 0
+    hc.locator("[data-hc-meds]").get_by_role("button", name="Blood pressure tablet").click()
+    shot(page, "medical")
+    nxt()
     at("conditions")
-    assert "q-pregnant" not in page.content()
     # 3. Body: a slipped disc and a knee.
     hc.locator("[data-deck-chip=hc-cond][data-value=disc_herniation]").click()
     hc.locator("[data-deck-chip=hc-cond][data-value=hypertension]").click()
@@ -168,19 +163,11 @@ with sync_playwright() as p:
     at("likes")
     expect(page.locator("[data-hc-words=like] li")).to_have_count(1)
     nxt()
-    at("sleep")
-    hc.get_by_role("button", name="Skip").click()
-    at("water")
-    hc.get_by_role("button", name="More: Water a day (glasses)").click()        # + starts at 8
-    expect(hc.get_by_role("textbox", name="Water a day (glasses)")).to_have_value("8")
+    # Their day on one card: water and tea or coffee; sleep, alcohol and stress left out.
+    at("day")
+    hc.locator("[data-deck-pick=hc-water][data-value='8']").click()
+    hc.locator("[data-deck-pick=hc-tea][data-value='3']").click()
     nxt()
-    at("tea")
-    hc.get_by_role("textbox", name="Tea or coffee a day (cups)").fill("3")
-    nxt()
-    at("alcohol")
-    hc.get_by_role("button", name="Skip").click()
-    at("stress")
-    hc.get_by_role("button", name="Skip").click()
     at("notes")
     shot(page, "food")
     hc.get_by_role("button", name="Save my health check").click()
@@ -195,14 +182,15 @@ with sync_playwright() as p:
     assert goal.startswith("Lose fat;") and "recomposition" in goal, goal
     # Changing the answers opens the cards again; a part opens straight from the bar.
     page.get_by_role("button", name="Change my answers").click()
-    at("dob")
+    at("dob")                                                                    # coming back, every card is there
     hc.locator("[data-deck-part=Food]").click()
     at("eats")
     hc.locator("[data-deck-part=Medical]").click()
-    at("q-heart")
-    expect(hc.locator("[data-deck-step=q-heart] [data-value=no]")).to_have_attribute("aria-checked", "true")
+    at("medical")
+    expect(hc.locator("[data-deck-chip=hc-med-q][data-value=high_bp]")).to_have_attribute("aria-pressed", "true")
+    expect(hc.locator("[data-deck-chip=hc-med-q][data-value=heart]")).to_have_attribute("aria-pressed", "false")
     hc.locator("[data-deck-part=Food]").click()
-    for _ in range(9):
+    for _ in range(6):
         if hc.get_attribute("data-deck-at") == "notes":
             break
         nxt()

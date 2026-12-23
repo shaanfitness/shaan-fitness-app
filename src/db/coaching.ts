@@ -30,6 +30,8 @@ export interface CoachItem {
   rpe: number | null; tempo: string | null; notes: string | null
   /** The part of the session: "Warm-up", "Strength", "Metcon · AMRAP 12 min" … */ block?: string | null
 }
+/** A sent workout's days on other weekdays (part 82): days[i] is the new weekday of Day i + 1. */
+export const moveWorkoutDays = (memberId: string, days: number[]) => rpc<number[]>('coach_workout_days', { p_member: memberId, p_days: days })
 export const sendWorkout = (memberId: string, p: { name: string; goal: string; level: string; weekdays: number[]; start: string; ends: string; note: string; instructions: string; items: CoachItem[] }) =>
   rpc<string>('coach_workout_save', { p_member: memberId, p })
 export interface CoachFood { weekday: number; meal: string; meal_time: string | null; food_id: string | null; item_name: string; quantity: number | null; unit: string | null; calories: number; protein: number; carbs: number; fats: number; fibre: number }

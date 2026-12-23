@@ -6,51 +6,8 @@ import { homeFor, startAuth, useAuth } from './auth'
 import type { Role } from './db/types'
 import { ALL_PAGES, pageFor } from './nav'
 import { useAccess } from './access'
-import Dashboard from './screens/staff/Dashboard'
-import Enquiries from './screens/staff/Enquiries'
-import EnquiryForm from './screens/staff/EnquiryForm'
-import FollowUps from './screens/staff/FollowUps'
-import Lists from './screens/staff/Lists'
-import InProgress from './screens/staff/InProgress'
-import ClientList from './screens/staff/ClientList'
-import ClientProfile from './screens/staff/ClientProfile'
-import PaymentDetails from './screens/staff/PaymentDetails'
-import { PlanForm, PlanList } from './screens/staff/Plans'
-import Subscriptions from './screens/staff/Subscriptions'
-import QuickBilling from './screens/staff/QuickBilling'
-import { ClientReferrals, OtherBranchMembers } from './screens/staff/Referrals'
-import Print, { PrintReport } from './screens/Print'
-import * as R from './screens/staff/registers'
-import { CollectionReport, SessionRegisterRoute } from './screens/staff/RegisterExtras'
-import { BatchForm, BatchList } from './screens/staff/Batches'
-import { CapacityInfo, ClassBookings, ClassCalendar } from './screens/staff/Classes'
-import { ProgramForm, ProgramList } from './screens/staff/Programs'
-import { DailyAppointments } from './screens/staff/Appointments'
-import ClassFeedback from './screens/staff/ClassFeedback'
-import * as CR from './screens/staff/classRegisters'
-import { ComboForm, ComboList, CouponForm, CouponList } from './screens/staff/Offers'
-import { PeopleList, PersonForm } from './screens/staff/People'
-import { AccessControl, LeaveRequests, Targets, Transformations } from './screens/staff/TeamExtras'
-import { PayrollCalculator, PayrollRegister } from './screens/staff/Payroll'
-import { ExpenseList, VendorList } from './screens/staff/Expenses'
-import { CheckinLeaderboard, ClientTraffic, StaffAttendance } from './screens/staff/AttendanceReports'
-import MemberHome from './screens/member/Home'
-import CoachHome from './screens/coach/Home'
-import DoctorHome from './screens/doctor/Home'
-import More from './screens/More'
 import { PageHeader } from './components/ui'
 import { MemberShell } from './components/MemberShell'
-import Website from './site/Website'
-import { NotFoundPage, SITE_ROUTES, SitePage } from './site/pages'
-import Privacy from './site/Privacy'
-import { Delivery, Refunds, Terms } from './site/Policies'
-import { ForgotPassword, Join, Login, ResetPassword, SetPasswordLink, WorkoutsJoin } from './site/Auth'
-import WebsiteSettings from './screens/staff/WebsiteSettings'
-import { BiometricManager, CenterEdit, CenterList, CenterView, CurrencySetting, EmailManager, InvoiceSettings, OtpManager } from './screens/staff/Center'
-import { AppPermissions, CenterSettings, MeasurementSettings } from './screens/staff/CenterSettings'
-import { Equipment, FeedbackList, Holidays, Notices, Rules } from './screens/staff/CenterLists'
-import { ActionForm, ActionList, BannerForm, BannerList, GalleryForm, GalleryList, QrLinks, ServicesList, SocialLinks } from './screens/staff/AppContent'
-import { AppContact, AppFeedback, AppNotices, AppPlans, AppResults } from './screens/member/AppPages'
 import { prettyPhone, telLink, useSite } from './db/site'
 import { Notice } from './components/controls'
 
@@ -63,8 +20,147 @@ void startAuth()
 
 const people = () => import('./screens/staff/analysis/People')
 const money = () => import('./screens/staff/analysis/Money')
-type Mod = Record<string, ComponentType>
-const page = (load: () => Promise<unknown>, name: string) => lazy(() => load().then((m) => ({ default: (m as Mod)[name] })))
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Mod = Record<string, ComponentType<any>>
+// Every screen loads when it's first opened, so the dashboard and the app start with only what they show.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const page = (load: () => Promise<unknown>, name: string) => lazy(() => load().then((m) => ({ default: (m as Mod)[name] as ComponentType<any> })))
+const m_Dashboard1 = () => import('./screens/staff/Dashboard')
+const Dashboard = lazy(m_Dashboard1)
+const m_Enquiries2 = () => import('./screens/staff/Enquiries')
+const Enquiries = lazy(m_Enquiries2)
+const m_EnquiryForm3 = () => import('./screens/staff/EnquiryForm')
+const EnquiryForm = lazy(m_EnquiryForm3)
+const m_FollowUps4 = () => import('./screens/staff/FollowUps')
+const FollowUps = lazy(m_FollowUps4)
+const m_Lists5 = () => import('./screens/staff/Lists')
+const Lists = lazy(m_Lists5)
+const m_InProgress6 = () => import('./screens/staff/InProgress')
+const InProgress = lazy(m_InProgress6)
+const m_ClientList7 = () => import('./screens/staff/ClientList')
+const ClientList = lazy(m_ClientList7)
+const m_ClientProfile8 = () => import('./screens/staff/ClientProfile')
+const ClientProfile = lazy(m_ClientProfile8)
+const m_PaymentDetails9 = () => import('./screens/staff/PaymentDetails')
+const PaymentDetails = lazy(m_PaymentDetails9)
+const m_Plans10 = () => import('./screens/staff/Plans')
+const PlanForm = page(m_Plans10, 'PlanForm')
+const PlanList = page(m_Plans10, 'PlanList')
+const m_Subscriptions11 = () => import('./screens/staff/Subscriptions')
+const Subscriptions = lazy(m_Subscriptions11)
+const m_QuickBilling12 = () => import('./screens/staff/QuickBilling')
+const QuickBilling = lazy(m_QuickBilling12)
+const m_Referrals13 = () => import('./screens/staff/Referrals')
+const ClientReferrals = page(m_Referrals13, 'ClientReferrals')
+const OtherBranchMembers = page(m_Referrals13, 'OtherBranchMembers')
+const m_Print14 = () => import('./screens/Print')
+const Print = lazy(m_Print14)
+const PrintReport = page(m_Print14, 'PrintReport')
+const m_RegisterExtras15 = () => import('./screens/staff/RegisterExtras')
+const CollectionReport = page(m_RegisterExtras15, 'CollectionReport')
+const SessionRegisterRoute = page(m_RegisterExtras15, 'SessionRegisterRoute')
+const m_Batches16 = () => import('./screens/staff/Batches')
+const BatchForm = page(m_Batches16, 'BatchForm')
+const BatchList = page(m_Batches16, 'BatchList')
+const m_Classes17 = () => import('./screens/staff/Classes')
+const CapacityInfo = page(m_Classes17, 'CapacityInfo')
+const ClassBookings = page(m_Classes17, 'ClassBookings')
+const ClassCalendar = page(m_Classes17, 'ClassCalendar')
+const m_Programs18 = () => import('./screens/staff/Programs')
+const ProgramForm = page(m_Programs18, 'ProgramForm')
+const ProgramList = page(m_Programs18, 'ProgramList')
+const m_Appointments19 = () => import('./screens/staff/Appointments')
+const DailyAppointments = page(m_Appointments19, 'DailyAppointments')
+const m_ClassFeedback20 = () => import('./screens/staff/ClassFeedback')
+const ClassFeedback = lazy(m_ClassFeedback20)
+const m_Offers21 = () => import('./screens/staff/Offers')
+const ComboForm = page(m_Offers21, 'ComboForm')
+const ComboList = page(m_Offers21, 'ComboList')
+const CouponForm = page(m_Offers21, 'CouponForm')
+const CouponList = page(m_Offers21, 'CouponList')
+const m_People22 = () => import('./screens/staff/People')
+const PeopleList = page(m_People22, 'PeopleList')
+const PersonForm = page(m_People22, 'PersonForm')
+const m_TeamExtras23 = () => import('./screens/staff/TeamExtras')
+const AccessControl = page(m_TeamExtras23, 'AccessControl')
+const LeaveRequests = page(m_TeamExtras23, 'LeaveRequests')
+const Targets = page(m_TeamExtras23, 'Targets')
+const Transformations = page(m_TeamExtras23, 'Transformations')
+const m_Payroll24 = () => import('./screens/staff/Payroll')
+const PayrollCalculator = page(m_Payroll24, 'PayrollCalculator')
+const PayrollRegister = page(m_Payroll24, 'PayrollRegister')
+const m_Expenses25 = () => import('./screens/staff/Expenses')
+const ExpenseList = page(m_Expenses25, 'ExpenseList')
+const VendorList = page(m_Expenses25, 'VendorList')
+const m_AttendanceReports26 = () => import('./screens/staff/AttendanceReports')
+const CheckinLeaderboard = page(m_AttendanceReports26, 'CheckinLeaderboard')
+const ClientTraffic = page(m_AttendanceReports26, 'ClientTraffic')
+const StaffAttendance = page(m_AttendanceReports26, 'StaffAttendance')
+const m_Home27 = () => import('./screens/member/Home')
+const MemberHome = lazy(m_Home27)
+const m_Home28 = () => import('./screens/coach/Home')
+const CoachHome = lazy(m_Home28)
+const m_Home29 = () => import('./screens/doctor/Home')
+const DoctorHome = lazy(m_Home29)
+const m_More30 = () => import('./screens/More')
+const More = lazy(m_More30)
+const m_Privacy31 = () => import('./site/Privacy')
+const Privacy = lazy(m_Privacy31)
+const m_Policies32 = () => import('./site/Policies')
+const Delivery = page(m_Policies32, 'Delivery')
+const Refunds = page(m_Policies32, 'Refunds')
+const Terms = page(m_Policies32, 'Terms')
+const m_Auth33 = () => import('./site/Auth')
+const ForgotPassword = page(m_Auth33, 'ForgotPassword')
+const Join = page(m_Auth33, 'Join')
+const Login = page(m_Auth33, 'Login')
+const ResetPassword = page(m_Auth33, 'ResetPassword')
+const SetPasswordLink = page(m_Auth33, 'SetPasswordLink')
+const WorkoutsJoin = page(m_Auth33, 'WorkoutsJoin')
+const m_WebsiteSettings34 = () => import('./screens/staff/WebsiteSettings')
+const WebsiteSettings = lazy(m_WebsiteSettings34)
+const m_Center35 = () => import('./screens/staff/Center')
+const BiometricManager = page(m_Center35, 'BiometricManager')
+const CenterEdit = page(m_Center35, 'CenterEdit')
+const CenterList = page(m_Center35, 'CenterList')
+const CenterView = page(m_Center35, 'CenterView')
+const CurrencySetting = page(m_Center35, 'CurrencySetting')
+const EmailManager = page(m_Center35, 'EmailManager')
+const InvoiceSettings = page(m_Center35, 'InvoiceSettings')
+const OtpManager = page(m_Center35, 'OtpManager')
+const m_CenterSettings36 = () => import('./screens/staff/CenterSettings')
+const AppPermissions = page(m_CenterSettings36, 'AppPermissions')
+const CenterSettings = page(m_CenterSettings36, 'CenterSettings')
+const MeasurementSettings = page(m_CenterSettings36, 'MeasurementSettings')
+const m_CenterLists37 = () => import('./screens/staff/CenterLists')
+const Equipment = page(m_CenterLists37, 'Equipment')
+const FeedbackList = page(m_CenterLists37, 'FeedbackList')
+const Holidays = page(m_CenterLists37, 'Holidays')
+const Notices = page(m_CenterLists37, 'Notices')
+const Rules = page(m_CenterLists37, 'Rules')
+const m_AppContent38 = () => import('./screens/staff/AppContent')
+const ActionForm = page(m_AppContent38, 'ActionForm')
+const ActionList = page(m_AppContent38, 'ActionList')
+const BannerForm = page(m_AppContent38, 'BannerForm')
+const BannerList = page(m_AppContent38, 'BannerList')
+const GalleryForm = page(m_AppContent38, 'GalleryForm')
+const GalleryList = page(m_AppContent38, 'GalleryList')
+const QrLinks = page(m_AppContent38, 'QrLinks')
+const ServicesList = page(m_AppContent38, 'ServicesList')
+const SocialLinks = page(m_AppContent38, 'SocialLinks')
+const m_AppPages39 = () => import('./screens/member/AppPages')
+const AppContact = page(m_AppPages39, 'AppContact')
+const AppFeedback = page(m_AppPages39, 'AppFeedback')
+const AppNotices = page(m_AppPages39, 'AppNotices')
+const AppPlans = page(m_AppPages39, 'AppPlans')
+const AppResults = page(m_AppPages39, 'AppResults')
+const SiteOrNotFound = lazy(() => import('./site/SiteOrNotFound'))
+const RegisterRoute = page(() => Promise.all([import('./screens/staff/registers'), import('./screens/staff/classRegisters')]).then(([r, cr]) => ({
+  RegisterRoute: ({ name }: { name: string }) => {
+    const def = (r as Record<string, unknown>)[name] ?? (cr as Record<string, unknown>)[name]
+    return <r.RegisterPage def={def as Parameters<typeof r.RegisterPage>[0]['def']} />
+  },
+})), 'RegisterRoute')
 const BusinessReport = lazy(() => import('./screens/staff/analysis/BusinessReport'))
 const AN = {
   traffic: page(people, 'TrafficAnalysis'), members: page(people, 'MembersAnalysis'), stages: page(people, 'EnquiryStageAnalysis'),
@@ -228,29 +324,29 @@ const BUILT: Record<string, { el: ReactNode; roles: Role[] }> = {
   '/analysis/lead-sources': { el: <Lazy c={AN.leadSources} />, roles: ['owner'] },
   '/analysis/branches': { el: <Lazy c={AN.branches} />, roles: ['owner'] },
   '/registers/collection': { el: <CollectionReport />, roles: DESK },
-  '/registers/receipts': { el: <R.RegisterPage def={R.receiptRegister} />, roles: DESK },
-  '/registers/subscriptions': { el: <R.RegisterPage def={R.subscriptionsRegister} />, roles: DESK },
-  '/registers/cash': { el: <R.RegisterPage def={R.cashRegister} />, roles: DESK },
+  '/registers/receipts': { el: <RegisterRoute name="receiptRegister" />, roles: DESK },
+  '/registers/subscriptions': { el: <RegisterRoute name="subscriptionsRegister" />, roles: DESK },
+  '/registers/cash': { el: <RegisterRoute name="cashRegister" />, roles: DESK },
   '/registers/sessions': { el: <SessionRegisterRoute />, roles: DESK },
-  '/registers/recorded-sessions': { el: <R.RegisterPage def={R.recordedSessions} />, roles: DESK },
-  '/registers/deleted-sessions': { el: <R.RegisterPage def={R.deletedSessions} />, roles: DESK },
-  '/registers/coupons': { el: <R.RegisterPage def={R.couponRegister} />, roles: DESK },
-  '/registers/expired': { el: <R.RegisterPage def={R.expiredRegister} />, roles: DESK },
-  '/registers/expired-sessions': { el: <R.RegisterPage def={R.expiredSessions} />, roles: DESK },
-  '/registers/balance-due': { el: <R.RegisterPage def={R.balanceDue} />, roles: DESK },
-  '/registers/tax': { el: <R.RegisterPage def={R.taxRegister} />, roles: ['owner'] },
-  '/registers/write-offs': { el: <R.RegisterPage def={R.writeOffRegister} />, roles: ['owner'] },
-  '/registers/deleted-subscriptions': { el: <R.RegisterPage def={R.deletedSubs} />, roles: ['owner'] },
-  '/registers/trials': { el: <R.RegisterPage def={R.trialRegister} />, roles: DESK },
-  '/registers/cancelled': { el: <R.RegisterPage def={R.cancelledSubs} />, roles: DESK },
-  '/registers/transfers': { el: <R.RegisterPage def={R.transferRegister} />, roles: DESK },
-  '/registers/freezes': { el: <R.RegisterPage def={R.freezeRegister} />, roles: DESK },
-  '/registers/upgrades': { el: <R.RegisterPage def={R.upgradeRegister} />, roles: DESK },
-  '/registers/extensions': { el: <R.RegisterPage def={R.extensionRegister} />, roles: DESK },
-  '/registers/downgrades': { el: <R.RegisterPage def={R.downgradeRegister} />, roles: DESK },
-  '/registers/course-orders': { el: <R.RegisterPage def={R.courseOrders} />, roles: DESK },
-  '/registers/receipt-log': { el: <R.RegisterPage def={R.receiptLog} />, roles: ['owner'] },
-  '/registers/recurring': { el: <R.RegisterPage def={R.recurringRegister} />, roles: DESK },
+  '/registers/recorded-sessions': { el: <RegisterRoute name="recordedSessions" />, roles: DESK },
+  '/registers/deleted-sessions': { el: <RegisterRoute name="deletedSessions" />, roles: DESK },
+  '/registers/coupons': { el: <RegisterRoute name="couponRegister" />, roles: DESK },
+  '/registers/expired': { el: <RegisterRoute name="expiredRegister" />, roles: DESK },
+  '/registers/expired-sessions': { el: <RegisterRoute name="expiredSessions" />, roles: DESK },
+  '/registers/balance-due': { el: <RegisterRoute name="balanceDue" />, roles: DESK },
+  '/registers/tax': { el: <RegisterRoute name="taxRegister" />, roles: ['owner'] },
+  '/registers/write-offs': { el: <RegisterRoute name="writeOffRegister" />, roles: ['owner'] },
+  '/registers/deleted-subscriptions': { el: <RegisterRoute name="deletedSubs" />, roles: ['owner'] },
+  '/registers/trials': { el: <RegisterRoute name="trialRegister" />, roles: DESK },
+  '/registers/cancelled': { el: <RegisterRoute name="cancelledSubs" />, roles: DESK },
+  '/registers/transfers': { el: <RegisterRoute name="transferRegister" />, roles: DESK },
+  '/registers/freezes': { el: <RegisterRoute name="freezeRegister" />, roles: DESK },
+  '/registers/upgrades': { el: <RegisterRoute name="upgradeRegister" />, roles: DESK },
+  '/registers/extensions': { el: <RegisterRoute name="extensionRegister" />, roles: DESK },
+  '/registers/downgrades': { el: <RegisterRoute name="downgradeRegister" />, roles: DESK },
+  '/registers/course-orders': { el: <RegisterRoute name="courseOrders" />, roles: DESK },
+  '/registers/receipt-log': { el: <RegisterRoute name="receiptLog" />, roles: ['owner'] },
+  '/registers/recurring': { el: <RegisterRoute name="recurringRegister" />, roles: DESK },
   // Batches & Classes
   '/batches/new': { el: <BatchForm key="new" />, roles: DESK },
   '/batches': { el: <BatchList />, roles: DC },
@@ -258,13 +354,13 @@ const BUILT: Record<string, { el: ReactNode; roles: Role[] }> = {
   '/classes/calendar': { el: <ClassCalendar />, roles: DC },
   '/programs/new': { el: <ProgramForm key="new" />, roles: DESK },
   '/programs': { el: <ProgramList />, roles: DC },
-  '/programs/attendance': { el: <R.RegisterPage def={CR.programAttendance} />, roles: DC },
+  '/programs/attendance': { el: <RegisterRoute name="programAttendance" />, roles: DC },
   '/classes/capacity': { el: <CapacityInfo />, roles: DC },
-  '/batches/attendance': { el: <R.RegisterPage def={CR.batchwiseAttendance} />, roles: DC },
-  '/classes/waiting-list': { el: <R.RegisterPage def={CR.waitingList} />, roles: DC },
-  '/classes/attendance': { el: <R.RegisterPage def={CR.classAttendance} />, roles: DC },
-  '/classes/cancelled': { el: <R.RegisterPage def={CR.cancelledClasses} />, roles: DESK },
-  '/classes/deleted': { el: <R.RegisterPage def={CR.deletedClasses} />, roles: DESK },
+  '/batches/attendance': { el: <RegisterRoute name="batchwiseAttendance" />, roles: DC },
+  '/classes/waiting-list': { el: <RegisterRoute name="waitingList" />, roles: DC },
+  '/classes/attendance': { el: <RegisterRoute name="classAttendance" />, roles: DC },
+  '/classes/cancelled': { el: <RegisterRoute name="cancelledClasses" />, roles: DESK },
+  '/classes/deleted': { el: <RegisterRoute name="deletedClasses" />, roles: DESK },
   '/classes/feedback': { el: <ClassFeedback />, roles: DC },
   '/appointments/daily': { el: <DailyAppointments />, roles: DC },
   // Attendance Reports
@@ -422,9 +518,8 @@ export default function App() {
   const { user } = useAuth()
   return (
     <>
+    <Suspense fallback={<div className="px-5 py-10 text-center text-[14px] text-muted" role="status">Loading…</div>}>
     <Routes>
-      <Route path="/" element={<Website />} />
-      {SITE_ROUTES.filter((r) => r.id !== 'home').map((r) => <Route key={r.id} path={r.path} element={<SitePage id={r.id} />} />)}
       <Route path="/booking/receipt/:token" element={<Suspense fallback={null}><BookingReceipt /></Suspense>} />
       <Route path="/receipt/:token" element={<Suspense fallback={null}><BillLink /></Suspense>} />
       <Route path="/privacy" element={<Privacy />} />
@@ -502,7 +597,6 @@ export default function App() {
           <Route path="results" element={<AppResults />} />
         </Route>
         <Route path="/home" element={<Navigate to="/app" replace />} />
-        <Route path="/book" element={<Navigate to="/app/book" replace />} />
         <Route path="/plan" element={<Navigate to="/app/plan" replace />} />
 
         {/* The CRM, and the coach's and doctor's pages */}
@@ -556,8 +650,9 @@ export default function App() {
           <Route path="/more" element={<Only roles={STAFF}><More /></Only>} />
         </Route>
       </Route>
-      <Route path="*" element={<NotFoundPage />} />
+      <Route path="*" element={<SiteOrNotFound />} />
     </Routes>
+    </Suspense>
     </>
   )
 }

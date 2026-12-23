@@ -12,6 +12,7 @@ export interface Exercise {
 export interface WorkoutPlan {
   id: string; studio_id: string; name: string; goal: string; level: string; trainer_id: string | null; days_per_week: number
   total_days: number | null; instructions: string | null; is_public: boolean; active: boolean; created_by: string | null; created_at: string
+  /** A plan made for one client (the coach studio). */ for_member_id?: string | null
 }
 export type TimeUnit = 'secs' | 'mins' | 'hours'
 export interface WorkoutItem {

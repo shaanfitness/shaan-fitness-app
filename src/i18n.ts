@@ -15,8 +15,13 @@ i18n.use(initReactI18next).init({
 // The page's language follows the saved choice from the start (Telugu letters and headings need it).
 if (saved === 'te' && typeof document !== 'undefined') document.documentElement.lang = 'te'
 
+// The app's Telugu words load on demand (strings.ts registers how); the website's are always here.
+let teLoader: (() => Promise<void>) | null = null
+export function registerTeLoader(fn: () => Promise<void>) { teLoader = fn }
+
 export function setLanguage(lang: 'en' | 'te') {
-  i18n.changeLanguage(lang)
+  if (lang === 'te' && teLoader) void teLoader().then(() => i18n.changeLanguage('te'))
+  else i18n.changeLanguage(lang)
   document.documentElement.lang = lang
   try { localStorage.setItem('sf.lang', lang) } catch { /* private mode: keep it for this visit only */ }
 }

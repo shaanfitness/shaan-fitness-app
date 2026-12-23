@@ -1,7 +1,6 @@
 import { lazy, Suspense, useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
-import { myDetails } from '../db/access'
+import { PageLoading } from './PageLoading'
 import { useHealthCheck } from '../db/healthCheck'
 import { useTranslation } from 'react-i18next'
 import { useStudio } from '../db/studio'
@@ -14,18 +13,16 @@ import { useAppTier } from '../db/healthCheck'
 
 // The member app (/app): phone-first with tabs along the bottom; on a computer the same
 // tabs sit in a top bar and the pages stay in a comfortable reading width.
-// A client with a plan but without their details (photo, date of birth, address, emergency contact) is taken to
-// "Your details" first;
-// their receipts, profile and notices stay open meanwhile.
+// Clients go straight in after signing in (23 Dec 2026: the questions before the app were too many). What's still to
+// fill shows as one "Finish setting up" card on Home: the details (needed at the door, which asks for them there) and
+// the health check (needed before a workout or diet is made for them, so only Plan and Train now ask first).
 // Scan the door QR (or show the member code), from the middle of the tab bar on any page.
 const CheckInSheet = lazy(() => import('./CheckInSheet').then((m) => ({ default: m.CheckInSheet })))
-const OPEN_WITHOUT_DETAILS = /^\/app\/(details|memberships|profile|notifications|notices|rules|contact|feedback|health-check)(\/|$)/
-// Everyone who uses the app fills in the health check (part 51) before the rest opens; these stay open meanwhile.
-const OPEN_WITHOUT_CHECK = /^\/app\/(health-check|details|memberships|profile|notifications|notices|rules|contact|feedback|upgrade|plans)(\/|$)/
+// Making a workout or diet needs the health check first (part 51): these pages ask for it.
+const NEEDS_CHECK = /^\/app\/(plan|train|recipes|recipe-maker|diet)(\/|$)/
 export function MemberShell() {
   const me = useMe()
   const { pathname, search } = useLocation()
-  const det = useQuery({ queryKey: ['my-details'], queryFn: myDetails, staleTime: 5 * 60_000, retry: false })
   const hc = useHealthCheck()
   const { data: studio } = useStudio()
   setCurrency(studio?.currency)
@@ -45,10 +42,7 @@ export function MemberShell() {
     { to: '/app/chat', label: t('nav.chat'), icon: 'chat' },
     { to: '/app/profile', label: t('nav.profile'), icon: 'person' },
   ]
-  if (det.data && det.data.has_plan && det.data.missing.length > 0 && !OPEN_WITHOUT_DETAILS.test(pathname)) {
-    return <Navigate to={`/app/details?next=${encodeURIComponent(pathname + search)}`} replace />
-  }
-  if (hc.data && !hc.data.checked_at && !OPEN_WITHOUT_CHECK.test(pathname)) {
+  if (hc.data && !hc.data.checked_at && NEEDS_CHECK.test(pathname)) {
     return <Navigate to={`/app/health-check?next=${encodeURIComponent(pathname + search)}`} replace />
   }
   return (
@@ -73,7 +67,7 @@ export function MemberShell() {
         </div>
       </header>
       <main className={`mx-auto max-w-[1100px] ${inChat ? '' : 'has-tabbar pb-28 lg:pb-14'}`}>
-        <Outlet />
+        <Suspense fallback={<PageLoading />}><Outlet /></Suspense>
       </main>
       {!inChat && <nav aria-label="App" className={`fixed inset-x-0 bottom-0 z-40 grid ${gym ? 'grid-cols-6' : 'grid-cols-5'} border-t border-line bg-nav/95 px-1 pt-2 pb-[calc(10px+env(safe-area-inset-bottom))] backdrop-blur lg:hidden`}>
         {items.map((it, i) => (

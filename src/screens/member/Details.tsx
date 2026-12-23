@@ -97,7 +97,10 @@ function DetailsForm({ d }: { d: MyDetails }) {
   const [busyPhoto, setBusyPhoto] = useState(false)
   const [photoErr, setPhotoErr] = useState<string | null>(null)
   const [done, setDone] = useState(false)
-  const [deck, setDeck] = useState(() => ({ key: 0, start: Math.max(0, STEPS.findIndex((k) => d.missing.includes(k))) }))
+  // Only what's still missing is asked (a birthday or gender given in the health check isn't asked again);
+  // with nothing missing (changing them later), every card.
+  const [ask, setAsk] = useState(() => (d.missing.length ? new Set(d.missing) : null))
+  const [deck, setDeck] = useState(() => ({ key: 0, start: 0 }))
   const file = useRef<HTMLInputElement>(null)
   useEffect(() => {
     let live = true
@@ -129,7 +132,9 @@ function DetailsForm({ d }: { d: MyDetails }) {
         return
       }
       // Something the gym still needs: back to that card.
-      const at = STEPS.findIndex((k) => r.missing.includes(k))
+      const nowAsk = new Set([...(ask ?? []), ...r.missing])
+      setAsk(nowAsk)
+      const at = STEPS.filter((k) => nowAsk.has(k)).findIndex((k) => r.missing.includes(k))
       setDeck((x) => ({ key: x.key + 1, start: at < 0 ? 0 : at }))
     },
   })
@@ -250,7 +255,7 @@ function DetailsForm({ d }: { d: MyDetails }) {
         <h1 id="det-title" className="title text-[34px]">{t('details.title')}</h1>
         <p className="m-0 text-[14px] leading-relaxed text-muted">{t('details.sub')}</p>
       </div>
-      <StepDeck key={deck.key} start={deck.start} steps={steps} labelledBy="det-title" busy={save.isPending}
+      <StepDeck key={deck.key} start={deck.start} steps={ask ? steps.filter((x) => ask.has(x.key)) : steps} labelledBy="det-title" busy={save.isPending}
         error={save.error ? (save.error as Error).message : null} startNote={deck.key > 0 ? t('deck.det.missing') : null}
         onFinish={async () => { if (!save.isPending) await save.mutateAsync().catch(() => undefined) }} />
       <Link to="/app/memberships" className="self-center text-[14px] font-semibold no-underline">{t('details.later')}</Link>

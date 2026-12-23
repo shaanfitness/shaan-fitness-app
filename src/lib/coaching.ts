@@ -187,6 +187,24 @@ export function unsafe(e: LibExercise, injuries: Injury[], conditions: Set<strin
   return null
 }
 
+const STRETCHY = (e: LibExercise) => e.type === 'stretch' || e.type === 'mobility' || e.type === 'yoga'
+/** The closest safe move for one the client's brief rules out (part 82): the same muscle, the same kind of movement where
+ *  there is one, kit the client has, nothing advanced for a beginner. Null when nothing fits: then it's left out. */
+export function safeAlternative(e: LibExercise, lib: LibExercise[], injuries: Injury[], conditions: Set<string>,
+  o: { avoid?: Set<string>; tags?: Set<string> | null; beginner?: boolean; prefer?: string[] } = {}): LibExercise | null {
+  const ok = (x: LibExercise | undefined): x is LibExercise => !!x && x.id !== e.id && !o.avoid?.has(x.id) && !unsafe(x, injuries, conditions)
+    && (!o.tags || x.equip.every((q) => o.tags!.has(q))) && (!o.beginner || (x.level !== 'advanced' && x.anim.m !== 'olympic'))
+  // The coach's own variations for the move come first.
+  for (const id of o.prefer ?? []) { const x = lib.find((y) => y.id === id); if (ok(x)) return x }
+  let best: LibExercise | null = null, score = -1
+  for (const x of lib) {
+    if (x.part !== e.part || STRETCHY(x) !== STRETCHY(e) || !ok(x)) continue
+    const s = (x.anim.m === e.anim.m ? 4 : 0) + (x.type === e.type ? 2 : 0) + (x.equip.some((q) => e.equip.includes(q)) ? 1 : 0) + (x.level === e.level ? 1 : 0)
+    if (s > score) { score = s; best = x }
+  }
+  return best
+}
+
 /** How the sets change for these conditions, and what the coach should keep in mind. */
 export function workoutCare(conditions: Set<string>, injuries: Injury[]): { minReps: number | null; minRest: number | null; maxRpe: number | null; notes: string[] } {
   let minReps: number | null = null; let minRest: number | null = null; let maxRpe: number | null = null

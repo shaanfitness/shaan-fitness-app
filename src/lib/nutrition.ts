@@ -190,6 +190,7 @@ export interface Finding {
   id: string; level: Level; text: string
   /** The rows it's about (indexes into the list checked). */ rows?: number[]
   /** What "Change" does: leave the food out, swap it for a safe like food, or add a good protein. */ fix?: 'remove' | 'swap' | 'boost' | 'none'
+  /** The days it's about (weekdays 1–7, or 0 for every day), for a point about a whole day. */ days?: number[]
 }
 export interface DayTargets { calories: number; protein: number; carbs: number; fats: number }
 const sumOf = (rows: Row[], k: 'calories' | 'protein' | 'carbs' | 'fats' | 'fibre') => rows.reduce((a, r) => a + Number(r[k] ?? 0), 0)
@@ -214,16 +215,19 @@ export function checkDiet(rows: Row[], g: Guard, foods: Food[], targets0?: DayTa
       push({ id: `${rule.code}:${r.item_name}`, level: rule.level, text: `${r.item_name}: ${rule.text}`, rows: [i], fix: rule.level === 'tip' && !rule.code.startsWith('dislike:') ? 'none' : 'swap' })
     }
   })
-  const grouped = new Map<string, { level: Level; text: string; places: string[]; rows: number[]; fix: Finding['fix'] }>()
+  const grouped = new Map<string, { level: Level; text: string; places: string[]; rows: number[]; fix: Finding['fix']; days: number[] }>()
+  let dayNow = 0
   const perMeal = (id: string, level: Level, text: string, place: string, rows: number[] = [], fix: Finding['fix'] = 'none') => {
-    const g0 = grouped.get(id) ?? { level, text, places: [], rows: [], fix }
+    const g0 = grouped.get(id) ?? { level, text, places: [], rows: [], fix, days: [] }
     g0.places.push(place); g0.rows.push(...rows.filter((r) => !g0.rows.includes(r)))
+    if (!g0.days.includes(dayNow)) g0.days.push(dayNow)
     grouped.set(id, g0)
   }
   // Each day (a week's diet is checked day by day; every-day rows count on each).
   const days = [...new Set(rows.map((r) => r.weekday ?? 0))].filter((d) => d > 0)
   const dayList = days.length ? days : [0]
   for (const d of dayList) {
+    dayNow = d
     const idx = rows.map((r, i) => ({ r, i })).filter(({ r }) => (d === 0 ? true : r.weekday === d || ((r.weekday ?? 0) === 0 && !rows.some((x) => x.weekday === d && x.meal === r.meal))))
     const dayRows = idx.map((x) => x.r)
     const tag = days.length ? ` (day ${d})` : ''
@@ -285,13 +289,46 @@ export function checkDiet(rows: Row[], g: Guard, foods: Food[], targets0?: DayTa
   }
   for (const [id, x] of grouped) {
     const list = x.places.length > 4 ? `${x.places.slice(0, 4).join(', ')} and ${x.places.length - 4} more` : x.places.join(', ')
-    push({ id, level: x.level, text: `${x.text} (${list})`, rows: x.rows.length ? x.rows : undefined, fix: x.fix })
+    push({ id, level: x.level, text: `${x.text} (${list})`, rows: x.rows.length ? x.rows : undefined, fix: x.fix, days: x.days })
   }
   if (med(g, 'metformin', 'acid')) push({ id: 'b12med', level: 'tip', text: 'Metformin or acidity tablets taken for a long time lower vitamin B12; curd, milk, eggs or fish daily, and a yearly B12 test.', fix: 'none' })
   if (med(g, 'steroid')) push({ id: 'steroid', level: 'tip', text: 'Steroids raise blood sugar and thin bones: little sugar, plenty of calcium and protein.', fix: 'none' })
   if (has(g, 'hypothyroid') && !med(g, 'thyroxine')) push({ id: 'thyro', level: 'tip', text: 'Hypothyroid: cooked cabbage and broccoli are fine; very large amounts of raw ones and soy every day are better avoided.', fix: 'none' })
   const rank = { critical: 0, warning: 1, tip: 2 }
   return out.sort((a, b) => rank[a.level] - rank[b.level])
+}
+
+/** The diet check's own fixes, made before anyone sees the diet (part 82): a food it warns about is swapped for a safe
+ *  like food or left out, and a day or meal short of good protein gets one (twice a day at most), until nothing it can
+ *  fix is left. What's left (calories off target, say) is for the coach or the client to answer. */
+export function autoFixDiet<R extends Row>(rows0: R[], o: {
+  check: (rows: R[]) => Finding[]
+  swap: (r: R) => R | null
+  boost: (rows: R[], at: { weekday: number; meal: string | null }) => R | null
+}): { rows: R[]; fixed: string[] } {
+  let rows = rows0
+  const fixed: string[] = [], stuck = new Set<string>(), boosted = new Map<number, number>()
+  for (let pass = 0; pass < 60; pass++) {
+    const f = o.check(rows).find((x) => x.level !== 'tip' && x.fix && x.fix !== 'none' && !stuck.has(x.id))
+    if (!f) break
+    let next = rows
+    const at = new Set(f.rows ?? [])
+    if (f.fix === 'remove' && at.size) next = rows.filter((_, i) => !at.has(i))
+    else if (f.fix === 'swap' && at.size) next = rows.flatMap((r, i) => { if (!at.has(i)) return [r]; const alt = o.swap(r); return alt ? [alt] : [] })
+    else if (f.fix === 'boost') {
+      const where = f.rows?.length
+        ? [...new Map(f.rows.filter((i) => rows[i]).map((i) => [`${rows[i].weekday ?? 0}|${rows[i].meal}`, { weekday: rows[i].weekday ?? 0, meal: rows[i].meal as string | null }])).values()]
+        : (f.days?.length ? f.days : [0]).map((d) => ({ weekday: d, meal: null }))
+      for (const w of where) {
+        if ((boosted.get(w.weekday) ?? 0) >= 2) continue
+        const b = o.boost(next, w)
+        if (b) { next = [...next, b]; boosted.set(w.weekday, (boosted.get(w.weekday) ?? 0) + 1) }
+      }
+    }
+    if (next === rows) { stuck.add(f.id); continue }
+    rows = next; fixed.push(f.text)
+  }
+  return { rows, fixed }
 }
 
 /** The foods to add when protein is short or low in quality, best first: high quality, lean, fitting the person. */

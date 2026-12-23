@@ -317,9 +317,9 @@ with sync_playwright() as p:
     shot(page, "login-not-confirmed", full=False)
     page.request.post(API + "/auth/v1/_test/confirm", data={"email": "lakshmi.web@example.com"})
     page.get_by_role("button", name="Sign in").click()
-    # Every client does the health check before the app opens (part 51); here it's marked done, as e2e-healthcheck fills it in.
-    page.wait_for_url("**/app/health-check**")
-    expect(page.locator("[data-health-check]")).to_be_visible()
+    # Straight into the app (part 82); Home asks for the health check, which e2e-healthcheck fills in; here it's marked done.
+    page.wait_for_url(re.compile(r"/app$"))
+    expect(page.locator("[data-setup-card] [data-setup=health]")).to_be_visible()
     subprocess.run(["psql", "-h", "127.0.0.1", "-p", "54329", "-U", "postgres", "-d", "postgres", "-qAtc",
                     "insert into client_briefs (member_id, studio_id, checked_at, risk) select id, studio_id, now(), 'low' from members "
                     "where email = 'lakshmi.web@example.com' on conflict (member_id) do update set checked_at = now(), risk = 'low'"], check=True)

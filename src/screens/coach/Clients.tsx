@@ -6,14 +6,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../../auth'
 import { callName } from '../../lib/callName'
 import { getClient } from '../../db/clients'
-import { clientBrief, coachClients, saveBrief, savePlanExtras, sendDiet, sendWorkout, type CoachClient, type CoachFood, type CoachItem, type PlanState, type RecipeExtra } from '../../db/coaching'
-import { endMemberPlan, memberPlans } from '../../db/training'
+import { clientBrief, coachClients, moveWorkoutDays, saveBrief, savePlanExtras, sendDiet, sendWorkout, type CoachClient, type CoachFood, type CoachItem, type PlanState, type RecipeExtra } from '../../db/coaching'
+import { endMemberPlan, getWorkoutPlan, memberPlans } from '../../db/training'
 import { pickFoods } from '../../db/health'
 import { AREAS, CONDITIONS, MARKERS, allConditions, bmiBand, bmiOf, dietCare, foodOut, foodOutRules, labFlags, unsafe, workoutCare, type Brief, type Injury, type Severity } from '../../lib/coaching'
 import { GOAL_NAME, KIT_PRESETS, canDo, goalsName, kitTags, makeWeekGoals, spreadDays, useLibrary, type GoalCode, type KitId, type LevelCode } from '../../lib/library'
 import { SCHEMES, type Progression } from '../../lib/progression'
 import { checkWorkout, answeredAll } from '../../lib/planCheck'
-import { allowed, boosters, checkDiet, type Finding } from '../../lib/nutrition'
+import { allowed, autoFixDiet, boosters, checkDiet, type Finding } from '../../lib/nutrition'
 import { cleared, goalsFromCheck, guardFromBrief, QUESTIONS } from '../../lib/health'
 import { savePlanReview } from '../../db/healthCheck'
 import { PlanCheckPanel, usePlanReview } from '../../components/PlanCheck'
@@ -318,6 +318,47 @@ function ExercisePick({ lib, part, brief, conds, onPick, onClose }: { lib: LibEx
   )
 }
 
+/** A sent workout's days on other weekdays (part 82): each day keeps its exercises. */
+function MoveDays({ memberId, first, planId, weekdays, onDone }: { memberId: string; first: string; planId: string; weekdays: number[]; onDone: () => void }) {
+  const toast = useToast()
+  const qc = useQueryClient()
+  const plan = useQuery({ queryKey: ['workout-plan', planId], queryFn: () => getWorkoutPlan(planId) })
+  const sorted = useMemo(() => [...weekdays].sort((a, b) => a - b), [weekdays])
+  const [to, setTo] = useState<number[]>(sorted)
+  const pick = (i: number, wd: number) => setTo((x) => x.map((w, j) => (j === i ? wd : w === wd ? x[i] : w)))
+  const shared = plan.data && (plan.data.plan.for_member_id !== memberId || plan.data.plan.days_per_week !== sorted.length)
+  const reordered = to.some((w, i) => i > 0 && w < to[i - 1])
+  const save = useMutation({
+    mutationFn: () => moveWorkoutDays(memberId, to),
+    onSuccess: (wd) => {
+      void qc.invalidateQueries({ queryKey: ['member-plans', memberId] }); void qc.invalidateQueries({ queryKey: ['workout-plan', planId] }); void qc.invalidateQueries({ queryKey: ['coach-clients'] })
+      toast(`${first} now trains on ${wd.map((d) => WD[d - 1]).join(', ')}`); onDone()
+    },
+    onError: (e: Error) => toast(e.message),
+  })
+  const label = (day: number) => {
+    const xs = (plan.data?.items ?? []).filter((x) => x.day === day && !/warm|cool/i.test(x.block ?? ''))
+    return xs.length ? `${xs.slice(0, 3).map((x) => x.exercise_name).join(', ')}${xs.length > 3 ? ` +${xs.length - 3}` : ''}` : ''
+  }
+  return (
+    <div className="flex flex-col gap-3 text-[14px]" data-move-days-sheet>
+      <p className="m-0 text-muted">Pick the weekday for each day. The exercises go with their day, and {first}'s app shows the change straight away.</p>
+      {plan.isLoading && <Loading />}
+      {sorted.map((_, i) => (
+        <div key={i} className="flex items-center justify-between gap-3 rounded-xl border border-line p-3" data-move-day={i + 1}>
+          <span className="min-w-0"><b>Day {i + 1}</b><span className="block truncate text-[12px] text-muted">{label(i + 1)}</span></span>
+          <select className="input w-auto py-1.5 font-semibold" value={to[i]} onChange={(e) => pick(i, Number(e.target.value))} aria-label={`Weekday for day ${i + 1}`}>
+            {WD.map((w, k) => <option key={w} value={k + 1}>{w}</option>)}
+          </select>
+        </div>
+      ))}
+      {shared && reordered && <Notice tone="warn">This plan is shared with other clients, so its days keep their order: choose weekdays in the same order, or make {first} a plan of their own.</Notice>}
+      <button type="button" className="btn-gold" disabled={save.isPending || to.every((w, i) => w === sorted[i]) || !!(shared && reordered)} onClick={() => save.mutate()} data-save-days>
+        {save.isPending ? 'Saving…' : 'Save the days'}</button>
+    </div>
+  )
+}
+
 /** The client's health-check goals ("Lose fat; Build muscle") as training goals, main first. */
 function WorkoutStudio({ memberId, first, brief, sex, age }: { memberId: string; first: string; brief: Brief; sex: 'male' | 'female' | 'other'; age: number | null }) {
   const toast = useToast()
@@ -368,7 +409,7 @@ function WorkoutStudio({ memberId, first, brief, sex, age }: { memberId: string;
     if (!lib.data) return
     const safe = lib.data.filter((e) => !unsafe(e, brief.injuries, conds))
     const week = makeWeekGoals(safe, goals, level, days, kitTags(kitNow))
-    setItems(week.map((p) => {
+    const made = week.map((p): CoachItem => {
       const warmUp = p.block === 'Warm-up' || p.block === 'Cool-down'
       const it: CoachItem = { day: p.day, exercise_name: p.exercise_name, library_key: p.library_key ?? null, body_part: p.body_part ?? null, exercise_type: p.exercise_type ?? null,
         sets: p.sets ?? null, reps: p.reps ?? null, time: p.time != null ? Number(p.time) : null, time_unit: (p.time_unit ?? 'secs') as CoachItem['time_unit'],
@@ -378,33 +419,59 @@ function WorkoutStudio({ memberId, first, brief, sex, age }: { memberId: string;
       const reps = it.reps != null && care.minReps ? Math.max(it.reps, care.minReps) : it.reps
       const rest = it.rest_secs ? Math.max(it.rest_secs, care.minRest ?? 0) : it.rest_secs
       return { ...it, reps, rest_secs: rest, rpe: care.maxRpe ?? (it.time_unit === 'mins' ? 6 : HEAVY.has(goal) ? 8 : 7) }
-    }))
+    })
+    // The plan check's own fixes, made before the coach sees it (part 82): nothing it warns about stays in the plan.
+    const done = autoFix(made)
+    setItems(done.items); setAutoFixed(done.fixed); check.reset()
     setName(`${goals.map((g) => t(`own.goal.${g}`)).join(' + ')} for ${first}`.slice(0, 80))
   }
   const setItem = (i: number, patch: Partial<CoachItem>) => setItems((x) => x!.map((y, j) => (j === i ? { ...y, ...patch } : y)))
   const move = (i: number, d: -1 | 1) => setItems((x) => { const a = [...x!]; const j = i + d; if (j < 0 || j >= a.length || a[j].day !== a[i].day) return a; [a[i], a[j]] = [a[j], a[i]]; return a })
   // The plan check (part 51): the workout against the client's brief and good programming, before it goes.
   const check = usePlanReview()
-  const findings = useMemo(() => (items && lib.data ? checkWorkout(items.filter((i) => i.day <= days), {
-    lib: lib.data, injuries: brief.injuries, conditions: conds, level, goal: GOAL_NAME[goal], age, risk: brief.risk ?? null,
-    cleared: cleared({ assessment: brief.assessment, checked_at: brief.checked_at ?? null }),
-  }) : []), [items, days, lib.data, brief, conds, level, goal, age])
-  const fixCheck = (f: Finding) => {
+  /** The check on a list of moves (the days in the plan only), its rows pointing into the whole list. */
+  const checkOf = (xs: CoachItem[]): Finding[] => {
+    if (!lib.data) return []
+    const at = xs.map((x, i) => ({ x, i })).filter(({ x }) => x.day <= days)
+    return checkWorkout(at.map(({ x }) => x), {
+      lib: lib.data, injuries: brief.injuries, conditions: conds, level, goal: GOAL_NAME[goal], age, risk: brief.risk ?? null,
+      cleared: cleared({ assessment: brief.assessment, checked_at: brief.checked_at ?? null }),
+    }).map((f) => ({ ...f, rows: f.rows?.map((r) => at[r]?.i ?? r) }))
+  }
+  const findings = useMemo(() => (items ? checkOf(items) : []), [items, days, lib.data, brief, conds, level, goal, age])
+  /** One point fixed: an unsafe or too-hard move swapped for a safe one of the same muscle (or left out), effort, reps
+   *  and rest set to what the client's care allows. The same list back when there's nothing to change. */
+  const fixItems = (xs: CoachItem[], f: Finding): CoachItem[] => {
     const i = f.rows?.[0]
-    if (i == null || !items?.[i]) return
-    const it = items[i]
+    if (i == null || !xs[i]) return xs
+    const it = xs[i]
     if (f.id.startsWith('unsafe:') || f.id.startsWith('level:')) {
       const tags = kitTags(kitNow)
-      const used = new Set(items.filter((x) => x.day === it.day).map((x) => x.library_key))
+      const used = new Set(xs.filter((x) => x.day === it.day).map((x) => x.library_key))
       const alt = (lib.data ?? []).find((e) => e.part === it.body_part && !unsafe(e, brief.injuries, conds) && canDo(e, tags) && !used.has(e.id) && e.type !== 'stretch'
         && (!f.id.startsWith('level:') || (e.level !== 'advanced' && e.anim.m !== 'olympic')))
-      setItems((x) => (alt ? x!.map((y, j) => (j === i ? { ...toItem(alt, y.day, { sets: y.sets, rest_secs: y.rest_secs, block: y.block }), notes: y.notes } : y)) : x!.filter((_, j) => j !== i)))
-    } else if (f.id.startsWith('rpe:')) setItem(i, { rpe: care.maxRpe })
-    else if (f.id.startsWith('rpe9:')) setItem(i, { rpe: 8 })
-    else if (f.id.startsWith('reps:')) setItem(i, { reps: care.minReps })
-    else if (f.id.startsWith('rest:')) setItem(i, { rest_secs: care.minRest })
-    else if (f.id.startsWith('heavy60:')) setItem(i, { reps: 8 })
+      return alt ? xs.map((y, j) => (j === i ? { ...toItem(alt, y.day, { sets: y.sets, rest_secs: y.rest_secs, block: y.block }), notes: y.notes } : y)) : xs.filter((_, j) => j !== i)
+    }
+    const patch: Partial<CoachItem> | null = f.id.startsWith('rpe:') ? { rpe: care.maxRpe } : f.id.startsWith('rpe9:') ? { rpe: 8 } : f.id.startsWith('reps:') ? { reps: care.minReps }
+      : f.id.startsWith('rest:') ? { rest_secs: care.minRest } : f.id.startsWith('heavy60:') ? { reps: 8 } : null
+    return patch ? xs.map((y, j) => (j === i ? { ...y, ...patch } : y)) : xs
   }
+  const FIXABLE = /^(unsafe|level|rpe|rpe9|reps|rest|heavy60):/
+  /** Every point the check can fix by itself, fixed; what's left is for the coach. */
+  const autoFix = (xs0: CoachItem[]) => {
+    let xs = xs0
+    const fixed: string[] = [], stuck = new Set<string>()
+    for (let pass = 0; pass < 80; pass++) {
+      const f = checkOf(xs).find((x) => FIXABLE.test(x.id) && !stuck.has(x.id))
+      if (!f) break
+      const next = fixItems(xs, f)
+      if (next === xs) { stuck.add(f.id); continue }
+      xs = next; fixed.push(f.text)
+    }
+    return { items: xs, fixed }
+  }
+  const [autoFixed, setAutoFixed] = useState<string[]>([])
+  const fixCheck = (f: Finding) => setItems((x) => fixItems(x!, f))
   const ready = answeredAll(findings, check.answers)
   const send = useMutation({
     mutationFn: async () => {
@@ -422,13 +489,27 @@ function WorkoutStudio({ memberId, first, brief, sex, age }: { memberId: string;
     mutationFn: () => endMemberPlan('workout', memberId),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['member-plans', memberId] }); qc.invalidateQueries({ queryKey: ['coach-clients'] }); toast('Workout ended') },
   })
+  const [moving, setMoving] = useState(false)
   const toggleDay = (d: number) => setWeekdays((w) => (w.includes(d) ? w.filter((x) => x !== d) : [...w, d].sort()))
+  /** Day N on another weekday (part 82): its exercises go with it; a day already on that weekday takes the old one. The
+   *  days are then in weekday order again, as the client's app counts them. */
+  const moveDay = (day: number, wd: number) => {
+    const old = weekdays[day - 1]
+    if (!old || old === wd) return
+    const slots = weekdays.map((w, i) => ({ from: i + 1, wd: i + 1 === day ? wd : w === wd ? old : w })).sort((a, b) => a.wd - b.wd)
+    const to = new Map(slots.map((x, i) => [x.from, i + 1]))
+    setWeekdays(slots.map((x) => x.wd))
+    setItems((xs) => xs && [...xs.map((it) => ({ ...it, day: to.get(it.day) ?? it.day }))].sort((a, b) => a.day - b.day))
+  }
   return (
     <div className="flex flex-col gap-4" data-workout-studio>
       {current && (
         <div className="card flex flex-wrap items-center justify-between gap-2 p-4 text-[14px]">
-          <span data-current-workout>{first} is following a workout plan{current.expires_on ? ` until ${fmtDay(current.expires_on, 'd MMM yyyy')}` : ''}. Sending a new one replaces it.</span>
-          <button type="button" className="btn btn-sm" disabled={end.isPending} onClick={() => { if (window.confirm(`End ${first}'s workout now?`)) end.mutate() }}>End it now</button>
+          <span data-current-workout>{first} is following a workout plan{current.expires_on ? ` until ${fmtDay(current.expires_on, 'd MMM yyyy')}` : ''}, on {[...current.weekdays].sort().map((d) => WD[d - 1]).join(', ')}. Sending a new one replaces it.</span>
+          <span className="flex flex-wrap gap-2">
+            <button type="button" className="btn btn-sm" onClick={() => setMoving(true)} data-move-days>Change days</button>
+            <button type="button" className="btn btn-sm" disabled={end.isPending} onClick={() => { if (window.confirm(`End ${first}'s workout now?`)) end.mutate() }}>End it now</button>
+          </span>
         </div>
       )}
       <section className="card flex flex-col gap-3 p-5">
@@ -459,7 +540,8 @@ function WorkoutStudio({ memberId, first, brief, sex, age }: { memberId: string;
             options={[['0', 'None'], ['3', 'Every 3rd week'], ['4', 'Every 4th week'], ['5', 'Every 5th week'], ['6', 'Every 6th week']]} />}
         </fieldset>
         {excluded.length > 0 && (
-          <details className="rounded-xl border border-line p-3 text-[13px]" data-left-out><summary className="cursor-pointer font-semibold">Left out for {first}'s injuries and conditions ({excluded.reduce((s, [, l]) => s + l.length, 0)} exercises)</summary>
+          <details className="rounded-xl border border-line p-3 text-[13px]" data-left-out><summary className="cursor-pointer font-semibold">Kept out of {first}'s plan for their injuries and conditions: {excluded.reduce((s, [, l]) => s + l.length, 0)} exercises</summary>
+            <p className="m-0 mt-1 text-muted">None of these goes in the workout the app makes, and the plan check swaps any that you add.</p>
             <ul className="m-0 mt-2 flex list-none flex-col gap-1 p-0">{excluded.map(([why, l]) => <li key={why}><b>{why}:</b> <span className="text-muted">{l.slice(0, 8).join(', ')}{l.length > 8 ? ` and ${l.length - 8} more` : ''}</span></li>)}</ul></details>
         )}
         {care.notes.length > 0 && <Notice tone="warn"><ul className="m-0 flex list-none flex-col gap-1 p-0">{care.notes.map((n) => <li key={n}>{n}</li>)}</ul></Notice>}
@@ -471,7 +553,13 @@ function WorkoutStudio({ memberId, first, brief, sex, age }: { memberId: string;
           {Array.from({ length: days }, (_, d) => d + 1).map((day) => (
             <section key={day} className="card flex flex-col gap-2 p-4" data-day={day}>
               <div className="flex items-center justify-between gap-2">
-                <h3 className="m-0 text-[16px] font-bold">Day {day}{weekdays[day - 1] ? ` · ${WD[weekdays[day - 1] - 1]}` : ''}</h3>
+                <h3 className="m-0 flex flex-wrap items-center gap-2 text-[16px] font-bold">Day {day}
+                  {weekdays.length === days && (
+                    <select className="input w-auto py-1 text-[14px] font-semibold" value={weekdays[day - 1]} onChange={(e) => moveDay(day, Number(e.target.value))}
+                      aria-label={`Weekday for day ${day}`} data-day-weekday={day}>
+                      {WD.map((w, i) => <option key={w} value={i + 1}>{w}</option>)}
+                    </select>
+                  )}</h3>
                 <button type="button" className="btn btn-sm" onClick={() => setPicking({ day, swap: null, part: null })}><Icon name="plus" size={15} />Add</button>
               </div>
               {items.map((it, i) => it.day !== day ? null : (<Fragment key={i}>
@@ -512,12 +600,18 @@ function WorkoutStudio({ memberId, first, brief, sex, age }: { memberId: string;
             <label className="flex flex-col gap-1 text-[13px] font-semibold" htmlFor="ws-note">Your note to {first}<textarea id="ws-note" className="input" rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Four weeks to build your base. Keep the knee pain-free, and tell me if anything hurts." /></label>
             <label className="flex flex-col gap-1 text-[13px] font-semibold" htmlFor="ws-instr">Instructions (shown with the plan)<textarea id="ws-instr" className="input" rows={3} maxLength={2000} value={instructions} onChange={(e) => setInstructions(e.target.value)} /></label>
             <p className="m-0 text-[13px] text-muted">{first} follows it from {fmtDay(start, 'EEE d MMM')} to {fmtDay(ends, 'EEE d MMM yyyy')}, on {weekdays.map((d) => WD[d - 1]).join(', ')}. After that it leaves their app by itself.</p>
+            {autoFixed.length > 0 && (
+              <Notice tone="success"><span data-auto-fixed={autoFixed.length}>The plan check fixed {autoFixed.length} point{autoFixed.length === 1 ? '' : 's'} by itself, for {first}'s health: {autoFixed.slice(0, 4).map((x) => x.replace(/\.$/, '')).join('; ')}{autoFixed.length > 4 ? ` and ${autoFixed.length - 4} more` : ''}.</span></Notice>
+            )}
             <PlanCheckPanel findings={findings} answers={check.answers} setAnswers={check.setAnswers} seen={check.seen} onFix={fixCheck} who={first} />
             <button type="button" className="btn-gold self-start px-8" disabled={send.isPending || !weekdays.length || !ready} onClick={() => send.mutate()} data-send-workout>{send.isPending ? 'Sending…' : `Send to ${first}`}</button>
             {!ready && <p className="m-0 text-[12px] text-muted" data-send-blocked>Answer the plan check first: fix each point, or keep it and say why.</p>}
           </section>
         </>
       )}
+      <Sheet open={moving && !!current} onClose={() => setMoving(false)} title={`${first}'s training days`}>
+        {moving && current && <MoveDays memberId={memberId} first={first} planId={current.plan_id} weekdays={current.weekdays} onDone={() => setMoving(false)} />}
+      </Sheet>
       <Sheet wide open={!!picking} onClose={() => setPicking(null)} title={picking?.swap != null ? 'Swap exercise' : 'Add an exercise'}>
         {picking && lib.data && <ExercisePick lib={lib.data} part={picking.part} brief={brief} conds={conds} onClose={() => setPicking(null)} onPick={(e) => {
           setItems((x) => {
@@ -599,7 +693,25 @@ function DietStudio({ memberId, first, brief, sex, age, kg, cm }: { memberId: st
     const made = cycle && !same
       ? days.flatMap((d) => makeDiet(pool, { profile: p, targets: dayT(d), days: [d], seed: seed + d, guard, personal: true }))
       : makeDiet(pool, { profile: p, targets, days, seed, guard, personal: true })
-    setRows(made.map((r) => ({ ...r }))); setRecipes({}); check.reset()
+    // The diet check's own fixes, made before the coach sees it (part 82): nothing it warns about for their health stays.
+    const done = autoFixDiet(made.map((r): Row => ({ ...r })), { check: (xs) => checkDiet(xs, guard, foods.data ?? [], (d: number) => dayT(d)), swap: swapRow, boost: boostRow })
+    setRows(done.rows); setDietFixed(done.fixed); setRecipes({}); check.reset()
+  }
+  const [dietFixed, setDietFixed] = useState<string[]>([])
+  /** A food swapped for a like one that fits their rules (null: none fits). */
+  const swapRow = (r: Row): Row | null => {
+    const alt = swapsFor(pool, { food_id: r.food_id, calories: r.calories, meal: r.meal }, p, undefined, guard)[0]
+    return alt ? { ...alt.row, weekday: r.weekday, meal: r.meal, meal_time: r.meal_time } : null
+  }
+  /** A good protein for a day (in that meal, or a snack), one the day doesn't have yet. */
+  const boostRow = (xs: Row[], at: { weekday: number; meal: string | null }): Row | null => {
+    const d = at.weekday
+    const have = new Set(xs.filter((r) => r.weekday === d).map((r) => r.food_id))
+    const b = boosters(foods.data ?? [], guard, (x) => pool.includes(x)).find((x) => !have.has(x.id))
+    if (!b) return null
+    const where = (at.meal ? xs.find((r) => r.weekday === d && r.meal === at.meal) : null) ?? xs.find((r) => r.weekday === d && /snack|mid/i.test(r.meal)) ?? xs.find((r) => r.weekday === d)
+    return { weekday: d, meal: where?.meal ?? 'Evening Snack', meal_time: where?.meal_time ?? null, food_id: b.id, item_name: b.name, quantity: Number(b.quantity), unit: b.unit,
+      calories: Number(b.calories), protein: Number(b.protein), carbs: Number(b.carbs), fats: Number(b.fats), fibre: Number(b.fibre) }
   }
   // The plan check (part 51), each day against its own targets.
   const check = usePlanReview()
@@ -608,22 +720,14 @@ function DietStudio({ memberId, first, brief, sex, age, kg, cm }: { memberId: st
   const fixCheck = (f: Finding) => {
     if (!rows) return
     if (f.fix === 'boost') {
-      const d = same ? 0 : day
-      const have = new Set(rows.filter((r) => r.weekday === d).map((r) => r.food_id))
-      const b = boosters(foods.data ?? [], guard, (x) => pool.includes(x)).find((x) => !have.has(x.id))
+      const b = boostRow(rows, { weekday: same ? 0 : day, meal: null })
       if (!b) { toast('No protein food fits their rules to add; change a meal yourself.'); return }
-      const snack = rows.find((r) => r.weekday === d && /snack|mid/i.test(r.meal)) ?? rows.find((r) => r.weekday === d)
-      setRows((x) => [...x!, { weekday: d, meal: snack?.meal ?? 'Evening Snack', meal_time: snack?.meal_time ?? null, food_id: b.id, item_name: b.name, quantity: Number(b.quantity), unit: b.unit,
-        calories: Number(b.calories), protein: Number(b.protein), carbs: Number(b.carbs), fats: Number(b.fats), fibre: Number(b.fibre) }])
+      setRows((x) => [...x!, b])
       return
     }
     const at = new Set(f.rows ?? [])
     if (f.fix === 'remove') setRows((x) => x!.filter((_, i) => !at.has(i)))
-    if (f.fix === 'swap') setRows((x) => x!.flatMap((r, i) => {
-      if (!at.has(i)) return [r]
-      const alt = swapsFor(pool, { food_id: r.food_id, calories: r.calories, meal: r.meal }, p, undefined, guard)[0]
-      return alt ? [{ ...alt.row, weekday: r.weekday, meal: r.meal, meal_time: r.meal_time }] : []
-    }))
+    if (f.fix === 'swap') setRows((x) => x!.flatMap((r, i) => { if (!at.has(i)) return [r]; const alt = swapRow(r); return alt ? [alt] : [] }))
   }
   // Supplements: what their brief points to, and what their health rules out.
   const suppCareFor = (id: string) => suppCare(id, guard)
@@ -826,6 +930,9 @@ function DietStudio({ memberId, first, brief, sex, age, kg, cm }: { memberId: st
             {(supps.length > 0 || Object.keys(recipes).length > 0 || timing || cycle) && (
               <p className="m-0 text-[12px] text-muted" data-extras-summary>Also sent: {[supps.length ? `${supps.length} supplement${supps.length === 1 ? '' : 's'}` : null, Object.keys(recipes).length ? `${Object.keys(recipes).length} recipe${Object.keys(recipes).length === 1 ? '' : 's'}` : null,
                 timing ? `training at ${timing.workout_at}` : null, cycle && !same ? 'training and rest days' : null].filter(Boolean).join(', ')}.</p>
+            )}
+            {dietFixed.length > 0 && (
+              <Notice tone="success"><span data-diet-auto-fixed={dietFixed.length}>The diet check fixed {dietFixed.length} point{dietFixed.length === 1 ? '' : 's'} by itself, for {first}'s health: {dietFixed.slice(0, 3).map((x) => x.replace(/\.$/, '')).join('; ')}{dietFixed.length > 3 ? ` and ${dietFixed.length - 3} more` : ''}.</span></Notice>
             )}
             <PlanCheckPanel findings={allFindings} answers={check.answers} setAnswers={check.setAnswers} seen={check.seen} onFix={fixAll} who={first} />
             <button type="button" className="btn-gold self-start px-8" disabled={send.isPending || !ready} onClick={() => send.mutate()} data-send-diet>{send.isPending ? 'Sending…' : `Send to ${first}`}</button>
