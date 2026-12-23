@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSwitches } from '../../lib/switches'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -32,6 +33,10 @@ export function MemberStore() {
   const [cart, setCart] = useState<Record<string, number>>({})
   const [open, setOpen] = useState(false)
   const [notes, setNotes] = useState('')
+  const [address, setAddress] = useState('')
+  // App Permission (part 83): the store at all, and a note and address with the order.
+  const sw = useSwitches()
+  const noteOn = sw.app('cartnote_address_support')
   const stores = q.data?.stores ?? []
   const store = stores.find((s) => s.id === storeId) ?? stores[0]
   const cats = (q.data?.categories ?? []).filter((c) => c.store_id === store?.id)
@@ -47,11 +52,13 @@ export function MemberStore() {
     return next
   })
   const order = useMutation({
-    mutationFn: () => placeOrder({ store_id: store!.id, items: lines.map((l) => ({ product_id: l.product.id, qty: l.qty })), notes }),
+    mutationFn: () => placeOrder({ store_id: store!.id, items: lines.map((l) => ({ product_id: l.product.id, qty: l.qty })),
+      notes: [notes.trim(), address.trim() ? `${t('sw.address')}: ${address.trim()}` : ''].filter(Boolean).join('\n') }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['shop'] }); qc.invalidateQueries({ queryKey: ['my-orders'] }); toast(t('shop.placed')); setCart({}); setOpen(false); navigate('/app/orders') },
     onError: (e: Error) => toast(e.message),
   })
   const banner = (studio?.settings.app as Record<string, unknown> | undefined)?.ecommerce_banner as string | undefined
+  if (sw.ready && !sw.app('allow_ecommerce')) return <div className="flex flex-col gap-4 px-5 pt-6 lg:mx-auto lg:max-w-[760px]"><Back /><h1 className="title text-[36px]">{t('shop.title')}</h1><Notice>{t('sw.storeClosed')}</Notice></div>
   return (
     <div className="flex flex-col gap-4 px-5 pt-6 pb-28 lg:mx-auto lg:max-w-[760px]">
       <Back />
@@ -132,7 +139,8 @@ export function MemberStore() {
               {totals.packing > 0 && <><dt className="text-muted">{t('shop.packing')}</dt><dd className="m-0 text-right">{moneyExact(totals.packing)}</dd></>}
               <dt className="font-bold">{t('shop.total')}</dt><dd className="m-0 text-right font-bold">{moneyExact(totals.total)}</dd>
             </dl>
-            <TextArea id="cart-notes" rows={2} value={notes} onChange={setNotes} placeholder={t('shop.notes')} />
+            {noteOn && <TextArea id="cart-notes" rows={2} value={notes} onChange={setNotes} placeholder={t('shop.notes')} />}
+            {noteOn && <TextArea id="cart-address" rows={2} value={address} onChange={setAddress} placeholder={t('sw.addressHint')} />}
             <Notice>{t('shop.howItWorks')}</Notice>
             <button type="button" className="btn-gold" disabled={order.isPending || !lines.length} onClick={() => order.mutate()}>{order.isPending ? t('shop.placing') : t('shop.place')}</button>
           </div>
@@ -146,12 +154,20 @@ export function MemberOrders() {
   const { t } = useTranslation()
   const me = useMe()
   const q = useQuery({ queryKey: ['my-orders', me.memberId], queryFn: () => myOrders(me.memberId!), enabled: !!me.memberId })
+  const byDate = useSwitches().app('show_slot_datewise_orderhistory')
   return (
     <div className="flex flex-col gap-4 px-5 pt-6 pb-6 lg:mx-auto lg:max-w-[640px]">
       <Back to="/app/store" />
       <h1 className="title text-[36px]">{t('shop.myOrders')}</h1>
       {q.isLoading ? <Loading /> : !q.data?.length ? <div className="card px-5 py-8 text-center text-[14px] text-muted">{t('shop.noOrders')} <Link to="/app/store">{t('shop.title')}</Link></div> : (
-        <ul className="m-0 flex list-none flex-col gap-3 p-0">{q.data.map((o) => <OrderCard key={o.id} o={o} />)}</ul>
+        byDate ? (
+          <div className="flex flex-col gap-4" data-orders-by-date>
+            {[...new Set(q.data.map((o) => o.created_at.slice(0, 10)))].map((d) => (
+              <section key={d} className="flex flex-col gap-2"><h2 className="m-0 text-[14px] font-bold text-muted">{fmtDay(d, 'EEE d MMM yyyy')}</h2>
+                <ul className="m-0 flex list-none flex-col gap-3 p-0">{q.data!.filter((o) => o.created_at.slice(0, 10) === d).map((o) => <OrderCard key={o.id} o={o} />)}</ul></section>
+            ))}
+          </div>
+        ) : <ul className="m-0 flex list-none flex-col gap-3 p-0">{q.data.map((o) => <OrderCard key={o.id} o={o} />)}</ul>
       )}
     </div>
   )

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useHealthCheck } from '../../db/healthCheck'
 import { mealName } from '../../lib/mealName'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -95,6 +96,9 @@ export function MemberTrack() {
   const canGoal = useAppFlag('can_set_goal', true)
   const canAdd = useAppFlag('can_add_food', true)
   const workoutOn = useAppFlag('is_woplan_allowed', true)
+  // Glucose Tracker (App Permission, part 83): for clients whose health check says diabetes, or who log it already.
+  const glucoseOn = useAppFlag('is_glucose_tracker_on', true)
+  const hc = useHealthCheck(glucoseOn)
   const daily = useQuery({ queryKey: ['daily-logs', memberId, from, today], queryFn: () => dailyLogs(memberId, from, today), enabled: !!memberId })
   const goalsQ = useQuery({ queryKey: ['my-goals', memberId], queryFn: () => myGoals(memberId), enabled: !!memberId })
   const food = useQuery({ queryKey: ['food-logs', memberId, from, today], queryFn: () => foodLogs(memberId, from, today), enabled: !!memberId })
@@ -125,6 +129,9 @@ export function MemberTrack() {
           onSave={(n) => saveDaily(memberId, day, { sleep_hours: n })} />
       </div>
       <MoodCard memberId={memberId} day={day} mood={row?.mood ?? null} />
+      {glucoseOn && (hc.data?.answers?.diabetes === true || (daily.data ?? []).some((r) => r.glucose_fasting != null || r.glucose_after != null)) && (
+        <GlucoseCard key={`g${day}`} memberId={memberId} day={day} row={row ?? null} />
+      )}
 
       <section className="card flex flex-col gap-3 p-4" aria-labelledby="tr-food">
         <div className="flex items-baseline justify-between gap-3">
@@ -229,6 +236,40 @@ function WaterCard({ memberId, day, ml, goal, compact, steps, stepsGoal }: {
           <div className="text-[12px] text-muted">{t('track.ofGoal', { goal: t('track.litres', { l: litres(goal) }) })}</div></div>
         <button type="button" className="btn-gold min-h-11 px-4" aria-label={t('track.addGlass')} onClick={() => change(GLASS_ML)}><Icon name="plus" size={18} />{t('track.glass')}</button>
       </div>
+    </section>
+  )
+}
+
+/** Blood sugar for the day: fasting, and two hours after a meal, in mg/dL. */
+function GlucoseCard({ memberId, day, row }: { memberId: string; day: string; row: DailyLog | null }) {
+  const { t } = useTranslation()
+  const qc = useQueryClient()
+  const toast = useToast()
+  const [f, setF] = useState({ fasting: row?.glucose_fasting == null ? '' : String(row.glucose_fasting), after: row?.glucose_after == null ? '' : String(row.glucose_after) })
+  const [error, setError] = useState<string | null>(null)
+  const num = (v: string) => (v.trim() === '' ? null : Number(v))
+  const ok = (n: number | null) => n === null || (Number.isInteger(n) && n >= 20 && n <= 600)
+  const m = useMutation({
+    mutationFn: () => saveDaily(memberId, day, { glucose_fasting: num(f.fasting), glucose_after: num(f.after) }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['daily-logs', memberId] }); toast(t('track.saved', { what: t('sw.glucose') })) },
+    onError: (e: Error) => setError(e.message),
+  })
+  return (
+    <section className="card flex flex-col gap-3 p-4" aria-labelledby="tr-glucose" data-glucose>
+      <h2 id="tr-glucose" className="m-0 text-[16px] font-bold">{t('sw.glucose')}</h2>
+      <form className="grid grid-cols-2 items-end gap-2" noValidate onSubmit={(e) => {
+        e.preventDefault(); setError(null)
+        if (!ok(num(f.fasting)) || !ok(num(f.after))) return setError(t('sw.glucoseBad'))
+        m.mutate()
+      }}>
+        <label className="flex flex-col gap-1 text-[13px] font-semibold">{t('sw.glucoseFasting')}
+          <input className="input" inputMode="numeric" value={f.fasting} onChange={(e) => setF({ ...f, fasting: e.target.value })} placeholder="mg/dL" data-glucose-fasting /></label>
+        <label className="flex flex-col gap-1 text-[13px] font-semibold">{t('sw.glucoseAfter')}
+          <input className="input" inputMode="numeric" value={f.after} onChange={(e) => setF({ ...f, after: e.target.value })} placeholder="mg/dL" data-glucose-after /></label>
+        <button type="submit" className="btn col-span-2" disabled={m.isPending}>{t('sw.glucoseSave')}</button>
+      </form>
+      {error && <Notice tone="error">{error}</Notice>}
+      <p className="m-0 text-[12px] text-muted">{t('sw.glucoseNote')}</p>
     </section>
   )
 }

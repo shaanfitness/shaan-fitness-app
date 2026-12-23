@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useSwitches } from '../lib/switches'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { homeFor, startAuth, useAuth } from '../auth'
@@ -168,6 +169,11 @@ export default function Door() {
   const [timeOpen, setTimeOpen] = useState(false)
   const [byDesk, setByDesk] = useState(false)
   const ran = useRef(false)
+  // App Permission › External Link Check In From Customer App (part 83): No means clients check in with the app's own
+  // Scan button, not by opening the door QR's link from the phone camera.
+  const sw = useSwitches()
+  const inApp = !!(useLocation().state as { inApp?: boolean } | null)?.inApp
+  const linkBlocked = sw.ready && user?.role === 'member' && !inApp && !sw.app('fc_allow_link_external_check_in')
   useEffect(() => { void startAuth(); try { sessionStorage.removeItem(NEXT_KEY) } catch { /* nothing kept */ } }, [])
   // Their code on the device (biometric code, else the mobile number's last 10 digits), for the device-style answer.
   const myCode = useQuery({
@@ -218,10 +224,10 @@ export default function Door() {
     setState('done')
   }
   useEffect(() => {
-    if (ran.current || !ready || !user || !info.isSuccess || !info.data) return
+    if (ran.current || !ready || !user || !info.isSuccess || !info.data || !sw.ready || linkBlocked) return
     ran.current = true
     void run()
-  }, [ready, user, info.isSuccess, info.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, user, info.isSuccess, info.data, sw.ready, linkBlocked]) // eslint-disable-line react-hooks/exhaustive-deps
   // The device answers within a few seconds of opening.
   useEffect(() => {
     if (!res?.ok || !res.op) return
@@ -249,6 +255,7 @@ export default function Door() {
       <div className="card flex w-full max-w-[420px] flex-col items-center gap-4 p-7" aria-live="polite">
         {info.isLoading || !ready ? <p className="m-0 text-muted">…</p>
           : !info.data ? <Notice tone="error">{t('door.wrongCode')}</Notice>
+          : linkBlocked ? <><Notice>{t('sw.doorUseApp')}</Notice><a href="/app" className="btn-gold no-underline" data-door-open-app>{t('sw.doorOpenApp')}</a></>
           : !session || !user ? (
             <>
               <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-accent-tint text-gold"><Icon name="qr" size={30} /></span>

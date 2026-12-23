@@ -4,6 +4,8 @@ import { useQuery } from '@tanstack/react-query'
 import type { LibExercise } from '../data/exercises'
 import { loadTeHowTo } from '../data/exercisesTe'
 import { MoveFigure } from './MoveFigure'
+import { useAuth } from '../auth'
+import { useSwitches } from '../lib/switches'
 import { Icon, Sheet } from './ui'
 import { haptic } from '../lib/haptics'
 
@@ -22,22 +24,32 @@ export function ExerciseDetail({ ex, footer }: { ex: LibExercise; footer?: React
   const how = useHowTo(ex)
   const [slow, setSlow] = useState(false)
   const muscles = (xs: string[]) => xs.filter((m) => m !== 'cardio').map((m) => t(`muscle.${m}`, { defaultValue: m })).join(', ')
+  // Fitness Center › Exercise Display Type (part 83): the moving figure (Gif), the muscles (Anatomy) and a YouTube
+  // search, each for coaches and for clients as ticked. A list with nothing ticked shows everything.
+  const role = useAuth().user?.role
+  const sw = useSwitches()
+  const shown = sw.centerList(role === 'member' ? 'exercise_customer' : 'exercise_coach')
+  const show = (k: 'gif' | 'anatomy' | 'youtube') => !sw.ready || !shown.length || shown.includes(k)
   return (
     <div className="flex flex-col gap-5" data-exercise={ex.id}>
-      <div className="relative overflow-hidden rounded-[20px] border border-line bg-surface-2 px-4 pt-3 pb-1">
+      {show('gif') && <div className="relative overflow-hidden rounded-[20px] border border-line bg-surface-2 px-4 pt-3 pb-1">
         <MoveFigure anim={ex.anim} primary={ex.primary} secondary={ex.secondary} speed={slow ? 0.45 : 1} label={t('lib.figure', { name: ex.name })} className="mx-auto max-w-[420px]" />
         <button type="button" className="absolute top-3 right-3 rounded-full border border-line bg-surface px-3 py-1 text-[12px] font-semibold" aria-pressed={slow}
           onClick={() => { haptic('select'); setSlow((s) => !s) }}>{slow ? t('lib.normal') : t('lib.slow')}</button>
         <p className="m-0 flex items-center gap-1.5 pb-2 text-[12px] text-muted"><span aria-hidden="true" className="inline-block h-2 w-2 rounded-full bg-gold" />{t('lib.goldIs')}</p>
-      </div>
+      </div>}
+      {show('youtube') && (
+        <a className="btn btn-sm self-start no-underline" href={`https://www.youtube.com/results?search_query=${encodeURIComponent(`${ex.name} exercise proper form`)}`} target="_blank" rel="noreferrer" data-ex-youtube>
+          <Icon name="play" size={15} />{t('sw.youtube')}</a>
+      )}
       <div className="flex flex-wrap gap-1.5">
         <span className="chip">{t(`lib.level.${ex.level}`)}</span>
         <span className="chip chip-muted">{t(`lib.type.${ex.type}`)}</span>
         {ex.equip.length ? ex.equip.map((q) => <span key={q} className="chip chip-muted">{t(`equip.${q}`)}</span>) : <span className="chip chip-muted">{t('equip.none')}</span>}
       </div>
       <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[14px]">
-        <dt className="text-muted">{t('lib.works')}</dt><dd className="m-0 font-semibold">{muscles(ex.primary) || t('muscle.cardio')}</dd>
-        {ex.secondary.length > 0 && <><dt className="text-muted">{t('lib.helps')}</dt><dd className="m-0">{muscles(ex.secondary)}</dd></>}
+        {show('anatomy') && <><dt className="text-muted">{t('lib.works')}</dt><dd className="m-0 font-semibold">{muscles(ex.primary) || t('muscle.cardio')}</dd></>}
+        {show('anatomy') && ex.secondary.length > 0 && <><dt className="text-muted">{t('lib.helps')}</dt><dd className="m-0">{muscles(ex.secondary)}</dd></>}
         <dt className="text-muted">{t('lib.try')}</dt><dd className="m-0">{ex.dose.secs ? t('lib.trySecs', { n: ex.dose.secs >= 300 ? Math.round(ex.dose.secs / 60) : ex.dose.secs, unit: ex.dose.secs >= 300 ? t('lib.min') : t('lib.sec') }) : t('lib.tryReps')}</dd>
       </dl>
       <section aria-labelledby={`how-${ex.id}`} className="flex flex-col gap-2">

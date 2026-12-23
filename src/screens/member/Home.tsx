@@ -20,6 +20,7 @@ import { useStudio } from '../../db/studio'
 import { useTheme } from '../../theme'
 import type { Batch, SubscriptionOverview } from '../../db/types'
 import { HomeExtras } from './AppPages'
+import { useSwitches } from '../../lib/switches'
 import { ChallengeCard } from '../../components/ChallengeCard'
 import { TodayRings } from './TodayRings'
 import { NotificationBell } from './Notifications'
@@ -71,7 +72,7 @@ export default function MemberHome() {
   const { t } = useTranslation()
   const { theme } = useTheme()
   const { data: d, error } = useHomeData()
-  const { data: studio } = useStudio()
+  const sw = useSwitches()
   const [qr, setQr] = useState(false)
   const tier = useAppTier()
   if (error) return <div className="p-8 text-red">{(error as Error).message}</div>
@@ -81,7 +82,10 @@ export default function MemberHome() {
   const next = nextSession(d.batches)
   const look = theme === 'club' ? 'club' : theme === 'clinic' ? 'clinic' : 'noir'
   const pt = d.subscriptions.some((x) => x.kind === 'pt' && (x.state === 'active' || x.state === 'frozen'))
-  const props = { c, first, next, t: t as T, onCheckIn: () => setQr(true) }
+  // The switches (part 83): the QR check-in, the minimal home, live traffic, the start-time card, recipes, a banner.
+  const props = { c, first, next, t: t as T, onCheckIn: sw.app('is_QR_Tab_Allowed') ? () => setQr(true) : undefined }
+  const minimal = sw.app('show_other_home_page', false)
+  const banner = sw.appText('custom_screen_banner')
   return (
     <div className="pb-6 lg:mx-auto lg:max-w-[720px] lg:pt-4">
       <header className="flex items-center justify-between gap-3 px-5 pt-6 lg:hidden">
@@ -92,17 +96,22 @@ export default function MemberHome() {
           <span className="me-avatar" aria-hidden="true">{initials(me.name)}</span>
         </div>
       </header>
-      <SetupCard />
+      {sw.app('is_signup_on_boarding_flow') && <SetupCard />}
+      {banner && <div className="px-5 pt-3"><img src={banner} alt="" className="block max-h-[220px] w-full rounded-2xl object-cover" data-home-banner /></div>}
       {look === 'club' ? <ClubHome {...props} /> : look === 'clinic' ? <ClinicHome {...props} /> : <NoirHome {...props} />}
       <div className="px-5 pt-3 empty:hidden"><ProgramSlot /></div>
       {!c && tier.data?.app_only && <AppWelcome />}
-      {c && <TodayRings />}
-      {c && (studio?.settings.app as Record<string, unknown> | undefined)?.live_gym_traffic !== false && (
+      {c && !minimal && <TodayRings />}
+      {c && !minimal && sw.traffic && (
         <div className="px-5 pt-3"><Link to="/app/traffic" className="block text-ink no-underline"><Suspense fallback={null}><TrafficCard compact /></Suspense></Link></div>
       )}
       <SessionCard />
-      {c && <TimeCard />}
-      <div className="px-5 pt-3"><Suspense fallback={null}><TodayCard /></Suspense></div>
+      {c && !minimal && sw.app('is_show_batchInfo') && <TimeCard />}
+      {!minimal && <div className="px-5 pt-3"><Suspense fallback={null}><TodayCard /></Suspense></div>}
+      {!minimal && sw.app('allow_recipe') && sw.app('allow_recipes') && sw.diet && (
+        <div className="px-5 pt-3"><Link to="/app/recipes" className="card flex items-center gap-3 p-4 text-ink no-underline" data-home-recipes>
+          <Icon name="plate" size={22} /><span className="flex-1"><b className="block text-[15px]">{t('recipes.title')}</b><span className="text-[13px] text-muted">{t('sw.recipesHome')}</span></span><Icon name="chevronRight" size={16} /></Link></div>
+      )}
       {!tier.data?.app_only && !tier.isLoading && <div className="px-5 pt-3"><ChallengeCard /></div>}
       <HomeExtras paid={!!c} pt={pt} appOnly={!!tier.data?.app_only} />
       {!c && !tier.data?.app_only && !tier.isLoading && <Welcome memberId={me.memberId!} />}
@@ -111,7 +120,7 @@ export default function MemberHome() {
   )
 }
 
-interface LookProps { c: SubscriptionOverview | undefined; first: string; next: Next | null; t: T; onCheckIn: () => void }
+interface LookProps { c: SubscriptionOverview | undefined; first: string; next: Next | null; t: T; onCheckIn?: () => void }
 
 const daysText = (c: SubscriptionOverview, t: T) =>
   c.days_left > 0 ? t('member.daysLeft', { count: c.days_left }) : c.days_left === 0 ? t('member.endsToday') : t('member.ended')
@@ -175,7 +184,7 @@ function NoirHome({ c, first, next, t, onCheckIn }: LookProps) {
                   <span className="text-[14px] text-muted">{fmtClock(next.time).slice(-2)}</span>
                 </div>
                 <div className="text-[14px] text-muted">{next.batch.name}</div>
-                <button type="button" className="btn-gold" onClick={onCheckIn}><Icon name="qr" size={18} stroke={1.7} />{t('member.checkIn')}</button>
+                {onCheckIn && <button type="button" className="btn-gold" onClick={onCheckIn}><Icon name="qr" size={18} stroke={1.7} />{t('member.checkIn')}</button>}
               </>
             ) : <div className="text-[14px] text-muted">{t('member.noSlot')}</div>}
           </div>
@@ -245,7 +254,7 @@ function ClubHome({ c, first, next, t, onCheckIn }: LookProps) {
                     <span className="text-[14px] text-muted">{next.batch.name}</span>
                   </span>
                 </div>
-                <button type="button" className="btn-gold" onClick={onCheckIn}><Icon name="qr" size={18} stroke={1.8} />{t('member.checkInShort')}</button>
+                {onCheckIn && <button type="button" className="btn-gold" onClick={onCheckIn}><Icon name="qr" size={18} stroke={1.8} />{t('member.checkInShort')}</button>}
               </>
             ) : <div className="text-[14px] text-muted">{t('member.noSlot')}</div>}
           </div>
@@ -322,7 +331,7 @@ function ClinicHome({ c, first, next, t, onCheckIn }: LookProps) {
                     <span className="text-[15px] text-muted">{next.batch.name}</span>
                   </div>
                 </div>
-                <button type="button" className="btn-gold" onClick={onCheckIn}><Icon name="qr" size={18} stroke={1.8} />{t('member.checkIn')}</button>
+                {onCheckIn && <button type="button" className="btn-gold" onClick={onCheckIn}><Icon name="qr" size={18} stroke={1.8} />{t('member.checkIn')}</button>}
               </>
             ) : <><h2 id="c-next-h" className="eyebrow">{t('member.nextSession')}</h2><div className="text-[14px] text-muted">{t('member.noSlot')}</div></>}
           </div>

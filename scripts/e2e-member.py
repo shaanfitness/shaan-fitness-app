@@ -67,6 +67,10 @@ TOMORROW = sql("select min(d)::date from generate_series(app.today('00000000-000
 AHEAD = int(sql(f"select '{TOMORROW}'::date - app.today('00000000-0000-4000-8000-000000000001')"))
 
 
+# The full home (App Permission › Enable Minimalistic HomePage UI: No, part 83); e2e-switches checks the minimal one.
+sql("update studios set settings = jsonb_set(settings, '{app,show_other_home_page}', 'false') where id = '00000000-0000-4000-8000-000000000001'")
+
+
 def run(p):
     global page
     browser = p.chromium.launch()

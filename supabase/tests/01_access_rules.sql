@@ -38,7 +38,7 @@ select test.eq((select string_agg(label, ',' order by sort) from public.list_ite
   'Hot,Warm / Maybe,Cold / Not so interested,Expected,Successful Follow up,Unpitched', 'convertibility list keeps YDL order');
 select test.eq((select count(*) from public.services where studio_id = :studio and active)::int, 12, 'the 12 services Shaan Fitness uses are active');
 select test.eq((select staff_code from public.staff where id = '00000000-0000-4000-8000-0000000000a1'), 'ST-001', 'staff code');
-select test.eq((select staff_code from public.staff where id = '00000000-0000-4000-8000-0000000000a2'), 'TT-001', 'trainer code');
+select test.eq((select staff_code from public.staff where id = '00000000-0000-4000-8000-0000000000a2'), 'SFT001', 'trainer code (App Permission › Trainer Prefix Name, part 83)');
 select test.eq((select count(*) from public.batches)::int, 8, 'eight batches');
 select test.eq((select batch_code from public.batches order by start_time limit 1), 'Batch-001', 'batch code');
 select test.eq((select plan_code from public.plans where id = '00000000-0000-4000-8000-0000000000b1'), 'MP-001', 'plan code');

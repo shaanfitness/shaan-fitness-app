@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSwitches } from '../../lib/switches'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -13,6 +14,8 @@ import { haptic } from '../../lib/haptics'
 // app's Start time page.
 export function TimesPanel({ d }: { d: MyTimes }) {
   const { t } = useTranslation()
+  // Fitness Center › Class Limiter (part 83): seats left on each time, or just open or full.
+  const limiter = useSwitches().center('class_limiter')
   const qc = useQueryClient()
   const [msg, setMsg] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
   const move = useMutation({
@@ -39,7 +42,7 @@ export function TimesPanel({ d }: { d: MyTimes }) {
             <li key={o.id} className={`card flex items-center justify-between gap-3 p-3.5 ${o.current ? 'border-gold' : ''}`} data-time={o.start}>
               <div className="min-w-0">
                 <div className="text-[16px] font-bold">{fmtClock(o.start)} – {fmtClock(o.end)}</div>
-                <div className="text-[13px] text-muted">{o.current ? t('times.current') : full ? t('times.full') : t('times.left', { count: o.left ?? 0 })}</div>
+                <div className="text-[13px] text-muted">{o.current ? t('times.current') : full ? t('times.full') : limiter ? t('times.left', { count: o.left ?? 0 }) : t('sw.timeOpen')}</div>
               </div>
               {!o.current && (
                 <button type="button" className="btn-gold btn-sm" disabled={full || d.trained_today || move.isPending}

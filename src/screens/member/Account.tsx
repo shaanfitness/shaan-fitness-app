@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState } from 'react'
+import { useSwitches } from '../../lib/switches'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -38,6 +39,9 @@ export function MemberMemberships() {
   const me = useMe()
   const subs = useQuery({ queryKey: ['my-subscriptions', me.memberId], queryFn: () => mySubscriptions(me.memberId!), enabled: !!me.memberId })
   const pays = useQuery({ queryKey: ['my-payments', me.memberId], queryFn: () => myPayments(me.memberId!), enabled: !!me.memberId })
+  // App Permission (part 83): what the client sees of the money on each plan.
+  const sw = useSwitches()
+  const showPay = sw.app('show_subscription_payment_details'), showTotal = sw.app('show_subscription_price'), showPaid = sw.app('show_subscription_plans_prices')
   const freezes = useQuery({ queryKey: ['my-freezes', me.memberId], queryFn: () => myFreezes(me.memberId!), enabled: !!me.memberId })
   const canFreeze = useAppSetting('fc_allow_freeze_memberships', true)
   const [freeze, setFreeze] = useState<SubscriptionOverview | null>(null)
@@ -72,7 +76,10 @@ export function MemberMemberships() {
                   <div className="rounded-xl bg-surface-2 px-2 py-2"><dt className="text-[11px] text-muted">{t('account.sessions')}</dt><dd className="m-0 text-[17px] font-bold">{s.sessions_total ? `${s.sessions_used}/${s.sessions_total}` : s.sessions_used}</dd></div>
                   <div className="rounded-xl bg-surface-2 px-2 py-2"><dt className="text-[11px] text-muted">{t('account.balance')}</dt><dd className={`m-0 text-[17px] font-bold ${s.balance_amount > 0 ? 'text-amber' : ''}`}>{money(s.balance_amount)}</dd></div>
                 </dl>
-                <p className="m-0 text-[13px] text-muted">{t('account.paidOf', { paid: money(s.paid_amount), total: money(s.total_amount) })}{s.balance_amount > 0 && s.balance_due_date ? ` · ${t('account.dueOn', { date: fmtDay(s.balance_due_date, 'd MMM') })}` : ''}</p>
+                {showPay && (showTotal || showPaid) && (
+                  <p className="m-0 text-[13px] text-muted" data-sub-money>{showTotal && showPaid ? t('account.paidOf', { paid: money(s.paid_amount), total: money(s.total_amount) })
+                    : showTotal ? t('sw.planTotal', { total: money(s.total_amount) }) : t('sw.planPaid', { paid: money(s.paid_amount) })}{s.balance_amount > 0 && s.balance_due_date ? ` · ${t('account.dueOn', { date: fmtDay(s.balance_due_date, 'd MMM') })}` : ''}</p>
+                )}
                 {pending.map((f) => (
                   <Notice key={f.id} tone={f.status === 'requested' ? 'warn' : 'info'}>
                     {f.status === 'requested' ? t('account.freezeWaiting', { days: f.days, date: fmtDay(f.start_date, 'd MMM') }) : t('account.frozenFor', { days: f.days, from: fmtDay(f.start_date, 'd MMM'), to: fmtDay(f.end_date, 'd MMM') })}
@@ -89,7 +96,7 @@ export function MemberMemberships() {
           })}
         </ul>
       )}
-      {(pays.data?.length ?? 0) > 0 && (
+      {showPay && (pays.data?.length ?? 0) > 0 && (
         <section className="flex flex-col gap-2">
           <h2 className="m-0 text-[15px] font-bold">{t('account.payments')}</h2>
           <ul className="card m-0 list-none p-0">
@@ -249,6 +256,8 @@ export function MemberRefer() {
   const toast = useToast()
   const qc = useQueryClient()
   const allowed = useAppSetting('can_refer_friend', true)
+  // App Permission › Enter Your Referral Code URL (part 83): a link they can share as well.
+  const link = useSwitches().appText('whatsapp_link_url')
   const list = useQuery({ queryKey: ['my-referrals'], queryFn: myReferrals })
   const [f, setF] = useState({ name: '', phone: '', note: '' })
   const [error, setError] = useState<string | null>(null)
@@ -276,6 +285,10 @@ export function MemberRefer() {
           {error && <Notice tone="error">{error}</Notice>}
           <button type="submit" className="btn-gold" disabled={m.isPending}>{t('refer.send')}</button>
         </form>
+      )}
+      {allowed && link && (
+        <a className="btn self-start" href={`https://wa.me/?text=${encodeURIComponent(t('sw.referShare', { link }))}`} target="_blank" rel="noreferrer" data-refer-link>
+          <Icon name="share" size={16} />{t('sw.referShareBtn')}</a>
       )}
       {(list.data?.length ?? 0) > 0 && (
         <section className="flex flex-col gap-2">

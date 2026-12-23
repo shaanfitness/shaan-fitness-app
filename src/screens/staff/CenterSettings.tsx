@@ -12,32 +12,29 @@ import { DESIGNS, type DesignKey } from './DashboardDesigns'
 
 // YDL "Fitness Center Settings" and App Settings › "On/Off Permission" and "Measurement Settings".
 const opts = (xs: (string | [string, string])[]) => xs.map((x) => (Array.isArray(x) ? { value: x[0], label: x[1] } : { value: x, label: x }))
-const APP = 'With the member app'
-const MSG = 'With SMS, WhatsApp and email sending'
-const BIO = 'With the biometric connection'
 
 const TRAINER_TYPES = ['Head Trainer', 'Personal Trainer', 'General Trainer', 'Senior Head Coach', 'Lead Coach', 'Group Fitness Coach', 'Postnatal Fitness Coach',
   'CrossFit Coach', 'Personal Training & Nutrition Coach', 'Pilates Teacher', 'Freelancer', 'Owner', 'Floor Manager/Fitness Manager', 'Sales',
   'Support Staff/Helper', 'Front Desk Executive', 'Manager/General Manager', 'Sales Manager', 'Admin', 'HR']
 
 const CENTER_ROWS: SRow[] = [
-  { label: 'SMS Permissions', later: MSG, items: [
+  { label: 'SMS Permissions', hint: 'No stops that automatic message (WhatsApp, or email; the gym has no SMS sender). Expiry covers before, on and after the end date.', items: [
     { key: 'sms_on_enquiry', type: 'check', label: 'Send Message On Enquiry' }, { key: 'sms_on_expiry', type: 'check', label: 'Send Message On Expiry' },
     { key: 'sms_on_birthday', type: 'check', label: 'Send Message On Birthday' }] },
-  { label: 'Dashboard Permissions', later: MSG, items: [{ key: 'email_on_bill', type: 'check', label: 'Email On Bill Generation' }] },
-  { label: 'App Permissions', later: APP, items: [
+  { label: 'Dashboard Permissions', hint: 'Each bill’s receipt link goes by email too, once Gmail is connected in Email Manager.', items: [{ key: 'email_on_bill', type: 'check', label: 'Email On Bill Generation' }] },
+  { label: 'App Permissions', hint: 'The member app shows each only when this and the same switch in App Settings › On/Off Permission are both on.', items: [
     { key: 'app_live_traffic', type: 'check', label: 'Show Live Traffic' }, { key: 'app_diet_plan', type: 'check', label: 'Allow Diet Plan' },
     { key: 'app_workout_plan', type: 'check', label: 'Allow Workout Plan' }, { key: 'app_cardio_plan', type: 'check', label: 'Allow Cardio Plan' }] },
   { label: 'Freeze Memberships With Freeze Days Max Limit', hint: 'No stops new freezes, at the desk and in the app.', items: [{ key: 'freeze_membership', type: 'yesno', label: 'Freeze Memberships' }] },
   { label: 'Multi Centre Sessions Accessibility', later: 'With a second branch', items: [{ key: 'multi_centre_sessions', type: 'yesno', label: 'Multi Centre Sessions Accessibility' }] },
-  { label: 'Biometric', later: BIO, items: [
+  { label: 'Biometric', hint: 'Deactivate on balance or expiry works together with Biometric Settings: a client is kept out (fingerprint and door QR) only when both say so. No ESSL device: the morning check sends nothing to a device. Email Alerts: one email a day when a device has been offline for 30 minutes (once Gmail is connected). The device list itself is in Biometric Manager; the serials and server here are kept for your records.', items: [
     { key: 'bio_deactivate_on_balance', type: 'yesno', label: 'Deactivate Member From Device On Balance' },
     { key: 'bio_deactivate_on_expiry', type: 'yesno', label: 'Deactivate Member From Device On Expiry' },
     { key: 'has_essl', type: 'yesno', label: 'Does Fitness Center Has ESSL Biometric Device' },
     { key: 'essl_server', type: 'select', label: 'Select Biometric Device', options: opts([['EPUSH', 'EPUSH SERVER'], ['ETIME', 'ETIME SERVER']]) },
     { key: 'bio_serial', type: 'text', label: 'Biometric Serial Number' }, { key: 'bio_serial_two', type: 'text', label: 'Second Device Serial Number' },
     { key: 'bio_email_alert', type: 'yesno', label: 'Email Alerts' }, { key: 'bio_alert_email', type: 'text', label: 'Alert Email Address' }] },
-  { label: 'Vital Device Settings', later: BIO, items: [
+  { label: 'Vital Device Settings', later: 'Not used: no Vital door system', items: [
     { key: 'vital_block_pt_expiry', type: 'yesno', label: 'Block Users On Expiry Of PT Memberships' },
     { key: 'has_vital', type: 'yesno', label: 'Does Fitness Center Has Vital Systems Door Open System' },
     { key: 'vital_device_id', type: 'text', label: 'Vital Device ID' }, { key: 'vital_mqtt_client_id', type: 'text', label: 'Vital MQTT Client ID' },
@@ -47,9 +44,9 @@ const CENTER_ROWS: SRow[] = [
   { label: 'Links', items: [
     { key: 'website_url', type: 'text', label: 'Website URL :' }, { key: 'web_app_url', type: 'text', label: 'Web App URL :' },
     { key: 'android_app_url', type: 'text', label: 'Andriod App URL :' }, { key: 'ios_app_url', type: 'text', label: 'IOS App URL :' }] },
-  { label: 'Send Data Export Emails:', later: MSG, items: [{ key: 'export_emails', type: 'text', placeholder: 'email@example.com' }] },
-  { label: 'Class Limiter', later: APP, items: [{ key: 'class_limiter', type: 'yesno', label: 'Show Class Limiter' }] },
-  { label: 'Auto Approve', later: APP, items: [
+  { label: 'Send Data Export Emails:', hint: 'The Monday business report goes to these addresses too (separate them with commas).', items: [{ key: 'export_emails', type: 'text', placeholder: 'email@example.com' }] },
+  { label: 'Class Limiter', hint: 'Yes shows clients how many seats are left on each start time; No shows only open or full.', items: [{ key: 'class_limiter', type: 'yesno', label: 'Show Class Limiter' }] },
+  { label: 'Auto Approve', hint: 'Yes puts clients’ posts up straight away; No waits for the team to approve them.', items: [
     { key: 'auto_approve_challenge', type: 'yesno', label: 'Auto Approve ( Challenge Posts )' },
     { key: 'auto_approve_community', type: 'yesno', label: 'Auto Approve ( Community Posts )' }] },
   { label: 'Messages', hint: 'Members can always message the team. A message from someone they don’t follow arrives as a request.', items: [
@@ -57,18 +54,18 @@ const CENTER_ROWS: SRow[] = [
   { label: 'Dashboard Homepage Design', hint: 'The design changes the dashboard’s home page for the whole team once you save; the dashboard shows which one is on. Left Align the menu bar: No puts the menu across the top on a computer, as in YDL; Yes puts it on the left. On a phone the menu is always at the bottom.', items: [
     { key: 'dashboard_design', type: 'select', label: 'Design', options: (Object.keys(DESIGNS) as DesignKey[]).map((k) => ({ value: k, label: DESIGNS[k].label })) },
     { key: 'nav_left_align', type: 'yesno', label: 'Left Align the menu bar' }] },
-  { label: 'Check(IN/Out) Search By', later: BIO, items: [{ key: 'checkin_search_by', type: 'select', placeholder: 'Search By',
+  { label: 'Check(IN/Out) Search By', later: 'Not needed: the search finds name, mobile, email and code at once', items: [{ key: 'checkin_search_by', type: 'select', placeholder: 'Search By',
     options: opts([['REF', 'Reference Number'], ['CN', 'Mobile Number'], ['EM', 'Email'], ['MC', 'Member Code']]) }] },
-  { label: 'Cancel/Reject/Delete PT Request Access', later: APP, items: [
+  { label: 'Cancel/Reject/Delete PT Request Access', hint: 'Yes: only the owner and the designations ticked can cancel or delete appointments. Clients can always cancel their own.', items: [
     { key: 'pt_request_cancel_only', type: 'yesno', label: 'Only these can cancel' },
     { key: 'pt_cancel_access', type: 'multiselect', label: 'Who', options: opts(TRAINER_TYPES) }] },
-  { label: 'Enrollment Terms', hint: 'Printed for the client to agree to when they join.', items: [{ key: 'enrollment_terms', type: 'textarea' }] },
+  { label: 'Enrollment Terms', hint: 'Printed at the end of every invoice, with a line for the client’s signature.', items: [{ key: 'enrollment_terms', type: 'textarea' }] },
   { label: 'Block Membership Upgrade', hint: 'Upgrades are allowed only this many days after the start. 0 means always.', items: [{ key: 'upgrade_block_days', type: 'number', label: 'After no of Days:' }] },
-  { label: 'Push Notification to all Coaches', later: APP, items: [{ key: 'push_to_coaches', type: 'multiselect', label: 'Select Notification to',
+  { label: 'Push Notification to all Coaches', hint: 'Every coach sees these under “For you” on the coach home. Phone notifications come with the store apps.', items: [{ key: 'push_to_coaches', type: 'multiselect', label: 'Select Notification to',
     options: opts([['CLASSBOOKED', 'Class Booked'], ['CLASSCANCELLED', 'Class Cancelled'], ['WAITINGLIST', 'Waiting List'], ['FREEZED', 'Freezed Subscription'], ['MAKEPAY', 'Make Payment via APP']]) }] },
-  { label: 'Exercise', later: APP, items: [
+  { label: 'Exercise', later: 'Not needed: the exercise library is the gym’s own', items: [
     { key: 'custom_exercise_only', type: 'yesno', label: 'Show Only Custom Exercise' }, { key: 'share_custom_exercise', type: 'yesno', label: 'Share Custom Exercise' }] },
-  { label: 'Exercise Display Type', later: APP, items: [
+  { label: 'Exercise Display Type', hint: 'What an exercise shows to coaches and to clients: Gif is the moving figure, Anatomy the muscles, YouTube a search for videos of it.', items: [
     { key: 'exercise_coach', type: 'check', arrayValue: 'anatomy', label: 'Coach: Anatomy' }, { key: 'exercise_coach', type: 'check', arrayValue: 'youtube', label: 'Coach: YouTube' },
     { key: 'exercise_coach', type: 'check', arrayValue: 'gif', label: 'Coach: Gif' }, { key: 'exercise_customer', type: 'check', arrayValue: 'anatomy', label: 'Customer: Anatomy' },
     { key: 'exercise_customer', type: 'check', arrayValue: 'youtube', label: 'Customer: YouTube' }, { key: 'exercise_customer', type: 'check', arrayValue: 'gif', label: 'Customer: Gif' }] },
@@ -76,13 +73,13 @@ const CENTER_ROWS: SRow[] = [
 
 export function CenterSettings() {
   return <SettingsPage title="Fitness Center Settings" section="center" rows={CENTER_ROWS} defaults={{ member_messages: true }}
-    intro={<Notice>Settings marked with a grey tag take effect when that part of the system arrives; your choices are kept until then.</Notice>} />
+    intro={<Notice>Every setting here works. A grey tag marks the few that are for things the gym doesn’t have; your choices are kept.</Notice>} />
 }
 
 // App Settings › On/Off Permission ----------------------------------------------------------------------------
 const yn = (key: string, label: string, hint?: string): SRow => ({ label, hint, items: [{ key, type: 'yesno', label }] })
 const APP_ROWS: SRow[] = [
-  yn('is_online_training', 'Enable Online Training Permission'), yn('allow_workout', 'Enable Workout Analysis'), yn('is_allow_cardio', 'Enable Cardio Analysis'),
+  { label: 'Enable Online Training Permission', later: 'Not in this app: live online classes', items: [{ key: 'is_online_training', type: 'yesno', label: 'Enable Online Training Permission' }] }, yn('allow_workout', 'Enable Workout Analysis'), yn('is_allow_cardio', 'Enable Cardio Analysis'),
   yn('volume', 'Enable Volume Graph'), yn('is_allow_PT', 'Enable Personal Training'), yn('is_QR_Tab_Allowed', 'Enable QR Code'), yn('is_Diet_PlanAllowed', 'Enable Diet Plan'),
   yn('is_woplan_allowed', 'Enable Workout Plan'),
   yn('can_view_parq_form', 'Enable PAR-Q Form', 'Includes clients medical condition which helps trainer to take into consideration during training'),
@@ -112,7 +109,7 @@ const APP_ROWS: SRow[] = [
   yn('show_workout_pdf', 'Show Workout PDF in Customer App?'), yn('can_change_diet_plan', 'Can Change Diet Plan?'), yn('can_change_workout_plan', 'Can Change Workout Plan?'),
   yn('show_diet_plan_history', 'Show diet plan history to clients on app inside the diet tracking feature?'),
   yn('show_other_home_page', 'Enable Minimalistic HomePage UI', 'It will show only banners, action item buttons, challenges and coupons feature'),
-  yn('can_see_payment_details', 'Can Client See Payment Details of Coach inside coach profile?'),
+  { label: 'Can Client See Payment Details of Coach inside coach profile?', later: 'Not in this app: coach profiles have no payment details', items: [{ key: 'can_see_payment_details', type: 'yesno', label: 'Can Client See Payment Details of Coach inside coach profile?' }] },
   yn('show_subscription_payment_details', 'Can client see payment and subscription details of a particular subscription in My Subscriptions?'),
   yn('show_diet_upcoming_plans', 'Show diet plans scheduled for future to clients on app inside the diet tracking feature?'),
   yn('show_membership_plans_prices', 'Show Membership Plan Prices to clients on App?', 'Live now: prices on the member app plans list.'),
@@ -126,7 +123,7 @@ const APP_ROWS: SRow[] = [
 
 export function AppPermissions() {
   return <SettingsPage title="App Permission Basic Information" section="app" rows={APP_ROWS}
-    intro={<Notice>These switches shape the member app. “Can Sign Up” and the membership plan switches work now; the rest apply as each member-app feature arrives, and your choices are kept until then.</Notice>} />
+    intro={<Notice>These switches shape the member app, and each one works: the app shows or hides that part as soon as you save. A grey tag marks the three for things this app doesn’t have.</Notice>} />
 }
 
 // App Settings › Measurement Settings ---------------------------------------------------------------------------

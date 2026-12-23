@@ -1,4 +1,5 @@
 import { Fragment, useState, type ReactNode } from 'react'
+import { useSwitches } from '../../lib/switches'
 import { mealName } from '../../lib/mealName'
 import { Link, useLocation } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -8,7 +9,7 @@ import { useStudio } from '../../db/studio'
 import {
   clock, dietForDay, getDietPlan, getWorkoutPlan, groupMeals, memberPlans, planDayFor, tickExercise, totals, workoutLogs, type DietItem, type WorkoutItem,
 } from '../../db/training'
-import { studioToday } from '../../lib/dates'
+import { fmtDay, studioToday } from '../../lib/dates'
 import { isoWeekday } from '../../lib/format'
 import { Notice } from '../../components/controls'
 import { useToast } from '../../components/toast'
@@ -63,8 +64,11 @@ export default function MemberPlan() {
   const me = useMe()
   const { data: studio } = useStudio()
   const app = ((studio?.settings as unknown as { app?: Record<string, unknown> })?.app ?? {}) as Record<string, unknown>
-  const workoutOn = app.is_woplan_allowed !== false
-  const dietOn = app.is_Diet_PlanAllowed !== false
+  // App Permission and Fitness Center switches (part 83).
+  const sw = useSwitches()
+  const workoutOn = sw.workout
+  const dietOn = sw.diet
+  const canEditMeal = sw.app('can_edit_meal')
   const asked = new URLSearchParams(useLocation().search).get('tab') as Tab | null
   const [tab, setTab] = useState<Tab>(asked && ['workout', 'diet', 'progress'].includes(asked) ? asked : workoutOn ? 'workout' : dietOn ? 'diet' : 'progress')
   const memberId = me.memberId ?? ''
@@ -134,9 +138,10 @@ export default function MemberPlan() {
               {cd && <CoachFoodNotes coach={cd.coach} />}
               {d ? <DietWeek key={d.plan_id} memberId={memberId} planId={d.plan_id} macros={app.show_calories_breakdown !== false} pdf={app.show_diet_pdf === true} covered={!!cd} recipes={cd?.extras?.recipes ?? null} />
                 : <><CoachEnded plans={coach.data} kind="diet" /><Empty text={t('plan.noDiet')} /><TodayOtherFood memberId={memberId} title={t('food.today')} /></>}
-              <OwnCta title={o?.diet ? t('own.editDiet') : t('own.makeDiet')} sub={o?.diet ? o.diet.name : t('own.dietSub')} action={o?.diet ? t('own.edit') : t('own.start')}
+              {(!o?.diet || canEditMeal) && <OwnCta title={o?.diet ? t('own.editDiet') : t('own.makeDiet')} sub={o?.diet ? o.diet.name : t('own.dietSub')} action={o?.diet ? t('own.edit') : t('own.start')}
                 onOpen={() => setBuild('diet')} strong={!d} kind="diet"
-                alt={altD && <button type="button" className="link-btn text-[13px]" disabled={follow.isPending} onClick={() => follow.mutate({ kind: 'diet', plan: altD.plan })}>{altD.label}</button>} />
+                alt={altD && <button type="button" className="link-btn text-[13px]" disabled={follow.isPending} onClick={() => follow.mutate({ kind: 'diet', plan: altD.plan })}>{altD.label}</button>} />}
+              <DietDates diets={plans.data?.diets ?? []} past={sw.app('show_diet_plan_history')} coming={sw.app('show_diet_upcoming_plans', false)} />
             </>
           )}
           {tab === 'progress' && <Progress memberId={memberId} />}
@@ -260,6 +265,23 @@ function TodayOtherFood({ memberId, title }: { memberId: string; title: string }
   const canAdd = useAppFlag('can_add_food', true)
   const logs = useQuery({ queryKey: ['food-logs', memberId, today, today], queryFn: () => foodLogs(memberId, today, today) })
   return <section className="card p-4"><FoodList memberId={memberId} date={today} rows={(logs.data ?? []).filter((l) => !l.plan_item_id)} canAdd={canAdd} title={title} /></section>
+}
+
+/** Past diets and diets that start later (App Permission switches, part 83). */
+function DietDates({ diets, past, coming }: { diets: { id: string; start_date: string; end_date: string | null; expires_on?: string | null; active: boolean }[]; past: boolean; coming: boolean }) {
+  const { t } = useTranslation()
+  const today = studioToday()
+  const span = (x: { start_date: string; end_date: string | null; expires_on?: string | null }) =>
+    `${fmtDay(x.start_date, 'd MMM yyyy')}${(x.expires_on ?? x.end_date) ? ` – ${fmtDay((x.expires_on ?? x.end_date)!, 'd MMM yyyy')}` : ''}`
+  const later = coming ? diets.filter((x) => x.start_date > today) : []
+  const before = past ? diets.filter((x) => !x.active && x.start_date <= today) : []
+  if (!later.length && !before.length) return null
+  return (
+    <section className="card flex flex-col gap-2 p-4 text-[14px]" data-diet-dates>
+      {later.length > 0 && <><h2 className="m-0 text-[15px] font-bold">{t('sw.dietsComing')}</h2>{later.map((x) => <p key={x.id} className="m-0">{span(x)}</p>)}</>}
+      {before.length > 0 && <><h2 className="m-0 text-[15px] font-bold">{t('sw.dietsPast')}</h2>{before.slice(0, 6).map((x) => <p key={x.id} className="m-0 text-muted">{span(x)}</p>)}</>}
+    </section>
+  )
 }
 
 function DietWeek({ memberId, planId, macros, pdf, covered, recipes }: { memberId: string; planId: string; macros: boolean; pdf: boolean; covered?: boolean; recipes?: Record<string, RecipeExtra> | null }) {

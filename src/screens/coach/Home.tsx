@@ -1,4 +1,5 @@
 import { Suspense, lazy, useState } from 'react'
+import { supabase } from '../../lib/supabase'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../../auth'
@@ -25,6 +26,34 @@ type ClassRow = CoachDay['classes'][number]
 const APPT_CHIP: Record<string, string> = { attended: 'chip-green', confirmed: 'chip-info', no_show: 'chip-red', wait_list: 'chip-amber', open: 'chip-muted' }
 const APPT_LABEL: Record<string, string> = { open: 'Open', confirmed: 'Confirmed', attended: 'Attended', no_show: 'No show', wait_list: 'Requested', no_action: 'No action', rescheduled: 'Rescheduled', other: 'Other' }
 const LEAVE_CHIP: Record<string, string> = { pending: 'chip-amber', approved: 'chip-green', rejected: 'chip-red' }
+
+/** Fitness Center › Push Notification to all Coaches (part 83): class bookings, cancellations, the waiting list,
+ *  freezes and app payments, as ticked there. "Seen" clears them. */
+function CoachNotices() {
+  const qc = useQueryClient()
+  const q = useQuery({ queryKey: ['coach-notices'], refetchInterval: 120_000, queryFn: async () => {
+    const r = await supabase.from('coach_notices').select('id,kind,title,body,link,created_at').is('read_at', null).order('created_at', { ascending: false }).limit(20)
+    return r.error ? [] : (r.data as { id: string; kind: string; title: string; body: string | null; link: string | null; created_at: string }[])
+  } })
+  const seen = useMutation({
+    mutationFn: async (ids: string[]) => { const r = await supabase.from('coach_notices').update({ read_at: new Date().toISOString() }).in('id', ids); if (r.error) throw new Error(r.error.message) },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['coach-notices'] }),
+  })
+  if (!q.data?.length) return null
+  return (
+    <div className="px-5 pt-5 lg:px-8">
+      <section className="card flex flex-col gap-2 p-4" aria-label="For you" data-coach-notices={q.data.length}>
+        <div className="flex items-center justify-between gap-3"><h2 className="m-0 text-[16px] font-bold">For you</h2>
+          <button type="button" className="btn btn-sm" disabled={seen.isPending} onClick={() => seen.mutate(q.data!.map((x) => x.id))}>Seen</button></div>
+        <ul className="m-0 flex list-none flex-col p-0">{q.data.map((x) => (
+          <li key={x.id} className="flex items-baseline justify-between gap-3 border-b border-line-soft py-2 text-[14px] last:border-b-0">
+            <span>{x.link ? <Link to={x.link} className="font-semibold">{x.title}</Link> : <b>{x.title}</b>}{x.body && <span className="block text-[12px] text-muted">{x.body}</span>}</span>
+            <span className="shrink-0 text-[12px] text-muted">{fmtDay(x.created_at, 'd MMM')}</span>
+          </li>))}</ul>
+      </section>
+    </div>
+  )
+}
 
 export default function CoachHome() {
   const me = useMe()
@@ -67,6 +96,7 @@ export default function CoachHome() {
     <>
       <PageHeader title={`${greet}, ${first}`} sub={`${fmtDay(c.date, 'EEE d MMM')} · ${c.classes.length} ${c.classes.length === 1 ? 'class' : 'classes'} · ${c.pt.length} PT · ${c.appointments.length} ${c.appointments.length === 1 ? 'appointment' : 'appointments'} · ${d.followUpCount} follow-ups due`} />
       <div className="px-5 pt-3 empty:hidden lg:px-8"><Suspense fallback={null}><ProgramUpdates /></Suspense></div>
+      <CoachNotices />
       <div className="px-5 pt-5 lg:px-8"><Suspense fallback={null}><AtRiskPanel studioId={me.studioId} coach limit={4} /></Suspense></div>
 
       <Section>

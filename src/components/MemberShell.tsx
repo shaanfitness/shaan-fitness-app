@@ -1,4 +1,7 @@
 import { lazy, Suspense, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { supabase } from '../lib/supabase'
+import { useSwitches } from '../lib/switches'
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { PageLoading } from './PageLoading'
 import { useHealthCheck } from '../db/healthCheck'
@@ -19,7 +22,32 @@ import { useAppTier } from '../db/healthCheck'
 // Scan the door QR (or show the member code), from the middle of the tab bar on any page.
 const CheckInSheet = lazy(() => import('./CheckInSheet').then((m) => ({ default: m.CheckInSheet })))
 // Making a workout or diet needs the health check first (part 51): these pages ask for it.
-const NEEDS_CHECK = /^\/app\/(plan|train|recipes|recipe-maker|diet)(\/|$)/
+/** App Permission › Show Terms And Condition in Customer App (After Login) (part 83): agree once, then never again. */
+function TermsGate() {
+  const { t } = useTranslation()
+  const sw = useSwitches()
+  const qc = useQueryClient()
+  const agreed = useQuery({ queryKey: ['my-terms'], queryFn: async () => { const r = await supabase.rpc('my_terms_agreed'); return r.error ? 'unknown' : (r.data as string | null) } })
+  const agree = useMutation({ mutationFn: async () => { const r = await supabase.rpc('agree_terms'); if (r.error) throw new Error(r.error.message) }, onSuccess: () => qc.invalidateQueries({ queryKey: ['my-terms'] }) })
+  if (agreed.isLoading || agreed.data !== null) return null
+  const msg = sw.appText('terms_message'), terms = sw.appText('terms_url'), privacy = sw.appText('privacy_url')
+  return (
+    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/60 p-4 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="terms-h" data-terms-gate>
+      <div className="card flex max-h-[85dvh] w-full max-w-[480px] flex-col gap-3 overflow-y-auto p-5">
+        <h2 id="terms-h" className="m-0 text-[20px] font-bold">{t('sw.termsTitle')}</h2>
+        <p className="m-0 text-[14px] whitespace-pre-line">{msg ?? t('sw.termsDefault')}</p>
+        <p className="m-0 flex flex-wrap gap-4 text-[14px]">
+          {terms && <a href={terms} target="_blank" rel="noreferrer">{t('sw.termsLink')}</a>}
+          {privacy && privacy !== terms && <a href={privacy} target="_blank" rel="noreferrer">{t('sw.privacyLink')}</a>}
+        </p>
+        {agree.error && <p className="m-0 text-[13px] text-red">{(agree.error as Error).message}</p>}
+        <button type="button" className="btn-gold" disabled={agree.isPending} onClick={() => agree.mutate()} data-terms-agree>{t('sw.termsAgree')}</button>
+      </div>
+    </div>
+  )
+}
+
+const NEEDS_CHECK = /^\/app\/(plan|train|recipe-maker)(\/|$)/
 export function MemberShell() {
   const me = useMe()
   const { pathname, search } = useLocation()
@@ -30,7 +58,8 @@ export function MemberShell() {
   const [scan, setScan] = useState(false)
   const unread = useChatUnread(me.studioId)
   // App members (signed up from anywhere) have no gym door to scan.
-  const gym = !useAppTier().data?.app_only
+  const sw = useSwitches()
+  const gym = !useAppTier().data?.app_only && sw.app('is_QR_Tab_Allowed')
   // Inside a conversation the tab bar steps aside for the message box (as in any messaging app).
   const inChat = /^\/app\/chat\/.+/.test(pathname)
   const badge = (to: string) => (to === '/app/chat' && unread > 0
@@ -68,6 +97,7 @@ export function MemberShell() {
       </header>
       <main className={`mx-auto max-w-[1100px] ${inChat ? '' : 'has-tabbar pb-28 lg:pb-14'}`}>
         <Suspense fallback={<PageLoading />}><Outlet /></Suspense>
+        {sw.app('show_terms_and_condition', false) && sw.app('terms_active') && <TermsGate />}
       </main>
       {!inChat && <nav aria-label="App" className={`fixed inset-x-0 bottom-0 z-40 grid ${gym ? 'grid-cols-6' : 'grid-cols-5'} border-t border-line bg-nav/95 px-1 pt-2 pb-[calc(10px+env(safe-area-inset-bottom))] backdrop-blur lg:hidden`}>
         {items.map((it, i) => (

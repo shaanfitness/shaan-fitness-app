@@ -29,7 +29,7 @@ export function DoorScanner({ onClose }: { onClose?: () => void }) {
       if (!m) return false
       stop = true
       onClose?.()
-      navigate(`/door/${m[1]}`)
+      navigate(`/door/${m[1]}`, { state: { inApp: true } })
       return true
     }
     const tick = async () => {

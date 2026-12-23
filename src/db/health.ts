@@ -9,7 +9,8 @@ export interface FoodLog {
   id: string; member_id: string; date: string; meal: string; plan_item_id: string | null; food_id: string | null; recipe_id: string | null
   name: string; quantity: number | null; unit: string | null; calories: number; protein: number; carbs: number; fats: number; fibre: number; created_at: string
 }
-export interface DailyLog { member_id: string; date: string; water_ml: number | null; steps: number | null; sleep_hours: number | null; mood: number | null }
+export interface DailyLog { member_id: string; date: string; water_ml: number | null; steps: number | null; sleep_hours: number | null; mood: number | null
+  /** Blood sugar in mg/dL, fasting and two hours after a meal (part 83, Glucose Tracker). */ glucose_fasting?: number | null; glucose_after?: number | null }
 export interface Goals {
   water_ml: number; steps: number; sleep_hours: number; calories: number | null
   /** Daily macros (grams), set by the diet maker. */
@@ -63,7 +64,7 @@ export async function untickPlanItem(memberId: string, date: string, planItemId:
 export async function dailyLogs(memberId: string, from: string, to: string) {
   return throwIf(await supabase.from('daily_logs').select('*').eq('member_id', memberId).gte('date', from).lte('date', to).order('date')) as DailyLog[]
 }
-export async function saveDaily(memberId: string, date: string, patch: Partial<Pick<DailyLog, 'water_ml' | 'steps' | 'sleep_hours' | 'mood'>>) {
+export async function saveDaily(memberId: string, date: string, patch: Partial<Pick<DailyLog, 'water_ml' | 'steps' | 'sleep_hours' | 'mood' | 'glucose_fasting' | 'glucose_after'>>) {
   throwIf(await supabase.from('daily_logs').upsert({ member_id: memberId, date, ...patch }, { onConflict: 'member_id,date' }).select('member_id'))
 }
 export async function myGoals(memberId: string) {
@@ -107,6 +108,8 @@ export async function bodyFacts(memberId: string) {
 
 export interface WorkoutAnalysis { from: string; to: string; weeks: { week: string; days: number; exercises: number; volume: number }[]; parts: { part: string; n: number }[] }
 export const workoutAnalysis = (weeks = 8, memberId?: string) => rpc<WorkoutAnalysis>('workout_analysis', { p_member: memberId ?? null, p_weeks: weeks })
+/** Cardio minutes a week (part 83, Enable Cardio Analysis). */
+export const cardioAnalysis = (weeks = 8) => rpc<{ week: string; minutes: number }[]>('cardio_analysis', { p_member: null, p_weeks: weeks })
 
 /** Recipes I can see: the gym's verified ones and my own (mine wait for the gym to verify them). */
 export async function myRecipes(studioId: string) {

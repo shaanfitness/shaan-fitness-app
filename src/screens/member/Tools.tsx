@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
+import { useSwitches } from '../../lib/switches'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../../auth'
 import {
   ACTIVITY, addMyRecipe, ageOn, bmi, bmiBand, bmr, bodyFacts, deleteMyRecipe, foodLogs, getRecipe, myRecipes, navyBodyFat, publicPlans, startFreePlan,
-  waterNeed, workoutAnalysis, type PublicPlan,
+  waterNeed, workoutAnalysis, cardioAnalysis, type PublicPlan,
 } from '../../db/health'
 import { dietForDay, getDietPlan, getWorkoutPlan, groupMeals, idealWeight, memberPlans, totals, clock, type Recipe } from '../../db/training'
 import { fmtDay, plusDays, studioToday } from '../../lib/dates'
@@ -428,6 +429,8 @@ export function MemberAnalysis() {
   const plansOn = useAppFlag('is_woplan_allowed', true)
   const workoutOn = analysisOn && plansOn
   const volumeOn = useAppFlag('volume', true)
+  const cardioOn = useSwitches().cardio
+  const cardio = useQuery({ queryKey: ['cardio-analysis', memberId], queryFn: () => cardioAnalysis(8), enabled: !!memberId && cardioOn })
   const dietOn = useAppFlag('is_Diet_PlanAllowed', true)
   const today = studioToday()
   const from = plusDays(today, -13)
@@ -456,6 +459,13 @@ export function MemberAnalysis() {
               <h3 className="m-0 text-[14px] font-semibold text-muted">{t('analysis.exercisesPerWeek')}</h3>
               <ColumnChart caption={t('analysis.exercisesPerWeek')} labels={weeks.map((w) => fmtDay(w.week, 'd MMM'))} titles={weeks.map((w) => t('analysis.weekOf', { date: fmtDay(w.week, 'd MMM yyyy') }))}
                 series={[{ name: t('analysis.exercises'), values: weeks.map((w) => w.exercises) }]} height={180} />
+              {cardioOn && (cardio.data ?? []).some((w) => w.minutes > 0) && (
+                <div data-cardio-chart>
+                  <h3 className="m-0 text-[14px] font-semibold text-muted">{t('sw.cardioMins')}</h3>
+                  <ColumnChart caption={t('sw.cardioMins')} labels={cardio.data!.map((w) => fmtDay(w.week, 'd MMM'))} titles={cardio.data!.map((w) => t('analysis.weekOf', { date: fmtDay(w.week, 'd MMM yyyy') }))}
+                    series={[{ name: 'min', values: cardio.data!.map((w) => w.minutes) }]} format={(n) => `${Math.round(n)} min`} height={160} />
+                </div>
+              )}
               {volumeOn && weeks.some((w) => Number(w.volume) > 0) && (
                 <>
                   <h3 className="m-0 text-[14px] font-semibold text-muted">{t('analysis.volume')}</h3>

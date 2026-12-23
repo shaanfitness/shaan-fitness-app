@@ -706,6 +706,22 @@ export const en = {
     title: 'Gym right now', quiet: 'Quiet. A good time to come.', normal: 'Some people training.', busy: 'Busy right now.', inNow: 'in the gym',
     usual: 'Bars: how busy it usually is on this day, by hour.',
   },
+  sw: {
+    recipesHome: 'Meals that fit your plan, with the steps.', planTotal: 'Plan total {{total}}', planPaid: 'Paid {{paid}}',
+    referShare: 'Train with me at Shaan Fitness: {{link}}', referShareBtn: 'Share the gym’s link',
+    glucose: 'Blood sugar', glucoseFasting: 'Fasting', glucoseAfter: '2 hours after a meal', glucoseSave: 'Save blood sugar',
+    glucoseBad: 'Enter a number between 20 and 600 (mg/dL), or leave it empty.',
+    glucoseNote: 'For your coach and doctor to see how you are doing. Follow your doctor’s advice on what your numbers mean.',
+    address: 'Address', addressHint: 'Address for delivery (optional)', storeClosed: 'The store isn’t open in the app right now. Ask at the front desk.',
+    dietsComing: 'Diets that start later', dietsPast: 'Your past diets',
+    termsTitle: 'Terms and conditions', termsDefault: 'Please read and agree to the gym’s terms and conditions to carry on.', termsLink: 'Terms and conditions',
+    privacyLink: 'Privacy policy', termsAgree: 'I agree',
+    cardioMins: 'Cardio minutes a week', timeOpen: 'Seats open', youtube: 'Watch videos on YouTube',
+    doorUseApp: 'Open the Shaan Fitness app and tap Scan to check in at the door.', doorOpenApp: 'Open the app', player: 'Leading the board',
+  },
+  articles: {
+    title: 'Articles', sub: 'Reading from Shaan Fitness: how we train, and who each program is for.', off: 'Articles aren’t open in the app right now.',
+  },
   refer: {
     title: 'Refer a friend', closed: 'Referrals are not open right now.', needName: 'Enter your friend’s name.', needPhone: 'Enter a 10-digit mobile number.',
     intro: 'Know someone who’d love training here? Share their number and we’ll invite them for a trial.', name: 'Friend’s name', phone: 'Mobile number',

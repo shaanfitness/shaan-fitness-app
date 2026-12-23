@@ -23,7 +23,7 @@ select test.fails($$insert into public.staff (studio_id, role, first_name, phone
   'Only the owner', 'nobody but the owner adds owners');
 with x as (insert into public.staff (studio_id, role, first_name, last_name, phone, email, employee_type)
   values (:studio, 'coach', 'Teja', 'Kumar', '9000000503', 'teja@example.com', 'Personal Trainer') returning id) insert into t_m select 'newcoach', id from x;
-select test.eq((select staff_code from public.staff where id = (select id from t_m where k = 'newcoach')) like 'TT-%', true, 'front desk adds a trainer (YDL: Trainer › Add)');
+select test.eq((select staff_code from public.staff where id = (select id from t_m where k = 'newcoach')) like 'SFT%', true, 'front desk adds a trainer (YDL: Trainer › Add; code from App Permission › Trainer Prefix Name)');
 select test.fails($$update public.staff set permissions = permissions || '{"allow_discounting": true}' where id = '00000000-0000-4000-8000-0000000000c4'$$,
   'own access', 'nobody changes their own access');
 insert into t_m select 'kc', public.save_client(jsonb_build_object('studio_id', :studio, 'first_name', 'Hari', 'phone', '9000000504', 'gender', 'male',

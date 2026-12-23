@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { ROLE_LABEL, useAuth, useMe } from '../auth'
 import { usePlans, useStudio } from '../db/studio'
+import { useSwitches } from '../lib/switches'
 import { money } from '../lib/format'
 import { setLanguage } from '../i18n'
 import { GROUP_LABEL, THEMES, groupOf, useTheme, type ThemeGroup, type ThemeId } from '../theme'
@@ -29,17 +30,18 @@ export default function More() {
   const s = studio?.settings
   const save = (p: Promise<void>, msg: string) => p.then(() => toast(msg)).catch((e: Error) => toast(e.message))
   // Member menu entries the gym's App Settings › On/Off Permission switch on.
-  const app = (s?.app ?? {}) as Record<string, unknown>
-  const on = (k: string) => app[k] !== false
+  const sw = useSwitches()
+  const on = (k: string, fallback = true) => sw.app(k, fallback)
   const health = ([
-    ...(on('allow_workout') || on('is_Diet_PlanAllowed') ? [['/app/analysis', t('analysis.title'), 'chart']] : []),
-    ...(on('is_woplan_allowed') || on('is_Diet_PlanAllowed') ? [['/app/free-plans', t('free.title'), 'dumbbell']] : []),
+    ...(on('allow_workout') || sw.diet ? [['/app/analysis', t('analysis.title'), 'chart']] : []),
+    ...(sw.workout || sw.diet ? [['/app/free-plans', t('free.title'), 'dumbbell']] : []),
     ...(on('allow_recipes') ? [['/app/recipes', t('recipes.title'), 'plate']] : []),
     ...(on('show_diary') ? [['/app/diary', t('diary.title'), 'edit']] : []),
     ['/app/health-check', t('hc.open'), 'heart'],
     ['/app/upgrade', t('up.title'), 'sparkle'],
-    ...(on('is_Diet_PlanAllowed') ? [['/app/recipe-maker', t('rm.title'), 'plate']] : []),
-    ['/app/train', t('train.title'), 'bolt'],
+    ...(sw.diet ? [['/app/recipe-maker', t('rm.title'), 'plate']] : []),
+    ...(sw.workout ? [['/app/train', t('train.title'), 'bolt']] : []),
+    ...(on('allow_ydl_articles') ? [['/app/articles', t('articles.title'), 'doc']] : []),
     ['/app/library', t('lib.title'), 'play'],
     ['/app/tools', t('tools.title'), 'sparkle'],
   ] as [string, string, string][])
@@ -75,11 +77,17 @@ export default function More() {
       {isMember && (
         <Section>
           <nav aria-label={t('nav.more')} className="card flex flex-col">
-            {([['/app/memberships', t('account.memberships'), 'receipt'], ['/app/attendance', t('account.attendance'), 'calendar'], ['/app/notifications', t('app.notifications'), 'bell'],
-              ['/app/track', t('track.title'), 'heart'], ...health, ['/app/community', t('community.title'), 'people'], ['/app/book', t('times.title'), 'clock'], ['/app/challenges', t('community.challenges'), 'trophy'],
-              ['/app/store', t('shop.title'), 'receipt'], ['/app/wallet', t('wallet.title'), 'rupee'], ['/app/appointments', t('appt.title'), 'clock'],
-              ['/app/notices', t('app.notices'), 'doc'], ['/app/rules', t('app.rules'), 'doc'], ['/app/plans', t('app.plans'), 'list'],
-              ['/app/coaches', t('app.coaches'), 'person'], ['/app/refer', t('refer.title'), 'userPlus'], ['/app/traffic', t('traffic.title'), 'chart'], ['/app/videos', t('help.videos'), 'help'], ['/app/feedback', t('app.feedback'), 'chat'], ['/app/contact', t('app.contact'), 'phone']] as const).map(([to, label, icon]) => (
+            {([...(on('show_my_subscriptions') ? [['/app/memberships', t('account.memberships'), 'receipt']] : []),
+              ...(on('is_attendance_report_visible', false) ? [['/app/attendance', t('account.attendance'), 'calendar']] : []), ['/app/notifications', t('app.notifications'), 'bell'],
+              ['/app/track', t('track.title'), 'heart'], ...health, ['/app/community', t('community.title'), 'people'],
+              ...(on('show_class') ? [['/app/book', t('times.title'), 'clock']] : []), ['/app/challenges', t('community.challenges'), 'trophy'],
+              ...(on('allow_ecommerce') ? [['/app/store', t('shop.title'), 'receipt']] : []), ['/app/wallet', t('wallet.title'), 'rupee'],
+              ...(on('show_appointment', false) ? [['/app/appointments', t('appt.title'), 'clock']] : []),
+              ['/app/notices', t('app.notices'), 'doc'], ['/app/rules', t('app.rules'), 'doc'],
+              ...(on('show_browse_planoption') && on('show_membership_plans') ? [['/app/plans', t('app.plans'), 'list']] : []),
+              ...(on('is_allow_PT') ? [['/app/coaches', t('app.coaches'), 'person']] : []),
+              ...(on('can_refer_friend') ? [['/app/refer', t('refer.title'), 'userPlus']] : []),
+              ...(sw.traffic ? [['/app/traffic', t('traffic.title'), 'chart']] : []), ['/app/videos', t('help.videos'), 'help'], ['/app/feedback', t('app.feedback'), 'chat'], ['/app/contact', t('app.contact'), 'phone']] as [string, string, string][]).map(([to, label, icon]) => (
               <Link key={to} to={to} className="row text-ink no-underline hover:text-gold"><Icon name={icon} size={20} /><span className="flex-1 text-[15px] font-semibold">{label}</span><Icon name="chevronRight" size={16} /></Link>
             ))}
           </nav>

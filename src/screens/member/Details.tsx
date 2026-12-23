@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useSwitches } from '../../lib/switches'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -80,6 +81,8 @@ function DetailsForm({ d }: { d: MyDetails }) {
   const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }))
   const countryName = f.country === OTHER ? f.country_other.trim() : f.country
   const abroad = f.country === OTHER ? !inIndia(f.country_other) : f.country !== 'India'
+  // App Permission › Hide Pincode (part 83).
+  const hidePin = useSwitches().app('hide_pincode', false)
   // A new country: Kakinada's defaults go, and the emergency number's code follows (it can still be changed).
   const pickCountry = (v: string) => setF((x) => {
     const wasIndia = x.country === 'India'
@@ -207,15 +210,15 @@ function DetailsForm({ d }: { d: MyDetails }) {
           <div className="grid grid-cols-2 gap-3">
             <Field label={t('details.city')} id="det-city"><TextInput id="det-city" autoComplete="address-level2" value={f.city} onChange={set('city')} maxLength={80} /></Field>
             {abroad
-              ? <Field label={t('details.postcode')} id="det-pin"><TextInput id="det-pin" autoComplete="postal-code" maxLength={10} value={f.pincode} onChange={(v) => set('pincode')(v.toUpperCase())} /></Field>
-              : <Field label={t('details.pincode')} id="det-pin"><TextInput id="det-pin" inputMode="numeric" autoComplete="postal-code" maxLength={6} value={f.pincode} onChange={(v) => set('pincode')(v.replace(/\D/g, ''))} /></Field>}
+              ? hidePin ? null : <Field label={t('details.postcode')} id="det-pin"><TextInput id="det-pin" autoComplete="postal-code" maxLength={10} value={f.pincode} onChange={(v) => set('pincode')(v.toUpperCase())} /></Field>
+              : hidePin ? null : <Field label={t('details.pincode')} id="det-pin"><TextInput id="det-pin" inputMode="numeric" autoComplete="postal-code" maxLength={6} value={f.pincode} onChange={(v) => set('pincode')(v.replace(/\D/g, ''))} /></Field>}
           </div>
           <Field label={abroad ? t('details.region') : t('details.state')} id="det-state"><TextInput id="det-state" autoComplete="address-level1" value={f.state} onChange={set('state')} maxLength={80} /></Field>
         </>
       ),
       check: () => {
         if (f.country === OTHER && f.country_other.trim().length < 2) return t('deck.det.needAddrIntl')
-        const pinOk = abroad ? /^[A-Za-z0-9][A-Za-z0-9 -]{1,9}$/.test(f.pincode.trim()) : /^[1-9]\d{5}$/.test(f.pincode)
+        const pinOk = hidePin || (abroad ? /^[A-Za-z0-9][A-Za-z0-9 -]{1,9}$/.test(f.pincode.trim()) : /^[1-9]\d{5}$/.test(f.pincode))
         return f.street1.trim() && f.city.trim() && pinOk ? null : t(abroad ? 'deck.det.needAddrIntl' : 'deck.det.needAddr')
       },
     },

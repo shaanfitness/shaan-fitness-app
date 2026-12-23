@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useSwitches } from '../../lib/switches'
 import { Link, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -161,6 +162,8 @@ export function MemberChallenge() {
   const tasks = useQuery({ queryKey: ['member-challenge-tasks', id], queryFn: () => challengeTasks(id), enabled: !!c?.has_tasks })
   const mine = useQuery({ queryKey: ['member-entries', id], queryFn: () => entries(id, me.memberId), enabled: !!c?.joined })
   const board = useQuery({ queryKey: ['member-board', id], queryFn: () => leaderboard(id), enabled: !!c })
+  // App Permission › Show Challenge Player Of The Day (part 83): the one leading the board, on top.
+  const playerOn = useSwitches().app('show_challenge_player')
   const teams = useQuery({ queryKey: ['member-team-board', id], queryFn: () => teamBoard(id), enabled: !!c })
   const [tab, setTab] = useState<Tab | null>(null)
   const [accept, setAccept] = useState(false)
@@ -241,6 +244,12 @@ export function MemberChallenge() {
             <section className="card flex flex-col gap-2 p-4">
               <h2 className="m-0 text-[15px] font-bold">{t('community.teams')}</h2>
               {teams.data!.map((x) => <div key={x.team_id} className="flex justify-between text-[14px]"><span>#{x.rank} {x.team_name}</span><b>{x.points}</b></div>)}
+            </section>
+          )}
+          {playerOn && board.data?.[0] && board.data[0].points > 0 && (
+            <section className="card flex items-center gap-3 p-4" data-challenge-player>
+              <Icon name="trophy" size={22} className="text-gold" />
+              <span className="text-[14px]"><span className="block text-[12px] text-muted">{t('sw.player')}</span><b>{board.data[0].is_me ? `${board.data[0].name} (${t('community.you')})` : board.data[0].name}</b> · {board.data[0].points}</span>
             </section>
           )}
           <section className="card overflow-hidden">

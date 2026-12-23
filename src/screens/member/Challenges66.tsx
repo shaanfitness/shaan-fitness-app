@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useSwitches } from '../../lib/switches'
 import { Link } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -46,6 +47,8 @@ export function PremiumLock({ compact = false }: { compact?: boolean }) {
 
 // The folder ------------------------------------------------------------------------------------------------------------
 export default function Challenge66Folder() {
+  // App Permission › Habit Tracker (part 83).
+  const habitsOn = useSwitches().app('is_habit_tracker_on')
   const { t, i18n } = useTranslation()
   const folder = useChallengeFolder()
   const habits = useMyHabits66()
@@ -59,7 +62,7 @@ export default function Challenge66Folder() {
     <MemberPage title={t('c66.folderTitle')} back="/app/challenges" wide>
       <p className="-mt-2 m-0 text-[15px] text-ink-soft">{t('c66.folderSub')}</p>
       {locked && <PremiumLock />}
-      <Link to={`${FOLDER}/habits`} className="card flex items-center gap-4 p-5 text-ink no-underline" data-c66-habits-card>
+      {habitsOn && <Link to={`${FOLDER}/habits`} className="card flex items-center gap-4 p-5 text-ink no-underline" data-c66-habits-card>
         <span className="flex h-14 w-14 flex-none flex-col justify-center gap-1.5 rounded-2xl bg-surface-2 px-2.5" aria-hidden="true">
           {AREAS.map((a, i) => {
             const on = !!h && !!h.picks[i] && (h.ticks[h.today] ?? []).includes(h.picks[i])
@@ -71,7 +74,7 @@ export default function Challenge66Folder() {
           <span className="block text-[13px] text-muted">{h && !h.over ? t('c66.habitsCardDay', { n: h.day, done: todayDone }) : t('c66.habitsCardSub')}</span>
         </span>
         {locked ? <Icon name="lock" size={17} className="text-faint" /> : <Icon name="chevronRight" size={18} className="text-faint" />}
-      </Link>
+      </Link>}
       <section className="flex flex-col gap-3" aria-labelledby="c66-plans">
         <h2 id="c66-plans" className="m-0 text-[18px] font-bold">{t('c66.plansTitle')}</h2>
         <ul className="m-0 grid list-none gap-3 p-0 sm:grid-cols-2">

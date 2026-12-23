@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../../auth'
+import { supabase } from '../../lib/supabase'
 import { useStudio } from '../../db/studio'
 import { guessColumns, importCounts, sendRows, STEPS, toRows, type ImportResult, type Step } from '../../db/ydlImport'
 import { readPhotoZip, sendPhotos, type PhotoFile, type PhotoResult } from '../../db/ydlPhotos'
@@ -49,6 +50,7 @@ export default function MoveFromYdl() {
         </section>
         {STEPS.map((s, i) => <StepCard key={s.id} n={i + 1} step={s} />)}
         <PhotosCard n={STEPS.length + 1} />
+        <HistoryCard />
       </div>
     </>
   )
@@ -254,3 +256,41 @@ function PhotosCard({ n }: { n: number }) {
     </section>
   )
 }
+
+// YDL's history registers (part 83), as YDL showed them; filled by the YDL history paste.
+const REGISTERS: [string, string][] = [['deleted', 'Deleted bills'], ['cancelled', 'Cancelled'], ['transfer', 'Transfers'], ['upgrade', 'Upgrades'],
+  ['downgrade', 'Downgrades'], ['trial', 'Trials'], ['feedback', 'Feedback']]
+interface HistoryRow { id: string; register: string; client: string | null; member_id: string | null; cols: Record<string, string>; happened_on: string | null }
+function HistoryCard() {
+  const [reg, setReg] = useState('deleted')
+  const q = useQuery({ queryKey: ['ydl-history'], queryFn: async () => {
+    const r = await supabase.from('ydl_history').select('id,register,client,member_id,cols,happened_on').order('happened_on', { ascending: false, nullsFirst: false }).limit(1000)
+    return r.error ? [] : (r.data as HistoryRow[])
+  } })
+  const rows = (q.data ?? []).filter((x) => x.register === reg)
+  const heads = [...new Set(rows.flatMap((x) => Object.keys(x.cols)))]
+  if (!q.data?.length) return null
+  return (
+    <section className="card flex flex-col gap-3 p-5" aria-labelledby="mv-history" data-ydl-history>
+      <h2 id="mv-history" className="m-0 text-[17px] font-bold">YDL history</h2>
+      <p className="m-0 text-[13px] text-muted">YDL’s registers as YDL showed them on 21 Dec. Their effect on bills and balances is already in the app; this keeps the record.</p>
+      <div className="flex flex-wrap gap-1.5" role="tablist">
+        {REGISTERS.map(([k, label]) => {
+          const n = (q.data ?? []).filter((x) => x.register === k).length
+          return <button key={k} type="button" role="tab" aria-selected={reg === k} onClick={() => setReg(k)} data-history-tab={k}
+            className={`rounded-full border px-3 py-1 text-[13px] font-semibold ${reg === k ? 'border-gold bg-gold text-on-gold' : 'border-line bg-surface'}`}>{label} ({n})</button>
+        })}
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-[13px]">
+          <thead><tr>{heads.map((h) => <th key={h} className="border-b border-line px-2 py-1.5 font-semibold whitespace-nowrap">{h}</th>)}</tr></thead>
+          <tbody>{rows.map((x) => (
+            <tr key={x.id}>{heads.map((h, i) => <td key={h} className="border-b border-line-soft px-2 py-1.5 align-top">
+              {i === 0 && x.member_id ? <a href={`/clients/${x.member_id}`}>{x.cols[h]}</a> : x.cols[h] ?? ''}</td>)}</tr>
+          ))}</tbody>
+        </table>
+      </div>
+    </section>
+  )
+}
+

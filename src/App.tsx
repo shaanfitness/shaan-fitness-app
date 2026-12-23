@@ -241,7 +241,7 @@ const importsP = () => import('./screens/staff/Imports')
 const DoorPage = lazy(() => import('./screens/Door'))
 const MA = {
   book: lazy(memberBook), details: lazy(() => import('./screens/member/Details')), memberships: page(memberAccount, 'MemberMemberships'), attendance: page(memberAccount, 'MemberAttendance'),
-  traffic: page(memberAccount, 'MemberTraffic'), refer: page(memberAccount, 'MemberRefer'), coaches: page(memberAccount, 'MemberCoaches'),
+  traffic: page(memberAccount, 'MemberTraffic'), refer: page(memberAccount, 'MemberRefer'), articles: page(() => import('./screens/member/Articles'), 'MemberArticles'), coaches: page(memberAccount, 'MemberCoaches'),
   alerts: page(alertsP, 'StaffNotifications'), importBatches: page(importsP, 'ImportBatches'), importPlans: page(importsP, 'ImportPlans'),
 }
 const MO = {
@@ -578,6 +578,7 @@ export default function App() {
           <Route path="attendance" element={<Lazy c={MA.attendance} />} />
           <Route path="traffic" element={<Lazy c={MA.traffic} />} />
           <Route path="refer" element={<Lazy c={MA.refer} />} />
+          <Route path="articles" element={<Lazy c={MA.articles} />} />
           <Route path="track" element={<Lazy c={HL.track} />} />
           <Route path="diary" element={<Lazy c={HL.diary} />} />
           <Route path="health-form" element={<Navigate to="/app/health-check" replace />} />

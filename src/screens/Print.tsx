@@ -51,13 +51,14 @@ export function BillDoc({ kind, id, embedded }: { kind: 'invoice' | 'receipt'; i
     } catch { setPdf('failed') }
   }
   return (
-    <BillView kind={kind} embedded={embedded} pageRef={page} studio={{ ...studio!, gst_number: studio!.settings.gst?.number ?? null }} s={s ?? null} r={r ?? null}
+    <BillView kind={kind} embedded={embedded} pageRef={page} studio={{ ...studio!, gst_number: studio!.settings.gst?.number ?? null, terms: ((studio!.settings as unknown as { center?: { enrollment_terms?: string | null } }).center?.enrollment_terms ?? null) }} s={s ?? null} r={r ?? null}
       rows={rows} signedBy={signedBy} pdf={pdf} onDownload={() => { void download() }}
       onPrint={() => { if (embedded) window.open(`/print/${kind}/${id}`, '_blank'); else window.print() }} />
   )
 }
 
-export interface BillStudio { name: string; branch_name?: string | null; street1?: string | null; street2?: string | null; city?: string | null; state?: string | null; pincode?: string | null; mobile?: string | null; email?: string | null; gst_number?: string | null }
+export interface BillStudio { name: string; branch_name?: string | null; street1?: string | null; street2?: string | null; city?: string | null; state?: string | null; pincode?: string | null; mobile?: string | null; email?: string | null; gst_number?: string | null
+  /** Fitness Center Settings › Enrollment Terms, printed on the invoice for the client to agree to (part 83). */ terms?: string | null }
 export interface BillSub {
   invoice_no: string | null; invoice_date: string; member_name: string | null; client_code: string | null; member_phone?: string | null; member_country_code?: string | null
   member_email?: string | null; customer_address?: string | null; plan_name: string | null; trainer_name?: string | null; start_date: string; end_date: string
@@ -140,6 +141,13 @@ export function BillView({ kind, embedded, pageRef, studio, s, r, rows, signedBy
           <div style={{ fontFamily: "'SF Sign', 'Segoe Script', cursive", fontWeight: 600, fontSize: 26, color: '#1F3A8A', borderBottom: '1.5px solid #111', paddingBottom: 4 }}>{signedBy}</div>
           <div className="muted" style={{ marginTop: 4 }}>Authorised signature</div>
         </div>
+      )}
+      {kind === 'invoice' && studio.terms?.trim() && (
+        <section style={{ marginTop: 24, pageBreakInside: 'avoid' }} data-enrollment-terms>
+          <h3 style={{ margin: '0 0 6px', fontSize: 14 }}>Terms the client agrees to</h3>
+          <p style={{ margin: 0, whiteSpace: 'pre-line', fontSize: 12 }}>{studio.terms.trim()}</p>
+          <p style={{ margin: '18px 0 0', fontSize: 12 }}>Client’s signature: ______________________</p>
+        </section>
       )}
       <p className="muted" style={{ marginTop: 32 }}>This is a computer generated document. Thank you for training with {studio.name}.</p>
       <div className="noprint" data-pdf-skip style={{ marginTop: 16, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
