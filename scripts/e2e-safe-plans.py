@@ -129,6 +129,13 @@ def run(p):
     page.goto(f"{BASE}/coach/clients/{ROHIT}?tab=workout")
     left = page.locator("[data-left-out]")
     expect(left).to_contain_text("Kept out of Rohit", timeout=30000)
+    # Six days (as Dhanesh's): no day over 30 sets, no muscle over 25 a week, nothing to answer that the app could fix.
+    page.select_option("#ws-days", "6")
+    page.locator("[data-generate-workout]").click()
+    expect(page.locator('[data-day="6"] [data-item]').first).to_be_visible()
+    expect(page.locator("[data-check-id^='daysets'], [data-check-id^='vol:'], [data-check-id^='daylong'], [data-check-id='balance']")).to_have_count(0)
+    expect(page.locator("[data-check=critical] [data-check-fix], [data-check=warning] [data-check-fix]")).to_have_count(0)
+    shot(page, "workout-six-days")
     page.select_option("#ws-days", "3")
     page.locator("[data-generate-workout]").click()
     expect(page.locator('[data-day="1"] [data-item]').first).to_be_visible()

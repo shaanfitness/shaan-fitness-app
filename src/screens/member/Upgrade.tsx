@@ -15,6 +15,7 @@ import { Icon, Loading } from '../../components/ui'
 import { TierBadge } from '../../components/Tier'
 import { haptic } from '../../lib/haptics'
 import { MemberPage } from './Health'
+import { useSwitches } from '../../lib/switches'
 
 // Member app › Your app level (parts 51–52). Coaching at the top: a coach plans the workouts and diet around the client
 // (the studio's coaching plans, 4 and 12 weeks, booked online). App Premium below: not a coach, but the app itself plans
@@ -34,6 +35,7 @@ export default function UpgradePage() {
   const qc = useQueryClient()
   const tier = useAppTier()
   const hc = useHealthCheck()
+  const online = useSwitches().app('is_online_training', false)
   const [msg, setMsg] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
   const ask = useMutation({
     mutationFn: (plan: string) => requestCallback(me.memberId!, 'plan', plan),
@@ -84,7 +86,8 @@ export default function UpgradePage() {
               <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
                 {FEATURES[k].map((f) => <li key={f} className="flex items-start gap-2 text-[14px]"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-gold" />{t(`up.f.${f}`)}</li>)}
               </ul>
-              {k === 'coaching' && appOnly && higher && <Link to="/app/chat" className="btn btn-sm self-start no-underline" data-want="coaching-chat"><Icon name="chat" size={16} />{t('wa.coachChat')}</Link>}
+              {k === 'coaching' && online && <Link to="/app/online" className="btn-gold btn-sm self-start no-underline" data-want="online"><Icon name="globe" size={16} />{t('onl.title')}</Link>}
+              {k === 'coaching' && appOnly && higher && !online && <Link to="/app/chat" className="btn btn-sm self-start no-underline" data-want="coaching-chat"><Icon name="chat" size={16} />{t('wa.coachChat')}</Link>}
               {k === 'coaching' && !appOnly && (d?.coaching.length
                 ? <div className="flex flex-col gap-3" data-coaching-plans>{d.coaching.map((p) => <CoachingPlan key={p.code} p={p} busy={busy} onAsk={(x) => ask.mutate(x)} />)}</div>
                 : higher && <button type="button" className="btn btn-sm self-start" disabled={busy} onClick={() => ask.mutate(t('up.tier.coaching'))} data-want="coaching">{t('up.askDesk')}</button>)}

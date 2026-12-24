@@ -39,6 +39,7 @@ export default function More() {
     ...(on('show_diary') ? [['/app/diary', t('diary.title'), 'edit']] : []),
     ['/app/health-check', t('hc.open'), 'heart'],
     ['/app/upgrade', t('up.title'), 'sparkle'],
+    ...(on('is_online_training', false) ? [['/app/online', t('onl.menu'), 'globe']] : []),
     ...(sw.diet ? [['/app/recipe-maker', t('rm.title'), 'plate']] : []),
     ...(sw.workout ? [['/app/train', t('train.title'), 'bolt']] : []),
     ...(on('allow_ydl_articles') ? [['/app/articles', t('articles.title'), 'doc']] : []),

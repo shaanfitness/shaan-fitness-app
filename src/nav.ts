@@ -185,6 +185,11 @@ export const NAV: NavNode[] = [
     p('App Premium', '/premium', '(the app plans precisely around each client: prices, who bought or was given it)', D, { built: true, extra: true }),
     p('Move from YDL', '/migrate', '(bring members, plans sold, receipts and history over from YDL’s CSV exports)', O, { built: true, extra: true }),
   ], 'settings'),
+  g('Online Training', [
+    p('Online Clients', '/online', '(coaching for clients anywhere: who has it, their coach, dates and check-ins)', DC, { built: true, extra: true }),
+    p('Check-ins to Answer', '/online/checkins', '(each online client’s weekly check-in, answered by their coach)', DC, { built: true, extra: true }),
+    p('Online Packages', '/online/packages', '(the online coaching packages, what’s in them and their prices by currency)', D, { built: true, extra: true }),
+  ], 'globe'),
   g('Staff', [
     p('Add Staff Account', '/staff/new', '/fitness-center/account/basic-information/', D, { built: true }),
     p('Staff List', '/staff', '/merchant/fitness-centers/accounts/', D, { built: true }),

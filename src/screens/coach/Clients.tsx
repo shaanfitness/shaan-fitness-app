@@ -12,7 +12,7 @@ import { pickFoods } from '../../db/health'
 import { AREAS, CONDITIONS, MARKERS, allConditions, bmiBand, bmiOf, dietCare, foodOut, foodOutRules, labFlags, unsafe, workoutCare, type Brief, type Injury, type Severity } from '../../lib/coaching'
 import { GOAL_NAME, KIT_PRESETS, canDo, goalsName, kitTags, makeWeekGoals, spreadDays, useLibrary, type GoalCode, type KitId, type LevelCode } from '../../lib/library'
 import { SCHEMES, type Progression } from '../../lib/progression'
-import { checkWorkout, answeredAll } from '../../lib/planCheck'
+import { checkWorkout, answeredAll, PUSH as PUSH_PARTS } from '../../lib/planCheck'
 import { allowed, autoFixDiet, boosters, checkDiet, type Finding } from '../../lib/nutrition'
 import { cleared, goalsFromCheck, guardFromBrief, QUESTIONS } from '../../lib/health'
 import { savePlanReview } from '../../db/healthCheck'
@@ -442,6 +442,22 @@ function WorkoutStudio({ memberId, first, brief, sex, age }: { memberId: string;
   /** One point fixed: an unsafe or too-hard move swapped for a safe one of the same muscle (or left out), effort, reps
    *  and rest set to what the client's care allows. The same list back when there's nothing to change. */
   const fixItems = (xs: CoachItem[], f: Finding): CoachItem[] => {
+    // Too much in a day, for one muscle in the week, or pushing against pulling (part 84): a set off the exercise with
+    // the most sets (never below 2), and when every exercise is at 2, the last accessory of that day or muscle goes.
+    const isWarm = (x: CoachItem) => /warm|cool|stretch|mobility/i.test(x.block ?? '')
+    const trim = (pick: (x: CoachItem) => boolean) => {
+      const at = xs.map((x, j) => ({ x, j })).filter(({ x }) => !isWarm(x) && pick(x))
+      const most = [...at].sort((a, b) => (b.x.sets ?? 1) - (a.x.sets ?? 1) || b.j - a.j)[0]
+      if (most && (most.x.sets ?? 1) > 2) return xs.map((y, j) => (j === most.j ? { ...y, sets: (y.sets ?? 1) - 1 } : y))
+      if (at.length > 2) { const last = at[at.length - 1].j; return xs.filter((_, j) => j !== last) }
+      return xs
+    }
+    const day = /^(daysets|daylong):(\d+)$/.exec(f.id)
+    if (day) return trim((x) => x.day === Number(day[2]))
+    const vol = /^vol:(.+)$/.exec(f.id)
+    if (vol) return trim((x) => x.body_part === vol[1] && x.exercise_type !== 'Cardio')
+    if (f.id === 'balance') return trim((x) => PUSH_PARTS.has(x.body_part ?? ''))
+    if (f.id.startsWith('sets:')) { const k = f.rows?.[0]; return k == null ? xs : xs.map((y, j) => (j === k ? { ...y, sets: 5 } : y)) }
     const i = f.rows?.[0]
     if (i == null || !xs[i]) return xs
     const it = xs[i]
@@ -456,17 +472,18 @@ function WorkoutStudio({ memberId, first, brief, sex, age }: { memberId: string;
       : f.id.startsWith('rest:') ? { rest_secs: care.minRest } : f.id.startsWith('heavy60:') ? { reps: 8 } : null
     return patch ? xs.map((y, j) => (j === i ? { ...y, ...patch } : y)) : xs
   }
-  const FIXABLE = /^(unsafe|level|rpe|rpe9|reps|rest|heavy60):/
+  const FIXABLE = /^(unsafe|level|rpe|rpe9|reps|rest|heavy60|daysets|daylong|vol|sets):|^balance$/
   /** Every point the check can fix by itself, fixed; what's left is for the coach. */
   const autoFix = (xs0: CoachItem[]) => {
     let xs = xs0
-    const fixed: string[] = [], stuck = new Set<string>()
-    for (let pass = 0; pass < 80; pass++) {
+    const fixed: string[] = [], stuck = new Set<string>(), seenIds = new Set<string>()
+    for (let pass = 0; pass < 400; pass++) {
       const f = checkOf(xs).find((x) => FIXABLE.test(x.id) && !stuck.has(x.id))
       if (!f) break
       const next = fixItems(xs, f)
       if (next === xs) { stuck.add(f.id); continue }
-      xs = next; fixed.push(f.text)
+      xs = next
+      if (!seenIds.has(f.id)) { seenIds.add(f.id); fixed.push(f.text) }
     }
     return { items: xs, fixed }
   }

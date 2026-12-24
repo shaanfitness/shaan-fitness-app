@@ -80,8 +80,8 @@ with sync_playwright() as p:
     form.locator("#wconsent").check()
     form.get_by_role("button", name="Create free account").click()
 
-    # Signed in at once; the health check comes first, as for every client.
-    page.wait_for_url("**/app/health-check**", timeout=20000)
+    # Signed in at once, straight into the app (part 83: the health check waits until they open their plans).
+    page.wait_for_url("**/app", timeout=20000)
     row = json.loads(sql("select json_build_object('app_only', app_only, 'country', app_country, 'kind', kind, 'user', user_id is not null) from members where email = 'arjun.dubai@example.com'"))
     assert row == {"app_only": True, "country": "AE", "kind": "member", "user": True}, row
     sql("insert into client_briefs (member_id, studio_id, checked_at, risk) select id, studio_id, now(), 'low' from members where email = 'arjun.dubai@example.com' "

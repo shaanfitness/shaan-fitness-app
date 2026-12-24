@@ -237,6 +237,9 @@ const BillLink = lazy(() => import('./screens/BillLink'))
 const onlineBooking = () => import('./screens/staff/OnlineBooking')
 const OB = { settings: lazy(onlineBooking), list: page(onlineBooking, 'OnlineBookingsList') }
 const AppPremiumPage = lazy(() => import('./screens/staff/AppPremium'))
+const onlineP = () => import('./screens/staff/OnlineTraining')
+const ONL = { clients: page(onlineP, 'default'), checkins: page(onlineP, 'OnlineCheckinsPage'), packages: page(onlineP, 'OnlinePackagesPage') }
+const MemberOnline = lazy(() => import('./screens/member/Online'))
 const importsP = () => import('./screens/staff/Imports')
 const DoorPage = lazy(() => import('./screens/Door'))
 const MA = {
@@ -463,6 +466,9 @@ const BUILT: Record<string, { el: ReactNode; roles: Role[] }> = {
   '/settings/online-booking': { el: <Lazy c={OB.settings} />, roles: ['owner'] },
   '/online-bookings': { el: <Lazy c={OB.list} />, roles: DESK },
   '/premium': { el: <Lazy c={AppPremiumPage} />, roles: DESK },
+  '/online': { el: <Lazy key="onl-c" c={ONL.clients} />, roles: ['owner', 'front_desk', 'coach'] },
+  '/online/checkins': { el: <Lazy key="onl-k" c={ONL.checkins} />, roles: ['owner', 'front_desk', 'coach'] },
+  '/online/packages': { el: <Lazy key="onl-p" c={ONL.packages} />, roles: DESK },
 }
 
 function Splash() {
@@ -579,6 +585,7 @@ export default function App() {
           <Route path="traffic" element={<Lazy c={MA.traffic} />} />
           <Route path="refer" element={<Lazy c={MA.refer} />} />
           <Route path="articles" element={<Lazy c={MA.articles} />} />
+          <Route path="online" element={<Lazy c={MemberOnline} />} />
           <Route path="track" element={<Lazy c={HL.track} />} />
           <Route path="diary" element={<Lazy c={HL.diary} />} />
           <Route path="health-form" element={<Navigate to="/app/health-check" replace />} />

@@ -12,7 +12,7 @@ export interface CheckItem {
 }
 export interface WorkoutCtx { lib: LibExercise[]; injuries: Injury[]; conditions: Set<string>; level: string; goal: string; age: number | null; risk: 'low' | 'moderate' | 'high' | null; cleared: boolean }
 
-const PUSH = new Set(['Chest', 'Shoulder', 'Triceps'])
+export const PUSH = new Set(['Chest', 'Shoulder', 'Triceps'])
 const PULL = new Set(['Back', 'Biceps', 'Traps', 'Lower Back'])
 const LEGS = new Set(['Quadriceps', 'Hamstrings', 'Glutes', 'Calves', 'Adductors'])
 const minutes = (it: CheckItem) => {
