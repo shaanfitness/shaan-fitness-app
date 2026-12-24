@@ -611,8 +611,8 @@ export const en = {
     needName: 'Type the product’s name.', needKcal: 'Type the calories from the label.', needServing: 'Type one serving’s size to use per-serving numbers.', packaged: 'Packaged',
   },
   door: {
-    title: 'Check in', checking: 'Checking you in…', opening: 'Welcome, {{name}}! The door is opening.', opened: 'The door is open. Have a great session!',
-    noDoor: 'You are checked in. Ask the front desk to open the door.', slow: 'The door hasn’t answered yet. If it stays shut, ask the front desk.',
+    title: 'Check in', checking: 'Checking you in…', opening: 'Welcome, {{name}}! Asking the door to open…', opened: 'The door is open. Have a great session!',
+    noDoor: 'You are checked in. Ask the front desk to open the door.', slow: 'The door didn’t answer. You’re checked in, and the front desk has been told to open it for you.',
     checkedAt: 'Checked in at {{time}}', signIn: 'Sign in to open the door', signInSub: 'Sign in with your mobile number (members) or email (team). Then the door opens.',
     addDetails: 'Add my details', renew: 'See plans', retry: 'Try again', openApp: 'Open the app', wrongCode: 'This QR isn’t the gym’s door QR.',
     scan: 'Scan the door QR', scanSub: 'Point the camera at the QR at the entrance.', scanning: 'Looking for the QR…', noCamera: 'The camera couldn’t be opened. Allow camera access, or scan the QR with your phone’s camera app.',
@@ -621,7 +621,7 @@ export const en = {
     // The same QR at the exit (part 54).
     out: {
       title: 'See you, {{name}}!', sub: 'Checked out at {{time}}. {{mins}} minutes in the gym today.', at: 'Checked out at {{time}}.',
-      opening: 'The door is opening…', opened: 'The door is open.', noDoor: 'You are checked out. Ask the front desk to open the door.',
+      opening: 'Asking the door to open…', opened: 'The door is open.', noDoor: 'You are checked out. Ask the front desk to open the door.',
     },
     back: 'Welcome back, {{name}}!',
     exitTitle: 'Check out', checkingOut: 'Checking out…', exitSignInSub: 'Sign in with your mobile number (members) or email (team). Then the door opens.',

@@ -13,7 +13,7 @@ import { PRIVACY_VERSION } from './Privacy'
 import { planDuration } from './Website'
 import { loginEmail, mobileDigits } from '../lib/mobileLogin'
 import { loginLinkCheck, loginLinkSetPassword } from '../db/booking'
-import { emailConfirmFinish, emailConfirmStart, passwordResetFinish, passwordResetStart, siteSignupFinish, siteSignupStart } from '../db/access'
+import { emailConfirmFinish, emailConfirmStart, loginForMobile, passwordResetFinish, passwordResetStart, siteSignupFinish, siteSignupStart } from '../db/access'
 import { CodeBoxes, DeckChoices, DeckDone, StepDeck, passwordScore, type DeckStep } from '../components/StepDeck'
 import { useAuth } from '../auth'
 
@@ -95,15 +95,26 @@ export function Login() {
   const [resent, setResent] = useState(false)
   const [busy, setBusy] = useState(false)
 
+  // The login actually used: a mobile number's own login, or (part 85) the email login of the team member or client
+  // with that mobile number, once the database has checked the password.
+  const [usedLogin, setUsedLogin] = useState<string | null>(null)
   const submit = async () => {
     setError(null); setUnconfirmed(null); setResent(false)
     if (!email.trim() || !password) return setError(t('auth.enterBoth'))
     setBusy(true)
-    const { error: e } = await supabase.auth.signInWithPassword({ email: loginEmail(email), password })
+    let login = loginEmail(email)
+    let msg = (await supabase.auth.signInWithPassword({ email: login, password })).error?.message ?? null
+    if (msg && /invalid/i.test(msg) && mobileDigits(email.trim())) {
+      try {
+        const other = await loginForMobile(email.trim(), password)
+        if (other) { login = other; msg = (await supabase.auth.signInWithPassword({ email: other, password })).error?.message ?? null }
+      } catch (x) { msg = (x as Error).message }
+    }
     setBusy(false)
-    if (!e) return
-    if (/not confirmed/i.test(e.message)) return setUnconfirmed(email.trim())
-    setError(/invalid/i.test(e.message) ? t('auth.wrong') : authError(e.message, t))
+    setUsedLogin(login)
+    if (!msg) return
+    if (/not confirmed/i.test(msg)) return setUnconfirmed(login)
+    setError(/invalid/i.test(msg) ? t('auth.wrong') : authError(msg, t))
   }
   // A login Supabase left unconfirmed: a code from the gym's mailbox confirms it (part 66); else Supabase's link again.
   const { data: site } = useSite()
@@ -127,7 +138,7 @@ export function Login() {
     setError(null); setBusy(true)
     try {
       await emailConfirmFinish(confirm.token, code)
-      const { error: e } = await supabase.auth.signInWithPassword({ email: loginEmail(email), password })
+      const { error: e } = await supabase.auth.signInWithPassword({ email: usedLogin ?? loginEmail(email), password })
       if (e) throw new Error(/invalid/i.test(e.message) ? t('auth.wrong') : authError(e.message, t))
     } catch (x) { setError((x as Error).message); setBusy(false) }
   }

@@ -1,5 +1,4 @@
-import { createClient } from '@supabase/supabase-js'
-import { SUPABASE_ANON_KEY, SUPABASE_URL, supabase } from '../lib/supabase'
+import { supabase } from '../lib/supabase'
 import type { StaffRole } from './types'
 
 // Staff and trainers, access control, leave, targets, payroll, coupons, combo offers,
@@ -34,14 +33,11 @@ export const STAFF_SWITCHES: [string, string][] = [
 ]
 
 /**
- * Makes the login for a new staff member or trainer (email and password), without signing the
- * owner out: a separate, throw-away session is used. Supabase emails them a link to confirm.
+ * Sets a staff member's or trainer's password (part 85): the database makes their login if they have none (their
+ * email, else their mobile number), confirmed at once, shared by their staff and trainer records. They sign in with
+ * their email or mobile number and this password.
  */
-export async function createLogin(email: string, password: string, name: string) {
-  const temp = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false, storageKey: 'sf-new-login' } })
-  const { error } = await temp.auth.signUp({ email, password, options: { data: { full_name: name }, emailRedirectTo: `${window.location.origin}/login` } })
-  if (error && !/already/i.test(error.message)) throw new Error(`The login couldn't be made: ${error.message}`)
-}
+export const staffSetPassword = (id: string, password: string) => rpc<{ login: string; mobile: string | null }>('staff_set_password', { p_staff: id, p_password: password })
 export const linkStaffLogin = (id: string) => rpc<boolean>('link_staff_login', { p_staff: id })
 export const sendPasswordReset = async (email: string) => {
   const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/reset-password` })

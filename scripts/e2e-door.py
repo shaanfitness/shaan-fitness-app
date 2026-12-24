@@ -74,7 +74,7 @@ sql(f"update members set photo_url = coalesce(photo_url, studio_id || '/' || id 
 sql(f"update studios set settings = jsonb_set(settings, '{{door}}', coalesce(settings->'door', '{{}}') || "
     f"'{{\"code\": \"{DOOR}\", \"exit_code\": \"{EXIT}\", \"near_meters\": 150, \"lat\": {GYM['latitude']}, \"lng\": {GYM['longitude']}}}') where id = '{STUDIO}'")
 assert sql(f"select public.door_info('{DOOR}')->>'near'") == "true"
-WELCOME = "Welcome, Rohit! The door is opening."
+WELCOME = "Welcome, Rohit! Asking the door to open…"
 
 
 with sync_playwright() as p:

@@ -63,6 +63,8 @@ sql(f"update subscriptions set start_date = app.today('{STUDIO}'), base_end_date
     f"time_options = '{{{OPTS}}}' where id = '{SUB}'")
 sql(f"delete from attendance where member_id = '{ROHIT}' and date = app.today('{STUDIO}')")
 START = sql(f"select app.clock_text(start_time) from batches where id = '{BATCH}'")
+# The full home with the start-time card (App Permission › Minimalistic HomePage UI: No, Batch Information: Yes).
+sql(f"update studios set settings = jsonb_set(jsonb_set(settings, '{{app,show_other_home_page}}', 'false'), '{{app,is_show_batchInfo}}', 'true') where id = '{STUDIO}'")
 
 with sync_playwright() as p:
     browser = p.chromium.launch()
@@ -112,7 +114,7 @@ with sync_playwright() as p:
     expect(banner).to_have_count(0, timeout=15000)
 
     # Rohit's phone sees it.
-    expect(member.get_by_role("heading", name="Welcome, Rohit! The door is opening.")).to_be_visible(timeout=15000)
+    expect(member.get_by_role("heading", name="Welcome, Rohit! Asking the door to open…")).to_be_visible(timeout=15000)
     expect(member.locator("[data-verdict='ok']")).to_contain_text("Verified. Welcome, Rohit")
     expect(member.locator("[data-by-desk]")).to_have_text("The front desk let you in.")
     expect(member.locator("dialog[open]")).to_have_count(0)

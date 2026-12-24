@@ -19,6 +19,8 @@ export const otpSend = (channel: 'whatsapp' | 'email', to: string) => publicRpc<
 export const otpVerify = (token: string, code: string) => publicRpc<{ verified: boolean; token: string }>('otp_verify', { p: { token, code } })
 
 // Forgot password -----------------------------------------------------------------------------------------------------
+/** A mobile number whose login is an email (the team, clients who joined by email): the email, once the password matches. */
+export const loginForMobile = (login: string, password: string) => publicRpc<string | null>('login_for_mobile', { p_login: login, p_password: password })
 export const passwordResetStart = (login: string) =>
   publicRpc<{ sent: boolean; token?: string; to?: string[]; email_link?: boolean }>('password_reset_start', { p: { login } })
 export const passwordResetFinish = (token: string, code: string, password: string) =>

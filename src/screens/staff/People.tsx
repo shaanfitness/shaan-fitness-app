@@ -7,7 +7,7 @@ import { supabase } from '../../lib/supabase'
 import { throwIf, useList, useServices, useStudio, useTeam } from '../../db/studio'
 import { DAY_NAMES, uploadStudioMedia } from '../../db/classes'
 import {
-  createLogin, deleteStaff, linkStaffLogin, sendPasswordReset, STAFF_SWITCHES, staffCheckTime, TRAINER_SWITCHES, type StaffRow,
+  deleteStaff, linkStaffLogin, STAFF_SWITCHES, staffCheckTime, staffSetPassword, TRAINER_SWITCHES, type StaffRow,
 } from '../../db/team'
 import { staffCheckIn } from '../../db/classes'
 import { fmtDateTime, fmtDay, fmtTime, localInputToIso } from '../../lib/dates'
@@ -63,11 +63,7 @@ export function PeopleList({ kind }: { kind: Kind }) {
     onSuccess: (on) => { refresh(); toast(on ? 'Marked as star trainer' : 'Star removed') },
     onError: (e: Error) => toast(e.message),
   })
-  const reset = useMutation({
-    mutationFn: (p: StaffRow) => { if (!p.email) throw new Error('Add an email first'); return sendPasswordReset(p.email) },
-    onSuccess: () => toast('Password reset email sent'),
-    onError: (e: Error) => toast(e.message),
-  })
+  const [pwFor, setPwFor] = useState<StaffRow | null>(null)
   const link = useMutation({
     mutationFn: (p: StaffRow) => linkStaffLogin(p.id),
     onSuccess: (ok) => { refresh(); toast(ok ? 'Login linked' : 'No login with this email or mobile yet. Edit and set a password to make one.') },
@@ -87,7 +83,7 @@ export function PeopleList({ kind }: { kind: Kind }) {
     { label: 'Check Out', hidden: !canMark || !p.today_check_in || !!p.today_check_out, onClick: () => punch.mutate({ id: p.id, out: true }) },
     { label: 'Add Time', hidden: !canMark, onClick: () => setTime(p) },
     { label: p.star_trainer ? 'Remove Star Trainer' : 'Make Star Trainer', hidden: kind !== 'trainer' || !canEdit, onClick: () => star.mutate(p) },
-    { label: 'Send Password Reset', hidden: !p.email || !p.has_login, onClick: () => reset.mutate(p) },
+    { label: p.has_login ? 'Set Password' : 'Give a Login', hidden: !canEdit, onClick: () => setPwFor(p) },
     { label: 'Link Login', hidden: !!p.has_login, onClick: () => link.mutate(p) },
     { label: p.active ? 'Deactivate' : 'Activate', hidden: !canEdit || p.role === 'owner', onClick: () => setConfirm({ action: p.active ? 'deactivate' : 'activate', ids: [p.id] }) },
     { label: 'Delete & Migrate', danger: true, hidden: !access.owner || p.user_id === me.userId, onClick: () => setRemove(p) },
@@ -156,9 +152,42 @@ export function PeopleList({ kind }: { kind: Kind }) {
             <button type="button" className="btn-gold flex-1" disabled={act.isPending} onClick={() => act.mutate(confirm)}>Yes</button></div></div>}
       </Sheet>
       <AddTimeSheet person={time} onClose={() => setTime(null)} onDone={refresh} kind={kind} />
+      <PasswordSheet person={pwFor} onClose={() => setPwFor(null)} onDone={refresh} />
       <DeleteSheet person={remove} onClose={() => setRemove(null)} onDone={refresh} options={team.everyone.filter((t) => t.id !== remove?.id && (kind === 'trainer' ? t.role === 'coach' : t.role !== 'doctor'))} />
       <ProfileSheet person={view} onClose={() => setView(null)} kind={kind} />
     </>
+  )
+}
+
+/** "They sign in with … and this password." from what staff_set_password answers. */
+function loginText(r: { login: string; mobile: string | null }) {
+  const email = /@mobile\.shaanfitness\.com$/i.test(r.login) ? null : r.login
+  const ways = [r.mobile, email].filter(Boolean).join(' or ')
+  return `They sign in with ${ways || 'their login'} and this password.`
+}
+
+function PasswordSheet({ person, onClose, onDone }: { person: StaffRow | null; onClose: () => void; onDone: () => void }) {
+  const toast = useToast()
+  const [pw, setPw] = useState('')
+  const [said, setSaid] = useState<string | null>(null)
+  const save = useMutation({
+    mutationFn: () => staffSetPassword(person!.id, pw),
+    onSuccess: (r) => { onDone(); setSaid(loginText(r)); setPw(''); toast('Password set') },
+    onError: (e: Error) => toast(e.message),
+  })
+  const close = () => { setPw(''); setSaid(null); onClose() }
+  return (
+    <Sheet open={!!person} onClose={close} title={person?.has_login ? 'Set Password' : 'Give a Login'}>
+      {person && (said
+        ? <div className="flex flex-col gap-3" data-pw-done><Notice tone="success">{person.full_name}’s password is set. {said}</Notice>
+            <button type="button" className="btn-gold" onClick={close}>Done</button></div>
+        : <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); if (pw.length >= 8) save.mutate() }} data-pw-form>
+            <p className="m-0 text-[14px] font-semibold">{person.full_name}</p>
+            <Field label="New password" id="spw" hint="At least 8 characters. It works at once: no email to confirm."><TextInput id="spw" type="password" value={pw} onChange={setPw} autoComplete="new-password" /></Field>
+            <div className="flex gap-2"><button type="button" className="btn flex-1" onClick={close}>Cancel</button>
+              <button type="submit" className="btn-gold flex-1" disabled={pw.length < 8 || save.isPending}>Set password</button></div>
+          </form>)}
+    </Sheet>
   )
 }
 
@@ -299,17 +328,14 @@ export function PersonForm({ kind }: { kind: Kind }) {
         throwIf(await supabase.from('staff_payroll').upsert({ staff_id: sid, studio_id: me.studioId, basic_pay: Number(f.basic_pay || 0), pay_per: f.pay_per,
           deduct_for_absent: f.deduct_for_absent, late_penalty: Number(f.late_penalty || 0), updated_at: new Date().toISOString() }, { onConflict: 'staff_id' }).select('staff_id'))
       }
-      let login = 'kept'
-      if (f.password) {
-        await createLogin(row.email as string, f.password, `${f.first_name} ${f.last_name}`.trim())
-        login = (await linkStaffLogin(sid)) ? 'linked' : 'pending'
-      }
+      let login = ''
+      if (f.password) login = loginText(await staffSetPassword(sid, f.password))
       return { next, id: sid, login }
     },
     onSuccess: ({ next, id: sid, login }) => {
       qc.invalidateQueries({ queryKey: ['staff-overview'] }); qc.invalidateQueries({ queryKey: ['staff'] }); qc.invalidateQueries({ queryKey: ['person', sid] })
       const who = kind === 'trainer' ? 'Trainer' : 'Staff account'
-      toast(login === 'pending' ? `${who} saved. They’ll get an email to confirm, then sign in with this email and password.` : login === 'linked' ? `${who} saved with a login` : `${who} saved`)
+      toast(login ? `${who} saved. ${login}` : `${who} saved`)
       setSavedId(null)
       if (next) { setF(blank); setFile(null); navigate(kind === 'trainer' ? '/trainers/new' : '/staff/new', { replace: true }) }
       else navigate(kind === 'trainer' ? '/trainers' : '/staff', { replace: true })
@@ -321,8 +347,8 @@ export function PersonForm({ kind }: { kind: Kind }) {
     setError(null)
     if (!f.first_name.trim() || !f.last_name.trim()) return setError(`Enter the ${kind === 'trainer' ? 'trainer' : 'staff'}’s first and last name.`)
     if (!/^\S+@\S+\.\S+$/.test(f.email.trim())) return setError('Enter a valid email (it is their login).')
-    if (!editing && f.password.length < 6) return setError('Set a password of at least 6 characters for their login.')
-    if (editing && f.password && f.password.length < 6) return setError('The password needs at least 6 characters.')
+    if (!editing && f.password.length < 8) return setError('Set a password of at least 8 characters for their login.')
+    if (editing && f.password && f.password.length < 8) return setError('The password needs at least 8 characters.')
     if (!/^\d{10}$/.test(f.phone.replace(/\D/g, ''))) return setError('Enter the 10-digit mobile number.')
     if (!editing && !f.date_of_birth) return setError('Enter the date of birth.')
     if (!f.gender) return setError('Choose the gender.')
@@ -347,7 +373,7 @@ export function PersonForm({ kind }: { kind: Kind }) {
             <Field label={`${label} Name`} required id="pfirst"><div className="flex gap-2"><TextInput id="pfirst" value={f.first_name} onChange={set('first_name')} placeholder="First name" />
               <TextInput value={f.last_name} onChange={set('last_name')} placeholder="Last name" /></div></Field>
             <Field label={`${label} Email`} required id="pemail" hint="Their login"><TextInput id="pemail" type="email" value={f.email} onChange={set('email')} autoComplete="off" /></Field>
-            <Field label={`${label} Password`} required={!editing} id="ppass" hint={editing ? (existing.data?.user_id ? 'Leave empty to keep their password. Use “Send Password Reset” in the list to change it.' : 'Set one to give them a login.') : 'At least 6 characters. They confirm by email, then sign in.'}>
+            <Field label={`${label} Password`} required={!editing} id="ppass" hint={editing ? (existing.data?.user_id ? 'Leave empty to keep their password, or type a new one to change it.' : 'Set one to give them a login.') : 'At least 8 characters. They sign in at once with their email or mobile number and this password.'}>
               <TextInput id="ppass" type="password" value={f.password} onChange={set('password')} autoComplete="new-password" /></Field>
             <Field label="Mobile Number" required id="pphone"><div className="flex gap-2"><TextInput value={f.country_code} onChange={set('country_code')} className="w-[76px] flex-none" />
               <TextInput id="pphone" inputMode="tel" value={f.phone} onChange={set('phone')} /></div></Field>
