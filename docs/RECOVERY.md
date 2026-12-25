@@ -143,7 +143,12 @@ The order:
 
 The release is rehearsed on a copy of today's data **before** it is merged, and the backup secrets never leave `main`:
 
-1. **Rehearsal of the pull request's update:** Actions → Backup → Run workflow on `main` → "Rehearse the update from this commit" = the pull request's head commit. This input is added by its own pull request ("Route 1"). Until that is merged, an unmerged release can't be rehearsed on real data, and it waits. The run must say **Backup verified**, with the update applied twice to the restored copy: the version moves, the second run changes nothing, the jobs stay off.
+1. **Rehearsal of the pull request's update:** Actions → Backup → Run workflow → branch `main` → `rehearse_commit` = the pull request's head commit (the full 40-character SHA: the pull request → Commits → the last commit → copy the full SHA).
+   - Only `supabase/update.sql` is read from that commit, and it runs only on the restored throwaway copy. The workflow, its scripts and the secrets stay `main`'s.
+   - Only the repository owner can start such a run; anyone else's run, a run from another branch, or a shortened SHA is refused before anything is read.
+   - The run's summary names the commit and the file's SHA-256.
+   - It must say **Backup verified**, with the update applied twice to the restored copy: the version moves, the second run changes nothing, the jobs stay off.
+   - Every pull request that changes `supabase/update.sql` already gets the same rehearsal, taken from its head commit the same way, on a made-up live-like database.
 2. Note the run number in the release checklist (`docs/releases/`) and download the artifact to your own storage (section 5).
 3. **Founder approval**, written in the checklist.
 4. **Merge** the pull request (Create a merge commit), and wait for CI and the Cloudflare deployment on `main`.

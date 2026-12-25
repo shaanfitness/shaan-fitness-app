@@ -7,7 +7,13 @@
 #                 BACKUP_S3_ENDPOINT, BACKUP_S3_REGION, BACKUP_S3_ACCESS_KEY_ID, BACKUP_S3_SECRET_ACCESS_KEY
 #               Until those exist it says so and stops; it never changes the live database (it only reads it).
 #   rehearsal   On every change to the backup tools or to supabase/update.sql: the same backup, restore and checks on a made-up live-like
-#               database built from the migrations, so the procedure itself is always tested.
+#               database built from the migrations, so the procedure itself is always tested. On a pull request it rehearses the
+#               update exactly as it is in the pull request's head commit, the same way the owner's rehearsal below takes it.
+#
+# Rehearsing a release before it is merged (docs/DEPLOYMENT.md §3): Run workflow on main with "rehearse_commit" = the pull
+# request's head commit. Only supabase/update.sql is read from that commit, and it runs only on the restored throwaway copy;
+# the workflow, its scripts and the secrets stay main's ("backup" is limited to main). Only the repository owner can start such
+# a run, because the update runs on a copy of real data.
 #
 # Every run: dump (Supabase's method plus what it leaves out), encrypt, decrypt again, restore the decrypted copy into a
 # fresh Supabase on the runner, compare rows, structure, privileges and files, optionally rehearse supabase/update.sql
@@ -27,6 +33,9 @@ on:
         description: Also run supabase/update.sql on the restored copy (a staging rehearsal of the next release)
         type: boolean
         default: true
+      rehearse_commit:
+        description: "Owner only, optional: the full SHA of a pull request's head commit. Its supabase/update.sql is rehearsed on the restored copy instead of main's"
+        default: ''
   push:
     branches: [main]
     paths: ['scripts/backup/**', '.github/workflows/backup.yml', 'supabase/live-version.txt', 'supabase/update.sql']
@@ -60,6 +69,18 @@ jobs:
           pip install -q boto3
       - name: A live-like database (migrations up to the live version, made-up clients and files)
         run: python3 scripts/backup/local_supabase.py up "$RUNNER_TEMP/live" --ports 54 --migrations-upto "$(cat supabase/live-version.txt)" --sample-data
+      - name: Which update to rehearse
+        env:
+          RC: ${{ inputs.rehearse_commit }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          sha="${RC:-$HEAD_SHA}"
+          if [ -n "$sha" ]; then
+            python3 scripts/backup/update_from_commit.py "$sha" "$RUNNER_TEMP/rehearse.sql" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            cp supabase/update.sql "$RUNNER_TEMP/rehearse.sql"
+            echo "Rehearsing supabase/update.sql of $GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Back up, encrypt, decrypt, restore, verify, rehearse the update
         env:
           BACKUP_PASSPHRASE: rehearsal-only-not-a-secret
@@ -67,7 +88,7 @@ jobs:
           set -a
           eval "$(python3 scripts/backup/local_supabase.py env "$RUNNER_TEMP/live" --prefix SOURCE)"
           set +a
-          python3 scripts/backup/cycle.py "$RUNNER_TEMP/work" --storage --rehearse supabase/update.sql --fresh "$RUNNER_TEMP/fresh"
+          python3 scripts/backup/cycle.py "$RUNNER_TEMP/work" --storage --rehearse "$RUNNER_TEMP/rehearse.sql" --fresh "$RUNNER_TEMP/fresh"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -87,7 +108,22 @@ jobs:
           URL: ${{ secrets.BACKUP_DB_URL }}
           PASS: ${{ secrets.BACKUP_PASSPHRASE }}
           S3: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+          RC: ${{ inputs.rehearse_commit }}
+          ACTOR: ${{ github.triggering_actor }}
+          OWNER: ${{ github.repository_owner }}
+          REF: ${{ github.ref }}
         run: |
+          if [ -n "$RC" ]; then
+            if [ "$ACTOR" != "$OWNER" ]; then
+              echo "::error::Only the repository owner can rehearse another commit's update on a copy of real data."; exit 1
+            fi
+            if [ "$REF" != "refs/heads/main" ]; then
+              echo "::error::Run this from main: the workflow and its scripts must be main's."; exit 1
+            fi
+            if ! [[ "$RC" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::rehearse_commit must be a full 40-character commit SHA."; exit 1
+            fi
+          fi
           if [ -z "$URL" ] || [ -z "$PASS" ]; then
             echo "The backup isn't set up yet: add BACKUP_DB_URL and BACKUP_PASSPHRASE to the GitHub Environment 'backup' (docs/RECOVERY.md). Nothing was read or changed." | tee -a "$GITHUB_STEP_SUMMARY"
             echo "ready=false" >> "$GITHUB_OUTPUT"
@@ -117,12 +153,18 @@ jobs:
           SOURCE_S3_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
           SOURCE_S3_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
-          REHEARSE: ${{ github.event_name == 'schedule' || inputs.rehearse_update }}
+          REHEARSE: ${{ github.event_name == 'schedule' || inputs.rehearse_update || inputs.rehearse_commit != '' }}
+          RC: ${{ inputs.rehearse_commit }}
         run: |
           set -o pipefail
-          extra=""
-          if [ "$REHEARSE" = "true" ]; then extra="--rehearse supabase/update.sql"; fi
-          python3 scripts/backup/cycle.py "$RUNNER_TEMP/work" ${{ steps.ready.outputs.files }} $extra --public-log --fresh "$RUNNER_TEMP/fresh"
+          extra=()
+          if [ -n "$RC" ]; then
+            python3 scripts/backup/update_from_commit.py "$RC" "$RUNNER_TEMP/rehearse.sql" | tee -a "$GITHUB_STEP_SUMMARY"
+            extra=(--rehearse "$RUNNER_TEMP/rehearse.sql")
+          elif [ "$REHEARSE" = "true" ]; then
+            extra=(--rehearse supabase/update.sql)
+          fi
+          python3 scripts/backup/cycle.py "$RUNNER_TEMP/work" ${{ steps.ready.outputs.files }} "${extra[@]}" --public-log --fresh "$RUNNER_TEMP/fresh"
       - name: Keep the encrypted backup
         if: always() && steps.ready.outputs.ready == 'true'
         uses: actions/upload-artifact@v4
