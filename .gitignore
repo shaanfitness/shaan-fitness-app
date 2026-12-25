@@ -33,3 +33,7 @@ tools/film/out/
 !.env.example
 *.dump
 *.backup
+
+# Local Supabase CLI state and Python caches
+supabase/.temp/
+__pycache__/

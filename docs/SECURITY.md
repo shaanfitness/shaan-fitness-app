@@ -22,7 +22,8 @@ How access, secrets, client data and backups are protected today, what is still 
 | Billing identity (GST, PAN, Aadhaar last 4) | ✓ | ✓ | – | – | own | – |
 | Health (`member_health`, progress photos) | ✓ | – | care team | care team | own | – |
 | Coach's brief (`client_briefs`) | via the coach's tools | – | their clients, care team | care team | own | – |
-| Medical answers (`member_medical`), documents | ✓ | ✓ (finding F4) | care team | care team | own | – |
+| Medical answers (`member_medical`), medical documents | ✓ | records the first answers, can't read them (part 87; the owner can allow reading with a written reason) | care team | care team | own | – |
+| Other documents (ID, KYC) | ✓ | ✓ | care team | care team | own | – |
 | Workouts, diets, programs | ✓ | ✓ | their clients | – | own | – |
 | Chats | their threads | their threads | their threads | their threads | their threads | – |
 | Team, payroll, targets | ✓ | by rights | own attendance | own attendance | – | – |
@@ -89,31 +90,79 @@ The repository history was scanned on 25 December 2026 for live keys (Razorpay l
 - `assistant_chats` (30 days), `messages` (the send history) and `device_events` record what the system itself did.
 - There is no audit of reads, and no tamper protection on the log (the owner's functions can't edit it, but a database admin can). SFOS adds a dedicated audit layer ([SFOS-ROADMAP.md](SFOS-ROADMAP.md)).
 
-## 8. Findings (open)
+## 8. Client data by role (Phase 0 review, 25 December 2026)
 
-| # | Finding | Risk | Recommended fix |
+Read from the row-level security policies of a database built from every migration. "Their clients" for the front desk means every client, unless the owner set "only his clients" on that person; for a coach it means clients they train, are in the care team of, have a follow-up for, or have in their batch.
+
+| Data | Owner | Front desk | Coach | Doctor | Client | Least-privilege recommendation |
+|---|---|---|---|---|---|---|
+| Medical questionnaire (`member_medical`) | read, change | record once; can't read (part 87) | care team: read, change | care team: read, change | own | **Done in part 87** (pending release) |
+| Medical documents (`member_documents` of medical types, their files) | read | upload; can't read (part 87) | care team | care team | own | **Done in part 87** (pending release) |
+| Health profile and doctor's decision (`member_health`), progress photos | read | – | care team | care team | own | Keep |
+| Coach's brief (`client_briefs`) | – (through coach tools) | – | trainer, care team | care team | own | Keep |
+| Body measurements, food and daily logs (weight, glucose, mood), diet profile, workout logs | read | their clients (read) | their clients | – | own | Recommend: daily logs (glucose, mood) to owner, care team and client only; measurements stay with the desk (it takes them) |
+| Payments, subscriptions, receipts | read, edit | read, record | – (pages by rights only) | – | own | Keep (the desk bills) |
+| Billing identity (GST, PAN, Aadhaar last 4) | read | read, edit | – | – | own | Keep; never store full Aadhaar |
+| Personal details (`members`: name, phone, address, date of birth) | all clients | all, or only their own clients | their clients | care team | own | Keep; use "only his clients" for desk staff who need less |
+| Attendance | read | read | their batches and care team | care team | own | Keep |
+| Door device punches | read | read | – | – | – | Keep |
+| Chats (`dm_*`) | own conversations only | own conversations | own conversations | own conversations | own conversations | Keep (no one reads others' chats; reported messages go to the desk) |
+| Outgoing messages and campaigns (`messages`) | read | with the "broadcast" right | with the right | – | – | Keep |
+| In-app notifications | all | all | – | – | own | Keep |
+| Activity log | read | – | – | – | – | Keep |
+
+## 9. Findings
+
+| # | Finding | Risk | Status after Phase 0 |
 |---|---|---|---|
-| F1 | The repository is **public**. Anyone can read the schema, the business rules and the worker. No secrets are in it, but it shows attackers exactly what to try. | Medium | Make it private (GitHub → Settings → General → Danger Zone → Change visibility), then check the next Cloudflare Pages build still runs (the Cloudflare GitHub app must have access to the repository). |
-| F2 | No branch protection on `main` and no CI tests: a direct push deploys the site with only a type-check in the Cloudflare build. | Medium | Branch protection with required review; a CI workflow running `tsc`, `build` and `scripts/test-db.sh` on every pull request. |
-| F3 | `studios.settings` is readable by every signed-in client of the studio (policy `studios_read` uses `app.in_studio`, which includes clients). It holds `justdial.key`, which lets anyone post fake leads, and the SMTP username. | Low–medium | Move the Justdial key to `studio_secrets` (add `justdial_key` to its allowed keys), and serve clients a filtered view of settings (a function returning only the keys the app needs), then narrow `studios_read` to the team. |
-| F4 | `member_medical` (medical answers) and `member_documents` are readable by the front desk. The old README promised the front desk never sees health. YDL's client form includes the medical questions the desk fills in, which is why it was allowed. | Medium (privacy) | Owner decision: either keep desk access and say so in the privacy policy, or limit reading to owner and care team and let the desk write without reading back. |
-| F5 | The database workflow, if its secret were added, would run any merged SQL on production with no approval, backup or rehearsal, and publish failure logs to a public branch. | High if activated | Keep it off until the checklist in [DEPLOYMENT.md](DEPLOYMENT.md#5-before-the-workflow-may-be-switched-on) is done. |
-| F6 | Backups: not confirmed. If the project is on Supabase's Free plan, there are no automatic backups at all. | High | Check Supabase → Database → Backups. Take a `pg_dump` before every update and weekly; test a restore. Consider Pro with point-in-time recovery once revenue relies on it. |
-| F7 | Worker relays (`/mail/send`, `/wa/relay`, `/razorpay/api`, `/push/send`) accept requests from anyone who brings their own credentials, without rate limits. They can't leak this studio's secrets, but they can be used as a free relay to those services. | Low | Require a shared header that only the database knows (stored in `studio_secrets` and a Cloudflare secret), or add Cloudflare rate-limiting rules for those paths. |
-| F8 | The local clone's history scan is partial (shallow clone). | Low | Run gitleaks over the full history once. |
-| F9 | Old branches (`og-look`, `website-film`) and `netlify.toml` remain. | Low | Delete the branches after checking nothing is needed; remove `netlify.toml` when Netlify is closed. |
+| F1 | The repository is **public**: anyone can read the schema, business rules and worker. No secrets or client data in it (gitleaks scan of the history: clean apart from the public anon key). | Medium | **Founder decision** (docs/GITHUB-PROTECTION.md §3): private needs GitHub Pro, or protection and backup secrets stop working. |
+| F2 | No branch protection on `main`, no CI: a direct push deploys the site. | Medium | CI built and running (`ci.yml`). **Owner to activate** the ruleset (docs/GITHUB-PROTECTION.md §2). |
+| F3 | `studios.settings` (readable by every signed-in client) held the Justdial link key. | Low–medium | **Fixed in part 87** (pending release): key moved to `studio_secrets`; CI guard fails if a secret-looking key appears in the settings again. Rotate with "Make a new link" after release. |
+| F4 | Front desk could read medical answers and medical documents. | Medium (privacy) | **Fixed in part 87** (pending release): off by default, owner may allow with a written reason. |
+| F5 | The database workflow would have run any merged SQL on production with no approval, backup or rehearsal, and published failure logs publicly. | High if activated | **Fixed**: manual only, needs a verified backup run under 6 hours old and a typed version, publishes nothing. Still switched off. |
+| F6 | **No backups at all**: the Supabase project is on the Free plan, which includes none. | High | Backup workflow built and tested (backup → encrypt → restore elsewhere → verify). **Owner to add its secrets** (docs/RECOVERY.md §3); then it runs daily. |
+| F7 | Worker relays accept requests from anyone who brings their own credentials, without rate limits. | Low | Open. Recommend a shared header known only to the database, or Cloudflare rate limits. |
+| F8 | History scan was partial. | Low | **Done**: gitleaks over the history (156 commits in this clone) in CI on every change; clean. |
+| F9 | Old branches and `netlify.toml`. | Low | Kept until their purpose is confirmed (Phase 0 rule). |
+| F10 | **The door device is trusted by its serial number alone**, and that serial is in this public repository (seed files) and in the settings clients can read. Anyone with it can poll the device's queue at `/iclock/getrequest` (which carries clients' names and PINs and the door's commands) or post fake punches. | Medium | Open. **Recommend**: a Cloudflare rule allowing `/iclock/*` only from the gym's internet address (needs checking whether that address is fixed), alerts on unknown addresses, and removing the serial from what clients can read. Needs a test at the gym. |
+| F11 | A restore by Supabase's documented method gives visitors every function (333 instead of 49) and loses our auth triggers, storage policies and scheduled jobs. | High in a recovery | **Fixed** in the backup tools: they restore all of these exactly, and each backup run proves it. |
+| F12 | Runtime dependencies had known high-severity advisories (react-router 7.18.4, fflate 0.8.2). | Medium | **Fixed**: patched to 7.18.8 and 0.8.4 (same minor versions); `npm audit` in CI. |
+| F13 | Part 86's step that allows new secret names only read one spelling of the check. | Low | Harmless on the live database (already ran); part 87 reads both spellings and keeps part 86's names. |
 
-## 9. Recommendations, in order
+## 10. Credentials inventory
 
-1. Confirm backups and take a dump now (F6).
-2. Make the repository private (F1).
-3. Branch protection and CI (F2).
-4. Decide F4 and move the Justdial key (F3).
-5. Rotate every secret that has ever been pasted in a chat or email.
-6. Protect the worker relays (F7).
-7. Only then, the database workflow hardening (F5).
+No credential is in the repository or its history (gitleaks, 25 Dec). What exists, where it lives, and what to do:
 
-## 10. When something goes wrong
+| Credential | Where it lives | Exposed? | Action |
+|---|---|---|---|
+| Supabase anon key | code (public by design) | public by design | none |
+| Supabase database password | owner only | not known to be exposed | Put it only into GitHub's `backup` environment. Reset it (Supabase → Database → Settings) if it was ever pasted anywhere, then update that secret. |
+| Supabase service role key | Supabase only | never requested or used | none |
+| Supabase S3 access key (for file backups) | to be created by the owner, GitHub `backup` environment only | — | Create (docs/RECOVERY.md §3) |
+| Meta Conversions API token | was pasted in a chat earlier | **yes** | **Revoke/regenerate** in Meta Business → System users; enter the new one in Dashboard → Online booking → Meta ads. Check the Meta ads card shows events arriving. |
+| Justdial link key | settings (client-readable) until part 87 | **yes, to signed-in clients** | After part 87: "Make a new link", send the new link to Justdial, send a test lead. |
+| Razorpay key secret, webhook secret | `studio_secrets`; the owner also has `rzp-key*.csv` files in Downloads | not known to be exposed | Keep the CSVs in a password manager, not Downloads. If ever shared: regenerate at Razorpay, enter in the dashboard, run "Check Razorpay" and a test payment. |
+| SMTP (Gmail app password) | not connected yet | — | When connecting: create the app password, enter it only in the dashboard. |
+| WhatsApp (Green API) token | `studio_secrets` | not known | If ever shared: regenerate in Green API, re-enter, send a test message. |
+| Phone notification (VAPID) keys | `studio_secrets` (made by the system) | no | none |
+| Anthropic key (assistant) | Cloudflare secret, if set | — | none |
+| Backup passphrase | owner's password manager and GitHub `backup` environment | — | Create (docs/RECOVERY.md §3) |
+| eSSL device serial | seed files and settings (see F10) | **yes, public** | See F10 |
+
+Claude can't see which provider credentials are currently active: `studio_secret_status` (owner only) lists which keys are set and when; the dashboard's Razorpay, Meta and WhatsApp cards show whether each works. Rotate one at a time, check its card after each.
+
+## 11. Recommendations, in order
+
+1. Add the backup secrets and run the first backup (F6). Today.
+2. Activate the ruleset on `main` (F2).
+3. Review and merge the part 87 pull request, back up, apply the update (F3, F4); then make a new Justdial link.
+4. Regenerate the Meta token; check the others per §10.
+5. Decide public/private and GitHub Pro (F1).
+6. Restrict `/iclock` (F10) after checking the gym's internet address.
+7. Protect the worker relays (F7).
+8. Supabase Pro when revenue relies on the app (daily backups and point-in-time recovery on Supabase's side too).
+
+## 12. When something goes wrong
 
 1. **Contain.** Turn the feature's switch off (dashboard → App settings) or roll the site back in Cloudflare (DEPLOYMENT.md). For a leaked secret, rotate it at the provider first.
 2. **Preserve.** Don't delete logs or rows. Note the time it started.

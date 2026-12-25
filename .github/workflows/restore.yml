@@ -1,0 +1,70 @@
+# Disaster recovery: restore a backup made by the Backup workflow into a NEW, empty Supabase project.
+# It can't overwrite the live database: it refuses any database that already has the app's tables.
+#
+# Needs the GitHub Environment "restore" (set the owner as its required reviewer) with:
+#   RESTORE_DB_URL      the NEW project's session pooler connection string
+#   BACKUP_PASSPHRASE   the same passphrase the backups were made with
+#   optional, for the files: RESTORE_S3_ENDPOINT, RESTORE_S3_REGION, RESTORE_S3_ACCESS_KEY_ID, RESTORE_S3_SECRET_ACCESS_KEY
+# Steps before and after: docs/RECOVERY.md.
+name: Restore into a new project
+
+on:
+  workflow_dispatch:
+    inputs:
+      backup_run_id:
+        description: Run ID of the Backup run to restore (the number in its address)
+        required: true
+      confirm:
+        description: Type exactly — restore into a new project
+        required: true
+      drill:
+        description: A drill (scheduled jobs stay off, keys removed) rather than a real recovery
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: restore
+    steps:
+      - name: Confirmation
+        if: inputs.confirm != 'restore into a new project'
+        run: |
+          echo "::error::Type the confirmation exactly: restore into a new project"
+          exit 1
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with: { version: '3.8.0' }
+      - name: Tools
+        run: |
+          sudo apt-get install -y -q postgresql-common >/dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -q postgresql-client-17 >/dev/null
+          pip install -q boto3
+      - uses: actions/download-artifact@v4
+        with:
+          name: shaan-fitness-backup-${{ inputs.backup_run_id }}
+          run-id: ${{ inputs.backup_run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/backup
+      - name: Restore and verify
+        env:
+          TARGET_DB_URL: ${{ secrets.RESTORE_DB_URL }}
+          TARGET_S3_ENDPOINT: ${{ secrets.RESTORE_S3_ENDPOINT }}
+          TARGET_S3_REGION: ${{ secrets.RESTORE_S3_REGION }}
+          TARGET_S3_ACCESS_KEY_ID: ${{ secrets.RESTORE_S3_ACCESS_KEY_ID }}
+          TARGET_S3_SECRET_ACCESS_KEY: ${{ secrets.RESTORE_S3_SECRET_ACCESS_KEY }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          files=""; [ -n "$TARGET_S3_SECRET_ACCESS_KEY" ] && files="--storage"
+          drill=""; [ "${{ inputs.drill }}" = "true" ] && drill="--test-copy"
+          python3 scripts/backup/recover.py "$RUNNER_TEMP/backup" $files $drill --public-log
+          {
+            echo "## Restored into the new project"
+            echo "Next: docs/RECOVERY.md → After a restore (re-enter provider keys, point the site at the new project, check logins)."
+          } >> "$GITHUB_STEP_SUMMARY"
