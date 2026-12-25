@@ -17,7 +17,7 @@ Copy this file to `docs/releases/<yyyy-mm-dd>-<parts>.md` and fill it in. It is 
 ## 2. Rehearsal before merging
 
 - [ ] CI passed on the pull request's head commit `…` (link)
-- [ ] Backup run # … on `main`, "Rehearse the update from this commit" = that head commit: **Backup verified**, update applied twice on the restored copy, all checks passed (link)
+- [ ] Backup run # … on `main` with `rehearse_commit` = that head commit: **Backup verified**, update applied twice on the restored copy, all checks passed (link)
 - [ ] Backup artifact downloaded to the owner's storage (docs/RECOVERY.md §5)
 
 ## 3. Approval

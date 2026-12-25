@@ -52,7 +52,7 @@ Approved by the founder on 25 December 2026. Report as of 25 December 2026, 19:0
 2. **Protect main**: import the ruleset (docs/GITHUB-PROTECTION.md §2). This comes before the backup secrets, so that only reviewed code on `main` can ever use them.
 3. **Backups**: add the `backup` environment (Selected branches and tags → `main`) and its six secrets; run Backup; download the artifact to your own storage (docs/RECOVERY.md §4–5). *There is no backup until this is done.* Never create a `SUPABASE_DB_URL` secret or a `production` environment.
 4. **Route 1**: review and merge the small pull request that lets Backup rehearse a pull request's update on a restored copy of real data (secrets stay on `main`).
-5. **Part 87**: Claude retargets pull request #2 to `main` and brings it up to date; you review its 17 files; run Backup with "Rehearse the update from this commit" = its head commit; approve in docs/releases/2026-12-25-part-87.md; merge; paste `supabase/update.sql`.
+5. **Part 87**: Claude retargets pull request #2 to `main` and brings it up to date; you review its 17 files; run Backup with `rehearse_commit` = its head commit; approve in docs/releases/2026-12-25-part-87.md; merge; paste `supabase/update.sql`.
 6. **Rotate**: the Meta token (any time); the Justdial link after part 87.
 7. **Decide**: GitHub Pro and private, or stay public; Supabase Pro or stay on Free with these backups; the door address restriction (F10).
 
