@@ -22,4 +22,4 @@ description = "Lucky draw: Web Push (VAPID) public key"
 regexTarget = "line"
 paths = ['''public/luckydraw/app\.js''']
 condition = "AND"
-regexes = ['''^const VAPID = "B[A-Za-z0-9_-]{80,90}";''']
+regexes = ['''const VAPID = "B[A-Za-z0-9_-]{80,90}";''']
