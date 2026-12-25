@@ -11,6 +11,7 @@ import {
   deleteDocument, getProfile, listDevices, memberAttendance, memberDocuments, openDocument, photoUrl, queueDeviceCommand, referralsBy, uploadDocument, uploadPhoto,
 } from '../../db/profile'
 import { useLists, useServices, useStudio } from '../../db/studio'
+import { medicalAccess } from '../../db/privacy'
 import { supabase } from '../../lib/supabase'
 import { fmtDateTime, fmtDay } from '../../lib/dates'
 import { waLink } from '../../lib/format'
@@ -280,18 +281,7 @@ function InfoTab({ client: c, subs, loading, medical, billing, onMedical, isDesk
       </div>
       {loading ? <Loading /> : <SubTable subs={live} isDesk={isDesk} onEdit={onEdit} />}
 
-      <div className="card flex flex-col gap-3 p-5">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="eyebrow">Medical History</h2>
-          <button type="button" className="btn btn-sm" onClick={onMedical}><Icon name="edit" size={14} />Edit Medical Details</button>
-        </div>
-        <ol className="m-0 grid grid-cols-1 gap-x-6 gap-y-1.5 pl-5 text-[13px] lg:grid-cols-2">
-          {PAR_Q.map(([k, q]) => (
-            <li key={k}>{q} <strong className={medical?.answers?.[k] ? 'text-red' : ''}>{medical?.answers?.[k] == null ? '—' : medical.answers[k] ? 'Yes' : 'No'}</strong></li>
-          ))}
-        </ol>
-        <div className="text-[13px]"><span className="text-muted">Notes : </span>{medical?.note ?? '—'}</div>
-      </div>
+      <MedicalCard memberId={c.id} medical={medical} onMedical={onMedical} />
 
       <div className="card flex flex-col gap-4 p-5">
         <div className="flex items-center justify-between gap-2">
@@ -442,7 +432,13 @@ function DocumentsTab({ memberId }: { memberId: string }) {
   const { data = [], isLoading } = useQuery({ queryKey: ['documents', memberId], queryFn: () => memberDocuments(memberId) })
   const up = useMutation({
     mutationFn: () => uploadDocument(me.studioId, memberId, type, file!),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['documents', memberId] }); toast('Document uploaded'); setFile(null); setType(''); if (fileRef.current) fileRef.current.value = '' },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['documents', memberId] })
+      // A medical document stays with the owner and the client's coach and doctor (part 87); say so to the desk.
+      toast(me.role !== 'owner' && /medical|health|fitness|par-?q|doctor|prescription|report/i.test(type)
+        ? 'Document uploaded. Only the owner and the client’s coach and doctor can open medical documents.' : 'Document uploaded')
+      setFile(null); setType(''); if (fileRef.current) fileRef.current.value = ''
+    },
     onError: (e: Error) => setError(e.message),
   })
   const del = useMutation({
@@ -554,6 +550,38 @@ function WhatsAppDialog({ open, onClose, phone, name, text }: { open: boolean; o
   )
 }
 
+// Medical answers: the owner, the client's coach and doctor, and the client read them. The front desk records them the
+// first time and is told they are on file, never what they say (part 87), unless the owner decided otherwise.
+function MedicalCard({ memberId, medical, onMedical }: { memberId: string; medical: import('../../db/profile').Medical | null; onMedical: () => void }) {
+  const access = useQuery({ queryKey: ['clients', 'medical-access', memberId], queryFn: () => medicalAccess(memberId) })
+  const a = access.data
+  return (
+    <div className="card flex flex-col gap-3 p-5">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="eyebrow">Medical History</h2>
+        {(a?.access === 'full' || a?.access === 'record') && (
+          <button type="button" className="btn btn-sm" onClick={onMedical}><Icon name="edit" size={14} />{a.access === 'record' ? 'Record Medical Details' : 'Edit Medical Details'}</button>
+        )}
+      </div>
+      {access.isLoading ? <Loading /> : a?.access === 'full' ? (
+        <>
+          <ol className="m-0 grid grid-cols-1 gap-x-6 gap-y-1.5 pl-5 text-[13px] lg:grid-cols-2">
+            {PAR_Q.map(([k, q]) => (
+              <li key={k}>{q} <strong className={medical?.answers?.[k] ? 'text-red' : ''}>{medical?.answers?.[k] == null ? '—' : medical.answers[k] ? 'Yes' : 'No'}</strong></li>
+            ))}
+          </ol>
+          <div className="text-[13px]"><span className="text-muted">Notes : </span>{medical?.note ?? '—'}</div>
+        </>
+      ) : (
+        <p className="m-0 text-[13px] text-muted">
+          {a?.access === 'recorded' ? `Medical answers are on file (${fmtDay(a.recorded_at)}). ` : a?.access === 'record' ? 'No medical answers yet. You can record them once; ' : ''}
+          Only the owner and the client’s coach and doctor can read them.
+        </p>
+      )}
+    </div>
+  )
+}
+
 function MedicalDialog({ open, onClose, memberId, name, medical }: { open: boolean; onClose: () => void; memberId: string; name: string; medical: import('../../db/profile').Medical | null }) {
   const toast = useToast()
   const qc = useQueryClient()
@@ -567,7 +595,7 @@ function MedicalDialog({ open, onClose, memberId, name, medical }: { open: boole
   }, [open, medical])
   const m = useMutation({
     mutationFn: () => saveMedical(memberId, Object.fromEntries(Object.entries(ans).filter(([, v]) => v !== '').map(([k, v]) => [k, v === '1'])), note),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['clients', 'profile', memberId] }); toast('Medical history saved'); onClose() },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['clients', 'profile', memberId] }); qc.invalidateQueries({ queryKey: ['clients', 'medical-access', memberId] }); toast('Medical history saved'); onClose() },
     onError: (e: Error) => setError(e.message),
   })
   return (

@@ -132,7 +132,11 @@ set role authenticated;
 select set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000002', false);
 select test.fails($$select public.cancel_subscription((select id from t_ids where k = 'sub2'), 'x')$$, 'Only the owner', 'front desk cannot cancel');
 select public.save_medical((select id from t_ids where k = 'rahul'), '{"heart_problem": false, "asthma": true}'::jsonb, 'Inhaler in bag');
+-- Part 87: the desk records the answers but can't read them back (the owner and the care team can).
+select test.eq((select count(*) from public.member_medical where member_id = (select id from t_ids where k = 'rahul'))::int, 0, 'front desk can''t read medical answers back');
+reset role;
 select test.eq((select (answers->>'asthma')::boolean from public.member_medical where member_id = (select id from t_ids where k = 'rahul')), true, 'front desk fills the medical history');
+set role authenticated;
 select test.fails($$insert into public.member_medical (member_id, studio_id) values ((select id from t_ids where k = 'sita'), '00000000-0000-4000-8000-000000000001')$$,
   'permission denied', 'medical history only changes through save_medical');
 select test.eq(public.send_notification(array[(select id from t_ids where k = 'rahul'), (select id from t_ids where k = 'sita')], 'Holiday', 'Closed on Sunday'), 2, 'notifications go to each client');

@@ -50,7 +50,9 @@ export async function uploadDocument(studioId: string, memberId: string, docType
   const path = `${studioId}/${memberId}/${crypto.randomUUID()}-${safe}`
   const up = await supabase.storage.from('member-files').upload(path, img.blob, { contentType: img.type || file.type, upsert: false })
   if (up.error) throw new Error(up.error.message)
-  throwIf(await supabase.from('member_documents').insert({ studio_id: studioId, member_id: memberId, doc_type: docType, file_name: file.name, path }).select('id'))
+  // No read-back: a medical document is saved by the desk but only the owner and the client's coach and doctor see it.
+  const ins = await supabase.from('member_documents').insert({ studio_id: studioId, member_id: memberId, doc_type: docType, file_name: file.name, path })
+  if (ins.error) throw new Error(ins.error.message)
 }
 
 export async function openDocument(path: string) {

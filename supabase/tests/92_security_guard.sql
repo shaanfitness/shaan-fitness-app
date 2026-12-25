@@ -25,6 +25,15 @@ select test.eq(has_table_privilege('authenticated', 'public.studio_secrets', 'se
                false, 'nobody signs in to read studio_secrets');
 select test.eq(has_schema_privilege('anon', 'app', 'usage'), false, 'visitors can''t use the app schema');
 
+-- 5. The settings every client can read hold no secret-looking values.
+select test.eq((with recursive t(path, v) as (
+                  select k, s.settings -> k from public.studios s, jsonb_object_keys(s.settings) k
+                  union all
+                  select t.path || '.' || k, t.v -> k from t, jsonb_object_keys(case when jsonb_typeof(t.v) = 'object' then t.v else '{}' end) k)
+                select coalesce(string_agg(distinct path, ', '), '') from t
+                where jsonb_typeof(v) = 'string' and path ~* '(^|\.)(key|secret|password|passwd|token|api_key|private_key|access_key)$'), '',
+               'no secret-looking keys in studios.settings');
+
 -- 6. The exact list of functions a visitor (anon) may call. Each one checks its caller or only does public things.
 --    Adding a function here is a security decision: say why in the pull request.
 create temp table anon_ok(sig text primary key);
