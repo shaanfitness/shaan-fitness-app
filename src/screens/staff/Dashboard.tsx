@@ -20,6 +20,7 @@ import { AlertsBell } from './Alerts'
 const AtRiskPanel = lazy(() => import('../../components/AtRisk').then((m) => ({ default: m.AtRiskPanel })))
 const GrowthDesign = lazy(() => import('./Growth').then((m) => ({ default: m.GrowthDesign })))
 import { Actions, Block, Board, Classes, DESIGNS, designOf, Funnel, MonthCompare, NEEDS_DESIGN_DATA, Pulse, SummaryGroups, TodayStrip, Trends, type SectionKey } from './DashboardDesigns'
+import { PushPrompt } from '../../components/PushCard'
 
 // YDL dashboard, section by section: alerts, filters, expected payments, my follow-ups,
 // missed follow-ups, today's batches, the twelve cards, traffic, quick links,
@@ -438,6 +439,7 @@ export default function Dashboard() {
           ? 'This design’s numbers come with the database update (part 73). Paste the Database update SQL in Supabase to see them.'
           : `Some numbers for this design couldn’t load: ${(extra.error as Error).message}`}
       </p>}
+      {(me.role === 'owner' || me.role === 'front_desk') && <PushPrompt className="px-5 pt-4 lg:px-8" />}
       {(me.role === 'owner' || me.role === 'front_desk') && <ByHandPanel studioId={me.studioId} />}
       {parts.map((k) => <Fragment key={k}>{part[k]}</Fragment>)}
 

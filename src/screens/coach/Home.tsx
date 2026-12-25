@@ -14,6 +14,7 @@ import { Field, Notice, RadioGroup, Select, TextArea, TextInput } from '../../co
 import { FollowUpDialog, type FollowUpTarget } from '../../components/FollowUp'
 import { useToast } from '../../components/toast'
 import { Icon, Loading, PageHeader, Section, Sheet } from '../../components/ui'
+import { PushPrompt } from '../../components/PushCard'
 
 const ProgramUpdates = lazy(() => import('./Program').then((m) => ({ default: m.ProgramUpdates })))
 const AtRiskPanel = lazy(() => import('../../components/AtRisk').then((m) => ({ default: m.AtRiskPanel })))
@@ -96,6 +97,7 @@ export default function CoachHome() {
     <>
       <PageHeader title={`${greet}, ${first}`} sub={`${fmtDay(c.date, 'EEE d MMM')} · ${c.classes.length} ${c.classes.length === 1 ? 'class' : 'classes'} · ${c.pt.length} PT · ${c.appointments.length} ${c.appointments.length === 1 ? 'appointment' : 'appointments'} · ${d.followUpCount} follow-ups due`} />
       <div className="px-5 pt-3 empty:hidden lg:px-8"><Suspense fallback={null}><ProgramUpdates /></Suspense></div>
+      <PushPrompt className="px-5 pt-3 lg:px-8" />
       <CoachNotices />
       <div className="px-5 pt-5 lg:px-8"><Suspense fallback={null}><AtRiskPanel studioId={me.studioId} coach limit={4} /></Suspense></div>
 

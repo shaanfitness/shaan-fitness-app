@@ -776,6 +776,101 @@ async function assistantChat(request, env) {
   return json({ answer, engine, step: plain?.step ?? null, chips: plain?.chips ?? [] })
 }
 
+// Phone notifications (Web Push, part 86). The database keeps who wants notifications on which phone, and the gym's
+// own notification keys (VAPID); it hands each batch here, as it does emails, because sending needs cryptography the
+// database doesn't have. Each message is encrypted for that phone (RFC 8291, aes128gcm) and signed with the gym's key
+// (RFC 8292), then posted to the phone's push service (Google, Apple, Mozilla, Microsoft). Nothing is kept here, and
+// only push services are called, so the relay is no use to anyone else.
+const PUSH_HOST = /^(fcm\.googleapis\.com|android\.googleapis\.com|updates\.push\.services\.mozilla\.com|[a-z0-9.-]+\.push\.apple\.com|[a-z0-9.-]+\.notify\.windows\.com)$/
+const enc = new TextEncoder()
+const b64u = (buf) => {
+  const b = new Uint8Array(buf); let s = ''
+  for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i])
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+const unb64u = (str) => {
+  const s = atob(String(str).replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((String(str).length + 3) % 4))
+  const b = new Uint8Array(s.length)
+  for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i)
+  return b
+}
+const cat = (...parts) => {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let o = 0
+  for (const p of parts) { out.set(p, o); o += p.length }
+  return out
+}
+async function hmac(key, data) {
+  const k = await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  return new Uint8Array(await crypto.subtle.sign('HMAC', k, data))
+}
+/** RFC 8291 + RFC 8188: the message body for one phone. */
+async function pushEncrypt(text, p256dh, auth) {
+  const ua = unb64u(p256dh), secret = unb64u(auth)
+  if (ua.length !== 65 || ua[0] !== 4 || secret.length !== 16) throw new Error('bad subscription keys')
+  const kp = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])
+  const as = kp.privateKey
+  const asPublic = new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey))
+  const uaKey = await crypto.subtle.importKey('raw', ua, { name: 'ECDH', namedCurve: 'P-256' }, false, [])
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: uaKey }, as, 256))
+  const prkKey = await hmac(secret, shared)
+  const ikm = (await hmac(prkKey, cat(enc.encode('WebPush: info\0'), ua, asPublic, new Uint8Array([1])))).slice(0, 32)
+  const salt = crypto.getRandomValues(new Uint8Array(16))
+  const prk = await hmac(salt, ikm)
+  const cek = (await hmac(prk, cat(enc.encode('Content-Encoding: aes128gcm\0'), new Uint8Array([1])))).slice(0, 16)
+  const nonce = (await hmac(prk, cat(enc.encode('Content-Encoding: nonce\0'), new Uint8Array([1])))).slice(0, 12)
+  const key = await crypto.subtle.importKey('raw', cek, { name: 'AES-GCM' }, false, ['encrypt'])
+  const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce }, key, cat(enc.encode(text), new Uint8Array([2]))))
+  const rs = new Uint8Array([0, 0, 16, 0])   // record size 4096
+  return cat(salt, rs, new Uint8Array([asPublic.length]), asPublic, sealed)
+}
+/** RFC 8292: "vapid t=<signed token>, k=<public key>" for the push service at this endpoint. */
+async function vapidHeader(endpoint, vapid) {
+  const pub = unb64u(vapid.public)
+  if (pub.length !== 65 || unb64u(vapid.private).length !== 32) throw new Error('bad VAPID keys')
+  const key = await crypto.subtle.importKey('jwk', { kty: 'EC', crv: 'P-256', d: vapid.private, x: b64u(pub.slice(1, 33)), y: b64u(pub.slice(33, 65)), ext: true },
+    { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign'])
+  const head = b64u(enc.encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' })))
+  const body = b64u(enc.encode(JSON.stringify({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: vapid.subject })))
+  const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, enc.encode(`${head}.${body}`))
+  return `vapid t=${head}.${body}.${b64u(sig)}, k=${vapid.public}`
+}
+async function pushSend(request) {
+  const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
+  if (request.method !== 'POST') return json({ error: 'POST only' }, 405)
+  let m
+  try { m = JSON.parse(await request.text()) } catch { return json({ error: 'Bad request' }, 400) }
+  const v = m.vapid || {}
+  if (!/^(mailto:|https:\/\/)/.test(String(v.subject || ''))) return json({ error: 'Bad VAPID subject' }, 400)
+  const list = Array.isArray(m.messages) ? m.messages : []
+  if (!list.length || list.length > 100) return json({ error: '1 to 100 messages' }, 400)
+  const one = async (x) => {
+    try {
+      const u = new URL(String(x.endpoint || ''))
+      if (u.protocol !== 'https:' || !PUSH_HOST.test(u.hostname)) return { status: 0, error: 'Not a push service' }
+      const text = typeof x.payload === 'string' ? x.payload : JSON.stringify(x.payload ?? {})
+      if (text.length > 3000) return { status: 0, error: 'Too long' }
+      const body = await pushEncrypt(text, x.p256dh, x.auth)
+      const headers = {
+        Authorization: await vapidHeader(u.toString(), v), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream',
+        TTL: String(Math.max(0, Math.min(Number(x.ttl) || 86400, 2419200))), Urgency: ['very-low', 'low', 'normal', 'high'].includes(x.urgency) ? x.urgency : 'normal',
+      }
+      if (/^[A-Za-z0-9_-]{1,32}$/.test(String(x.topic || ''))) headers.Topic = x.topic
+      const res = await Promise.race([fetch(u.toString(), { method: 'POST', headers, body }), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 10000))])
+      return { status: res.status, error: res.ok ? undefined : (await res.text()).slice(0, 300) }
+    } catch (e) { return { status: 0, error: String(e?.message || e).slice(0, 300) } }
+  }
+  const results = []
+  for (let i = 0; i < list.length; i += 10) results.push(...await Promise.all(list.slice(i, i + 10).map(one)))
+  return json({ results })
+}
+async function pushKeys(request) {
+  if (request.method !== 'POST') return new Response('POST only', { status: 405 })
+  const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])
+  const jwk = await crypto.subtle.exportKey('jwk', kp.privateKey)
+  const pub = new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey))
+  return new Response(JSON.stringify({ public: b64u(pub), private: jwk.d }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url)
@@ -785,6 +880,8 @@ export default {
     if (url.pathname.startsWith('/razorpay/api/')) return razorpayRelay(request, url)
     if (url.pathname === '/mail/send') return mailRelay(request, env)
     if (url.pathname === '/wa/relay') return waRelay(request)
+    if (url.pathname === '/push/send') return pushSend(request)
+    if (url.pathname === '/push/keys') return pushKeys(request)
     if (url.pathname === '/assistant/chat') return assistantChat(request, env)
     if (url.pathname.startsWith('/food/barcode/')) return foodBarcode(request, url, ctx)
     // The door QR asks which network a phone is on (country and provider, as Cloudflare sees it), to tell a member on a

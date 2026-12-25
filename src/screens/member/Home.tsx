@@ -25,6 +25,7 @@ import { ChallengeCard } from '../../components/ChallengeCard'
 import { TodayRings } from './TodayRings'
 import { NotificationBell } from './Notifications'
 import { myProgram } from '../../db/programsApi'
+import { PushPrompt } from '../../components/PushCard'
 
 const TrafficCard = lazy(() => import('./Account').then((m) => ({ default: m.TrafficCard })))
 const TodayCard = lazy(() => import('./Health').then((m) => ({ default: m.TodayCard })))
@@ -97,6 +98,7 @@ export default function MemberHome() {
         </div>
       </header>
       {sw.app('is_signup_on_boarding_flow') && <SetupCard />}
+      <PushPrompt className="px-5 pt-3" />
       {banner && <div className="px-5 pt-3"><img src={banner} alt="" className="block max-h-[220px] w-full rounded-2xl object-cover" data-home-banner /></div>}
       {look === 'club' ? <ClubHome {...props} /> : look === 'clinic' ? <ClinicHome {...props} /> : <NoirHome {...props} />}
       <div className="px-5 pt-3 empty:hidden"><ProgramSlot /></div>

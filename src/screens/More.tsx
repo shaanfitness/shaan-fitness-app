@@ -13,6 +13,7 @@ import { useOpenAs } from '../components/AppShell'
 import { DoorScanner } from '../components/DoorScanner'
 import { MyBookingLink } from '../components/BookingLinks'
 import { haptic, hapticsOn, setHaptics } from '../lib/haptics'
+import { PushSettings } from '../components/PushCard'
 
 // Profile and settings: language, look, the studio's default looks and rules, sign out.
 export default function More() {
@@ -143,6 +144,10 @@ export default function More() {
           <input type="checkbox" role="switch" className="h-6 w-6 flex-none accent-[var(--color-gold)]" checked={buzz} data-haptic="off"
             onChange={(e) => { setHaptics(e.target.checked); setBuzz(e.target.checked); if (e.target.checked) haptic('success') }} />
         </label>
+      </Section>
+
+      <Section title={t('push.title')} id="push-h">
+        <PushSettings role={me.role} />
       </Section>
 
       {me.role === 'owner' && (

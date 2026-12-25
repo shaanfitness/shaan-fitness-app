@@ -1,6 +1,6 @@
 import './strings'
 import { Link, Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom'
-import { Suspense, lazy, type ComponentType, type ReactNode } from 'react'
+import { Suspense, lazy, useEffect, type ComponentType, type ReactNode } from 'react'
 import { AppShell, MenuPage } from './components/AppShell'
 import { homeFor, startAuth, useAuth } from './auth'
 import type { Role } from './db/types'
@@ -10,6 +10,7 @@ import { PageHeader } from './components/ui'
 import { MemberShell } from './components/MemberShell'
 import { prettyPhone, telLink, useSite } from './db/site'
 import { Notice } from './components/controls'
+import { syncPush } from './lib/push'
 
 // The website's pages tell the browser they're dark before their styles load; the app has light themes too.
 if (typeof document !== 'undefined') document.querySelectorAll('meta[name="color-scheme"], #sf-dark').forEach((el) => el.remove())
@@ -497,6 +498,8 @@ function NoAccess() {
 // Pages behind a login wait until we know who is signed in.
 function Gate() {
   const { ready, session, user, noAccess, rolesError } = useAuth()
+  // Phone notifications: a phone with them on tells the database its subscription again once a session (part 86).
+  useEffect(() => { if (user) syncPush() }, [user])
   if (!ready) return <Splash />
   if (session && (noAccess || (rolesError && !user))) return <NoAccess />
   if (session && !user) return <Splash />
