@@ -6,7 +6,7 @@
 #               and, to include uploaded files (Supabase → Storage → S3 configuration → New access key):
 #                 BACKUP_S3_ENDPOINT, BACKUP_S3_REGION, BACKUP_S3_ACCESS_KEY_ID, BACKUP_S3_SECRET_ACCESS_KEY
 #               Until those exist it says so and stops; it never changes the live database (it only reads it).
-#   rehearsal   On every change to the backup tools: the same backup, restore and checks on a made-up live-like
+#   rehearsal   On every change to the backup tools or to supabase/update.sql: the same backup, restore and checks on a made-up live-like
 #               database built from the migrations, so the procedure itself is always tested.
 #
 # Every run: dump (Supabase's method plus what it leaves out), encrypt, decrypt again, restore the decrypted copy into a
@@ -29,9 +29,9 @@ on:
         default: true
   push:
     branches: [main]
-    paths: ['scripts/backup/**', '.github/workflows/backup.yml', 'supabase/live-version.txt']
+    paths: ['scripts/backup/**', '.github/workflows/backup.yml', 'supabase/live-version.txt', 'supabase/update.sql']
   pull_request:
-    paths: ['scripts/backup/**', '.github/workflows/backup.yml', 'supabase/live-version.txt']
+    paths: ['scripts/backup/**', '.github/workflows/backup.yml', 'supabase/live-version.txt', 'supabase/update.sql']
 
 concurrency:
   group: backup-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
