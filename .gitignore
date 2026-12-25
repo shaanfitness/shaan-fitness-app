@@ -26,3 +26,10 @@ dist-ssr
 db-status.json
 migrate.log
 tools/film/out/
+
+# Secrets and database dumps never belong in the repository
+.env
+.env.*
+!.env.example
+*.dump
+*.backup
