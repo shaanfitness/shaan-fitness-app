@@ -74,10 +74,10 @@ This is how every database change reaches production. The owner applies it by ha
 
 1. **Pull request** with the migration, its test, its down script (`supabase/rollback/<version>.down.sql`) and the regenerated `supabase/update.sql` (`scripts/build-update-sql.sh "$(cat supabase/live-version.txt)" supabase/update.sql`). CI must pass: the migrations run on a fresh database and on Supabase's own Postgres, the update is applied to a database at the live version, **undone exactly by the down scripts**, and applied again. Screens that need the new functions must cope until step 6.
 2. **Release checklist**: copy `docs/releases/TEMPLATE.md` to `docs/releases/<date>-<parts>.md` and fill it in as you go. It is the approval record.
-3. **Merge** after review (the owner merges). The site deploys.
-4. **Backup and staging rehearsal**: Actions → **Backup** → Run workflow ("rehearse the update" on). It must say **Backup verified**: the live database was backed up, restored into a separate database, checked, and the update was run twice on that copy of real data. Note the run number in the checklist; download the artifact to your own storage.
-5. **Founder approval**: the owner ticks the approval line in the checklist.
-6. **Apply**: Supabase → SQL Editor → New query → paste the whole `supabase/update.sql` → Run. One transaction behind a guard; if anything fails, nothing changes. It ends with `Shaan Fitness database is up to date` and the latest version.
+3. **Rehearsal on real data, before merging**: Actions → **Backup** → Run workflow on `main` → "Rehearse the update from this commit" = the pull request's head commit (this input comes with its own pull request, "Route 1"; until it is merged, an unmerged release can't be rehearsed on real data and waits). It must say **Backup verified**: the live database was backed up, restored into a separate database, checked, and the pull request's update was run twice on that copy of real data. The backup secrets stay usable from `main` only (docs/RECOVERY.md §4). Note the run number in the checklist; download the artifact to your own storage (docs/RECOVERY.md §5).
+4. **Founder approval**: the owner ticks the approval line in the checklist.
+5. **Merge** (the owner approves on GitHub and merges with **Create a merge commit**). The site deploys; wait for CI and the Cloudflare deployment on `main`.
+6. **Apply**: if the rehearsal backup is more than a few hours old, run Backup again first. Then Supabase → SQL Editor → New query → paste the whole `supabase/update.sql` from `main` → Run. One transaction behind a guard; if anything fails, nothing changes. It ends with `Shaan Fitness database is up to date` and the latest version.
 7. **Verify**: the new functions answer `401` instead of `404` with the public key (DATABASE.md §8), and the feature works on the live site.
 8. **Record**: update `supabase/live-version.txt` to the new version in a small pull request, so the next update file and CI start from the right place.
 
@@ -126,7 +126,7 @@ Today: the owner's own paste after the release checklist (section 3). If the wor
 
 ## 5. Before the workflow may be switched on
 
-All of these must be true and checked by the owner. Until then, do not add any database secret to the `production` environment.
+All of these must be true and checked by the owner. Until then, **do not create the `production` environment at all**, and never create a repository secret called `SUPABASE_DB_URL` (docs/RECOVERY.md §4).
 
 1. ~~Manual trigger only~~ — done (Phase 0).
 2. ~~A backup step before applying~~ — done: the run requires a verified Backup run under 6 hours old.
@@ -136,7 +136,7 @@ All of these must be true and checked by the owner. Until then, do not add any d
 6. **Branch protection on `main`** active (docs/GITHUB-PROTECTION.md).
 7. **Repository private** with GitHub Pro (otherwise environments and protection don't work on a private repository), or a decision to stay public.
 8. **One transaction per release**: change `apply-migrations.sh` to apply a whole release in one transaction, as `update.sql` does.
-9. **A recovery drill done once** (docs/RECOVERY.md §6) and timed.
+9. **A recovery drill done once** (docs/RECOVERY.md §8) and timed.
 10. **`update.sql` retired** for anything the workflow applies, so the two paths never race.
 
 ## 6. Deploying the other pieces

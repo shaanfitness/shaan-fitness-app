@@ -120,7 +120,7 @@ Read from the row-level security policies of a database built from every migrati
 | F3 | `studios.settings` (readable by every signed-in client) held the Justdial link key. | Low–medium | **Fixed in part 87** (pending release): key moved to `studio_secrets`; CI guard fails if a secret-looking key appears in the settings again. Rotate with "Make a new link" after release. |
 | F4 | Front desk could read medical answers and medical documents. | Medium (privacy) | **Fixed in part 87** (pending release): off by default, owner may allow with a written reason. |
 | F5 | The database workflow would have run any merged SQL on production with no approval, backup or rehearsal, and published failure logs publicly. | High if activated | **Fixed**: manual only, needs a verified backup run under 6 hours old and a typed version, publishes nothing. Still switched off. |
-| F6 | **No backups at all**: the Supabase project is on the Free plan, which includes none. | High | Backup workflow built and tested (backup → encrypt → restore elsewhere → verify). **Owner to add its secrets** (docs/RECOVERY.md §3); then it runs daily. |
+| F6 | **No backups at all**: the Supabase project is on the Free plan, which includes none. | High | Backup workflow built and tested (backup → encrypt → restore elsewhere → verify). **Owner to add its secrets** (docs/RECOVERY.md §4); then it runs daily. |
 | F7 | Worker relays accept requests from anyone who brings their own credentials, without rate limits. | Low | Open. Recommend a shared header known only to the database, or Cloudflare rate limits. |
 | F8 | History scan was partial. | Low | **Done**: gitleaks over the history (156 commits in this clone) in CI on every change; clean. |
 | F9 | Old branches and `netlify.toml`. | Low | Kept until their purpose is confirmed (Phase 0 rule). |
@@ -138,7 +138,7 @@ No credential is in the repository or its history (gitleaks, 25 Dec). What exist
 | Supabase anon key | code (public by design) | public by design | none |
 | Supabase database password | owner only | not known to be exposed | Put it only into GitHub's `backup` environment. Reset it (Supabase → Database → Settings) if it was ever pasted anywhere, then update that secret. |
 | Supabase service role key | Supabase only | never requested or used | none |
-| Supabase S3 access key (for file backups) | to be created by the owner, GitHub `backup` environment only | — | Create (docs/RECOVERY.md §3) |
+| Supabase S3 access key (for file backups) | to be created by the owner, GitHub `backup` environment only | — | Create (docs/RECOVERY.md §4) |
 | Meta Conversions API token | was pasted in a chat earlier | **yes** | **Revoke/regenerate** in Meta Business → System users; enter the new one in Dashboard → Online booking → Meta ads. Check the Meta ads card shows events arriving. |
 | Justdial link key | settings (client-readable) until part 87 | **yes, to signed-in clients** | After part 87: "Make a new link", send the new link to Justdial, send a test lead. |
 | Razorpay key secret, webhook secret | `studio_secrets`; the owner also has `rzp-key*.csv` files in Downloads | not known to be exposed | Keep the CSVs in a password manager, not Downloads. If ever shared: regenerate at Razorpay, enter in the dashboard, run "Check Razorpay" and a test payment. |
@@ -146,7 +146,7 @@ No credential is in the repository or its history (gitleaks, 25 Dec). What exist
 | WhatsApp (Green API) token | `studio_secrets` | not known | If ever shared: regenerate in Green API, re-enter, send a test message. |
 | Phone notification (VAPID) keys | `studio_secrets` (made by the system) | no | none |
 | Anthropic key (assistant) | Cloudflare secret, if set | — | none |
-| Backup passphrase | owner's password manager and GitHub `backup` environment | — | Create (docs/RECOVERY.md §3) |
+| Backup passphrase | owner's password manager and GitHub `backup` environment | — | Create (docs/RECOVERY.md §4) |
 | eSSL device serial | seed files and settings (see F10) | **yes, public** | See F10 |
 
 Claude can't see which provider credentials are currently active: `studio_secret_status` (owner only) lists which keys are set and when; the dashboard's Razorpay, Meta and WhatsApp cards show whether each works. Rotate one at a time, check its card after each.

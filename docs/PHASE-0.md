@@ -9,10 +9,10 @@ Approved by the founder on 25 December 2026. Report as of 25 December 2026, 19:0
 | **1. Backup and recovery** | | | |
 | 1.1 | Identify the Supabase subscription | **Verified** | Supabase dashboard (read only, 25 Dec): organisation "shaan-fitness", **Free plan**, 1 project, Mumbai, Nano compute; database 96 MB of 500 MB; files about 2 MB |
 | 1.2 | Confirm backup facilities | **Verified** | Dashboard → Database → Backups: "Free Plan does not include project backups." No point-in-time recovery. Today there is **no backup of the live database anywhere**. |
-| 1.3 | Take a complete database backup | **Blocked: needs the owner** | The Backup workflow is built and proven (1.5). It needs the database connection string and a passphrase in GitHub's `backup` environment (docs/RECOVERY.md §3). Claude never asks for those. |
+| 1.3 | Take a complete database backup | **Blocked: needs the owner** | The Backup workflow is built and proven (1.5). It needs the database connection string and a passphrase in GitHub's `backup` environment (docs/RECOVERY.md §4). Claude never asks for those. |
 | 1.4 | Preserve storage files separately | Completed; **needs the owner** | Files are downloaded with SHA-256 checksums and restored separately (proven in 1.5). Needs a Supabase S3 access key (none exists yet). |
 | 1.5 | Verify the backup is usable / test restoration elsewhere | **Verified** (procedure); pending on live data | Each run restores the *decrypted* backup into a separate Supabase and checks 25 things. GitHub run [51792104156](https://github.com/shaanfitness/shaan-fitness-app/actions/runs/51792104156): 25/25 on a live-like database. Negative tests: a changed file is refused; a restore by Supabase's plain method is caught (1,703 extra privileges). Local tests (25 Dec): a wrong passphrase is refused; recovery into an empty project 19/19 with jobs on; a non-empty database is refused. |
-| 1.6 | Document recovery procedures | **Completed** | docs/RECOVERY.md (set-up, before every release, recovery, after a restore, drills) |
+| 1.6 | Document recovery procedures | **Completed** | docs/RECOVERY.md: what a backup holds, who can download it (public repository) and the passphrase rules, retention and GitHub's 60-day schedule pause, set-up (secrets usable from `main` only), your own copies outside GitHub, release order, recovery with and without GitHub, after a restore, drills. Corrected 25 Dec, 23:30. |
 | — | Finding during the work | **Fixed** | Supabase's documented restore alone would have opened **333 functions to visitors instead of 49** and dropped the login-linking triggers, 13 storage policies and 19 scheduled jobs. The tools restore all of them exactly. |
 | **2. GitHub** | | | |
 | 2.1 | Review visibility and collaborators | **Verified** (visibility) / needs owner (list) | Public; no rulesets; Claude's account `fitwithsabir` has Write, not Admin. The collaborator list isn't readable from here: Settings → Collaborators. |
@@ -48,11 +48,13 @@ Approved by the founder on 25 December 2026. Report as of 25 December 2026, 19:0
 
 ## What only the founder can do (in order)
 
-1. **Backups**: add the `backup` environment and its secrets; run Backup; download the artifact (docs/RECOVERY.md §3). *There is no backup until this is done.*
-2. **Protect main**: import the ruleset (docs/GITHUB-PROTECTION.md §2).
-3. **Part 87**: review pull request #2 and merge it; run Backup with the rehearsal; tick the approval in docs/releases/2026-12-25-part-87.md; paste `supabase/update.sql`.
-4. **Rotate**: the Meta token now; the Justdial link after part 87.
-5. **Decide**: GitHub Pro and private, or stay public; Supabase Pro or stay on Free with these backups; the door address restriction (F10).
+1. **Review and merge pull request #1** with **Create a merge commit** (keep its branch until pull request #2 is merged).
+2. **Protect main**: import the ruleset (docs/GITHUB-PROTECTION.md §2). This comes before the backup secrets, so that only reviewed code on `main` can ever use them.
+3. **Backups**: add the `backup` environment (Selected branches and tags → `main`) and its six secrets; run Backup; download the artifact to your own storage (docs/RECOVERY.md §4–5). *There is no backup until this is done.* Never create a `SUPABASE_DB_URL` secret or a `production` environment.
+4. **Route 1**: review and merge the small pull request that lets Backup rehearse a pull request's update on a restored copy of real data (secrets stay on `main`).
+5. **Part 87**: Claude retargets pull request #2 to `main` and brings it up to date; you review its 17 files; run Backup with "Rehearse the update from this commit" = its head commit; approve in docs/releases/2026-12-25-part-87.md; merge; paste `supabase/update.sql`.
+6. **Rotate**: the Meta token (any time); the Justdial link after part 87.
+7. **Decide**: GitHub Pro and private, or stay public; Supabase Pro or stay on Free with these backups; the door address restriction (F10).
 
 ## Not changed in Phase 0
 
@@ -60,4 +62,4 @@ No CRM rebuild, no new dashboard, no existing branch or configuration deleted (`
 
 ## Phase 1
 
-The Phase 1 plan for SHAAN FITNESS OPERATING SYSTEM follows once the items above are verified on the live system.
+The founder's priority until 4 January 2027 is completing the four existing products (CRM and owner dashboard, website, client app, coach app); of Phase 0, only the verified production backup and the medical-data correction (part 87) come before that. The rest of Phase 0 resumes after 4 January, then the Phase 1 plan for SHAAN FITNESS OPERATING SYSTEM.

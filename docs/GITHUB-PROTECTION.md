@@ -26,6 +26,11 @@ Then **Create**. From that moment nobody, including Claude and the owner, can pu
 
 How a change flows afterwards: Claude (or a developer) pushes a branch and opens a pull request → CI runs → the owner reads it (and its screenshots) → approves → merges. If the owner opens a pull request himself, a second reviewer is needed; for a sole owner the practical route is to let Claude open it, or to add himself to the bypass list with "For pull requests only" (which still forbids direct pushes).
 
+Two things that follow from these rules:
+
+- **Merge with "Create a merge commit"**, not squash or rebase. A pull request stacked on another one (like part 87 on Phase 0) then keeps showing only its own changes after the first is merged.
+- **Don't press "Update branch" on a pull request yourself.** The rules require the most recent push to be approved by someone other than the person who pushed it. If the owner pushes the update, the owner can't approve it, and Claude can't approve its own pull request, so it could never be merged. Ask Claude to bring the branch up to date; that push also starts a fresh CI run against `main`. Changing a pull request's base alone starts no run, and "Re-run" repeats the old test.
+
 ### Recovery route
 
 If a rule ever blocks an urgent fix: Settings → Rules → the ruleset → Enforcement **Disabled** → make the fix through a pull request → set it back to **Active**. Every change to rulesets is recorded in the repository's audit trail. Cloudflare can also roll the site back to any earlier deployment without GitHub (docs/DEPLOYMENT.md §2).
