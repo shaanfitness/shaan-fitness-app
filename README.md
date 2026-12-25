@@ -33,7 +33,7 @@ It is also the foundation of **SHAAN FITNESS OPERATING SYSTEM (SFOS)**. SFOS gro
 | Edge | One Cloudflare Pages worker (`public/_worker.js`) for the device, webhooks, mail, WhatsApp, push, the assistant and short links |
 | Hosting | Cloudflare Pages, built automatically from `main` |
 | Scheduled work | 19 pg_cron jobs inside the database: reminders, sends, the door's time windows, reports |
-| Tests | 90 SQL test files on a throwaway Postgres, 45 browser click-throughs (Playwright, Python), unit checks for the coaching engines |
+| Tests | Over 90 SQL test files on a throwaway Postgres, over 45 browser click-throughs (Playwright, Python), unit checks for the coaching engines; all run by CI on every pull request |
 
 ## Who sees what
 
@@ -86,7 +86,7 @@ Full setup, conventions and the review procedure: [docs/DEVELOPMENT.md](docs/DEV
 | `scripts/` | Local stack, database tests, browser tests (`e2e-*.py`), SQL builders, content generators, YDL import tools |
 | `tools/` | The plain-HTTP device worker, the hero film (Blender), the YDL parity check |
 | `docs/` | This documentation, and `docs/ydl/` (the YDL structure we replicate) |
-| `.github/workflows/database.yml` | The database workflow (inactive: no database secret is set) |
+| `.github/workflows/` | `ci.yml` (checks every change), `backup.yml` (daily verified backups), `restore.yml` (recovery into a new project), `database.yml` (manual only, switched off) |
 
 ## Documentation
 
@@ -96,7 +96,11 @@ Full setup, conventions and the review procedure: [docs/DEVELOPMENT.md](docs/DEV
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Setup, local stack, tests, conventions, pull requests, onboarding a developer |
 | [docs/DATABASE.md](docs/DATABASE.md) | Schemas, every table by area, access helpers, functions, migrations, backups |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Cloudflare Pages, the worker, database releases, the database workflow and what must happen before it is switched on |
-| [docs/SECURITY.md](docs/SECURITY.md) | Roles, row-level security, secrets, health and money data, backups, known risks |
+| [docs/SECURITY.md](docs/SECURITY.md) | Roles, row-level security, secrets, client data by role, findings, credentials |
+| [docs/RECOVERY.md](docs/RECOVERY.md) | Backups (verified by restoring every one), and how to recover |
+| [docs/GITHUB-PROTECTION.md](docs/GITHUB-PROTECTION.md) | Protecting `main`, CI as the gate, private repository decision |
+| [docs/releases/](docs/releases/) | One checklist per database release: review, backup, rehearsal, founder approval |
+| [docs/PHASE-0.md](docs/PHASE-0.md) | Phase 0 status: what is verified, pending, blocked or waiting for the founder |
 | [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) | Razorpay, WhatsApp, email, Meta, Justdial, the door device, push, AI and the rest |
 | [docs/SFOS-ROADMAP.md](docs/SFOS-ROADMAP.md) | How this app becomes Shaan Fitness OS, module by module, on the same database |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | What was built, part by part, since November 2026 |
@@ -110,4 +114,5 @@ Full setup, conventions and the review procedure: [docs/DEVELOPMENT.md](docs/DEV
 5. `npx tsc -b` and `npm run build` pass before every commit. Run the tests for what you touched.
 6. Every screen speaks English and Telugu, and asks one thing at a time (cards and pop-ups, never a long form at once).
 7. Document every significant architectural change in `docs/` and `docs/CHANGELOG.md` in the same pull request.
-8. Production database changes are applied only by the owner, after a backup. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+8. Production database changes are applied only by the owner, after a verified backup and with a release checklist. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+9. Every change reaches `main` through a pull request that passed CI and was reviewed by the owner.

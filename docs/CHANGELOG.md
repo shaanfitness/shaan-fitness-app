@@ -6,7 +6,16 @@ How to add an entry: one line per significant change, under today's date, saying
 
 ## December 2026
 
-### 25 December
+### 25 December (Phase 0: protect what exists)
+- **CI** (`ci.yml`): type check, lint, build, unit checks, the database suite, migrations on Supabase's own Postgres, the pending release applied/undone/applied, browser tests, gitleaks, `npm audit`. One required check, "CI passed".
+- **Backups** (`backup.yml`, `restore.yml`, `scripts/backup/`): daily encrypted backups of the database and files, each restored into a separate Supabase and verified; recovery into a new project; staging rehearsal of the next release on real data. Found and fixed: a plain Supabase restore would have opened 333 functions to visitors (49 intended) and lost our auth triggers, storage policies and jobs.
+- **Database workflow** made manual-only, gated on a verified backup and a typed version; it publishes nothing.
+- **Recovery and release docs corrected** (late 25 Dec): backups are downloadable by anyone signed in to GitHub while the repository is public, so the passphrase rules are spelt out; the `backup` environment is limited to `main`; copies outside GitHub (with a code ZIP) and recovery without GitHub; GitHub's 60-day pause of scheduled runs; never a `SUPABASE_DB_URL` secret or a `production` environment; releases are rehearsed on real data before merging; never upload a backup to a release.
+- **Down scripts** (`supabase/rollback/`) for every unreleased migration, proved exact in CI. `supabase/live-version.txt` records what the live database has.
+- **Security guard test** (`92_security_guard.sql`): row-level security everywhere, search paths, invoker views, no readable secrets, the reviewed list of 49 functions visitors may call.
+- **Part 87** (`20261225000106_privacy_and_keys`, its own pull request, not yet applied): Justdial key into `studio_secrets`; front desk no longer reads medical answers or medical documents unless the owner records a reason.
+- Dependency patches: react-router 7.18.8, fflate 0.8.4 (high-severity advisories).
+- Part 86 found already applied on the live database (by a paste of the SQL page).
 - **Developer documentation** (this folder): README, architecture, development, database (with a generated table catalogue, `scripts/db-catalogue.py`), deployment, security, integrations, the SFOS roadmap and this changelog. `.gitignore` now also excludes `.env` files and database dumps.
 - **Part 86, phone notifications** (`20261225000105_push`): Web Push for clients, the front desk and coaches without app-store apps. New tables `push_subscriptions`, `push_prefs`, queue `app.push_outbox`, job `shaan-push`; worker routes `/push/send` and `/push/keys` (RFC 8291 encryption, VAPID); service worker v3 shows and opens notifications.
 

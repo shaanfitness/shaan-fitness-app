@@ -13,7 +13,8 @@ BASE="${1:-20261203000034_release_unpaid_seat}"
 OUT="${2:-$ROOT/supabase/update.sql}"
 NEW=()
 for f in "$ROOT"/supabase/migrations/*.sql; do v="$(basename "$f" .sql)"; [[ "$v" > "$BASE" ]] && NEW+=("$f"); done
-LATEST="$(basename "${NEW[-1]}" .sql)"
+# Nothing newer than BASE: a file that only checks the database is at BASE and says so.
+if [ ${#NEW[@]} -eq 0 ]; then LATEST="$BASE"; else LATEST="$(basename "${NEW[-1]}" .sql)"; fi
 # Data that goes in together with a migration (the real YDL plans and batches came with the registers).
 extra_for() {
   case "$1" in
@@ -34,7 +35,7 @@ extra_for() {
   echo "    raise exception 'This update needs % first. Ask Claude for the right update file.', '$BASE'; end if;"
   echo "end \$guard\$;"
   echo
-  for f in "${NEW[@]}"; do
+  for f in "${NEW[@]+"${NEW[@]}"}"; do
     v="$(basename "$f" .sql)"; tag="u${v%%_*}"
     if grep -q "\$$tag\\$" "$f"; then echo "migration $v contains \$$tag\$" >&2; exit 1; fi
     echo "-- ===== $v ====="

@@ -1,0 +1,172 @@
+# Checks every change before it can reach main (and so the live site): branch protection on main requires the
+# "CI passed" check. A pull request whose checks fail can't be merged; nothing unmerged is deployed by Cloudflare.
+# None of these jobs has a secret or touches the live database.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Type check, lint, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci
+      - name: Type check
+        run: npx tsc -b
+      - name: Lint (errors fail; warnings are listed)
+        run: npx oxlint
+      - name: Production build (as Cloudflare builds it)
+        run: npm run build
+
+  unit:
+    name: Unit checks (training engines, edge worker)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci
+      - name: Coach programs and the workout maker
+        run: |
+          for t in check-programs check-goals; do
+            npx --yes esbuild@0.25.12 "scripts/$t.ts" --bundle --platform=node --format=esm --outfile="$RUNNER_TEMP/$t.mjs" --log-level=warning
+            node "$RUNNER_TEMP/$t.mjs"
+          done
+      - name: Website assistant (no network)
+        run: node scripts/test-assistant.mjs
+      - name: Phone notification encryption against an independent decryptor
+        run: |
+          pip install -q http-ece cryptography
+          python3 scripts/test-push-relay.py
+
+  database:
+    name: Database tests and migration checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: PostgreSQL 16 server binaries
+        run: |
+          if [ ! -x /usr/lib/postgresql/16/bin/initdb ]; then
+            sudo apt-get install -y -q postgresql-common >/dev/null
+            sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+            sudo apt-get install -y -q postgresql-16 >/dev/null
+          fi
+      - name: Every migration on a fresh database, then every database test (access rules, security guard)
+        run: PGTZ=Asia/Kolkata scripts/test-db.sh
+      - name: supabase/update.sql is exactly what the migrations make
+        run: |
+          scripts/build-update-sql.sh "$(cat supabase/live-version.txt)" "$RUNNER_TEMP/update.sql" >/dev/null
+          if ! cmp -s supabase/update.sql "$RUNNER_TEMP/update.sql"; then
+            echo "::error::supabase/update.sql is out of date. Run: scripts/build-update-sql.sh \"\$(cat supabase/live-version.txt)\" supabase/update.sql"
+            exit 1
+          fi
+      - name: Every migration not yet live has a down script
+        run: |
+          live="$(cat supabase/live-version.txt)"; missing=0
+          for f in supabase/migrations/*.sql; do v="$(basename "$f" .sql)"
+            if [[ "$v" > "$live" ]] && [ ! -f "supabase/rollback/$v.down.sql" ]; then echo "::error::no supabase/rollback/$v.down.sql"; missing=1; fi
+          done
+          exit $missing
+
+  supabase:
+    name: Migrations on real Supabase, release rollback
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with: { version: '3.8.0' }
+      - name: Tools
+        run: |
+          sudo apt-get install -y -q postgresql-common >/dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -q postgresql-client-17 >/dev/null
+      - name: All migrations, the seed and sample data on Supabase's own Postgres (with Auth, Storage, pg_cron, http)
+        run: python3 scripts/backup/local_supabase.py up "$RUNNER_TEMP/all" --ports 54 --migrations-upto 99999999999999 --sample-data
+      - name: A database at the live version takes the pending update, undoes it exactly, and takes it again
+        run: |
+          python3 scripts/backup/local_supabase.py up "$RUNNER_TEMP/live" --ports 55 --migrations-upto "$(cat supabase/live-version.txt)"
+          DB_URL=postgresql://postgres:postgres@127.0.0.1:55322/postgres python3 scripts/ci/check_rollback.py
+
+  e2e:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci
+      - name: PostgreSQL 16 and Playwright
+        run: |
+          if [ ! -x /usr/lib/postgresql/16/bin/initdb ]; then
+            sudo apt-get install -y -q postgresql-common >/dev/null
+            sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+            sudo apt-get install -y -q postgresql-16 >/dev/null
+          fi
+          pip install -q playwright pillow
+          python3 -m playwright install --with-deps chromium >/dev/null
+      - name: Click-throughs, each on a fresh local stack
+        run: |
+          scripts/local-stack.sh start >/dev/null
+          (VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_ANON_KEY=$(cat .local-stack/anon-key) nohup npx vite --port 5173 --strictPort > "$RUNNER_TEMP/vite.log" 2>&1 &)
+          for i in $(seq 1 30); do curl -sf http://localhost:5173/ >/dev/null && break; sleep 1; done
+          fail=0
+          for s in e2e-site e2e-member e2e-members e2e-booking e2e-coach e2e-door e2e-team-login e2e-push e2e-online; do
+            scripts/local-stack.sh stop >/dev/null 2>&1; scripts/local-stack.sh start >/dev/null
+            echo "::group::$s"
+            if timeout 600 python3 "scripts/$s.py" http://localhost:5173 "$RUNNER_TEMP/shots/$s"; then echo "$s: passed"; else echo "::error::$s failed"; fail=1; fi
+            echo "::endgroup::"
+          done
+          exit $fail
+      - name: Food and health rules against the food list
+        run: |
+          psql -h 127.0.0.1 -p 54329 -U postgres -d postgres -Atc "select json_agg(f) from foods f where studio_id is null" > "$RUNNER_TEMP/foods.json"
+          npx --yes esbuild@0.25.12 scripts/check-health.ts --bundle --platform=node --format=esm --outfile="$RUNNER_TEMP/check-health.mjs" --log-level=warning
+          node "$RUNNER_TEMP/check-health.mjs" "$RUNNER_TEMP/foods.json"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: e2e-screenshots, path: '${{ runner.temp }}/shots', retention-days: 7 }
+
+  security:
+    name: Security checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: No secrets anywhere in the history (gitleaks)
+        run: docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.28.0 git --redact --no-banner --config /repo/.gitleaks.toml /repo
+      - name: No known vulnerable runtime dependency (high or critical)
+        run: npm audit --omit=dev --audit-level=high
+      - name: No environment files or database dumps in the repository
+        run: |
+          bad="$(git ls-files | grep -E '(^|/)\.env($|\.)|\.(dump|backup|pgdump)$|(^|/)db-status\.json$' | grep -v '\.env\.example$' || true)"
+          if [ -n "$bad" ]; then echo "::error::remove these files: $bad"; exit 1; fi
+
+  passed:
+    name: CI passed
+    if: always()
+    needs: [build, unit, database, supabase, e2e, security]
+    runs-on: ubuntu-latest
+    steps:
+      - name: All checks
+        run: |
+          echo '${{ toJSON(needs) }}' | python3 -c "import json,sys; n=json.load(sys.stdin); bad=[k for k,v in n.items() if v['result']!='success']; print('failed: '+', '.join(bad) if bad else 'all passed'); sys.exit(1 if bad else 0)"

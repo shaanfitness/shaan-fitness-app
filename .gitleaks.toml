@@ -1,0 +1,25 @@
+# Secret scanning (CI job "Security checks"). Gitleaks' default rules, plus one exception:
+# the Supabase anon key of this project. It is public by design (every visitor's browser has it); what it can do is
+# limited by row-level security. Only the anon key of project lntcpgoazfddrcgferme is allowed: a service_role key, or
+# any other token, still fails the check.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Supabase anon (public) key of this project"
+regexTarget = "match"
+regexes = ['''eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxudGNwZ29hemZkZHJjZ2Zlcm1lIiwicm9sZSI6ImFub24i[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+''']
+
+# History only (the lucky draw left this repository in November 2026): the lucky draw's own Supabase anon key
+# (public by design, role anon) and its Web Push public key (public by design: browsers receive it).
+[[allowlists]]
+description = "Lucky draw: Supabase anon (public) key of project izdsqmghkawvdvcolajv"
+regexTarget = "match"
+regexes = ['''eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml6ZHNxbWdoa2F3dmR2Y29sYWp2Iiwicm9sZSI6ImFub24i[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+''']
+
+[[allowlists]]
+description = "Lucky draw: Web Push (VAPID) public key"
+regexTarget = "line"
+paths = ['''public/luckydraw/app\.js''']
+condition = "AND"
+regexes = ['''const VAPID = "B[A-Za-z0-9_-]{80,90}";''']

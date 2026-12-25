@@ -1,74 +1,70 @@
-# Applies new database changes to the live Supabase database whenever they reach main.
-# Needs one repository secret, SUPABASE_DB_URL (Supabase → Connect → Session pooler URI,
-# with the database password filled in). Until it's set, this workflow skips itself.
-# After each run, a short status (counts only, no personal data) is published to the
-# db-status branch so the build can be checked without opening Supabase.
-name: Database updates
+# Applies new database migrations to the LIVE database. MANUAL ONLY, and switched off.
+#
+# Phase 0 (25 Dec 2026): this workflow no longer runs on push. Live database changes are released by the owner pasting
+# supabase/update.sql (docs/DEPLOYMENT.md §3, docs/releases/). Do not set its secret until every item in
+# docs/DEPLOYMENT.md §5 is done and the owner approves. Even then it only runs when started by hand, in the
+# "production" environment (which must require the owner's approval), with a verified backup run named, and with the
+# exact version typed to confirm.
+#
+# Needs (not set): the Environment "production" with the secret SUPABASE_DB_URL. Without it, it stops at once.
+name: Database updates (manual)
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'supabase/migrations/**'
-      - 'supabase/seed.sql'
-      - 'supabase/seed-ydl.sql'
-      - 'supabase/seed-ydl-offers.sql'
-      - 'supabase/seed-ydl-center.sql'
-      - 'supabase/rebuild-from-wave1.sql'
-      - 'scripts/apply-migrations.sh'
-      - '.github/workflows/database.yml'
   workflow_dispatch:
+    inputs:
+      backup_run_id:
+        description: Run ID of today's verified Backup run (the backup taken just before this update)
+        required: true
+      confirm:
+        description: Type the latest migration version this will apply (e.g. 20261225000106_privacy_and_keys)
+        required: true
 
 concurrency:
   group: database
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
+  actions: read
 
 jobs:
   migrate:
     runs-on: ubuntu-latest
+    environment: production
     steps:
       - uses: actions/checkout@v4
 
-      - name: Check the database secret
-        id: secret
+      - name: Checks before anything runs
+        id: ready
         env:
           DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.backup_run_id }}
+          CONFIRM: ${{ inputs.confirm }}
         run: |
           if [ -z "$DATABASE_URL" ]; then
-            echo "The SUPABASE_DB_URL secret is not set yet, so nothing was changed."
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "The production database secret is not set. Nothing was changed. (By design: docs/DEPLOYMENT.md §5.)" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "ready=false" >> "$GITHUB_OUTPUT"; exit 0
           fi
+          latest="$(ls supabase/migrations/*.sql | sort | tail -1 | xargs basename | sed 's/\.sql$//')"
+          if [ "$CONFIRM" != "$latest" ]; then echo "::error::Type exactly: $latest"; exit 1; fi
+          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" -q '"\(.name)|\(.conclusion)|\(.created_at)"')"
+          IFS='|' read -r name conclusion created <<< "$run"
+          if [ "$name" != "Backup" ] || [ "$conclusion" != "success" ]; then echo "::error::Run $RUN is not a successful Backup run"; exit 1; fi
+          age=$(( $(date +%s) - $(date -d "$created" +%s) ))
+          if [ "$age" -gt 21600 ]; then echo "::error::That backup is more than 6 hours old: take a new one first"; exit 1; fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
 
       - name: Install the Postgres client
-        if: steps.secret.outputs.ready == 'true'
+        if: steps.ready.outputs.ready == 'true'
         run: command -v psql || (sudo apt-get update -q && sudo apt-get install -y -q postgresql-client)
 
       - name: Apply database changes
-        if: steps.secret.outputs.ready == 'true'
+        if: steps.ready.outputs.ready == 'true'
         env:
           DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
           set -o pipefail
-          scripts/apply-migrations.sh 2>&1 | tee migrate.log
-
-      - name: Publish the status
-        if: always() && steps.secret.outputs.ready == 'true'
-        run: |
-          if [ -s db-status.json ] && [ "${{ job.status }}" = "success" ]; then
-            cp db-status.json /tmp/status.json
-          else
-            python3 -c "import json; print(json.dumps({'error': 'The database update failed', 'log': open('migrate.log').read()[-4000:] if __import__('os').path.exists('migrate.log') else ''}))" > /tmp/status.json
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -q --orphan db-status-tmp
-          git rm -rfq . > /dev/null
-          cp /tmp/status.json status.json
-          git add status.json
-          git commit -q -m "Database status [skip ci]"
-          git push -q -f origin HEAD:db-status
+          # The log stays in this job only (never published): Postgres errors can quote client data.
+          scripts/apply-migrations.sh > "$RUNNER_TEMP/migrate.log" 2>&1 || { echo "::error::The update failed. Recover with docs/RECOVERY.md."; exit 1; }
+          python3 -c "import json; d=json.load(open('db-status.json')); print('Latest migration:', d['migrations'][-1])" | tee -a "$GITHUB_STEP_SUMMARY"

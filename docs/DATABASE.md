@@ -357,24 +357,11 @@ Any function the latest part added answers `401` (exists, needs a login) instead
 
 ## 9. Backups and recovery
 
-There are no down-migrations. Recovery is either a forward fix (a new migration) or a restore.
+**Read [RECOVERY.md](RECOVERY.md).** In short (25 December 2026): the project is on Supabase's **Free plan, which has no backups**. The Backup workflow (`.github/workflows/backup.yml`) makes a daily encrypted backup of the database and the uploaded files, restores each one into a separate Supabase, verifies it (rows, structure, privileges, files) and keeps it as an artifact. It starts working when the owner adds its secrets.
 
-| Situation | What to do |
-|---|---|
-| Before every update paste | Take a backup first (below). Note the time. |
-| An update fails part-way | Nothing changed: the update is one transaction. Read the error, fix the migration, rebuild `update.sql`, run again. |
-| An update ran but a feature misbehaves | Fix forward with a new migration. Turn the feature's switch off in the meantime if it has one. |
-| Data was damaged | Restore. On a paid Supabase plan: Database → Backups (daily, kept 7 days on Pro) or point-in-time recovery if the add-on is on. On the Free plan there are no automatic backups: restore from your own dump. A restore replaces the whole database, so anything written since the backup is lost; export what you need first. |
+There are no down-migrations for old parts. Each release from part 86 on has a tested down script in `supabase/rollback/`. Otherwise recovery is a forward fix or a restore into a new project (RECOVERY.md §5); the restore tools refuse a database that already has the app's tables, so the live one can't be overwritten.
 
-How to take a backup:
-
-- **Supabase plan with backups:** Database → Backups shows the last daily backup. Daily backups can lose up to a day of writes, so for an update also take a dump.
-- **A dump (any plan):** on the owner's own computer, with the database connection string from Supabase → Connect (the password is never sent to anyone):
-  ```bash
-  pg_dump "$SUPABASE_DB_URL" --format=custom --no-owner --file "shaan-$(date +%Y%m%d-%H%M).dump"
-  ```
-  Keep dumps off the repository and encrypted at rest; they hold client health and money data. Never upload a dump as a GitHub Actions artifact: the repository is public.
-- **Restore test:** at least once a quarter, restore a dump into a scratch database (`pg_restore --no-owner -d <scratch>`) and run the counts in section 10.
+Never upload a plain dump anywhere: the backups hold client health and money data and are encrypted before they leave the runner.
 
 ## 10. Useful checks
 

@@ -139,10 +139,11 @@ Review checks:
 - [ ] Health and money data are only reachable by the roles allowed in [SECURITY.md](SECURITY.md).
 - [ ] The migration runs twice without error and doesn't edit an older migration.
 - [ ] Strings exist in English and Telugu.
-- [ ] `npx tsc -b` and `npm run build` pass.
+- [ ] `npx tsc -b` and `npm run build` pass, and CI passed.
+- [ ] A migration has a down script in `supabase/rollback/` and `supabase/update.sql` is rebuilt (CI checks both).
 - [ ] Docs and changelog are updated.
 
-The owner approves and merges. Until branch protection is set up (see [SECURITY.md](SECURITY.md#9-recommendations-in-order)), reviewers enforce this by hand.
+The owner approves and merges. CI (`.github/workflows/ci.yml`) runs on every pull request: type check, lint, production build, unit checks, the whole database suite, every migration on Supabase's own Postgres, the pending release applied and rolled back exactly, ten browser click-throughs, and security checks (gitleaks secret scan, `npm audit`, no `.env` or dump files). Its final job, **CI passed**, is the check the `main` ruleset requires (docs/GITHUB-PROTECTION.md), so a failing pull request can't be merged and can't reach the live site.
 
 ## 8. Onboarding a developer
 

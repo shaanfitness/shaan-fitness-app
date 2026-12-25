@@ -1,0 +1,136 @@
+# Backups of the live database and its files, each one restored into a separate throwaway Supabase and checked.
+#
+#   production  Daily, and on demand (Actions → Backup → Run workflow). Needs the GitHub Environment "backup" with:
+#                 BACKUP_DB_URL        Supabase → Connect → Session pooler connection string (with the password)
+#                 BACKUP_PASSPHRASE    a long random passphrase kept in the owner's password manager; encrypts the backup
+#               and, to include uploaded files (Supabase → Storage → S3 configuration → New access key):
+#                 BACKUP_S3_ENDPOINT, BACKUP_S3_REGION, BACKUP_S3_ACCESS_KEY_ID, BACKUP_S3_SECRET_ACCESS_KEY
+#               Until those exist it says so and stops; it never changes the live database (it only reads it).
+#   rehearsal   On every change to the backup tools or to supabase/update.sql: the same backup, restore and checks on a made-up live-like
+#               database built from the migrations, so the procedure itself is always tested.
+#
+# Every run: dump (Supabase's method plus what it leaves out), encrypt, decrypt again, restore the decrypted copy into a
+# fresh Supabase on the runner, compare rows, structure, privileges and files, optionally rehearse supabase/update.sql
+# on that copy, and keep the encrypted backup as an artifact. The copy has no provider keys and its scheduled jobs are
+# off, so it can never message a client. Logs show pass/fail only; row counts stay inside the encrypted report.
+name: Backup
+
+on:
+  schedule:
+    - cron: '41 20 * * *'          # 02:11 in India, every day
+  workflow_dispatch:
+    inputs:
+      keep_days:
+        description: Days to keep this backup (1–90). Download it to your own storage if you need it longer.
+        default: '30'
+      rehearse_update:
+        description: Also run supabase/update.sql on the restored copy (a staging rehearsal of the next release)
+        type: boolean
+        default: true
+  push:
+    branches: [main]
+    paths: ['scripts/backup/**', '.github/workflows/backup.yml', 'supabase/live-version.txt', 'supabase/update.sql']
+  pull_request:
+    paths: ['scripts/backup/**', '.github/workflows/backup.yml', 'supabase/live-version.txt', 'supabase/update.sql']
+
+concurrency:
+  group: backup-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  SUPABASE_CLI_VERSION: '3.8.0'
+
+jobs:
+  rehearsal:
+    if: github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with: { version: '${{ env.SUPABASE_CLI_VERSION }}' }
+      - name: Tools
+        run: |
+          sudo apt-get install -y -q postgresql-common >/dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -q postgresql-client-17 >/dev/null
+          pip install -q boto3
+      - name: A live-like database (migrations up to the live version, made-up clients and files)
+        run: python3 scripts/backup/local_supabase.py up "$RUNNER_TEMP/live" --ports 54 --migrations-upto "$(cat supabase/live-version.txt)" --sample-data
+      - name: Back up, encrypt, decrypt, restore, verify, rehearse the update
+        env:
+          BACKUP_PASSPHRASE: rehearsal-only-not-a-secret
+        run: |
+          set -a
+          eval "$(python3 scripts/backup/local_supabase.py env "$RUNNER_TEMP/live" --prefix SOURCE)"
+          set +a
+          python3 scripts/backup/cycle.py "$RUNNER_TEMP/work" --storage --rehearse supabase/update.sql --fresh "$RUNNER_TEMP/fresh"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rehearsal-report
+          path: ${{ runner.temp }}/work/report.json
+          retention-days: 14
+
+  production:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: backup
+    steps:
+      - name: Is the backup set up?
+        id: ready
+        env:
+          URL: ${{ secrets.BACKUP_DB_URL }}
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+          S3: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+        run: |
+          if [ -z "$URL" ] || [ -z "$PASS" ]; then
+            echo "The backup isn't set up yet: add BACKUP_DB_URL and BACKUP_PASSPHRASE to the GitHub Environment 'backup' (docs/RECOVERY.md). Nothing was read or changed." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -n "$S3" ]; then echo "files=--storage" >> "$GITHUB_OUTPUT"; else echo "files=" >> "$GITHUB_OUTPUT"; fi
+          if [ ${#PASS} -lt 20 ] && [ -n "$PASS" ]; then echo "::error::BACKUP_PASSPHRASE must be at least 20 characters"; exit 1; fi
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.ready == 'true'
+      - uses: supabase/setup-cli@v1
+        if: steps.ready.outputs.ready == 'true'
+        with: { version: '${{ env.SUPABASE_CLI_VERSION }}' }
+      - name: Tools
+        if: steps.ready.outputs.ready == 'true'
+        run: |
+          sudo apt-get install -y -q postgresql-common >/dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -q postgresql-client-17 >/dev/null
+          pip install -q boto3
+      - name: Back up the live database (read only), restore it into a separate Supabase, verify
+        if: steps.ready.outputs.ready == 'true'
+        env:
+          SOURCE_DB_URL: ${{ secrets.BACKUP_DB_URL }}
+          SOURCE_S3_ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+          SOURCE_S3_REGION: ${{ secrets.BACKUP_S3_REGION }}
+          SOURCE_S3_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+          SOURCE_S3_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          REHEARSE: ${{ github.event_name == 'schedule' || inputs.rehearse_update }}
+        run: |
+          set -o pipefail
+          extra=""
+          if [ "$REHEARSE" = "true" ]; then extra="--rehearse supabase/update.sql"; fi
+          python3 scripts/backup/cycle.py "$RUNNER_TEMP/work" ${{ steps.ready.outputs.files }} $extra --public-log --fresh "$RUNNER_TEMP/fresh"
+      - name: Keep the encrypted backup
+        if: always() && steps.ready.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: shaan-fitness-backup-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/work/out/*.gpg
+            ${{ runner.temp }}/work/out/SHA256SUMS
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'schedule' && 10 || inputs.keep_days }}
+          compression-level: 0

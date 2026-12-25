@@ -72,7 +72,8 @@ res = out["send"]["body"]["results"]
 check([r["status"] for r in res] == [201, 410, 0], f"each message's answer is kept (201, 410 gone, refused host): {[r['status'] for r in res]}")
 check(len(out["sent"]) == 2 and all("evil" not in s["url"] for s in out["sent"]), "only push services are called")
 
-first = out["sent"][0]
+# The worker sends in parallel, so the order isn't fixed: take the message that went to FCM.
+first = next(s for s in out["sent"] if "fcm.googleapis.com" in s["url"])
 h = first["headers"]
 check(h["Content-Encoding"] == "aes128gcm" and h["Urgency"] == "high" and h["Topic"] == "door" and h["TTL"] == "86400", "headers: aes128gcm, urgency, topic, TTL")
 # The phone decrypts it, with an independent implementation.

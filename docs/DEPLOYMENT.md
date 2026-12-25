@@ -70,33 +70,35 @@ Worker settings (same page, plus Settings → Bindings):
 
 ## 3. Releasing a database change
 
-This is how every database change has reached production so far, and how it must keep reaching production until section 5 is complete.
+This is how every database change reaches production. The owner applies it by hand; nothing applies it automatically.
 
-1. **Merge** the pull request with the migration. The site deploys; screens that need the new functions must cope until step 5 (they show "not ready yet" or hide the feature).
-2. **Build the update**: `scripts/build-update-sql.sh <BASE> supabase/update.sql`, where BASE is a migration the live database already has (today `20261209000054_justdial`). Commit the file. It must stay under about 1 MB for Supabase's SQL editor.
-3. **Rehearse** on a copy: a database built from the migrations up to the live version plus realistic data, then `update.sql` applied, then applied again (the second run must report every part as already there). Run the database tests.
-4. **Back up** (see [DATABASE.md](DATABASE.md#9-backups-and-recovery)): a fresh dump on the owner's computer, or at least confirm today's Supabase backup exists.
-5. **Apply**: the owner opens Supabase → SQL Editor → New query, pastes the whole file and runs it. It runs in one transaction behind a guard; if anything fails, nothing changes. It ends with `Shaan Fitness database is up to date` and the latest version.
-6. **Verify**: the new functions answer `401` instead of `404` with the public key (see DATABASE.md), and the feature works on the live site.
+1. **Pull request** with the migration, its test, its down script (`supabase/rollback/<version>.down.sql`) and the regenerated `supabase/update.sql` (`scripts/build-update-sql.sh "$(cat supabase/live-version.txt)" supabase/update.sql`). CI must pass: the migrations run on a fresh database and on Supabase's own Postgres, the update is applied to a database at the live version, **undone exactly by the down scripts**, and applied again. Screens that need the new functions must cope until step 6.
+2. **Release checklist**: copy `docs/releases/TEMPLATE.md` to `docs/releases/<date>-<parts>.md` and fill it in as you go. It is the approval record.
+3. **Rehearsal on real data, before merging**: Actions → **Backup** → Run workflow on `main` → "Rehearse the update from this commit" = the pull request's head commit (this input comes with its own pull request, "Route 1"; until it is merged, an unmerged release can't be rehearsed on real data and waits). It must say **Backup verified**: the live database was backed up, restored into a separate database, checked, and the pull request's update was run twice on that copy of real data. The backup secrets stay usable from `main` only (docs/RECOVERY.md §4). Note the run number in the checklist; download the artifact to your own storage (docs/RECOVERY.md §5).
+4. **Founder approval**: the owner ticks the approval line in the checklist.
+5. **Merge** (the owner approves on GitHub and merges with **Create a merge commit**). The site deploys; wait for CI and the Cloudflare deployment on `main`.
+6. **Apply**: if the rehearsal backup is more than a few hours old, run Backup again first. Then Supabase → SQL Editor → New query → paste the whole `supabase/update.sql` from `main` → Run. One transaction behind a guard; if anything fails, nothing changes. It ends with `Shaan Fitness database is up to date` and the latest version.
+7. **Verify**: the new functions answer `401` instead of `404` with the public key (DATABASE.md §8), and the feature works on the live site.
+8. **Record**: update `supabase/live-version.txt` to the new version in a small pull request, so the next update file and CI start from the right place.
+
+If something goes wrong after step 6: the down script of the release (step 1, tested in CI) undoes it exactly; if data is damaged, restore (docs/RECOVERY.md). Take a new backup before running a down script.
 
 The owner is the only person who applies database changes. Nobody else needs, or should have, the database password.
 
 ## 4. The database workflow
 
-`.github/workflows/database.yml` ("Database updates") can apply migrations automatically. **It is not active**, and must stay inactive until the checklist in section 5 is done. Here is exactly what it does today.
+`.github/workflows/database.yml` ("Database updates (manual)") can apply migrations with `scripts/apply-migrations.sh`. **It is switched off** and must stay off until section 5 is done and the owner approves.
 
-### What triggers it
+What changed in Phase 0 (25 December 2026):
 
-- A push to `main` that changes any of: `supabase/migrations/**`, `supabase/seed.sql`, `supabase/seed-ydl.sql`, `supabase/seed-ydl-offers.sql`, `supabase/seed-ydl-center.sql`, `supabase/rebuild-from-wave1.sql`, `scripts/apply-migrations.sh`, or the workflow file itself.
-- A manual run (Actions → Database updates → Run workflow).
-- Only one run at a time (`concurrency: database`, queued, never cancelled).
+| | Before | Now |
+|---|---|---|
+| Trigger | every push to `main` touching migrations | **manual only** (Run workflow); never on push |
+| Credential | repository secret `SUPABASE_DB_URL` (not set) | secret in the **Environment `production`** (not set) |
+| Before applying | nothing | the run must name a **successful Backup run less than 6 hours old**, and the latest migration version must be **typed** to confirm |
+| Logs | failure log tail published to a public `db-status` branch | nothing published; the log stays in the job |
 
-### Which credentials it needs
-
-- One repository secret, `SUPABASE_DB_URL`: the Postgres connection string (Supabase → Connect → session pooler URI with the database password). **It is not set.** Without it the first step prints "not set yet" and every other step is skipped; that is why every run so far shows "success" while changing nothing.
-- `contents: write` on the repository's own token, used to force-push a status file to a `db-status` branch. That branch has never been created.
-
-### What it does when the secret is set
+### What it does when the secret is set and the checks pass
 
 `scripts/apply-migrations.sh`:
 
@@ -104,49 +106,38 @@ The owner is the only person who applies database changes. Nobody else needs, or
 2. Stops with an error if the database has tables but no `app.schema_migrations`.
 3. For each file in `supabase/migrations/` in order, skips it if `app.schema_migrations` lists it, else runs it **in its own transaction** together with the insert that records it (`psql -1 -v ON_ERROR_STOP=1`).
 4. On a brand-new database, loads the seed files.
-5. Writes `db-status.json` (counts only: migrations, studios, plans, batches, staff, clients, subscriptions).
-
-Then the workflow force-pushes `status.json` to the `db-status` branch: the counts on success, or "The database update failed" with the last 4,000 characters of the log on failure.
+5. Writes `db-status.json` (counts only) and prints the latest version.
 
 ### How migrations are validated
 
-Only by running them. There is no dry run, no test run first, no check that `update.sql` and the workflow agree, and no comparison with the live schema. The migrations themselves are tested by `scripts/test-db.sh` on a developer's machine, but no workflow runs those tests.
+Before merge, by CI (see section 3, step 1): fresh database, Supabase's own Postgres, update applied at the live version, rollback exact, update again. Before applying, by the Backup run's staging rehearsal on a copy of the live data.
 
 ### How failures are handled
 
-The failing migration rolls back (its own transaction) and the script stops (`ON_ERROR_STOP`, `set -e`). **Migrations before it in the same run stay applied**, so a run can leave the database between two parts. The failure is visible in the Actions log and the status branch.
+The failing migration rolls back (its own transaction) and the script stops (`ON_ERROR_STOP`, `set -e`). **Migrations before it in the same run stay applied**, so a run can leave the database between two parts. That is one reason `update.sql` (one transaction for the whole release) remains the release path.
 
 ### Rollback and recovery
 
-There are no down-migrations and the workflow takes no backup. Recovery is a forward fix (a new migration) or a restore from backup by the owner.
+Each pending migration has a tested down script in `supabase/rollback/`. Data damage is recovered by restoring a backup into a new project (docs/RECOVERY.md).
 
 ### How production changes are approved
 
-They aren't. Anything merged to `main` would run against the live database at once, with no reviewer, no environment protection and no wait. That is the main reason it stays off.
-
-### Specific risks if it were switched on today
-
-- The live database is updated by `update.sql`, which records versions in the same table, so the workflow would immediately apply anything merged but not yet pasted (today: part 86, `20261225000105_push`).
-- The repository is public. A failed run publishes the last 4,000 characters of the log to a public branch; Postgres errors can quote row values (for example a duplicate phone number).
-- Each migration commits on its own, so a multi-migration release can stop half-way, unlike `update.sql`.
-- Anyone who can push to `main` (or edit the workflow in a branch that gets merged) can run any SQL as the database owner.
+Today: the owner's own paste after the release checklist (section 3). If the workflow is ever switched on: the owner starts it by hand, names the backup run and types the version. Environment "required reviewers" would add a second gate, but GitHub offers it for private repositories only on Enterprise plans, so on a private repository the typed confirmation and the backup check are the gate.
 
 ## 5. Before the workflow may be switched on
 
-All of these must be true and checked by the owner. Until then, do not add `SUPABASE_DB_URL`.
+All of these must be true and checked by the owner. Until then, **do not create the `production` environment at all**, and never create a repository secret called `SUPABASE_DB_URL` (docs/RECOVERY.md §4).
 
-1. **Repository private**, or the status step changed to publish nothing beyond counts (never log text), and logs kept out of public view.
-2. **Branch protection on `main`**: pull request required, at least one approval, status checks required (step 3), no force pushes, administrators included.
-3. **CI that tests first**: a workflow on every pull request that runs `npx tsc -b`, `npm run build` and `scripts/test-db.sh`, required to pass before merge.
-4. **A GitHub Environment `production`** holding `SUPABASE_DB_URL` (not a repository secret), with the owner as required reviewer, so every database run waits for the owner's approval. Use a dedicated database role for migrations if Supabase allows, and rotate the password when anyone with access leaves.
-5. **Manual trigger only** at first (`workflow_dispatch`), not on push.
-6. **A backup step** before applying: on a Supabase plan with backups or point-in-time recovery, record the restore point; otherwise `pg_dump` to storage that is private and encrypted (never a workflow artifact on a public repository).
-7. **A rehearsal step**: apply the pending migrations to a scratch database restored from the backup (or a Supabase branch), and stop if that fails.
-8. **One transaction per release** (as `update.sql` does), or an explicit rule that each release has a single migration.
-9. **A written recovery drill**: restore a backup to a scratch database once, time it, and note the steps in DATABASE.md.
+1. ~~Manual trigger only~~ — done (Phase 0).
+2. ~~A backup step before applying~~ — done: the run requires a verified Backup run under 6 hours old.
+3. ~~A rehearsal step~~ — done: every Backup run rehearses `update.sql` on a restored copy of the live data.
+4. ~~CI that tests first~~ — done: `.github/workflows/ci.yml`; it blocks merging once branch protection requires "CI passed".
+5. ~~Status publishing removed~~ — done.
+6. **Branch protection on `main`** active (docs/GITHUB-PROTECTION.md).
+7. **Repository private** with GitHub Pro (otherwise environments and protection don't work on a private repository), or a decision to stay public.
+8. **One transaction per release**: change `apply-migrations.sh` to apply a whole release in one transaction, as `update.sql` does.
+9. **A recovery drill done once** (docs/RECOVERY.md §8) and timed.
 10. **`update.sql` retired** for anything the workflow applies, so the two paths never race.
-
-When all ten are done, switch on by: adding the environment and its secret, running the workflow manually once on a release that has already been applied (it must report nothing to do), then on the next real release with the owner approving.
 
 ## 6. Deploying the other pieces
 
