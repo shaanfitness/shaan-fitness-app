@@ -100,6 +100,7 @@ Full setup, conventions and the review procedure: [docs/DEVELOPMENT.md](docs/DEV
 | [docs/RECOVERY.md](docs/RECOVERY.md) | Backups (verified by restoring every one), and how to recover |
 | [docs/GITHUB-PROTECTION.md](docs/GITHUB-PROTECTION.md) | Protecting `main`, CI as the gate, private repository decision |
 | [docs/releases/](docs/releases/) | One checklist per database release: review, backup, rehearsal, founder approval |
+| [docs/PHASE-0.md](docs/PHASE-0.md) | Phase 0 status: what is verified, pending, blocked or waiting for the founder |
 | [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) | Razorpay, WhatsApp, email, Meta, Justdial, the door device, push, AI and the rest |
 | [docs/SFOS-ROADMAP.md](docs/SFOS-ROADMAP.md) | How this app becomes Shaan Fitness OS, module by module, on the same database |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | What was built, part by part, since November 2026 |
