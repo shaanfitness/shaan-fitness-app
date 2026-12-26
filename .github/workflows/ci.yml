@@ -129,7 +129,7 @@ jobs:
           (VITE_SUPABASE_URL=http://127.0.0.1:54321 VITE_SUPABASE_ANON_KEY=$(cat .local-stack/anon-key) nohup npx vite --port 5173 --strictPort > "$RUNNER_TEMP/vite.log" 2>&1 &)
           for i in $(seq 1 30); do curl -sf http://localhost:5173/ >/dev/null && break; sleep 1; done
           fail=0
-          for s in e2e-site e2e-member e2e-members e2e-booking e2e-coach e2e-door e2e-team-login e2e-push e2e-online; do
+          for s in e2e-site e2e-member e2e-members e2e-booking e2e-coach e2e-door e2e-team-login e2e-push e2e-online e2e-privacy; do
             scripts/local-stack.sh stop >/dev/null 2>&1; scripts/local-stack.sh start >/dev/null
             echo "::group::$s"
             if timeout 600 python3 "scripts/$s.py" http://localhost:5173 "$RUNNER_TEMP/shots/$s"; then echo "$s: passed"; else echo "::error::$s failed"; fail=1; fi

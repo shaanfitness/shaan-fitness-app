@@ -7,6 +7,8 @@
 reset role;
 select set_config('request.jwt.claim.sub', '', false);
 \ir ../migrations/20261220000081_justdial_fields.sql
+-- Part 87 keeps the Justdial key in studio_secrets: test the functions as they are now.
+\ir ../migrations/20261225000106_privacy_and_keys.sql
 update public.studios set settings = settings - 'justdial' where id = :studio;
 delete from public.justdial_leads;
 create temp table t_k (k text primary key, v text);

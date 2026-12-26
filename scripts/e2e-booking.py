@@ -739,7 +739,9 @@ with sync_playwright() as p:
     jd.scroll_into_view_if_needed()
     jd.get_by_role("button", name="Make our Justdial link").click()
     expect(jd.locator("[data-jd-link]")).to_contain_text("https://www.shaanfitness.com/justdial/lead?key=", timeout=8000)
-    key = psql("select settings->'justdial'->>'key' from studios order by created_at limit 1")
+    # Part 87: the key lives in studio_secrets, never in the settings clients can read.
+    key = psql("select value from studio_secrets where key = 'justdial_key' and studio_id = (select id from studios order by created_at limit 1)")
+    assert psql("select count(*) from studios where settings->'justdial' ? 'key'") == "0", "no key in the settings"
     assert len(key) == 64, key
     expect(jd.locator("[data-jd-link]")).to_have_text(f"https://www.shaanfitness.com/justdial/lead?key={key}")
     expect(jd.locator("[data-jd-message]")).to_contain_text(f"Push URL (HTTPS, GET or POST):\nhttps://www.shaanfitness.com/justdial/lead?key={key}")
