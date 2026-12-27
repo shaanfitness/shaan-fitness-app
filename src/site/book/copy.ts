@@ -25,7 +25,7 @@ const en = {
     body: { t: 'Anything your coach should know about?', sub: 'Choose all that apply. It stays between you and your coach.' },
     blockers: { t: 'What has got in the way before?', sub: 'Choose up to two.' },
     style: { t: 'How do you want to train?', sub: '' },
-    when: { t: 'When can you train?', sub: 'Monday to Saturday.' },
+    when: { t: 'When can you train?', sub: 'Monday to Saturday.', groupSub: 'The group times, Monday to Saturday.', none: ['None of these times', 'a coach at a time that suits me'] },
   },
   opt: {
     goal: {
@@ -43,7 +43,7 @@ const en = {
       pain: ['Pain or injury', ''], diet: ['Food and diet', ''], first: ['Nothing', 'this is my first time'],
     },
     style: {
-      self: ['On my own', 'with a trainer on the floor'], group: ['In a small group', 'with a coach'], pair: ['A coach beside me', 'with a training partner'],
+      self: ['On my own', 'self-training on the floor'], group: ['In a small group', 'with a coach'], pair: ['A coach beside me', 'with a training partner'],
       solo: ['One-on-one', 'the coach is only mine'], unsure: ['Not sure', 'recommend for me'],
     },
     when: { dawn: ['5–6 AM', 'before the day starts'], morning: ['6–10 AM', 'morning'], day: ['10 AM–5 PM', 'daytime'], evening: ['5–7:30 PM', 'after work'], night: ['7:30–9 PM', 'late evening'] },
@@ -58,6 +58,7 @@ const en = {
       styleUp: 'You asked to train {{style}}. With what you told us, we would start you here for the first weeks, then move you on once your plan is set.',
       coachingHours: '{{range}} is coaching time, so there is no open gym then. This is the program that runs when you can come.',
       noGroupTime: 'Group times are 6:15, 7:30 and 8:45 AM and 7:30 PM. Personal training runs all day, so it fits your {{range}} window.',
+      noGroupFit: 'None of the group times fits you, so a coach trains beside you at a time that suits you.',
       body: 'Your {{parts}}: your coach adjusts every exercise around it from the first session.',
       bodyGeneral: 'Your {{parts}}: tell the trainer on the floor, and we check it at your first body-composition check.',
       goal: {
@@ -286,7 +287,7 @@ const te: BookCopy = {
     body: { t: 'మీ కోచ్ తెలుసుకోవాల్సినది ఏదైనా ఉందా?', sub: 'వర్తించేవన్నీ ఎంచుకోండి. ఇది మీకు, మీ కోచ్‌కు మధ్యే ఉంటుంది.' },
     blockers: { t: 'ఇంతకు ముందు ఏది అడ్డొచ్చింది?', sub: 'రెండు వరకు ఎంచుకోండి.' },
     style: { t: 'మీరు ఎలా ట్రైన్ అవ్వాలనుకుంటున్నారు?', sub: '' },
-    when: { t: 'మీరు ఎప్పుడు ట్రైన్ అవ్వగలరు?', sub: 'సోమవారం నుండి శనివారం.' },
+    when: { t: 'మీరు ఎప్పుడు ట్రైన్ అవ్వగలరు?', sub: 'సోమవారం నుండి శనివారం.', groupSub: 'గ్రూప్ సమయాలు, సోమవారం నుండి శనివారం.', none: ['ఈ సమయాలు ఏవీ కుదరవు', 'నాకు కుదిరే సమయంలో కోచ్'] },
   },
   opt: {
     goal: {
@@ -304,7 +305,7 @@ const te: BookCopy = {
       pain: ['నొప్పి లేదా గాయం', ''], diet: ['ఆహారం, డైట్', ''], first: ['ఏమీ లేదు', 'ఇదే నా మొదటిసారి'],
     },
     style: {
-      self: ['సొంతంగా', 'ఫ్లోర్‌పై ట్రైనర్ ఉంటారు'], group: ['చిన్న గ్రూప్‌లో', 'కోచ్‌తో'], pair: ['పక్కనే కోచ్', 'ట్రైనింగ్ పార్ట్‌నర్‌తో'],
+      self: ['సొంతంగా', 'ఫ్లోర్‌పై సొంత ట్రైనింగ్'], group: ['చిన్న గ్రూప్‌లో', 'కోచ్‌తో'], pair: ['పక్కనే కోచ్', 'ట్రైనింగ్ పార్ట్‌నర్‌తో'],
       solo: ['వన్-ఆన్-వన్', 'కోచ్ నాకు మాత్రమే'], unsure: ['తెలియదు', 'మీరే సూచించండి'],
     },
     when: { dawn: ['ఉదయం 5–6', 'రోజు మొదలయ్యే ముందు'], morning: ['ఉదయం 6–10', 'ఉదయం'], day: ['ఉదయం 10–సాయంత్రం 5', 'పగలు'], evening: ['సాయంత్రం 5–7:30', 'పని తర్వాత'], night: ['రాత్రి 7:30–9', 'రాత్రి'] },
@@ -319,6 +320,7 @@ const te: BookCopy = {
       styleUp: 'మీరు {{style}} ట్రైన్ అవ్వాలన్నారు. మీరు చెప్పిన దాన్ని బట్టి మొదటి వారాలు ఇక్కడ మొదలుపెడతాం, మీ ప్లాన్ సెట్ అయ్యాక ముందుకు వెళ్తారు.',
       coachingHours: '{{range}} కోచింగ్ సమయం, అప్పుడు ఓపెన్ జిమ్ ఉండదు. మీరు రాగల సమయంలో నడిచే ప్రోగ్రామ్ ఇది.',
       noGroupTime: 'గ్రూప్ టైమ్స్ ఉదయం 6:15, 7:30, 8:45, రాత్రి 7:30. పర్సనల్ ట్రైనింగ్ రోజంతా ఉంటుంది, కాబట్టి మీ {{range}} సమయానికి సరిపోతుంది.',
+      noGroupFit: 'గ్రూప్ సమయాలు ఏవీ మీకు కుదరవు, కాబట్టి మీకు కుదిరే సమయంలో కోచ్ మీ పక్కనే ట్రైన్ చేస్తారు.',
       body: 'మీ {{parts}}: మొదటి సెషన్ నుండే ప్రతి ఎక్సర్‌సైజ్‌ను మీ కోచ్ దానికి తగ్గట్టు మారుస్తారు.',
       bodyGeneral: 'మీ {{parts}}: ఫ్లోర్‌పై ట్రైనర్‌కు చెప్పండి, మొదటి బాడీ-కంపోజిషన్ చెక్‌లో చూస్తాం.',
       goal: {

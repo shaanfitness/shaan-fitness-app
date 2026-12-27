@@ -1,9 +1,10 @@
-"""Click-through of referral partners (part 88) and the new group the coaching pop-up sells.
-Youga, an influencer, has a client account and a link to the coaching pop-up (/book?ref=youga). Advanced Training has a
-new group: its "Earliest start" is a Monday ahead, so the pop-up leads with it and the start is fixed. A visitor from the
-link answers the questions, gives a WhatsApp number before the plan, books and pays: billed the day they pay, starting on
-the group's day, and Youga's referral. A second visitor whose answers point to Elite Coaching is Youga's too. Youga signs
-in and sees the influencer dashboard (no one's mobile); the owner sees and adds partners in Online booking.
+"""Click-through of referral partners (part 88) and the group calendar the coaching pop-up sells (part 89).
+Youga, an influencer, has a client account and a link to the coaching pop-up (/book?ref=youga). Advanced Training runs in
+groups of 12 weeks; the first starts on a Monday ahead. A visitor from the link chooses a small group, then one of the
+group's times, gives a WhatsApp number before the plan, and books 12 weeks from the group's first day (4 weeks only at a
+block, no day or week before the group begins): billed the day they pay, starting on the group's day, and Youga's
+referral. A second visitor for whom none of the group times fits is pointed to Elite Coaching, and is Youga's too. Youga
+signs in and sees the influencer dashboard (no one's mobile); the owner sees and adds partners in Online booking.
 Runs against the local test stack (bash scripts/local-stack.sh start), which has the Razorpay stand-in and test keys.
 Usage: python3 scripts/e2e-referral.py <base-url> <out-dir>"""
 import datetime as dt
@@ -69,13 +70,22 @@ def tap(page, text):
 with sync_playwright() as p:
     # The studio's clock reads 4 AM for this run, so no time has started yet today, whatever hour the test runs at.
     psql("create or replace function app.now_time(p_studio uuid) returns time language sql stable security definer set search_path = '' as $$ select time '04:00' $$")
-    # Advanced Training's new group: a Monday a week or more ahead (Mon 4 Jan 2027 on the live site).
+    # Advanced Training's first group: a Monday a week or more ahead (Mon 4 Jan 2027 on the live site), a week between
+    # groups, and 1 day, 1 week and own lengths (as part 89 sets live).
     win = json.loads(psql("select app.booking_window(s.id, app.booking_program(app.booking_settings(s.id), 'advanced'), app.booking_settings(s.id)) from studios s where slug = 'shaan-fitness'"))
     lo, hi = dt.date.fromisoformat(win["min"]), dt.date.fromisoformat(win["max"])
     start = lo + dt.timedelta(days=7 + (7 - (lo + dt.timedelta(days=7)).weekday()) % 7)
     assert start <= hi and start.weekday() == 0, (lo, hi, start)
-    psql("update studios set settings = jsonb_set(settings, '{booking,programs}', (select jsonb_agg(case when p->>'code' = 'advanced' "
-         f"then p || '{{\"start_from\": \"{start}\"}}'::jsonb else p end) from jsonb_array_elements(app.booking_settings(id)->'programs') p)) where slug = 'shaan-fitness'")
+    group = {"first": str(start), "gap_weeks": 1}
+    short = [{"code": "1d", "label": "1 day", "days": 1, "sessions": 1, "extension_days": 0, "sale": "on", "auto": True},
+             {"code": "1w", "label": "1 week", "days": 7, "extension_days": 0, "sale": "on", "auto": True}]
+    psql("update studios set settings = jsonb_set(settings, '{booking,programs}', (select jsonb_agg(case when p->>'code' = 'advanced' then p || "
+         f"jsonb_build_object('group', '{json.dumps(group)}'::jsonb, 'flexible', true, 'pricing', '{{\"day\": 0.16, \"week\": 0.4}}'::jsonb, "
+         f"'terms', '{json.dumps(short)}'::jsonb || (p->'terms')) else p end) from jsonb_array_elements(app.booking_settings(id)->'programs') p)) where slug = 'shaan-fitness'")
+    times = psql("select string_agg(distinct to_char(start_time, 'HH24:MI'), ',') from online_slots where program = 'advanced' and active").split(",")
+    times.sort()
+    clock = lambda t: f"{(int(t[:2]) + 11) % 12 + 1}:{t[3:]} {'AM' if int(t[:2]) < 12 else 'PM'}"
+    pick = times[0]
     long = f"{start:%A}, {start.day} {start:%B}"
     short = f"{start:%a}, {start.day} {start:%b}"
     end = start + dt.timedelta(days=83)
@@ -106,7 +116,14 @@ with sync_playwright() as p:
     tap(page, "Staying consistent")
     dialog.get_by_role("button", name="Next").click()
     tap(page, "In a small group")                                           # how they train: their answer, not the link's
-    tap(page, "6–10 AM")
+    # In a small group, the time question offers the group's own times, and "None of these times".
+    expect(page.locator("[data-group-times] label.sf-opt")).to_have_count(len(times) + 1)
+    for t in times:
+        expect(page.locator("[data-group-times]")).to_contain_text(clock(t))
+    expect(page.locator("[data-group-times]")).to_contain_text("None of these times")
+    expect(page.locator(".sf-q-sub")).to_have_text("The group times, Monday to Saturday.")
+    page.screenshot(path=str(OUT / "01b-group-times.png"))
+    tap(page, clock(pick))
 
     # Their WhatsApp number before the plan: a lead for the front desk, and Youga's referral.
     expect(dialog.get_by_role("heading", name="Lakshmi, your plan is ready")).to_be_visible()
@@ -125,15 +142,27 @@ with sync_playwright() as p:
     page.screenshot(path=str(OUT / "03-plan.png"))
     dialog.get_by_role("button", name=f"Book my seat for {short}").click()
 
-    # Start times: the start fixed on the group's day, 12 weeks chosen.
+    # Start times: 12 weeks chosen, from the group's first day only; the group time they chose is chosen.
     expect(page.locator(".sf-show-name")).to_have_text("Advanced Training")
     expect(page.locator(".sf-show-dates")).to_have_count(0)
     expect(page.locator(".sf-seg", has_text="12 weeks").locator("input")).to_be_checked()
+    expect(page.locator(".sf-seg", has_text="1 day")).to_have_count(0)        # a day or a week only once the group has begun
+    expect(page.locator(".sf-seg", has_text="1 week")).to_have_count(0)
+    expect(page.locator(".sf-ticket.is-chosen")).to_contain_text(clock(pick))
+    # 4 weeks: only at a 4-week block of the group.
+    page.locator(".sf-seg", has_text="4 weeks").click()
+    wmax = dt.date.fromisoformat(json.loads(psql("select app.booking_window(s.id, app.booking_program(app.booking_settings(s.id), 'advanced'), app.booking_settings(s.id)) from studios s where slug = 'shaan-fitness'"))["max"])
+    blocks = [start + dt.timedelta(days=28 * j) for j in range(3) if start + dt.timedelta(days=28 * j) <= wmax]
+    expect(page.locator(".sf-show-dates label.sf-day")).to_have_count(len(blocks))
+    expect(page.locator(".sf-day.is-other")).to_have_count(0)
+    page.screenshot(path=str(OUT / "04a-four-weeks.png"))
+    page.locator(".sf-seg", has_text="12 weeks").click()
     fixed = page.locator(".sf-show-fixed")
     expect(fixed).to_contain_text(f"Starts {long}")
     expect(fixed).to_contain_text(f"12 weeks: {start.day} {start:%b} to {end.day} {end:%b} {end.year}")
     expect(fixed).to_contain_text(f"You pay today. Your first class is on {short}.")
-    page.locator(".sf-ticket:not(.is-sold)").first.click()
+    if not page.locator(".sf-ticket.is-chosen").count():
+        page.locator(".sf-ticket:not(.is-sold)").first.click()
     page.screenshot(path=str(OUT / "04-times.png"))
     dialog.get_by_role("button", name=re.compile(r"^Continue · ₹")).click()
 
@@ -151,23 +180,24 @@ with sync_playwright() as p:
     assert sub == f"t|{start}|{end}|t", sub                                   # billed the day they paid; starts on the group's day
     page.context.close()
 
-    # A second visitor from the link: a recent surgery, so the questions suggest Elite Coaching. Still Youga's --------------
+    # A second visitor from the link: a small group, but none of the group times fits, so Elite Coaching. Still Youga's ---
     page = new_page(browser, PHONE)
     page.goto(BASE + LINK)
     page.fill("#sf-q-name", "Ravi")
     page.locator("dialog.sf-bk").get_by_role("button", name="Next").click()
-    tap(page, "Look after my health")
-    tap(page, "New to training")
-    tap(page, "A recent surgery")
+    tap(page, "Lose fat")
+    tap(page, "Trained before")
+    tap(page, "Nothing")
     page.locator("dialog.sf-bk").get_by_role("button", name="Next").click()
-    tap(page, "Not knowing what to do")
+    tap(page, "Staying consistent")
     page.locator("dialog.sf-bk").get_by_role("button", name="Next").click()
-    tap(page, "Not sure")
-    tap(page, "5–7:30 PM")
+    tap(page, "In a small group")
+    tap(page, "None of these times")
     expect(page.locator(".sf-camp-lead")).to_contain_text("A coach will also call to help you pick a time.")
     page.fill("#sf-camp-phone", "97031 55587")
     page.locator("dialog.sf-bk").get_by_role("button", name="Show my plan").click()
-    expect(page.locator(".sf-rec-name")).not_to_have_text("Advanced Training")
+    expect(page.locator(".sf-rec-name")).to_have_text("Elite Coaching")
+    expect(page.locator(".sf-reasons")).to_contain_text("None of the group times fits you, so a coach trains beside you at a time that suits you.")
     expect(page.locator(".sf-camp-together")).to_have_count(0)
     assert psql(f"select referred_by_member_id = '{YOUGA}' from members where phone = '9703155587'") == "t", "Elite or VIP suggested: still Youga's referral"
     page.context.close()

@@ -17,9 +17,13 @@ export interface BookingTerm {
   /** A length the client chose: d<days> or m<months>. */
   flexible?: boolean
 }
+/** A coached group's calendar (part 89): the first group's first day (a Monday) and the weeks between groups. */
+export interface GroupCalendar { first: string; gap_weeks?: number | null }
 /** Flexible lengths on the website: from min_days up to max_days (the longest length on sale). */
 export interface FlexRange { min_days: number; max_days: number }
 export interface BookingProgram {
+  /** Part 89: groups of 12 weeks from a first Monday, a week between (Advanced Training). */
+  group?: GroupCalendar | null
   code: ProgramCode; name: string; family: 'coaching' | 'general'; kind: 'gym' | 'pt'; active?: boolean
   format: string | null; summary: string | null; includes: string[]; sale_from: string | null; start_from: string | null
   terms: BookingTerm[]
@@ -306,3 +310,6 @@ export const saveReferralPartner = (studioId: string, p: { id?: string | null; n
   rpc<{ id: string; code: string; name?: string; added?: number }>('referral_partner_save', {
     p_studio: studioId, p_id: p.id ?? null, p_name: p.name ?? null, p_phone: p.phone ?? null, p_kind: p.kind, p_code: p.code ?? null, p_active: p.active ?? true,
   })
+
+// Group calendars (part 89): the rules in a module of their own (no database), checked by scripts/check-groups.ts.
+export { groupInfo, groupNextStart, groupRoom, groupStartOk, groupStarts, isoAdd, type GroupInfo } from '../lib/groupCalendar'

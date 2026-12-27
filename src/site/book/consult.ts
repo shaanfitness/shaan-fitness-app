@@ -17,8 +17,10 @@ export interface Answers {
   blockers: Blocker[]
   style: Style | null
   when: When | null
+  /** In a small group: the group time they chose ('06:15'), or 'none' when none of them fits. */
+  slot: string | null
 }
-export const EMPTY: Answers = { name: '', goal: null, level: null, body: [], blockers: [], style: null, when: null }
+export const EMPTY: Answers = { name: '', goal: null, level: null, body: [], blockers: [], style: null, when: null, slot: null }
 
 /** The questions, in order. `multi` questions take several answers (`max` at most) and a Next press. */
 export const QUESTIONS = [
@@ -49,6 +51,7 @@ export type Reason =
   | { k: 'styleUp'; style: Style }
   | { k: 'coachingHours'; when: When }
   | { k: 'noGroupTime'; when: When }
+  | { k: 'noGroupFit' }
   | { k: 'body'; parts: Body[]; general: boolean }
   | { k: 'goal'; goal: Goal }
   | { k: 'level'; level: Level }
@@ -93,8 +96,10 @@ export function recommend(a: Answers): Recommendation {
     else pick = 'advanced'
   }
 
-  // Group times are early morning and 7:30 PM; someone who can only come in the day gets personal training.
-  if (pick === 'advanced' && a.when === 'day') { pick = 'elite'; reasons.push({ k: 'noGroupTime', when: 'day' }) }
+  // Group times are early morning and 7:30 PM; someone who can only come in the day, or for whom none of the group
+  // times fits, gets personal training (a coach beside them, at a time that suits them).
+  if (pick === 'advanced' && a.slot === 'none') { pick = 'elite'; reasons.push({ k: 'noGroupFit' }) }
+  else if (pick === 'advanced' && a.when === 'day') { pick = 'elite'; reasons.push({ k: 'noGroupTime', when: 'day' }) }
 
   if (serious.length) reasons.unshift({ k: 'safety', what: serious })
   const personal = pick === 'elite' || pick === 'vip'
@@ -107,7 +112,7 @@ export function recommend(a: Answers): Recommendation {
   let alt: Code | null
   if (isGeneral(pick)) alt = 'advanced'
   else if (pick === 'advanced') alt = needsCoach ? 'elite' : general
-  else if (pick === 'elite') alt = risk === 'high' || a.goal === 'sport' ? 'vip' : a.when === 'day' ? general ?? 'dayclub' : 'advanced'
+  else if (pick === 'elite') alt = risk === 'high' || a.goal === 'sport' ? 'vip' : a.when === 'day' ? general ?? 'dayclub' : a.slot === 'none' ? null : 'advanced'
   else alt = 'elite'
   if (alt === pick) alt = null
 
@@ -119,3 +124,9 @@ const dedupe = (rs: Reason[]) => rs.filter((r, i) => rs.findIndex((x) => JSON.st
 
 /** The rank of a program, for "step up" / "step down" wording. */
 export const rank = (c: string) => RANK[c as Code] ?? 0
+
+/** The time-of-day window a group time falls in (06:15 is the morning, 19:30 late evening). */
+export function whenOf(time: string): When {
+  const m = Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
+  return m < 360 ? 'dawn' : m < 600 ? 'morning' : m < 1020 ? 'day' : m < 1170 ? 'evening' : 'night'
+}

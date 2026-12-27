@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  bookingAvailability, bookingCatalog, bookingConfirm, bookingRelease, bookingRequest, bookingStart, defaultTerm, flexRange, flexTerm, leadTerm, onSale,
+  bookingAvailability, bookingCatalog, bookingConfirm, bookingRelease, bookingRequest, bookingStart, defaultTerm, flexRange, flexTerm, groupInfo, groupNextStart,
+  groupRoom, groupStarts, leadTerm, onSale,
   payWithRazorpay, slotPrice, termOf, type BookingCatalog, type BookingProgram, type BookingTerm, type PayPayload, type SlotAvailability,
   bookingFailed, bookingPayLater, depositFor, failKind, type PayFailure,
 } from '../../db/booking'
@@ -18,7 +19,7 @@ import { session, source, track } from './track'
 import { bookingOtpState } from '../../db/access'
 import { CodeCheck, type Proof } from './CodeCheck'
 import {
-  EMPTY, PLAN_STYLE, QUESTIONS, recommend,
+  EMPTY, PLAN_STYLE, QUESTIONS, recommend, whenOf,
   type Answers, type Blocker, type Body, type QuestionKey, type Reason, type Recommendation, type When,
 } from './consult'
 
@@ -35,10 +36,14 @@ interface Choice { program: string | null; term: string | null; start: string | 
 /** Who they are, from "where should we send your plan" after the questions (kept for the details step). */
 interface Lead { name: string; phone: string }
 interface Saved { answers: Answers; choice: Choice; lead?: Lead | null }
-/** A coached group's new group (part 88): its "Earliest start" (Online booking) is a date ahead, so everyone in it starts
- *  together that day, booked and paid before. Until that day the pop-up leads with it; after it, the program is as usual. */
-export const newGroupStart = (p: BookingProgram | null | undefined): string | null =>
-  p && p.family === 'coaching' && p.kind === 'gym' && p.start_from && p.window && p.window.min === p.start_from && p.start_from <= p.window.max ? p.start_from : null
+/** A coached group's next group (part 89): the first day the pop-up leads with (Mon 4 Jan 2027, then Mon 5 Apr): its 12
+ *  weeks start only then, booked and paid before. */
+export const newGroupStart = (p: BookingProgram | null | undefined): string | null => {
+  const g = groupInfo(p)
+  if (!g || !p?.window) return null
+  const s = groupNextStart(g, p.window.min)
+  return s <= p.window.max ? s : null
+}
 const KEY = 'sf-book'
 const NO_CHOICE: Choice = { program: null, term: null, start: null, slot: null }
 const SIZE: Record<string, number> = { advanced: 8, elite: 2, vip: 1 }
@@ -92,11 +97,15 @@ export default function BookingFlow({ step, go, close, plan, program: programPar
   const groupLen = group ? leadTerm(group)?.label ?? '' : ''
   const dateText = (d: string | null, style: 'long' | 'short') => d ? fmtDate(d, lang, style === 'long' ? { weekday: 'long', day: 'numeric', month: 'long' } : { weekday: 'short', day: 'numeric', month: 'short' }) : ''
   const pickStart = newGroupStart(cat?.programs.find((p) => p.code === rec.pick))
+  // In a small group, the time question offers the group's own times (Advanced Training's start times).
+  const groupTimes = answers.style === 'group' && cat
+    ? [...new Map(cat.slots.filter((x) => x.program === 'advanced').sort((x, y) => x.start.localeCompare(y.start)).map((x) => [x.start, { time: x.start, label: x.label }])).values()]
+    : null
 
   // Progress from earlier in this tab; "Choose Elite Coaching" on the website answers how they want to train.
   useEffect(() => {
     const s = load()
-    let a = s?.answers ?? EMPTY
+    let a: Answers = { ...EMPTY, ...(s?.answers ?? {}) }
     if (plan && PLAN_STYLE[plan]) a = { ...a, style: PLAN_STYLE[plan] }
     setAnswers(a)
     setChoice(s?.choice ?? NO_CHOICE)
@@ -109,7 +118,8 @@ export default function BookingFlow({ step, go, close, plan, program: programPar
   const choose = (code: string, term?: string | null, replace = false) => {
     const p = cat?.programs.find((x) => x.code === code)
     const t = !p ? null : term && (p.terms.some((x) => x.code === term && onSale(x)) || flexTerm(p, term)) ? term : defaultTerm(p, rec.term)?.code ?? null
-    setChoice({ program: code, term: t, start: newGroupStart(p), slot: null })
+    const slot = answers.slot && answers.slot !== 'none' ? cat?.slots.find((x) => x.program === code && x.start === answers.slot)?.id ?? null : null
+    setChoice({ program: code, term: t, start: newGroupStart(p), slot })
     go('times', replace)
   }
 
@@ -163,7 +173,7 @@ export default function BookingFlow({ step, go, close, plan, program: programPar
     : catalog.isError || !cat ? <Problem b={b} site={site} soon={/could not find the function/i.test(String((catalog.error as Error | null)?.message))} onRetry={() => void catalog.refetch()} onClose={close} />
     : !cat.enabled ? <Problem b={b} site={site} closed onClose={close} />
     : qIndex >= 0 && qIndex < QUESTIONS.length ? (
-      <Question key={qIndex} b={b} index={qIndex} answers={answers} setAnswers={setAnswers}
+      <Question key={qIndex} b={b} index={qIndex} answers={answers} setAnswers={setAnswers} groupTimes={groupTimes?.length ? groupTimes : null}
         kicker={groupStart && qIndex === 0 && !onTab ? fill(groupLen ? b.camp.kicker : b.camp.kickerNoLen, { len: groupLen, date: dateText(groupStart, 'long') }) : null}
         onNext={() => { const n = order[qPos + 1]; go(qPos >= 0 && n != null ? `q${n}` : 'lead') }} />
     )
@@ -225,7 +235,11 @@ function Trail({ b, answers, upTo }: { b: BookCopy; answers: Answers; upTo: numb
 }
 
 // One question ---------------------------------------------------------------------------------------------------------
-function Question({ b, index, answers, setAnswers, onNext, kicker }: { b: BookCopy; index: number; answers: Answers; setAnswers: (a: Answers) => void; onNext: () => void; kicker?: string | null }) {
+function Question({ b, index, answers, setAnswers, onNext, kicker, groupTimes }: {
+  b: BookCopy; index: number; answers: Answers; setAnswers: (a: Answers) => void; onNext: () => void; kicker?: string | null
+  /** In a small group: the group's times, offered instead of the times of day (with "None of these times"). */
+  groupTimes?: { time: string; label: string }[] | null
+}) {
   const q = QUESTIONS[index]
   const key = q.key as QuestionKey
   const qc = b.q[key]
@@ -252,13 +266,17 @@ function Question({ b, index, answers, setAnswers, onNext, kicker }: { b: BookCo
     )
   }
 
-  const opts = q.options as readonly string[]
-  const labels = b.opt[key as Exclude<QuestionKey, 'name'>] as Record<string, string[]>
+  const group = key === 'when' && groupTimes?.length ? groupTimes : null
+  const opts = group ? [...group.map((g) => `t${g.time}`), 'none'] : q.options as readonly string[]
+  const labels = group
+    ? Object.fromEntries([...group.map((g) => [`t${g.time}`, [clockOf(g.time), g.label]]), ['none', b.q.when.none]]) as Record<string, string[]>
+    : b.opt[key as Exclude<QuestionKey, 'name'>] as Record<string, string[]>
   if (q.kind === 'one') {
-    const value = answers[key as 'goal'] as string | null
+    const value = group ? (answers.slot === 'none' ? 'none' : answers.slot ? `t${answers.slot}` : null) : answers[key as 'goal'] as string | null
     // A tap moves on by itself; arrow keys only choose (Next moves on), so keyboard users can look at every option.
     const pick = (v: string) => {
-      setAnswers({ ...answers, [key]: v })
+      if (group) setAnswers({ ...answers, slot: v === 'none' ? 'none' : v.slice(1), when: v === 'none' ? null : whenOf(v.slice(1)) })
+      else setAnswers({ ...answers, [key]: v, ...(key === 'when' || (key === 'style' && v !== 'group') ? { slot: null } : {}) })
       if (timer.current) window.clearTimeout(timer.current)
       if (pointer.current) timer.current = window.setTimeout(onNext, 280)
       pointer.current = false
@@ -266,8 +284,8 @@ function Question({ b, index, answers, setAnswers, onNext, kicker }: { b: BookCo
     return (
       <fieldset className="sf-q">
         <legend className="sf-q-legend"><span className="sf-q-who">{b.coach}</span><h2 id="sf-bk-title" className="sf-q-title" tabIndex={-1} data-focus>{title}</h2></legend>
-        {qc.sub && <p className="sf-q-sub">{qc.sub}</p>}
-        <div className={`sf-q-opts is-${opts.length}`}>
+        {(group ? b.q.when.groupSub : qc.sub) && <p className="sf-q-sub">{group ? b.q.when.groupSub : qc.sub}</p>}
+        <div className={`sf-q-opts is-${opts.length}`} data-group-times={group ? true : undefined}>
           {opts.map((o, i) => (
             <label key={o} className="sf-opt" style={{ '--i': i } as CSSProperties} onPointerDown={() => { pointer.current = true }}>
               <input type="radio" name={`sf-q-${key}`} value={o} checked={value === o} onChange={() => pick(o)} onClick={() => value === o && pick(o)} />
@@ -324,6 +342,7 @@ function reasonText(r: Reason, b: BookCopy, lang: string): string {
     case 'styleUp': return fill(R.styleUp, { style: b.rec.style[r.style] })
     case 'coachingHours': return fill(R.coachingHours, { range: range(r.when) })
     case 'noGroupTime': return fill(R.noGroupTime, { range: range(r.when) })
+    case 'noGroupFit': return R.noGroupFit
     case 'body': return fill(r.general ? R.bodyGeneral : R.body, { parts: joinList(r.parts.map((x) => lower(b.opt.body[x][0])), b) })
     case 'goal': return R.goal[r.goal]
     case 'level': return R.level[r.level]
@@ -340,7 +359,8 @@ function Notes({ b, answers, stamp }: { b: BookCopy; answers: Answers; stamp: st
   if (answers.body.length) rows.push([b.notes.body, answers.body.map((x) => b.opt.body[x][0]).join(', ')])
   if (answers.blockers.length) rows.push([b.notes.blockers, answers.blockers.map((x) => b.opt.blockers[x][0]).join(', ')])
   if (answers.style) rows.push([b.notes.style, b.opt.style[answers.style].filter(Boolean).join(', ')])
-  if (answers.when) rows.push([b.notes.when, b.opt.when[answers.when][0]])
+  if (answers.slot) rows.push([b.notes.when, answers.slot === 'none' ? b.q.when.none[0] : clockOf(answers.slot)])
+  else if (answers.when) rows.push([b.notes.when, b.opt.when[answers.when][0]])
   return (
     <aside className="sf-notes-card" aria-label={b.notes.title}>
       <p className="sf-notes-title">{b.notes.title}</p>
@@ -500,10 +520,17 @@ function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, forGoa
 }) {
   const win = program.window!
   const picked = termOf(program, choice.term)
-  // A new group starts together on its day: the start is fixed (the lengths are the ones on sale, 12 weeks first).
-  const fixedStart = newGroupStart(program)
-  const term = picked && onSale(picked) ? picked : defaultTerm(program)
-  const start = fixedStart ?? (choice.start && choice.start >= win.min && choice.start <= win.max ? choice.start : win.min)
+  // A group calendar (part 89): each length starts only on its dates (12 weeks on a group's first day, 4 weeks at a
+  // block, a day, a week or own length inside a running group); a length with no date open now isn't offered.
+  const g = groupInfo(program)
+  const startsFor = (t: BookingTerm) => groupStarts(program, t, cat.today)
+  const fits = (t: BookingTerm) => !g || (startsFor(t)?.length ?? 0) > 0
+  const term = picked && onSale(picked) && fits(picked) ? picked : defaultTerm(program)
+  const allowed = startsFor(term)
+  const fixedStart = allowed && allowed.length === 1 ? allowed[0] : null
+  const start = allowed
+    ? (choice.start && allowed.includes(choice.start) ? choice.start : allowed[0] ?? win.min)
+    : (choice.start && choice.start >= win.min && choice.start <= win.max ? choice.start : win.min)
   const lastDay = (() => { const d = dateOf(start); d.setDate(d.getDate() + term.days - 1); return isoOf(d) })()
   const general = program.family === 'general'
   const four = program.terms.find((t) => t.days === 28)
@@ -518,7 +545,7 @@ function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, forGoa
   })
   const slots = avail.data?.slots ?? []
   const chosen = slots.find((s) => s.id === choice.slot) ?? null
-  const dates = useMemo(() => openDates(win.min, win.max), [win.min, win.max])
+  const dates = useMemo(() => allowed ?? openDates(win.min, win.max), [allowed?.join(','), win.min, win.max])   // eslint-disable-line react-hooks/exhaustive-deps
   const founding = cat.founding.active && cat.founding.program === program.code ? (avail.data?.founding ?? cat.founding) : null
   // "Best price" only means something when the times anyone can book are priced differently.
   const open = slots.filter((s) => s.left > 0 && !s.restricted)
@@ -600,7 +627,7 @@ function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, forGoa
             </section>
           )}
           {(!single || flex) && <div className="sf-show-terms" role="radiogroup" aria-label={b.times.length}>
-            {program.terms.filter(() => !single).map((t) => {
+            {program.terms.filter((t) => !single && fits(t)).map((t) => {
               const sold = onSale(t)
               const from = sold ? termFrom(program, cat, t) : null
               const save = !general && four && t.days > 28 && four.price && t.price ? four.price * (t.days / 28) - t.price : 0
@@ -615,7 +642,7 @@ function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, forGoa
                 </label>
               )
             })}
-            {flex && (
+            {flex && (!g || fits(flexTerm(program, lastFlex) ?? term)) && (
               <label className="sf-seg">
                 <input type="radio" name="sf-term" checked={!!term.flexible} onChange={() => setTerm(flexTerm(program, lastFlex) ? lastFlex : 'd10')} />
                 <b>{b.len.flexible}</b>
@@ -623,7 +650,7 @@ function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, forGoa
               </label>
             )}
           </div>}
-          {flex && term.flexible && <FlexPicker b={b} flex={flex} term={term} onPick={setTerm} />}
+          {flex && term.flexible && <FlexPicker b={b} flex={g ? { min_days: flex.min_days, max_days: Math.max(flex.min_days, Math.min(flex.max_days, groupRoom(g, start))) } : flex} term={term} onPick={setTerm} />}
           {term.auto && nowPrice != null && (
             <p className="sf-small sf-flex-note" aria-live="polite">
               <span>{fill(b.len.perDay, { price: rupees(Math.round(nowPrice / term.days)) })}{!shown ? ` · ${fill(b.times.from, { price: rupees(nowPrice) })}` : ''}</span>
@@ -645,10 +672,10 @@ function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, forGoa
                 <span>{fmtDate(d, lang, { weekday: 'short' })}</span><b>{fmtDate(d, lang, { day: 'numeric' })}</b><span>{fmtDate(d, lang, { month: 'short' })}</span>
               </label>
             ))}
-            <label className="sf-day is-other">
+            {!allowed && <label className="sf-day is-other">
               <span>{b.times.other}</span>
               <input type="date" min={win.min} max={win.max} value={start} onChange={(e) => { const v = e.target.value; if (v && dateOf(v).getDay() !== 0) set({ start: v, slot: null }) }} />
-            </label>
+            </label>}
           </div>}
 
           <div className="sf-show-legend" aria-hidden="true">

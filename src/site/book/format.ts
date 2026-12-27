@@ -23,7 +23,9 @@ export function consultSummary(a: Answers) {
   const bl = a.blockers.filter((x) => x !== 'first')
   if (bl.length) parts.push(`Held back by: ${bl.map((x) => e.opt.blockers[x][0].toLowerCase()).join(', ')}`)
   if (a.style) parts.push(`Prefers: ${e.opt.style[a.style].join(', ')}`)
-  if (a.when) parts.push(`Can train: ${e.opt.when[a.when][0]}`)
+  if (a.slot === 'none') parts.push('Can train: none of the group times')
+  else if (a.slot) parts.push(`Can train: the ${clockOf(a.slot)} group`)
+  else if (a.when) parts.push(`Can train: ${e.opt.when[a.when][0]}`)
   return parts.filter(Boolean).join('. ') + (parts.length ? '.' : '')
 }
 
