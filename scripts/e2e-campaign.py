@@ -1,7 +1,8 @@
-"""Click-through of a campaign link (Youga's referral, /youga): /book?plan=advanced&length=12w&start=<a Monday>.
+"""Click-through of a campaign link (Youga's, /youga): /book?plan=advanced&length=12w&start=<a Monday>&utm_medium=referral.
 The questions (how they train is already chosen, so that one is skipped), their WhatsApp number before the plan (a lead
 for the front desk), the plan with the new group's start, the start times with the length and start date fixed, and
-paying online: the subscription is billed on the day they pay and starts on the campaign's date.
+paying online: the subscription is billed on the day they pay and starts on the campaign's date. Youga, a local
+partner, gets each person as their referral (Client Referrals).
 Runs against the local test stack (bash scripts/local-stack.sh start), which has the Razorpay stand-in and test keys.
 Usage: python3 scripts/e2e-campaign.py <base-url> <out-dir>"""
 import datetime as dt
@@ -50,7 +51,7 @@ with sync_playwright() as p:
     psql("create or replace function app.now_time(p_studio uuid) returns time language sql stable security definer set search_path = '' as $$ select time '04:00' $$")
     win = json.loads(psql("select app.booking_window(s.id, app.booking_program(app.booking_settings(s.id), 'advanced'), app.booking_settings(s.id)) from studios s where slug = 'shaan-fitness'"))
     lo, hi = dt.date.fromisoformat(win["min"]), dt.date.fromisoformat(win["max"])
-    # The campaign's start (5 Jan 2027 on the live link): here a Monday a week or more ahead, inside the booking window.
+    # The campaign's start (Mon 4 Jan 2027 on the live link): here a Monday a week or more ahead, inside the booking window.
     start = lo + dt.timedelta(days=7 + (7 - (lo + dt.timedelta(days=7)).weekday()) % 7)
     assert start <= hi and start.weekday() == 0, (lo, hi, start)
     long = f"{start:%A}, {start.day} {start:%B}"
@@ -99,7 +100,12 @@ with sync_playwright() as p:
     expect(page.locator(".sf-rec-name")).to_have_text("Advanced Training")
     assert psql("select count(*) from follow_ups f join members m on m.id = f.member_id where m.phone = '9703155588' "
                 "and f.notes like 'Asked for their plan on WhatsApp: Advanced Training%'") == "1", "the lead reached the front desk"
-    expect(page.locator(".sf-camp-together")).to_have_text(f"A new group starts together on {short}, so you begin on day one with everyone else.")
+    seats = psql("select max(capacity) from online_slots where program = 'advanced' and active")
+    expect(page.locator(".sf-camp-together")).to_have_text(
+        f"A new group starts together on {short}, so you begin on day one with everyone else. Each time has only {seats} seats, so pre-book yours now.")
+    # Youga is a local partner: everyone who leaves their details through the link is Youga's referral (part 88).
+    assert psql("select third_party_referral from members where phone = '9703155588'") == "Youga", "the lead is Youga's referral"
+    assert psql("select referral_from || '|' || referral_from_type from referral_overview where phone = '9703155588'") == "Youga|Third party", "listed in Client Referrals"
     expect(page.locator(".sf-planlead-done")).to_have_text("Your plan is on its way to your WhatsApp.")
     expect(page.locator(".sf-rec-alt")).to_have_count(0)
     page.screenshot(path=str(OUT / "03-plan.png"), full_page=True)
@@ -114,6 +120,7 @@ with sync_playwright() as p:
     fixed = page.locator(".sf-show-fixed")
     expect(fixed).to_contain_text(f"Starts {long}")
     expect(fixed).to_contain_text(f"12 weeks: {start.day} {start:%b} to {end.day} {end:%b} {end.year}")
+    expect(fixed).to_contain_text(f"You pay today. Your first class is on {short}.")
     open_ticket = page.locator(".sf-ticket:not(.is-sold)").first
     open_ticket.click()
     page.screenshot(path=str(OUT / "04-times.png"))
@@ -138,6 +145,7 @@ with sync_playwright() as p:
                "from subscriptions s join members m on m.id = s.member_id join payments p on p.subscription_id = s.id "
                "where m.phone = '9703155588' order by s.created_at desc limit 1")
     assert sub == f"t|{start}|{end}|t|paid", sub
+    assert psql("select kind || '|' || third_party_referral from members where phone = '9703155588'") == "member|Youga", "a client now, still Youga's referral"
     assert not errors, errors
     browser.close()
 print(json.dumps({"start": str(start), "errors": errors}, indent=1))

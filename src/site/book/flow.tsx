@@ -365,6 +365,7 @@ function Plan({ b, lang, cat, rec, answers, onChoose, onEdit, campaign }: {
   const reasons = rec.reasons.map((r) => reasonText(r, b, lang)).filter(Boolean)
   // On a campaign link the other plans stay out of the way, unless the answers pointed somewhere else (a medical reason).
   const others = !campaign || pick.code !== campaign.program
+  const seats = Math.max(0, ...cat.slots.filter((s) => s.program === pick.code).map((s) => s.capacity || 0))
   return (
     <div className="sf-rec">
       <div className="sf-rec-main">
@@ -375,7 +376,7 @@ function Plan({ b, lang, cat, rec, answers, onChoose, onEdit, campaign }: {
         {cat.booked_week >= 3 && <p className="sf-proof"><span className="sf-dot is-open" />{fill(b.proof, { n: cat.booked_week })}</p>}
         <h3 className="sf-rec-h">{b.rec.why}</h3>
         <ol className="sf-reasons">{reasons.map((t) => <li key={t}>{t}</li>)}</ol>
-        {campaign && <p className="sf-camp-together" data-campaign>{fill(b.camp.together, { date: campaign.date })}</p>}
+        {campaign && <p className="sf-camp-together" data-campaign>{fill(b.camp.together, { date: campaign.date })}{seats > 0 && <> {fill(b.camp.seats, { n: seats })}</>}</p>}
         <h3 className="sf-rec-h">{b.rec.includes}</h3>
         <ul className="sf-checks sf-checks-sm">{(pc?.includes ?? pick.includes).map((x) => <li key={x}>{Ic.check(17)}<span>{x}</span></li>)}</ul>
         {alt && others && (
@@ -637,6 +638,7 @@ function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, forGoa
             <p className="sf-show-fixed" data-fixed-start={fixedStart}>
               <b>{fill(b.camp.starts, { date: fmtDate(fixedStart, lang, { weekday: 'long', day: 'numeric', month: 'long' }) })}</b>
               <span>{fill(b.camp.runs, { len: termName(term, general, b), start: fmtDate(fixedStart, lang, { day: 'numeric', month: 'short' }), end: fmtDate(lastDay, lang, { day: 'numeric', month: 'short', year: 'numeric' }) })}</span>
+              <span>{fill(b.camp.payNote, { date: fmtDate(fixedStart, lang, { weekday: 'short', day: 'numeric', month: 'short' }) })}</span>
             </p>
           ) : <div className="sf-show-dates" role="radiogroup" aria-label={b.times.start}>
             {dates.map((d) => (
