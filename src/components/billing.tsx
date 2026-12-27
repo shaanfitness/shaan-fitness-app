@@ -129,7 +129,9 @@ function SellForm({ target, onDone }: { target: ActionTarget; onDone: () => void
   const trial = target.kind === 'trial'
   const today = studioToday()
 
+  // Online training plans (part 90) sit after the studio's plans; they start the client's online training in the app.
   const choices = plans.filter((p) => p.active && (trial ? p.is_free_trial : !p.is_free_trial && p.kind === (pt ? 'pt' : 'gym')))
+    .sort((a, b) => Number(!!a.online_package_id) - Number(!!b.online_package_id))
   const renewables = target.subs.filter((s) => s.kind === (pt ? 'pt' : 'gym') && !['cancelled', 'deleted', 'transferred', 'upgraded', 'downgraded'].includes(s.state))
   const blank = (key: number, start = today): Row => ({ key, plan_id: '', start, end: '', base: '', price: '', coupon: '', discount: 0, couponMsg: null })
   const [rows, setRows] = useState<Row[]>([blank(1)])
@@ -145,6 +147,7 @@ function SellForm({ target, onDone }: { target: ActionTarget; onDone: () => void
   const [error, setError] = useState<string | null>(null)
 
   const planOf = (id: string) => plans.find((p) => p.id === id)
+  const online = !pt && !trial && rows.some((r) => !!planOf(r.plan_id)?.online_package_id)
   const setRow = (key: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)))
   const choosePlan = (key: number, id: string) => {
     const p = planOf(id)
@@ -194,17 +197,18 @@ function SellForm({ target, onDone }: { target: ActionTarget; onDone: () => void
         plan_id: r.plan_id, start_date: r.start, end_date: r.end, base_price: Number(r.base || 0), selling_price: Number(r.price || 0),
         sign_up_fee: i === 0 ? Number(signUp || 0) : 0, coupon_code: r.discount > 0 ? r.coupon.trim() : undefined,
         ...(pt || trial ? { trainer_id: trainer || undefined, sessions_total: sessions ? Number(sessions) : null } : {}),
+        ...(online && planOf(r.plan_id)?.online_package_id ? { trainer_id: trainer || undefined } : {}),
         ...(pt ? { second_trainer_ids: second, pt_points: Number(points || 0) } : {}),
         ...(trial ? { kind: 'trial' as const } : {}),
       }))
       return sellSubscriptions({
-        member_id: target.memberId, items, batch_ids: batchIds,
+        member_id: target.memberId, items, batch_ids: online ? [] : batchIds,
         group_member_ids: group ? [group.id] : [], divide_sessions: divide === '1',
       })
     },
     onSuccess: (ids) => {
       invalidate()
-      toast(trial ? 'Trial booked' : 'Subscription added')
+      toast(trial ? 'Trial booked' : online ? 'Subscription added · online training started in their app' : 'Subscription added')
       onDone()
       if (!trial || totals.total > 0) navigate(`/clients/${target.memberId}/payments/${ids[0]}`)
     },
@@ -240,7 +244,7 @@ function SellForm({ target, onDone }: { target: ActionTarget; onDone: () => void
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label="Select Membership" required id={`plan-${r.key}`}>
                 <Select id={`plan-${r.key}`} value={r.plan_id} onChange={(v) => choosePlan(r.key, v)} placeholder="Select Membership"
-                  options={choices.map((p) => ({ value: p.id, label: `${p.name} [${tenureLabel(p)}]` }))} />
+                  options={choices.map((p) => ({ value: p.id, label: `${p.online_package_id && !/online/i.test(p.name) ? 'Online · ' : ''}${p.name} [${tenureLabel(p)}]` }))} />
               </Field>
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Start Date" required id={`start-${r.key}`}><TextInput id={`start-${r.key}`} type="date" value={r.start} onChange={(v) => chooseStart(r.key, v)} /></Field>
@@ -262,6 +266,9 @@ function SellForm({ target, onDone }: { target: ActionTarget; onDone: () => void
               )}
             </div>
             <PlanNote plan={planOf(r.plan_id)} />
+            {planOf(r.plan_id)?.online_package_id && (
+              <p className="m-0 text-[12px] text-muted" data-online-plan-note>Online training: it starts (or renews) in the client’s app with the coach below, from the start date. No batch, and it doesn’t open the studio door.</p>
+            )}
             {rows.length > 1 && <button type="button" className="link-btn self-start text-[13px] text-red" onClick={() => setRows(rows.filter((x) => x.key !== r.key))}>Remove this plan</button>}
             {i === rows.length - 1 && !pt && !trial && (
               <button type="button" className="btn btn-sm self-start" onClick={() => setRows([...rows, blank(r.key + 1)])}>Add more plan</button>
@@ -306,7 +313,12 @@ function SellForm({ target, onDone }: { target: ActionTarget; onDone: () => void
         </table>
       </div>
 
-      {!trial && (
+      {online && (
+        <Field label="Online coach" id="online-coach" hint="Makes their workout and diet and answers their weekly check-ins. Leave empty for their assigned trainer or the head coach.">
+          <Select id="online-coach" value={trainer} onChange={setTrainer} placeholder="Their assigned trainer" options={trainerOptions} />
+        </Field>
+      )}
+      {!trial && !online && (
         <Field label="Select A Batch" id="batches" hint="Choose one or more, or none">
           <MultiSelect id="batches" options={batchOptions} values={batchIds} onChange={setBatchIds} placeholder="Select a batch (none for no batch)" />
         </Field>

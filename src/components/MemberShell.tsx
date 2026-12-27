@@ -57,9 +57,12 @@ export function MemberShell() {
   const { t } = useTranslation()
   const [scan, setScan] = useState(false)
   const unread = useChatUnread(me.studioId)
-  // App members (signed up from anywhere) have no gym door to scan.
+  // App members (signed up from anywhere) have no gym door to scan; nor do clients who train online (part 90): the middle
+  // of their tab bar is their weekly check-in with their coach.
   const sw = useSwitches()
-  const gym = !useAppTier().data?.app_only && sw.app('is_QR_Tab_Allowed')
+  const tierData = useAppTier().data
+  const online = tierData?.mode === 'online'
+  const gym = !tierData?.app_only && !online && sw.app('is_QR_Tab_Allowed')
   // Inside a conversation the tab bar steps aside for the message box (as in any messaging app).
   const inChat = /^\/app\/chat\/.+/.test(pathname)
   const badge = (to: string) => (to === '/app/chat' && unread > 0
@@ -89,6 +92,7 @@ export function MemberShell() {
           </nav>
           <div className="flex items-center gap-4">
             {gym && <button type="button" className="btn btn-sm" onClick={() => setScan(true)} aria-label={t('nav.scanLabel')}><Icon name="qr" size={16} />{t('nav.scan')}</button>}
+            {online && <Link to="/app/online?checkin=1" className="btn btn-sm no-underline" aria-label={t('nav.checkInLabel')} data-tab-checkin><Icon name="check" size={16} />{t('nav.checkIn')}</Link>}
             <NotificationBell />
             <Link to="/" className="text-[13px] font-semibold text-muted no-underline hover:text-ink">{t('app.website')}</Link>
             <Link to="/app/profile" aria-label={t('nav.profile')} className="no-underline"><Avatar name={me.name} size={36} gold /></Link>
@@ -99,13 +103,18 @@ export function MemberShell() {
         <Suspense fallback={<PageLoading />}><Outlet /></Suspense>
         {sw.app('show_terms_and_condition', false) && sw.app('terms_active') && <TermsGate />}
       </main>
-      {!inChat && <nav aria-label="App" className={`fixed inset-x-0 bottom-0 z-40 grid ${gym ? 'grid-cols-6' : 'grid-cols-5'} border-t border-line bg-nav/95 px-1 pt-2 pb-[calc(10px+env(safe-area-inset-bottom))] backdrop-blur lg:hidden`}>
+      {!inChat && <nav aria-label="App" className={`fixed inset-x-0 bottom-0 z-40 grid ${gym || online ? 'grid-cols-6' : 'grid-cols-5'} border-t border-line bg-nav/95 px-1 pt-2 pb-[calc(10px+env(safe-area-inset-bottom))] backdrop-blur lg:hidden`}>
         {items.map((it, i) => (
           <span key={it.to} className="contents">
             {i === 2 && gym && (
               <button type="button" className="tab tab-scan" onClick={() => setScan(true)} aria-label={t('nav.scanLabel')} aria-haspopup="dialog">
                 <span className="tab-scan-disc"><Icon name="qr" size={24} stroke={2} /></span><span className="tab-label">{t('nav.scan')}</span>
               </button>
+            )}
+            {i === 2 && online && (
+              <Link to="/app/online?checkin=1" className="tab tab-scan no-underline" aria-label={t('nav.checkInLabel')} data-tab-checkin>
+                <span className="tab-scan-disc"><Icon name="check" size={24} stroke={2} /></span><span className="tab-label">{t('nav.checkIn')}</span>
+              </Link>
             )}
             <NavLink to={it.to} end={it.end} className={({ isActive }) => `tab ${isActive ? 'active' : ''}`}>
               <span className="tab-icon relative"><Icon name={it.icon} />{badge(it.to)}</span><span className="tab-label">{it.label}</span>

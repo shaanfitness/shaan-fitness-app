@@ -88,6 +88,8 @@ export interface Plan {
   weekly_class_limit: number | null
   is_free_trial: boolean
   app_sequence: number
+  /** Part 90: the online training package this plan bills (kept in step with it), or null for a studio plan. */
+  online_package_id?: string | null
   image_url: string | null
   appointment_type: string | null
   tier: string | null

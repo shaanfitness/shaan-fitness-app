@@ -118,7 +118,7 @@ export default function UpgradePage() {
 }
 
 /** A coaching plan (Advanced, Elite, VIP …) with its lengths: book online, or ask the desk to call. */
-function CoachingPlan({ p, busy, onAsk }: { p: CoachingProgram; busy: boolean; onAsk: (what: string) => void }) {
+export function CoachingPlan({ p, busy, onAsk, book = true }: { p: CoachingProgram; busy: boolean; onAsk: (what: string) => void; book?: boolean }) {
   const { t } = useTranslation()
   return (
     <div className="flex flex-col gap-2 rounded-xl border border-line p-3" data-coaching-plan={p.code}>
@@ -131,7 +131,7 @@ function CoachingPlan({ p, busy, onAsk }: { p: CoachingProgram; busy: boolean; o
           <li key={x.code} className="flex items-center justify-between gap-2" data-coaching-term={`${p.code}-${x.code}`}>
             <span className="min-w-0"><span className="block whitespace-nowrap text-[14px]">{x.label}</span>{x.price != null && <b className="block whitespace-nowrap text-[15px] tabular-nums">{money(Number(x.price))}</b>}</span>
             <span className="flex shrink-0 gap-1.5">
-              <a className="btn-gold btn-sm no-underline" href={shareLink(p.code, x.code)} target="_blank" rel="noreferrer" data-book={`${p.code}-${x.code}`}>{t('up.book')}</a>
+              {book && <a className="btn-gold btn-sm no-underline" href={shareLink(p.code, x.code)} target="_blank" rel="noreferrer" data-book={`${p.code}-${x.code}`}>{t('up.book')}</a>}
               <button type="button" className="btn btn-sm" disabled={busy} onClick={() => onAsk(`${p.name} · ${x.label}`)} data-want={`${p.code}-${x.code}`}>{t('up.want')}</button>
             </span>
           </li>

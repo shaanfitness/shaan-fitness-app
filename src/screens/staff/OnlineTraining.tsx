@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../../auth'
 import { supabase } from '../../lib/supabase'
 import {
-  onlineBoard, onlineEnrol, onlinePackages, onlineReply, onlineUpdate, savePackage, WEEKDAYS,
+  onlineBoard, onlineEnrol, onlineMakeBill, onlinePackages, onlineReply, onlineUpdate, savePackage, WEEKDAYS,
   type OnlineCheckin, type OnlineClient, type OnlinePackage, type OnlineStatus,
 } from '../../db/online'
 import { countryName } from '../../db/worldwide'
@@ -18,6 +18,7 @@ import { Loading, PageHeader, Sheet } from '../../components/ui'
 // Dashboard › Online Training (part 84). Coaching for clients anywhere: the packages the gym sells (bought in the app,
 // or started here after a call), the clients with their coach and dates, and the weekly check-ins the coach answers.
 // Coaches see their own online clients and check-ins; the desk sees everyone and the packages.
+// Part 90: every package is also a plan in billing; each online client links to their bill, renewals are billed.
 
 type Tab = 'clients' | 'checkins' | 'packages'
 const STATUS: Record<OnlineStatus, { label: string; chip: string }> = {
@@ -27,6 +28,8 @@ const STATUS: Record<OnlineStatus, { label: string; chip: string }> = {
 }
 const METHOD: Record<string, string> = { razorpay: 'Online (Razorpay)', cash: 'Cash', upi: 'UPI', card: 'Card', bank: 'Bank transfer', free: 'Free' }
 const CURRENCIES = ['INR', 'USD', 'GBP', 'EUR', 'AED', 'AUD', 'CAD', 'SGD']
+/** How it was paid, as the list shows it: billed at the desk too (part 90: Add or Renew Subscription with an online plan). */
+const PAID: Record<string, string> = { ...METHOD, bill: 'Billed at the desk' }
 
 export default function OnlineTrainingPage({ tab: first = 'clients' }: { tab?: Tab }) {
   const me = useMe()
@@ -79,6 +82,7 @@ const dates = (c: OnlineClient) => c.start_date ? `${fmtDay(c.start_date, 'd MMM
 
 function Clients({ rows, coaches, desk }: { rows: OnlineClient[]; coaches: { id: string; name: string }[]; desk: boolean }) {
   const me = useMe()
+  const nav = useNavigate()
   const [start, setStart] = useState<{ member?: { id: string; name: string }; packageName?: string } | null>(null)
   const [edit, setEdit] = useState<{ c: OnlineClient; what: 'coach' | 'link' | 'extend' | 'day' | 'notes' } | null>(null)
   const [show, setShow] = useState<'now' | 'all'>('now')
@@ -89,6 +93,11 @@ function Clients({ rows, coaches, desk }: { rows: OnlineClient[]; coaches: { id:
     onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['online-board'] }); toast('Saved') },
     onError: (e: Error) => toast(e.message),
   })
+  const bill = useMutation({
+    mutationFn: (c: OnlineClient) => onlineMakeBill(c.id),
+    onSuccess: async (_, c) => { await qc.invalidateQueries({ queryKey: ['online-board'] }); toast(`${c.name.split(' ')[0]}’s bill is made`) },
+    onError: (e: Error) => toast(e.message),
+  })
   const list = show === 'now' ? rows.filter((c) => ['requested', 'active', 'paused', 'pending'].includes(c.status)) : rows
   const actions = (c: OnlineClient) => [
     { label: 'Start it (they paid)', onClick: () => setStart({ member: { id: c.member_id, name: c.name }, packageName: c.package }), hidden: !desk || c.status !== 'requested' },
@@ -96,7 +105,9 @@ function Clients({ rows, coaches, desk }: { rows: OnlineClient[]; coaches: { id:
     { label: 'Change coach', onClick: () => setEdit({ c, what: 'coach' }), hidden: !desk || !['active', 'paused'].includes(c.status) },
     { label: 'Video call link', onClick: () => setEdit({ c, what: 'link' }), hidden: !['active', 'paused'].includes(c.status) },
     { label: 'Check-in day', onClick: () => setEdit({ c, what: 'day' }), hidden: c.status !== 'active' },
-    { label: 'Add weeks (renewed)', onClick: () => setEdit({ c, what: 'extend' }), hidden: !desk || !['active', 'paused'].includes(c.status) },
+    { label: 'Renew (makes a bill)', onClick: () => nav(`/clients/${c.member_id}?action=renew`), hidden: !desk || !['active', 'paused', 'ended'].includes(c.status) },
+    { label: 'See the bill', onClick: () => nav(`/clients/${c.member_id}/payments/${c.subscription_id}`), hidden: !desk || !c.subscription_id },
+    { label: 'Make the bill', onClick: () => bill.mutate(c), hidden: !desk || !!c.subscription_id || !['active', 'paused'].includes(c.status) },
     { label: 'Notes', onClick: () => setEdit({ c, what: 'notes' }) },
     { label: 'Pause', onClick: () => set.mutate({ id: c.id, p: { status: 'paused' } }), hidden: c.status !== 'active' },
     { label: 'Go on again', onClick: () => set.mutate({ id: c.id, p: { status: 'active' } }), hidden: c.status !== 'paused' },
@@ -117,7 +128,10 @@ function Clients({ rows, coaches, desk }: { rows: OnlineClient[]; coaches: { id:
         columns={[
           { key: 'who', header: 'Client', cell: (r) => <div><Link to={`/clients/${r.member_id}`} className="font-semibold">{r.name}</Link>
             <div className="text-[12px] text-muted">{[r.code, r.country && r.country !== 'IN' ? countryName(r.country) : null].filter(Boolean).join(' · ')}</div></div> },
-          { key: 'pk', header: 'Package', cell: (r) => <div>{r.package}{r.amount != null && <div className="text-[12px] tabular-nums text-muted">{moneyIn(Number(r.amount), r.currency)}{r.method ? ` · ${METHOD[r.method] ?? r.method}` : ''}</div>}</div> },
+          { key: 'pk', header: 'Package', cell: (r) => <div>{r.package}{r.amount != null && <div className="text-[12px] tabular-nums text-muted">{moneyIn(Number(r.amount), r.currency)}{r.method ? ` · ${PAID[r.method] ?? r.method}` : ''}</div>}
+            {r.subscription_id
+              ? <Link to={`/clients/${r.member_id}/payments/${r.subscription_id}`} className="text-[12px]" data-online-bill={r.invoice_no ?? ''}>Bill {r.invoice_no ?? ''}</Link>
+              : ['active', 'paused'].includes(r.status) && <span className="chip chip-amber mt-0.5" data-online-nobill>No bill yet</span>}</div> },
           { key: 'dt', header: 'Dates', cell: (r) => <span className="whitespace-nowrap">{dates(r)}</span> },
           { key: 'co', header: 'Coach', cell: (r) => r.coach ?? '—' },
           { key: 'ci', header: 'Last check-in', cell: (r) => <div>{r.last_checkin ? fmtDay(r.last_checkin, 'd MMM') : '—'}{r.open > 0 && <span className="chip chip-amber ml-1">{r.open} to answer</span>}
@@ -244,7 +258,7 @@ function StartForm({ coaches, member, packageName, onDone }: { coaches: { id: st
         <Field label="Coach"><Select value={coach} onChange={setCoach} placeholder="Choose a coach" options={coaches.map((x) => ({ value: x.id, label: x.name }))} /></Field>
         <Field label="Starts on"><TextInput type="date" value={startOn} onChange={setStartOn} /></Field>
         <Field label="Video call link (you can add it later)" error={badLink ? 'Start the link with https://' : undefined}><TextInput value={link} onChange={setLink} placeholder="https://meet.google.com/…" /></Field>
-        <Notice>{who?.name} gets {chosen?.name} for {chosen?.weeks} weeks from {fmtDay(startOn, 'd MMM yyyy')}. The coach is told to make their workout and diet; the client checks in every {WEEKDAYS[(new Date(`${startOn}T12:00:00`).getDay() + 6) % 7]} in the app.</Notice>
+        <Notice>{who?.name} gets {chosen?.name} for {chosen?.weeks} weeks from {fmtDay(startOn, 'd MMM yyyy')}. Their bill and receipt are made too. The coach is told to make their workout and diet; the client checks in every {WEEKDAYS[(new Date(`${startOn}T12:00:00`).getDay() + 6) % 7]} in the app.</Notice>
         <div className="flex gap-2"><button type="button" className="btn" onClick={() => setStep(2)}>Back</button>
           <button type="button" className="btn-gold flex-1" disabled={go.isPending || badLink || !coach} onClick={() => go.mutate()} data-online-go>Start online training</button></div>
       </>}
@@ -313,7 +327,10 @@ function Packages() {
   return (
     <section className="flex flex-col gap-3" aria-label="Packages">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="m-0 max-w-[640px] text-[13px] text-muted">Clients see these in the app under Online training. With a price in their currency and online payment set up, they buy it there; without one, they ask and you get an alert to call them.</p>
+        <div className="flex max-w-[640px] flex-col gap-1 text-[13px] text-muted">
+          <p className="m-0">Clients see these in the app under Online training. With a price in their currency and online payment set up, they buy it there; without one, they ask and you get an alert to call them.</p>
+          <p className="m-0" data-online-billing-note>Each package is also a plan in billing (Membership Plans, category Online Training), with its rupee price and weeks, kept in step both ways. Bill it from a client’s profile with Add or Renew Subscription: that starts or renews their online training.</p>
+        </div>
         {me.role === 'owner' && <button type="button" className="btn btn-sm" onClick={() => setOpen('new')} data-online-pkg-new>Add a package</button>}
       </div>
       {(pk.data ?? []).map((p) => (

@@ -30,6 +30,9 @@ import { PushPrompt } from '../../components/PushCard'
 const TrafficCard = lazy(() => import('./Account').then((m) => ({ default: m.TrafficCard })))
 const TodayCard = lazy(() => import('./Health').then((m) => ({ default: m.TodayCard })))
 const ProgramHomeCard = lazy(() => import('./Program').then((m) => ({ default: m.ProgramHomeCard })))
+// Clients who train online (part 90): their online coaching instead of the studio's cycle, session and start time.
+const OnlineHomeCard = lazy(() => import('./Online').then((m) => ({ default: m.OnlineHomeCard })))
+const StudioChoiceCard = lazy(() => import('./Online').then((m) => ({ default: m.StudioChoiceCard })))
 
 /** The coach program's card (part 74), only for clients with one: the program's screens load only then. */
 export function ProgramSlot({ popups = true }: { popups?: boolean }) {
@@ -76,6 +79,7 @@ export default function MemberHome() {
   const sw = useSwitches()
   const [qr, setQr] = useState(false)
   const tier = useAppTier()
+  const online = tier.data?.mode === 'online'
   if (error) return <div className="p-8 text-red">{(error as Error).message}</div>
   if (!d) return <Loading />
   const c = d.subscriptions.find((s) => s.state === 'active' || s.state === 'frozen') ?? d.subscriptions[0]
@@ -97,26 +101,30 @@ export default function MemberHome() {
           <span className="me-avatar" aria-hidden="true">{initials(me.name)}</span>
         </div>
       </header>
-      {sw.app('is_signup_on_boarding_flow') && <SetupCard />}
+      {sw.app('is_signup_on_boarding_flow') && <SetupCard online={online} />}
       <PushPrompt className="px-5 pt-3" />
       {banner && <div className="px-5 pt-3"><img src={banner} alt="" className="block max-h-[220px] w-full rounded-2xl object-cover" data-home-banner /></div>}
-      {look === 'club' ? <ClubHome {...props} /> : look === 'clinic' ? <ClinicHome {...props} /> : <NoirHome {...props} />}
+      {tier.isLoading ? null : online ? <>
+        <h1 className="title m-0 px-5 pt-5 text-[30px]" data-online-hi>{t('member.hi', { name: first })}</h1>
+        <Suspense fallback={null}><OnlineHomeCard /></Suspense>
+      </> : look === 'club' ? <ClubHome {...props} /> : look === 'clinic' ? <ClinicHome {...props} /> : <NoirHome {...props} />}
       <div className="px-5 pt-3 empty:hidden"><ProgramSlot /></div>
       {!c && tier.data?.app_only && <AppWelcome />}
       {c && !minimal && <TodayRings />}
-      {c && !minimal && sw.traffic && (
+      {c && !minimal && !online && sw.traffic && (
         <div className="px-5 pt-3"><Link to="/app/traffic" className="block text-ink no-underline"><Suspense fallback={null}><TrafficCard compact /></Suspense></Link></div>
       )}
-      <SessionCard />
-      {c && !minimal && sw.app('is_show_batchInfo') && <TimeCard />}
+      {!online && <SessionCard />}
+      {c && !minimal && !online && sw.app('is_show_batchInfo') && <TimeCard />}
       {!minimal && <div className="px-5 pt-3"><Suspense fallback={null}><TodayCard /></Suspense></div>}
       {!minimal && sw.app('allow_recipe') && sw.app('allow_recipes') && sw.diet && (
         <div className="px-5 pt-3"><Link to="/app/recipes" className="card flex items-center gap-3 p-4 text-ink no-underline" data-home-recipes>
           <Icon name="plate" size={22} /><span className="flex-1"><b className="block text-[15px]">{t('recipes.title')}</b><span className="text-[13px] text-muted">{t('sw.recipesHome')}</span></span><Icon name="chevronRight" size={16} /></Link></div>
       )}
       {!tier.data?.app_only && !tier.isLoading && <div className="px-5 pt-3"><ChallengeCard /></div>}
-      <HomeExtras paid={!!c} pt={pt} appOnly={!!tier.data?.app_only} />
-      {!c && !tier.data?.app_only && !tier.isLoading && <Welcome memberId={me.memberId!} />}
+      <HomeExtras paid={!!c} pt={pt} appOnly={!!tier.data?.app_only || online} />
+      {!c && !tier.data?.app_only && !online && !tier.isLoading && <Welcome memberId={me.memberId!} />}
+      {online && <Suspense fallback={null}><StudioChoiceCard className="px-5 pt-3" /></Suspense>}
       <Sheet open={qr} onClose={() => setQr(false)} title={t('member.checkIn')}>{qr && <CheckInSheet onDone={() => setQr(false)} />}</Sheet>
     </div>
   )
@@ -493,7 +501,7 @@ function Welcome({ memberId }: { memberId: string }) {
 
 // What's still to fill, on one card (the app no longer stops clients for these when they sign in): the details for the
 // door and the health check for their plans. Gone once both are done.
-function SetupCard() {
+function SetupCard({ online = false }: { online?: boolean }) {
   const { t } = useTranslation()
   const det = useQuery({ queryKey: ['my-details'], queryFn: myDetails, staleTime: 5 * 60_000, retry: false })
   const hc = useHealthCheck()
@@ -502,7 +510,7 @@ function SetupCard() {
   if (!needDetails && !needCheck) return null
   const afterDetails = needCheck ? '/app/health-check?next=%2Fapp' : '/app'
   const rows = [
-    needDetails && { key: 'details', to: `/app/details?next=${encodeURIComponent(afterDetails)}`, icon: 'person', title: t('details.setupDetails'), hint: t('details.setupDetailsH'), cta: t('details.setupAdd') },
+    needDetails && { key: 'details', to: `/app/details?next=${encodeURIComponent(afterDetails)}`, icon: 'person', title: t('details.setupDetails'), hint: online ? t('details.setupDetailsOnline') : t('details.setupDetailsH'), cta: t('details.setupAdd') },
     needCheck && { key: 'health', to: '/app/health-check?next=%2Fapp', icon: 'heart', title: t('details.setupHc'), hint: t('details.setupHcH'), cta: t('details.setupGo') },
   ].filter(Boolean) as { key: string; to: string; icon: string; title: string; hint: string; cta: string }[]
   return (

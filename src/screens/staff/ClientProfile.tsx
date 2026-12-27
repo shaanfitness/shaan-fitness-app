@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { MessageClientButton } from '../../components/MessageButton'
-import { Link, NavLink, useNavigate, useParams } from 'react-router-dom'
+import { Link, NavLink, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../../auth'
 import {
@@ -55,6 +55,18 @@ export default function ClientProfile() {
   const [device, setDevice] = useState<string | null>(null)
   const [photo, setPhoto] = useState(false)
   const isDesk = me.role === 'owner' || me.role === 'front_desk'
+  // Opened from elsewhere to bill this client (Online Training › Renew in billing): ?action=add or ?action=renew.
+  const [params, setParams] = useSearchParams()
+  const want = params.get('action')
+  useEffect(() => {
+    if (!want || !profile.data || !subs.data) return
+    const c = profile.data.client
+    if (isDesk && (want === 'add' || want === 'renew')) {
+      setAction({ kind: want, memberId: c.id, memberName: c.full_name, subs: subs.data,
+        memberLine: [c.client_code, c.phone ? `${c.country_code} ${c.phone}` : null, c.email].filter(Boolean).join(' · ') })
+    }
+    setParams((x) => { x.delete('action'); return x }, { replace: true })
+  }, [want, profile.data, subs.data, isDesk, setParams])
 
   const checkIn = useMutation({
     mutationFn: (out: boolean) => checkInClient(id, out),
