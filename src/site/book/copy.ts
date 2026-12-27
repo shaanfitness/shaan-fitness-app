@@ -19,7 +19,7 @@ const en = {
   back: 'Back', next: 'Next', skip: 'Skip', continue: 'Continue',
   coach: 'Coach',
   q: {
-    name: { t: 'First, what should we call you?', sub: 'Your first name is enough.', ph: 'Your first name' },
+    name: { t: 'First, what’s your name?', sub: '', ph: 'Your name', need: 'Enter your name to begin.' },
     goal: { t: 'What do you want from the next 12 weeks?', named: '{{name}}, what do you want from the next 12 weeks?', sub: '' },
     level: { t: 'Where are you starting from?', sub: '' },
     body: { t: 'Anything your coach should know about?', sub: 'Choose all that apply. It stays between you and your coach.' },
@@ -243,10 +243,10 @@ const en = {
   // A new group (a coached group's "Earliest start" ahead, part 88): it starts together that day; and their number before the plan.
   camp: {
     kicker: 'New group · {{len}} from {{date}}', kickerNoLen: 'New group from {{date}}',
-    leadTitle: '{{name}}, your plan is ready', leadTitleNoName: 'Your plan is ready',
-    leadText: 'Where should we send it on WhatsApp? A coach will also call to settle your start on {{date}}.',
-    leadTextAny: 'Where should we send it on WhatsApp? A coach will also call to help you pick a time.',
-    name: 'Your name', phone: 'Your WhatsApp number', show: 'Show my plan', sending: 'Sending…', step: 'Your plan',
+    leadTitle: 'Thanks, {{name}}. Your WhatsApp number?', leadTitleNoName: 'Your WhatsApp number?',
+    leadText: 'Your plan comes here once you’ve answered a few quick questions, and a coach can help with anything you ask.',
+    leadTextAny: 'Your plan comes here once you’ve answered a few quick questions, and a coach can help with anything you ask.',
+    name: 'Your name', phone: 'Your WhatsApp number', show: 'Next', sending: 'One moment…', step: 'Your WhatsApp',
     sent: 'Your plan is on its way to your WhatsApp.',
     together: 'A new group starts together on {{date}}, so you begin on day one with everyone else.',
     seats: 'Each time has only {{n}} seats, so pre-book yours now.', payNote: 'You pay today. Your first class is on {{date}}.',
@@ -281,7 +281,7 @@ const te: BookCopy = {
   back: 'వెనక్కి', next: 'తర్వాత', skip: 'దాటవేయండి', continue: 'కొనసాగండి',
   coach: 'కోచ్',
   q: {
-    name: { t: 'ముందుగా, మిమ్మల్ని ఏమని పిలవాలి?', sub: 'మీ మొదటి పేరు చాలు.', ph: 'మీ మొదటి పేరు' },
+    name: { t: 'ముందుగా, మీ పేరు ఏమిటి?', sub: '', ph: 'మీ పేరు', need: 'మొదలుపెట్టడానికి మీ పేరు రాయండి.' },
     goal: { t: 'వచ్చే 12 వారాల్లో మీకు ఏం కావాలి?', named: '{{name}}, వచ్చే 12 వారాల్లో మీకు ఏం కావాలి?', sub: '' },
     level: { t: 'మీరు ఎక్కడి నుండి మొదలుపెడుతున్నారు?', sub: '' },
     body: { t: 'మీ కోచ్ తెలుసుకోవాల్సినది ఏదైనా ఉందా?', sub: 'వర్తించేవన్నీ ఎంచుకోండి. ఇది మీకు, మీ కోచ్‌కు మధ్యే ఉంటుంది.' },
@@ -503,10 +503,10 @@ const te: BookCopy = {
   },
   camp: {
     kicker: 'కొత్త గ్రూప్ · {{date}} నుండి {{len}}', kickerNoLen: 'కొత్త గ్రూప్ {{date}} నుండి',
-    leadTitle: '{{name}}, మీ ప్లాన్ సిద్ధంగా ఉంది', leadTitleNoName: 'మీ ప్లాన్ సిద్ధంగా ఉంది',
-    leadText: 'దీన్ని ఏ WhatsApp నంబర్‌కు పంపాలి? {{date}} న మీ ప్రారంభం గురించి కోచ్ కూడా కాల్ చేస్తారు.',
-    leadTextAny: 'దీన్ని ఏ WhatsApp నంబర్‌కు పంపాలి? సమయం ఎంచుకోవడానికి కోచ్ కూడా కాల్ చేస్తారు.',
-    name: 'మీ పేరు', phone: 'మీ WhatsApp నంబర్', show: 'నా ప్లాన్ చూపించండి', sending: 'పంపుతోంది…', step: 'మీ ప్లాన్',
+    leadTitle: 'ధన్యవాదాలు, {{name}}. మీ WhatsApp నంబర్?', leadTitleNoName: 'మీ WhatsApp నంబర్?',
+    leadText: 'కొన్ని చిన్న ప్రశ్నలకు జవాబిచ్చాక మీ ప్లాన్ ఇక్కడికి వస్తుంది; మీరు అడిగే ఏ విషయంలోనైనా కోచ్ సహాయం చేస్తారు.',
+    leadTextAny: 'కొన్ని చిన్న ప్రశ్నలకు జవాబిచ్చాక మీ ప్లాన్ ఇక్కడికి వస్తుంది; మీరు అడిగే ఏ విషయంలోనైనా కోచ్ సహాయం చేస్తారు.',
+    name: 'మీ పేరు', phone: 'మీ WhatsApp నంబర్', show: 'తర్వాత', sending: 'ఒక్క క్షణం…', step: 'మీ WhatsApp',
     sent: 'మీ ప్లాన్ మీ WhatsAppకు వస్తోంది.',
     together: '{{date}} న కొత్త గ్రూప్ కలిసి మొదలవుతుంది, కాబట్టి మీరు మొదటి రోజు నుండే అందరితో పాటు ప్రారంభిస్తారు.',
     seats: 'ప్రతి సమయానికి {{n}} సీట్లు మాత్రమే, కాబట్టి ఇప్పుడే ముందుగా బుక్ చేసుకోండి.', payNote: 'ఈరోజు చెల్లిస్తారు. మీ మొదటి క్లాస్ {{date}} న.',

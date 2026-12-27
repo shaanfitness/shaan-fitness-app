@@ -109,6 +109,13 @@ with sync_playwright() as p:
     page.screenshot(path=str(OUT / "01-first-question.png"))
     page.fill("#sf-q-name", "Lakshmi")
     dialog.get_by_role("button", name="Next").click()
+    # Her WhatsApp number next (part 91): a lead for the front desk and Youga's referral at once, before the questions.
+    expect(dialog.get_by_role("heading", name="Thanks, Lakshmi. Your WhatsApp number?")).to_be_visible()
+    page.fill("#sf-camp-phone", "97031 55588")
+    page.screenshot(path=str(OUT / "02-whatsapp-number.png"))
+    dialog.get_by_role("button", name="Next").click()
+    expect(dialog.get_by_role("heading", name="Lakshmi, what do you want from the next 12 weeks?")).to_be_visible()
+    assert psql(f"select kind || '|' || (referred_by_member_id = '{YOUGA}')::text from members where phone = '9703155588'") == "enquiry|true", "a lead and Youga's referral from the start"
     tap(page, "Lose fat")
     tap(page, "Trained before")
     tap(page, "Nothing")
@@ -125,12 +132,6 @@ with sync_playwright() as p:
     page.screenshot(path=str(OUT / "01b-group-times.png"))
     tap(page, clock(pick))
 
-    # Their WhatsApp number before the plan: a lead for the front desk, and Youga's referral.
-    expect(dialog.get_by_role("heading", name="Lakshmi, your plan is ready")).to_be_visible()
-    expect(page.locator(".sf-camp-lead")).to_contain_text(f"settle your start on {long}")
-    page.fill("#sf-camp-phone", "97031 55588")
-    page.screenshot(path=str(OUT / "02-whatsapp-number.png"))
-    dialog.get_by_role("button", name="Show my plan").click()
     expect(page.locator(".sf-rec-name")).to_have_text("Advanced Training")
     assert psql(f"select referred_by_member_id = '{YOUGA}' and referral_partner_id is not null from members where phone = '9703155588'") == "t", "Lakshmi is Youga's referral"
     assert psql("select referral_from from referral_overview where phone = '9703155588'") == "Youga Kakinada", "listed in Client Referrals under Youga"
@@ -185,6 +186,8 @@ with sync_playwright() as p:
     page.goto(BASE + LINK)
     page.fill("#sf-q-name", "Ravi")
     page.locator("dialog.sf-bk").get_by_role("button", name="Next").click()
+    page.fill("#sf-camp-phone", "97031 55587")
+    page.locator("dialog.sf-bk").get_by_role("button", name="Next").click()
     tap(page, "Lose fat")
     tap(page, "Trained before")
     tap(page, "Nothing")
@@ -193,9 +196,6 @@ with sync_playwright() as p:
     page.locator("dialog.sf-bk").get_by_role("button", name="Next").click()
     tap(page, "In a small group")
     tap(page, "None of these times")
-    expect(page.locator(".sf-camp-lead")).to_contain_text("A coach will also call to help you pick a time.")
-    page.fill("#sf-camp-phone", "97031 55587")
-    page.locator("dialog.sf-bk").get_by_role("button", name="Show my plan").click()
     expect(page.locator(".sf-rec-name")).to_have_text("Elite Coaching")
     expect(page.locator(".sf-reasons")).to_contain_text("None of the group times fits you, so a coach trains beside you at a time that suits you.")
     expect(page.locator(".sf-camp-together")).to_have_count(0)
@@ -347,6 +347,21 @@ with sync_playwright() as p:
     text = page.locator("[data-partner-dashboard]").inner_text()
     assert not re.search(r"97031|9703155|@example", text), "no one's mobile or email on the doctor's dashboard"
     page.screenshot(path=str(OUT / "09-doctor-dashboard.png"), full_page=True)
+    page.context.close()
+
+    # A link straight to a coaching program's 12 weeks (Youga's first link): name and number first, then the times ----
+    page = new_page(browser, PHONE)
+    page.goto(BASE + "/book?program=advanced&length=12w&utm_source=youga&utm_medium=referral&utm_campaign=advanced-12w-jan-2027")
+    dialog = page.locator("dialog.sf-bk")
+    expect(dialog.get_by_role("heading", name="First, what’s your name?")).to_be_visible()
+    page.fill("#sf-q-name", "Old Link Visitor")
+    dialog.get_by_role("button", name="Next").click()
+    page.fill("#sf-camp-phone", "97031 55585")
+    dialog.get_by_role("button", name="Next").click()
+    expect(page.locator(".sf-show-name")).to_have_text("Advanced Training")
+    expect(page.locator(".sf-show-fixed")).to_contain_text(long)                    # only the group's first day
+    page.screenshot(path=str(OUT / "10-old-link-times.png"))
+    assert psql("select kind || '|' || first_name || ' ' || last_name from members where phone = '9703155585'") == "enquiry|Old Link Visitor", "a lead before the times"
     assert not errors, errors
     browser.close()
 print(json.dumps({"start": str(start), "errors": errors}, indent=1))

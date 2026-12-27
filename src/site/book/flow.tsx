@@ -75,6 +75,10 @@ export default function BookingFlow({ step, go, close, plan, program: programPar
   const [ready, setReady] = useState(false)
   const bodyRef = useRef<HTMLDivElement>(null)
   const fromTab = useRef(false)
+  // Part 91: the coaching questions start with their name and WhatsApp number. A link straight to a coaching program's
+  // times asks for them first too, then goes on to the times.
+  const afterLead = useRef<FlowStep | null>(null)
+  const planSent = useRef('')
   const catalog = useQuery({ queryKey: ['booking-catalog'], queryFn: bookingCatalog, staleTime: 60_000 })
   const cat = catalog.data ?? null
   // Whether online payment is on can change while the pop-up is open: ask again when the details step opens.
@@ -109,12 +113,12 @@ export default function BookingFlow({ step, go, close, plan, program: programPar
   }, [])
   useEffect(() => { if (ready) save({ answers, choice, lead }) }, [answers, choice, lead, ready])
 
-  const choose = (code: string, term?: string | null, replace = false) => {
+  const choose = (code: string, term?: string | null, replace = false, then: FlowStep = 'times') => {
     const p = cat?.programs.find((x) => x.code === code)
     const t = !p ? null : term && (p.terms.some((x) => x.code === term && onSale(x)) || flexTerm(p, term)) ? term : defaultTerm(p, rec.term)?.code ?? null
     const slot = answers.slot && answers.slot !== 'none' ? cat?.slots.find((x) => x.program === code && x.start === answers.slot)?.id ?? null : null
     setChoice({ program: code, term: t, start: newGroupStart(p), slot })
-    go('times', replace)
+    go(then, replace)
   }
 
   // A program picked straight from the website ("go to times"), or a step that needs earlier choices.
@@ -124,6 +128,7 @@ export default function BookingFlow({ step, go, close, plan, program: programPar
     if (linked && (choice.program !== programParam || lengthParam)) {
       // "own" opens the client's own length at 10 days (or 1 month where a program has no days).
       const len = lengthParam === 'own' ? (flexTerm(linked, 'd10') ? 'd10' : flexTerm(linked, 'm1') ? 'm1' : null) : lengthParam ?? null
+      if (linked.family === 'coaching' && !lead) { afterLead.current = 'times'; choose(linked.code, len, true, 'q0'); return }
       choose(linked.code, len, true); return
     }
     if ((step === 'times' || step === 'pay') && !program) go('q0', true)
@@ -137,6 +142,12 @@ export default function BookingFlow({ step, go, close, plan, program: programPar
     el?.scrollTo({ top: 0 })
     el?.querySelector<HTMLElement>('[data-focus]')?.focus({ preventScroll: true })
     if (step === 'plan') track('consult', rec.pick)
+    // Their plan on WhatsApp, once for each plan picked (they gave their number at the start).
+    if (step === 'plan' && lead && planSent.current !== rec.pick) {
+      planSent.current = rec.pick
+      void publicRpc('booking_plan_lead', { p: { name: lead.name || answers.full || answers.name, phone: lead.phone, recommended: rec.pick,
+        consult: { summary: consultSummary(answers) }, session: session(), source: source() } }).catch(() => undefined)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step])
   // The times and details steps count once the program is known: a link straight to a program's times (the Day Club
@@ -155,9 +166,9 @@ export default function BookingFlow({ step, go, close, plan, program: programPar
   const onTab = step === 'times' && program && (TAB_PROGRAMS as readonly string[]).includes(program.code) ? (program.code as TabProgram) : null
   const qPos = order.indexOf(qIndex)
   const back = () => {
-    if (qIndex > 0) go(`q${order[Math.max(0, qPos - 1)] ?? qIndex - 1}`)
-    else if (step === 'lead') go(`q${lastQ}`)
-    else if (step === 'plan') go('lead')
+    if (qIndex > 0) go(qPos === 1 ? 'lead' : `q${order[Math.max(0, qPos - 1)] ?? qIndex - 1}`)
+    else if (step === 'lead') go('q0')
+    else if (step === 'plan') go(`q${lastQ}`)
     else if (step === 'times') { if (answers.goal) go('plan'); else if (fromTab.current) go('q0'); else close() }
     else if (step === 'pay') go('times')
     else close()
@@ -169,11 +180,11 @@ export default function BookingFlow({ step, go, close, plan, program: programPar
     : qIndex >= 0 && qIndex < QUESTIONS.length ? (
       <Question key={qIndex} b={b} index={qIndex} answers={answers} setAnswers={setAnswers} groupTimes={groupTimes?.length ? groupTimes : null}
         kicker={groupStart && qIndex === 0 && !onTab ? fill(groupLen ? b.camp.kicker : b.camp.kickerNoLen, { len: groupLen, date: dateText(groupStart, 'long') }) : null}
-        onNext={() => { const n = order[qPos + 1]; go(qPos >= 0 && n != null ? `q${n}` : 'lead') }} />
+        onNext={() => { const n = order[qPos + 1]; go(qPos === 0 ? 'lead' : qPos >= 0 && n != null ? `q${n}` : 'plan') }} />
     )
     : step === 'lead' ? (
-      <LeadStep b={b} answers={answers} setAnswers={setAnswers} code={rec.pick} date={dateText(pickStart, 'long')} lead={lead}
-        onDone={(l) => { setLead(l); go('plan') }} />
+      <LeadStep b={b} answers={answers} setAnswers={setAnswers} lead={lead}
+        onDone={(l) => { setLead(l); const next = afterLead.current ?? `q${order[1]}`; afterLead.current = null; go(next as FlowStep) }} />
     )
     : step === 'plan' ? <Plan b={b} lang={lang} cat={cat} rec={rec} answers={answers} onChoose={choose} onEdit={() => go('q1')}
         group={pickStart ? { date: dateText(pickStart, 'short') } : null} sent={!!lead} />
@@ -186,7 +197,7 @@ export default function BookingFlow({ step, go, close, plan, program: programPar
 
   const total = order.length - 1
   const pos = qPos >= 0 ? qPos : qIndex
-  const pct = qIndex >= 0 ? ((pos + 0.5) / (total + 1)) * 45 : step === 'lead' ? 52 : step === 'plan' ? 60 : step === 'times' ? 78 : 94
+  const pct = qIndex === 0 ? 3 : qIndex > 0 ? 10 + ((pos - 0.5) / total) * 42 : step === 'lead' ? 7 : step === 'plan' ? 60 : step === 'times' ? 78 : 94
   const label = qIndex > 0 ? fill(b.step, { n: pos, total }) : qIndex === 0 ? b.modal.title : step === 'lead' ? b.camp.step : step === 'plan' ? b.rec.kickerNoName : step === 'times' ? b.times.slots : b.pay.title
   return (
     <div className={`sf-bk-flow is-${qIndex >= 0 ? 'q' : step}`}>
@@ -238,13 +249,19 @@ function Question({ b, index, answers, setAnswers, onNext, kicker, groupTimes }:
   const key = q.key as QuestionKey
   const qc = b.q[key]
   const title = key === 'goal' && answers.name ? fill(b.q.goal.named, { name: answers.name }) : qc.t
-  const [name, setName] = useState(answers.name)
+  const [name, setName] = useState(answers.full || answers.name)
+  const [nameError, setNameError] = useState<string | null>(null)
   const timer = useRef<number | null>(null)
   const pointer = useRef(false)
   useEffect(() => () => { if (timer.current) window.clearTimeout(timer.current) }, [])
 
   if (q.kind === 'text') {
-    const submit = () => { setAnswers({ ...answers, name: name.trim().split(/\s+/)[0]?.slice(0, 24) ?? '' }); onNext() }
+    // Part 91: their name is needed (with their number next, it's the lead the desk calls).
+    const submit = () => {
+      const full = name.trim().replace(/\s+/g, ' ').slice(0, 40)
+      if (full.replace(/[^\p{L}]/gu, '').length < 2) { setNameError((qc as typeof b.q.name).need); return }
+      setAnswers({ ...answers, name: full.split(' ')[0].slice(0, 24), full }); onNext()
+    }
     return (
       <form className="sf-q" onSubmit={(e) => { e.preventDefault(); submit() }}>
         {kicker && <p className="sf-camp-kicker" data-campaign>{kicker}</p>}
@@ -252,10 +269,11 @@ function Question({ b, index, answers, setAnswers, onNext, kicker, groupTimes }:
         <h2 id="sf-bk-title" className="sf-q-title" tabIndex={-1} data-focus>{title}</h2>
         <p className="sf-q-sub">{b.intro}</p>
         <label className="sf-sr" htmlFor="sf-q-name">{qc.t}</label>
-        <input id="sf-q-name" className="sf-q-input" type="text" autoComplete="given-name" maxLength={40} placeholder={(qc as typeof b.q.name).ph}
-          value={name} onChange={(e) => setName(e.target.value)} />
+        <input id="sf-q-name" className="sf-q-input" type="text" autoComplete="name" maxLength={40} placeholder={(qc as typeof b.q.name).ph}
+          value={name} onChange={(e) => { setName(e.target.value); setNameError(null) }} aria-invalid={!!nameError || undefined} aria-describedby={nameError ? 'sf-q-name-err' : undefined} />
+        {nameError && <p id="sf-q-name-err" className="sf-field-err" role="alert">{nameError}</p>}
         <ul className="sf-bk-facts">{b.facts.map((f) => <li key={f}>{Ic.check(15)}{f}</li>)}</ul>
-        <div className="sf-bk-foot"><button type="submit" className="sf-btn sf-btn-red sf-bk-go">{name.trim() ? b.next : b.skip}</button></div>
+        <div className="sf-bk-foot"><button type="submit" className="sf-btn sf-btn-red sf-bk-go">{b.next}</button></div>
       </form>
     )
   }
@@ -414,13 +432,14 @@ function Plan({ b, lang, cat, rec, answers, onChoose, onEdit, group, sent }: {
   )
 }
 
-/** After the questions, before the plan: their WhatsApp number (and their name, if they skipped it) goes to the front desk
- *  as a lead (booking_plan_lead: an enquiry, a follow-up, the plan on WhatsApp, and a partner's referral), then the plan. */
-function LeadStep({ b, answers, setAnswers, code, date, lead, onDone }: {
-  b: BookCopy; answers: Answers; setAnswers: (a: Answers) => void; code: string; date: string; lead: Lead | null; onDone: (l: Lead) => void
+/** Right after their name (part 91): their WhatsApp number, kept at once as a lead for the front desk
+ *  (booking_start_lead: an enquiry, a follow-up to call them if they don't go on, a partner's referral). Their plan comes
+ *  to this number once they've answered the questions. */
+function LeadStep({ b, answers, setAnswers, lead, onDone }: {
+  b: BookCopy; answers: Answers; setAnswers: (a: Answers) => void; lead: Lead | null; onDone: (l: Lead) => void
 }) {
   const askName = !answers.name
-  const [name, setName] = useState(lead?.name ?? answers.name)
+  const [name, setName] = useState(answers.full || answers.name || lead?.name || '')
   const [phone, setPhone] = useState(lead?.phone ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -430,11 +449,11 @@ function LeadStep({ b, answers, setAnswers, code, date, lead, onDone }: {
     const ten = d.length === 12 && d.startsWith('91') ? d.slice(2) : d.length === 11 && d.startsWith('0') ? d.slice(1) : d
     if (!/^[6-9]\d{9}$/.test(ten)) { setError(b.pay.errors.phone); return }
     const full = name.trim().replace(/\s+/g, ' ').slice(0, 40)
-    const a = askName && full ? { ...answers, name: full.split(' ')[0].slice(0, 24) } : answers
+    if (askName && full.replace(/[^\p{L}]/gu, '').length < 2) { setError(b.q.name.need); return }
     setBusy(true)
     try {
-      await publicRpc('booking_plan_lead', { p: { name: full || a.name, phone: ten, recommended: code, consult: { summary: consultSummary(a) }, session: session(), source: source() } })
-      setAnswers(a)
+      await publicRpc('booking_start_lead', { p: { name: full, phone: ten, session: session(), source: source() } })
+      if (askName) setAnswers({ ...answers, name: full.split(' ')[0].slice(0, 24), full })
       onDone({ name: full, phone: ten })
     } catch (e) {
       const msg = (e as Error).message || ''
@@ -442,10 +461,10 @@ function LeadStep({ b, answers, setAnswers, code, date, lead, onDone }: {
     } finally { setBusy(false) }
   }
   return (
-    <form className="sf-q sf-camp-lead" onSubmit={(e) => { e.preventDefault(); void send() }} noValidate>
+    <form className="sf-q sf-camp-lead" onSubmit={(e) => { e.preventDefault(); void send() }} noValidate data-lead-first>
       <p className="sf-q-who">{b.coach}</p>
       <h2 id="sf-bk-title" className="sf-q-title" tabIndex={-1} data-focus>{answers.name ? fill(b.camp.leadTitle, { name: answers.name }) : b.camp.leadTitleNoName}</h2>
-      <p className="sf-q-sub">{date ? fill(b.camp.leadText, { date }) : b.camp.leadTextAny}</p>
+      <p className="sf-q-sub">{b.camp.leadText}</p>
       {askName && <>
         <label className="sf-camp-label" htmlFor="sf-camp-name">{b.camp.name}</label>
         <input id="sf-camp-name" className="sf-q-input" type="text" autoComplete="name" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />

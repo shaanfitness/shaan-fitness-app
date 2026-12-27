@@ -10,7 +10,9 @@ export type When = 'dawn' | 'morning' | 'day' | 'evening' | 'night'
 export type Code = 'advanced' | 'elite' | 'vip' | 'club5am' | 'dayclub' | 'evening'
 
 export interface Answers {
+  /** Their first name (greetings); `full` is the name as they gave it (part 91: kept with their number as a lead). */
   name: string
+  full?: string
   goal: Goal | null
   level: Level | null
   body: Body[]
