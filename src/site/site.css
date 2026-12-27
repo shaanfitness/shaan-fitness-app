@@ -1055,6 +1055,13 @@ html.sf-locked { overflow: hidden; }
 .sf-rec-main { display: grid; gap: 14px; align-content: start; }
 .sf-rec-side { display: grid; gap: 18px; align-content: start; padding-top: 10px; }
 .sf-rec-kicker { color: var(--sf-champagne); font-weight: 800; font-size: 15px; margin-top: 8px; }
+/* A campaign link: the new group's start above the first question, on the plan, and fixed on the start times. */
+.sf-camp-kicker { justify-self: start; margin: 4px 0 0; padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(217, 185, 122, .45); background: rgba(217, 185, 122, .1); color: var(--sf-champagne); font-size: 14px; font-weight: 800; }
+.sf-camp-together { margin: 4px 0 0; padding: 12px 14px; border-left: 3px solid var(--sf-champagne); border-radius: 0 12px 12px 0; background: rgba(255, 255, 255, .05); font-weight: 600; line-height: 1.45; }
+.sf-camp-label { display: block; margin: 14px 0 6px; font-size: 14px; font-weight: 700; color: var(--sf-champagne); }
+.sf-show-fixed { display: grid; gap: 4px; margin: 4px 0 8px; padding: 14px 16px; border-radius: 18px; border: 1px solid rgba(217, 185, 122, .45); background: rgba(217, 185, 122, .08); }
+.sf-show-fixed b { font-size: 17px; }
+.sf-show-fixed span { font-size: 14px; opacity: .8; }
 .sf-rec-name { font-family: var(--sf-display); font-weight: 900; font-size: clamp(38px, 5.6vw, 72px); line-height: .98; outline: none; text-shadow: 0 10px 40px rgba(59, 91, 255, .35); }
 .sf-rec-tag { font-size: clamp(17px, 1.8vw, 21px); color: var(--sf-mist); }
 .sf-rec-squad { display: flex; align-items: center; gap: 14px; color: var(--sf-mist); font-size: 15px; }

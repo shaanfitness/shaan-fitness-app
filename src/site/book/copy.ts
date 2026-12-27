@@ -239,6 +239,16 @@ const en = {
     title: 'Get this plan on WhatsApp', text: 'We send your plan, and a coach calls to help you pick a time.',
     phone: 'Your WhatsApp number', send: 'Send my plan', sending: 'Sending…', sent: 'Sent. A coach will call you soon.',
   },
+  // A campaign link (…&start=2027-01-05): a new group's start date and plan length, set by the link.
+  camp: {
+    kicker: 'New group · {{len}} from {{date}}', kickerNoLen: 'New group from {{date}}',
+    leadTitle: '{{name}}, your plan is ready', leadTitleNoName: 'Your plan is ready',
+    leadText: 'Where should we send it on WhatsApp? A coach will also call to settle your start on {{date}}.',
+    name: 'Your name', phone: 'Your WhatsApp number', show: 'Show my plan', sending: 'Sending…', step: 'Your plan',
+    sent: 'Your plan is on its way to your WhatsApp.',
+    together: 'A new group starts together on {{date}}, so you begin on day one with everyone else.',
+    cta: 'Book my seat for {{date}}', starts: 'Starts {{date}}', runs: '{{len}}: {{start}} to {{end}}',
+  },
   proof: '{{n}} people booked in the last 7 days',
   methods: { upi: 'UPI', card: 'Card', netbanking: 'Net banking', wallet: 'Wallet', emi: 'EMI' } as Record<string, string>,
   months: { one: '1 month', many: '{{n}} months' },
@@ -486,6 +496,15 @@ const te: BookCopy = {
   lead: {
     title: 'ఈ ప్లాన్ WhatsAppలో పొందండి', text: 'మీ ప్లాన్ పంపిస్తాం, సమయం ఎంచుకోవడానికి కోచ్ కాల్ చేస్తారు.',
     phone: 'మీ WhatsApp నంబర్', send: 'నా ప్లాన్ పంపండి', sending: 'పంపుతోంది…', sent: 'పంపాం. కోచ్ త్వరలో కాల్ చేస్తారు.',
+  },
+  camp: {
+    kicker: 'కొత్త గ్రూప్ · {{date}} నుండి {{len}}', kickerNoLen: 'కొత్త గ్రూప్ {{date}} నుండి',
+    leadTitle: '{{name}}, మీ ప్లాన్ సిద్ధంగా ఉంది', leadTitleNoName: 'మీ ప్లాన్ సిద్ధంగా ఉంది',
+    leadText: 'దీన్ని ఏ WhatsApp నంబర్‌కు పంపాలి? {{date}} న మీ ప్రారంభం గురించి కోచ్ కూడా కాల్ చేస్తారు.',
+    name: 'మీ పేరు', phone: 'మీ WhatsApp నంబర్', show: 'నా ప్లాన్ చూపించండి', sending: 'పంపుతోంది…', step: 'మీ ప్లాన్',
+    sent: 'మీ ప్లాన్ మీ WhatsAppకు వస్తోంది.',
+    together: '{{date}} న కొత్త గ్రూప్ కలిసి మొదలవుతుంది, కాబట్టి మీరు మొదటి రోజు నుండే అందరితో పాటు ప్రారంభిస్తారు.',
+    cta: '{{date}} కి నా సీటు బుక్ చేయండి', starts: '{{date}} న ప్రారంభం', runs: '{{len}}: {{start}} నుండి {{end}} వరకు',
   },
   proof: 'గత 7 రోజుల్లో {{n}} మంది బుక్ చేశారు',
   methods: { upi: 'UPI', card: 'కార్డు', netbanking: 'నెట్ బ్యాంకింగ్', wallet: 'వాలెట్', emi: 'EMI' },

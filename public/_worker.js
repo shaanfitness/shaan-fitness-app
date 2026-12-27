@@ -251,6 +251,8 @@ async function mailRelay(request, env) {
 const SHORT = {
   '/999': '/day-club?utm_source=offline&utm_medium=qr&utm_campaign=dayclub-999',
   '/dayclub': '/day-club',
+  // Youga's referral link: the consultation, their WhatsApp number, then Advanced Training's 12 weeks from Tue 5 Jan 2027.
+  '/youga': '/book?plan=advanced&length=12w&start=2027-01-05&utm_source=youga&utm_medium=referral&utm_campaign=advanced-12w-jan-2027',
 }
 
 // A packaged food by its barcode, from Open Food Facts (open data, ODbL): name, brand, pack and serving size, and the label's

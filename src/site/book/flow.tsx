@@ -30,9 +30,13 @@ type TabProgram = typeof TAB_PROGRAMS[number]
 // laid out like a ticket counter (live seats in colour, price on every time), then details and Razorpay. Prices appear
 // only once a program is chosen. Answers and choices are kept in the tab, so closing and reopening picks up again.
 
-export type FlowStep = `q${number}` | 'plan' | 'times' | 'pay'
+export type FlowStep = `q${number}` | 'lead' | 'plan' | 'times' | 'pay'
 interface Choice { program: string | null; term: string | null; start: string | null; slot: string | null }
-interface Saved { answers: Answers; choice: Choice }
+/** Who they are, from a campaign link's "where should we send your plan" (kept for the details step). */
+interface Lead { name: string; phone: string }
+interface Saved { answers: Answers; choice: Choice; lead?: Lead | null }
+/** A campaign link (…&start=2027-01-05&length=12w): a new group's start date and plan length, fixed for coaching. */
+interface Campaign { start: string; length: string | null }
 const KEY = 'sf-book'
 const NO_CHOICE: Choice = { program: null, term: null, start: null, slot: null }
 const SIZE: Record<string, number> = { advanced: 8, elite: 2, vip: 1 }
@@ -55,17 +59,20 @@ export interface FlowProps {
   program: string | null
   /** A plan length from a shared link (?length=1m, 1d, 1w, 3m, own, d10, m2). */
   length?: string | null
+  /** A campaign link's start date (?start=2027-01-05): the questions, then their WhatsApp number, then that start. */
+  start?: string | null
 }
 
 // Server and network errors a customer can't act on: they get the plain "couldn't book" message instead.
 const TECHNICAL = /HTTP|fetch|SSL|curl|errno|socket|statement|timeout|extension|function|relation|syntax|violates|permission/i
 
-export default function BookingFlow({ step, go, close, plan, program: programParam, length: lengthParam }: FlowProps) {
+export default function BookingFlow({ step, go, close, plan, program: programParam, length: lengthParam, start: startParam }: FlowProps) {
   const { lang } = useCopy()
   const b = BOOK_COPY[lang]
   const site = useSite().data ?? null
   const [answers, setAnswers] = useState<Answers>(EMPTY)
   const [choice, setChoice] = useState<Choice>(NO_CHOICE)
+  const [lead, setLead] = useState<Lead | null>(null)
   const [ready, setReady] = useState(false)
   const bodyRef = useRef<HTMLDivElement>(null)
   const fromTab = useRef(false)
@@ -75,6 +82,13 @@ export default function BookingFlow({ step, go, close, plan, program: programPar
   useEffect(() => { if (step === 'pay') void catalog.refetch() }, [step])   // eslint-disable-line react-hooks/exhaustive-deps
   const rec = useMemo(() => recommend(answers), [answers])
   const program = cat?.programs.find((p) => p.code === choice.program) ?? null
+  const campaign: Campaign | null = startParam && /^\d{4}-\d{2}-\d{2}$/.test(startParam) ? { start: startParam, length: lengthParam ?? null } : null
+  // A campaign link has chosen how they train (its program), so that question is skipped.
+  const order = useMemo(() => QUESTIONS.map((_, i) => i).filter((i) => !(campaign && QUESTIONS[i].key === 'style')), [!!campaign])   // eslint-disable-line react-hooks/exhaustive-deps
+  const lastQ = order[order.length - 1]
+  const campProgram = campaign ? cat?.programs.find((p) => p.code === (plan ?? programParam)) ?? null : null
+  const campLen = campaign && campProgram ? campProgram.terms.find((t) => t.code === campaign.length)?.label ?? '' : ''
+  const campDate = (style: 'long' | 'short') => campaign ? fmtDate(campaign.start, lang, style === 'long' ? { weekday: 'long', day: 'numeric', month: 'long' } : { weekday: 'short', day: 'numeric', month: 'short' }) : ''
 
   // Progress from earlier in this tab; "Choose Elite Coaching" on the website answers how they want to train.
   useEffect(() => {
@@ -83,15 +97,20 @@ export default function BookingFlow({ step, go, close, plan, program: programPar
     if (plan && PLAN_STYLE[plan]) a = { ...a, style: PLAN_STYLE[plan] }
     setAnswers(a)
     setChoice(s?.choice ?? NO_CHOICE)
+    setLead(s?.lead ?? null)
     setReady(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  useEffect(() => { if (ready) save({ answers, choice }) }, [answers, choice, ready])
+  useEffect(() => { if (ready) save({ answers, choice, lead }) }, [answers, choice, lead, ready])
 
   const choose = (code: string, term?: string | null, replace = false) => {
     const p = cat?.programs.find((x) => x.code === code)
-    const t = !p ? null : term && (p.terms.some((x) => x.code === term && onSale(x)) || flexTerm(p, term)) ? term : defaultTerm(p, rec.term)?.code ?? null
-    setChoice({ program: code, term: t, start: null, slot: null })
+    // A campaign link's length and start date apply to coaching (the start only inside the program's booking window).
+    const camp = campaign && p?.family === 'coaching' ? campaign : null
+    const want = term ?? camp?.length ?? null
+    const t = !p ? null : want && (p.terms.some((x) => x.code === want && onSale(x)) || flexTerm(p, want)) ? want : defaultTerm(p, rec.term)?.code ?? null
+    const start = camp && p?.window && camp.start >= p.window.min && camp.start <= p.window.max ? camp.start : null
+    setChoice({ program: code, term: t, start, slot: null })
     go('times', replace)
   }
 
@@ -131,9 +150,11 @@ export default function BookingFlow({ step, go, close, plan, program: programPar
   const qIndex = step.startsWith('q') ? Number(step.slice(1)) : -1
   // The tab showing: Day Club or the 5AM Club when their times are open, otherwise coaching.
   const onTab = step === 'times' && program && (TAB_PROGRAMS as readonly string[]).includes(program.code) ? (program.code as TabProgram) : null
+  const qPos = order.indexOf(qIndex)
   const back = () => {
-    if (qIndex > 0) go(`q${qIndex - 1}`)
-    else if (step === 'plan') go(`q${QUESTIONS.length - 1}`)
+    if (qIndex > 0) go(`q${order[Math.max(0, qPos - 1)] ?? qIndex - 1}`)
+    else if (step === 'lead') go(`q${lastQ}`)
+    else if (step === 'plan') go(campaign ? 'lead' : `q${lastQ}`)
     else if (step === 'times') { if (answers.goal) go('plan'); else if (fromTab.current) go('q0'); else close() }
     else if (step === 'pay') go('times')
     else close()
@@ -143,19 +164,28 @@ export default function BookingFlow({ step, go, close, plan, program: programPar
     : catalog.isError || !cat ? <Problem b={b} site={site} soon={/could not find the function/i.test(String((catalog.error as Error | null)?.message))} onRetry={() => void catalog.refetch()} onClose={close} />
     : !cat.enabled ? <Problem b={b} site={site} closed onClose={close} />
     : qIndex >= 0 && qIndex < QUESTIONS.length ? (
-      <Question key={qIndex} b={b} index={qIndex} answers={answers} setAnswers={setAnswers} onNext={() => go(qIndex + 1 < QUESTIONS.length ? `q${qIndex + 1}` : 'plan')} />
+      <Question key={qIndex} b={b} index={qIndex} answers={answers} setAnswers={setAnswers}
+        kicker={campaign && qIndex === 0 ? fill(campLen ? b.camp.kicker : b.camp.kickerNoLen, { len: campLen, date: campDate('long') }) : null}
+        onNext={() => { const n = order[qPos + 1]; go(qPos >= 0 && n != null ? `q${n}` : campaign ? 'lead' : 'plan') }} />
     )
-    : step === 'plan' ? <Plan b={b} lang={lang} cat={cat} rec={rec} answers={answers} onChoose={choose} onEdit={() => go('q1')} />
+    : step === 'lead' ? (
+      <LeadStep b={b} answers={answers} setAnswers={setAnswers} code={rec.pick} date={campDate('long')} lead={lead}
+        onDone={(l) => { setLead(l); go('plan') }} />
+    )
+    : step === 'plan' ? <Plan b={b} lang={lang} cat={cat} rec={rec} answers={answers} onChoose={choose} onEdit={() => go('q1')}
+        campaign={campaign ? { program: campProgram?.code ?? null, date: campDate('short'), sent: !!lead } : null} />
     : step === 'times' && program ? (
       <Showtimes b={b} lang={lang} cat={cat} program={program} choice={choice} setChoice={setChoice} suggested={program.code === rec.pick ? rec.term : leadTerm(program)?.code ?? null} forGoal={!!answers.goal}
+        fixed={campaign && program.family === 'coaching' ? campaign : null}
         onChange={() => (answers.goal ? go('plan') : go('q0'))} onNext={() => go('pay')} onProgram={(c) => { fromTab.current = true; choose(c, null) }} />
     )
-    : step === 'pay' && program ? <Pay b={b} lang={lang} cat={cat} program={program} choice={choice} answers={answers} rec={rec} site={site} />
+    : step === 'pay' && program ? <Pay b={b} lang={lang} cat={cat} program={program} choice={choice} answers={answers} rec={rec} site={site} lead={lead} />
     : <p className="sf-bk-wait">{b.loading}</p>
 
-  const total = QUESTIONS.length - 1
-  const pct = qIndex >= 0 ? ((qIndex + 0.5) / (total + 1)) * 45 : step === 'plan' ? 60 : step === 'times' ? 78 : 94
-  const label = qIndex > 0 ? fill(b.step, { n: qIndex, total }) : qIndex === 0 ? b.modal.title : step === 'plan' ? b.rec.kickerNoName : step === 'times' ? b.times.slots : b.pay.title
+  const total = order.length - 1
+  const pos = qPos >= 0 ? qPos : qIndex
+  const pct = qIndex >= 0 ? ((pos + 0.5) / (total + 1)) * 45 : step === 'lead' ? 52 : step === 'plan' ? 60 : step === 'times' ? 78 : 94
+  const label = qIndex > 0 ? fill(b.step, { n: pos, total }) : qIndex === 0 ? b.modal.title : step === 'lead' ? b.camp.step : step === 'plan' ? b.rec.kickerNoName : step === 'times' ? b.times.slots : b.pay.title
   return (
     <div className={`sf-bk-flow is-${qIndex >= 0 ? 'q' : step}`}>
       <header className="sf-bk-head">
@@ -166,7 +196,7 @@ export default function BookingFlow({ step, go, close, plan, program: programPar
         </div>
         <button type="button" className="sf-bk-icon" onClick={close} aria-label={b.modal.close}>{Ic.close(20)}</button>
       </header>
-      {cat && TAB_PROGRAMS.some((c) => cat.programs.some((p) => p.code === c)) && (qIndex === 0 || step === 'times') && (
+      {cat && !campaign && TAB_PROGRAMS.some((c) => cat.programs.some((p) => p.code === c)) && (qIndex === 0 || step === 'times') && (
         <div className="sf-bk-tabs" role="tablist" aria-label={b.tabs.label}>
           <button type="button" role="tab" aria-selected={!onTab} onClick={() => { if (step !== 'q0') go('q0') }}>{b.tabs.coaching}</button>
           {TAB_PROGRAMS.filter((c) => cat.programs.some((p) => p.code === c)).map((c) => (
@@ -197,7 +227,7 @@ function Trail({ b, answers, upTo }: { b: BookCopy; answers: Answers; upTo: numb
 }
 
 // One question ---------------------------------------------------------------------------------------------------------
-function Question({ b, index, answers, setAnswers, onNext }: { b: BookCopy; index: number; answers: Answers; setAnswers: (a: Answers) => void; onNext: () => void }) {
+function Question({ b, index, answers, setAnswers, onNext, kicker }: { b: BookCopy; index: number; answers: Answers; setAnswers: (a: Answers) => void; onNext: () => void; kicker?: string | null }) {
   const q = QUESTIONS[index]
   const key = q.key as QuestionKey
   const qc = b.q[key]
@@ -211,6 +241,7 @@ function Question({ b, index, answers, setAnswers, onNext }: { b: BookCopy; inde
     const submit = () => { setAnswers({ ...answers, name: name.trim().split(/\s+/)[0]?.slice(0, 24) ?? '' }); onNext() }
     return (
       <form className="sf-q" onSubmit={(e) => { e.preventDefault(); submit() }}>
+        {kicker && <p className="sf-camp-kicker" data-campaign>{kicker}</p>}
         <p className="sf-q-who">{b.coach}</p>
         <h2 id="sf-bk-title" className="sf-q-title" tabIndex={-1} data-focus>{title}</h2>
         <p className="sf-q-sub">{b.intro}</p>
@@ -321,8 +352,10 @@ function Notes({ b, answers, stamp }: { b: BookCopy; answers: Answers; stamp: st
   )
 }
 
-function Plan({ b, lang, cat, rec, answers, onChoose, onEdit }: {
+function Plan({ b, lang, cat, rec, answers, onChoose, onEdit, campaign }: {
   b: BookCopy; lang: string; cat: BookingCatalog; rec: Recommendation; answers: Answers; onChoose: (code: string) => void; onEdit: () => void
+  /** From a campaign link: its program, its start date ("Mon, 5 Jan") and whether their WhatsApp number came in. */
+  campaign: { program: string | null; date: string; sent: boolean } | null
 }) {
   const [showAll, setShowAll] = useState(false)
   const byCode = (c: string | null) => cat.programs.find((p) => p.code === c) ?? null
@@ -330,6 +363,8 @@ function Plan({ b, lang, cat, rec, answers, onChoose, onEdit }: {
   const alt = byCode(rec.alt)
   const pc = b.programs[pick.code]
   const reasons = rec.reasons.map((r) => reasonText(r, b, lang)).filter(Boolean)
+  // On a campaign link the other plans stay out of the way, unless the answers pointed somewhere else (a medical reason).
+  const others = !campaign || pick.code !== campaign.program
   return (
     <div className="sf-rec">
       <div className="sf-rec-main">
@@ -340,9 +375,10 @@ function Plan({ b, lang, cat, rec, answers, onChoose, onEdit }: {
         {cat.booked_week >= 3 && <p className="sf-proof"><span className="sf-dot is-open" />{fill(b.proof, { n: cat.booked_week })}</p>}
         <h3 className="sf-rec-h">{b.rec.why}</h3>
         <ol className="sf-reasons">{reasons.map((t) => <li key={t}>{t}</li>)}</ol>
+        {campaign && <p className="sf-camp-together" data-campaign>{fill(b.camp.together, { date: campaign.date })}</p>}
         <h3 className="sf-rec-h">{b.rec.includes}</h3>
         <ul className="sf-checks sf-checks-sm">{(pc?.includes ?? pick.includes).map((x) => <li key={x}>{Ic.check(17)}<span>{x}</span></li>)}</ul>
-        {alt && (
+        {alt && others && (
           <div className="sf-rec-alt">
             <p className="sf-rec-h">{b.rec.alt}</p>
             <p><b>{alt.name}</b>: {b.programs[alt.code]?.tag ?? alt.format}. {b.programs[alt.code]?.ratio}</p>
@@ -350,17 +386,62 @@ function Plan({ b, lang, cat, rec, answers, onChoose, onEdit }: {
           </div>
         )}
         <div className="sf-rec-all">
-          <button type="button" className="sf-link sf-tap" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>{b.rec.all}</button>
-          {showAll && <div className="sf-bk-pills">{cat.programs.map((p) => <button key={p.code} type="button" className="sf-pill" onClick={() => onChoose(p.code)}>{p.name}</button>)}</div>}
+          {others && <button type="button" className="sf-link sf-tap" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>{b.rec.all}</button>}
+          {showAll && others && <div className="sf-bk-pills">{cat.programs.map((p) => <button key={p.code} type="button" className="sf-pill" onClick={() => onChoose(p.code)}>{p.name}</button>)}</div>}
           <button type="button" className="sf-link sf-tap" onClick={onEdit}>{b.rec.edit}</button>
         </div>
       </div>
       <div className="sf-rec-side">
         <Notes b={b} answers={answers} stamp={pick.name} />
-        <PlanLead b={b} answers={answers} code={pick.code} />
+        {campaign?.sent ? <p className="sf-planlead-done" role="status">{Ic.check(18)}{b.camp.sent}</p> : <PlanLead b={b} answers={answers} code={pick.code} />}
       </div>
-      <div className="sf-bk-foot"><button type="button" className="sf-btn sf-btn-red sf-bk-go" onClick={() => onChoose(pick.code)}>{b.rec.cta}</button></div>
+      <div className="sf-bk-foot"><button type="button" className="sf-btn sf-btn-red sf-bk-go" onClick={() => onChoose(pick.code)}>{campaign ? fill(b.camp.cta, { date: campaign.date }) : b.rec.cta}</button></div>
     </div>
+  )
+}
+
+/** A campaign link's details card, after the questions: their WhatsApp number (and their name, if they skipped it) goes
+ *  to the front desk as a lead (booking_plan_lead: an enquiry, a follow-up and the plan on WhatsApp), then the plan. */
+function LeadStep({ b, answers, setAnswers, code, date, lead, onDone }: {
+  b: BookCopy; answers: Answers; setAnswers: (a: Answers) => void; code: string; date: string; lead: Lead | null; onDone: (l: Lead) => void
+}) {
+  const askName = !answers.name
+  const [name, setName] = useState(lead?.name ?? answers.name)
+  const [phone, setPhone] = useState(lead?.phone ?? '')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const send = async () => {
+    setError(null)
+    const d = phone.replace(/\D/g, '')
+    const ten = d.length === 12 && d.startsWith('91') ? d.slice(2) : d.length === 11 && d.startsWith('0') ? d.slice(1) : d
+    if (!/^[6-9]\d{9}$/.test(ten)) { setError(b.pay.errors.phone); return }
+    const full = name.trim().replace(/\s+/g, ' ').slice(0, 40)
+    const a = askName && full ? { ...answers, name: full.split(' ')[0].slice(0, 24) } : answers
+    setBusy(true)
+    try {
+      await publicRpc('booking_plan_lead', { p: { name: full || a.name, phone: ten, recommended: code, consult: { summary: consultSummary(a) }, session: session(), source: source() } })
+      setAnswers(a)
+      onDone({ name: full, phone: ten })
+    } catch (e) {
+      const msg = (e as Error).message || ''
+      setError(!msg || TECHNICAL.test(msg) ? b.pay.failed : msg)
+    } finally { setBusy(false) }
+  }
+  return (
+    <form className="sf-q sf-camp-lead" onSubmit={(e) => { e.preventDefault(); void send() }} noValidate>
+      <p className="sf-q-who">{b.coach}</p>
+      <h2 id="sf-bk-title" className="sf-q-title" tabIndex={-1} data-focus>{answers.name ? fill(b.camp.leadTitle, { name: answers.name }) : b.camp.leadTitleNoName}</h2>
+      <p className="sf-q-sub">{fill(b.camp.leadText, { date })}</p>
+      {askName && <>
+        <label className="sf-camp-label" htmlFor="sf-camp-name">{b.camp.name}</label>
+        <input id="sf-camp-name" className="sf-q-input" type="text" autoComplete="name" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
+      </>}
+      <label className="sf-camp-label" htmlFor="sf-camp-phone">{b.camp.phone}</label>
+      <input id="sf-camp-phone" className="sf-q-input" type="tel" inputMode="tel" autoComplete="tel" maxLength={16} value={phone} onChange={(e) => { setPhone(e.target.value); setError(null) }}
+        aria-invalid={!!error || undefined} aria-describedby={error ? 'sf-camp-err' : undefined} />
+      {error && <p id="sf-camp-err" className="sf-field-err" role="alert">{error}</p>}
+      <div className="sf-bk-foot"><button type="submit" className="sf-btn sf-btn-red sf-bk-go" disabled={busy}>{busy ? b.camp.sending : b.camp.show}</button></div>
+    </form>
   )
 }
 
@@ -413,14 +494,18 @@ const seatTone = (left: number, cap: number) =>
   left <= 0 ? 'sold' : left <= Math.max(1, Math.ceil(cap * 0.2)) ? 'red' : left <= Math.ceil(cap * 0.5) ? 'yellow' : 'green'
 const groupOf = (start: string) => { const h = Number(start.slice(0, 2)); return h < 12 ? 'morning' : h < 16 ? 'afternoon' : h < 19 ? 'evening' : 'night' }
 
-function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, forGoal, onChange, onNext, onProgram }: {
+function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, forGoal, fixed, onChange, onNext, onProgram }: {
   b: BookCopy; lang: string; cat: BookingCatalog; program: BookingProgram; choice: Choice; setChoice: (c: Choice) => void
-  suggested: string | null; forGoal: boolean; onChange: () => void; onNext: () => void; onProgram: (code: string) => void
+  suggested: string | null; forGoal: boolean; fixed: Campaign | null; onChange: () => void; onNext: () => void; onProgram: (code: string) => void
 }) {
   const win = program.window!
   const picked = termOf(program, choice.term)
-  const term = picked && onSale(picked) ? picked : defaultTerm(program)
-  const start = choice.start && choice.start >= win.min && choice.start <= win.max ? choice.start : win.min
+  // A campaign link fixes the length (when it's on sale) and the start date (when it's a day inside the booking window).
+  const fixedTerm = fixed?.length ? program.terms.find((t) => t.code === fixed.length && onSale(t) && !t.auto) ?? null : null
+  const fixedStart = fixed && fixed.start >= win.min && fixed.start <= win.max && dateOf(fixed.start).getDay() !== 0 ? fixed.start : null
+  const term = fixedTerm ?? (picked && onSale(picked) ? picked : defaultTerm(program))
+  const start = fixedStart ?? (choice.start && choice.start >= win.min && choice.start <= win.max ? choice.start : win.min)
+  const lastDay = (() => { const d = dateOf(start); d.setDate(d.getDate() + term.days - 1); return isoOf(d) })()
   const general = program.family === 'general'
   const four = program.terms.find((t) => t.days === 28)
   const flex = flexRange(program)
@@ -516,7 +601,7 @@ function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, forGoa
             </section>
           )}
           {(!single || flex) && <div className="sf-show-terms" role="radiogroup" aria-label={b.times.length}>
-            {program.terms.filter(() => !single).map((t) => {
+            {program.terms.filter((t) => !single && (!fixedTerm || t.code === fixedTerm.code)).map((t) => {
               const sold = onSale(t)
               const from = sold ? termFrom(program, cat, t) : null
               const save = !general && four && t.days > 28 && four.price && t.price ? four.price * (t.days / 28) - t.price : 0
@@ -531,7 +616,7 @@ function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, forGoa
                 </label>
               )
             })}
-            {flex && (
+            {flex && !fixedTerm && (
               <label className="sf-seg">
                 <input type="radio" name="sf-term" checked={!!term.flexible} onChange={() => setTerm(flexTerm(program, lastFlex) ? lastFlex : 'd10')} />
                 <b>{b.len.flexible}</b>
@@ -548,7 +633,12 @@ function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, forGoa
             </p>
           )}
 
-          <div className="sf-show-dates" role="radiogroup" aria-label={b.times.start}>
+          {fixedStart ? (
+            <p className="sf-show-fixed" data-fixed-start={fixedStart}>
+              <b>{fill(b.camp.starts, { date: fmtDate(fixedStart, lang, { weekday: 'long', day: 'numeric', month: 'long' }) })}</b>
+              <span>{fill(b.camp.runs, { len: termName(term, general, b), start: fmtDate(fixedStart, lang, { day: 'numeric', month: 'short' }), end: fmtDate(lastDay, lang, { day: 'numeric', month: 'short', year: 'numeric' }) })}</span>
+            </p>
+          ) : <div className="sf-show-dates" role="radiogroup" aria-label={b.times.start}>
             {dates.map((d) => (
               <label key={d} className="sf-day">
                 <input type="radio" name="sf-date" checked={d === start} onChange={() => set({ start: d, slot: null })} />
@@ -559,7 +649,7 @@ function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, forGoa
               <span>{b.times.other}</span>
               <input type="date" min={win.min} max={win.max} value={start} onChange={(e) => { const v = e.target.value; if (v && dateOf(v).getDay() !== 0) set({ start: v, slot: null }) }} />
             </label>
-          </div>
+          </div>}
 
           <div className="sf-show-legend" aria-hidden="true">
             {(['green', 'yellow', 'red', 'sold'] as const).map((k) => <span key={k} className={`is-${k}`}><i />{b.show.legend[k]}</span>)}
@@ -651,8 +741,9 @@ function Ticket({ b, s, i, general, best, chosen, onPick }: { b: BookCopy; s: Sl
 }
 
 // Details and payment ----------------------------------------------------------------------------------------------------
-function Pay({ b, lang, cat, program, choice, answers, rec, site }: {
+function Pay({ b, lang, cat, program, choice, answers, rec, site, lead }: {
   b: BookCopy; lang: string; cat: BookingCatalog; program: BookingProgram; choice: Choice; answers: Answers; rec: Recommendation; site: SiteInfo | null
+  lead: Lead | null
 }) {
   const navigate = useNavigate()
   const qc = useQueryClient()
@@ -677,7 +768,7 @@ function Pay({ b, lang, cat, program, choice, answers, rec, site }: {
   const usePart = !!dep && part
   const payAmount = usePart && dep ? dep.amount : price
   const dueText = dep ? fmtDate(dep.due, lang, { weekday: 'short', day: 'numeric', month: 'long' }) : ''
-  const [f, setF] = useState(() => ({ name: answers.name, phone: '', email: '', agree: false, website: '' }))
+  const [f, setF] = useState(() => ({ name: lead?.name || answers.name, phone: lead?.phone ?? '', email: '', agree: false, website: '' }))
   const [bad, setBad] = useState<'name' | 'phone' | 'email' | 'agree' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [state, setState] = useState<'idle' | 'starting' | 'paying' | 'confirming'>('idle')
