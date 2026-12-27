@@ -1,3 +1,4 @@
+import { PartnerCard } from '../../components/PartnerCard'
 import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -99,6 +100,7 @@ export default function MemberHome() {
       </header>
       {sw.app('is_signup_on_boarding_flow') && <SetupCard />}
       <PushPrompt className="px-5 pt-3" />
+      <PartnerCard className="px-5 pt-3" />
       {banner && <div className="px-5 pt-3"><img src={banner} alt="" className="block max-h-[220px] w-full rounded-2xl object-cover" data-home-banner /></div>}
       {look === 'club' ? <ClubHome {...props} /> : look === 'clinic' ? <ClinicHome {...props} /> : <NoirHome {...props} />}
       <div className="px-5 pt-3 empty:hidden"><ProgramSlot /></div>

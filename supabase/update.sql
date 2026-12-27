@@ -1,4 +1,4 @@
--- Shaan Fitness · database update (up to 20261225000105_push)
+-- Shaan Fitness · database update (up to 20261227000111_partner_codes)
 -- Paste everything into Supabase → SQL Editor → New query, then click Run.
 -- Safe to run more than once: parts the database already has are skipped.
 begin;
@@ -9721,6 +9721,1013 @@ end $$;
 $u20261225000105$;
   insert into app.schema_migrations (version) values ('20261225000105_push');
 end $bu20261225000105$;
+
+-- ===== 20261227000107_partner_referrals =====
+do $bu20261227000107$ begin
+  if exists (select 1 from app.schema_migrations where version = '20261227000107_partner_referrals') then raise notice 'already has 20261227000107_partner_referrals'; return; end if;
+  execute $u20261227000107$
+-- Part 88 (27 Dec 2026): referral partners.
+--
+-- A partner (a local influencer like Youga, a doctor, anyone who sends people) has a client account at Shaan Fitness and
+-- a link to the coaching pop-up: www.shaanfitness.com/book?ref=<code> (utm_source=<code>&utm_medium=referral is added
+-- for the funnel). The questions decide the plan, as for everyone. Whoever comes through the link and leaves their
+-- details is that partner's referral, whatever the questions point them to (Advanced Training, Elite or VIP Coaching,
+-- Day Club): members.referred_by_member_id is the partner's client account, so Clients › Client Referrals and the
+-- partner's own client profile list them, like a client's referral.
+-- * The owner adds a partner in Online booking › Referral partners: name, mobile, type and link code. Their client
+--   account is the one with that mobile, or a new one; they sign in to the app like any client.
+-- * Partners by profession: influencers and creators; doctors, physiotherapists, dietitians; coaches and trainers;
+--   companies (HR, wellness); others. Each has a profile for their work (an influencer's handle and audience, a
+--   doctor's specialty and clinic, a company's team size), which they keep up to date themselves in the app.
+-- * The app gives each partner a dashboard for their profession: their link at work for creators (how many opened it,
+--   came, are pending, joined and paid); "refer a patient" or "refer someone" for doctors, therapists, coaches and
+--   companies, with what the coach should know, and how regularly that person trains when they agreed to share it.
+--   For each referral: their first name and initial, plan, dates, amount paid and status. Never a mobile, email,
+--   photo or other personal detail, and nothing a partner can change but their own profile.
+-- * A link's code is kept on the visitor's phone for 30 days (like a team member's link). A team member's code is
+--   always the team member's.
+-- * Recorded at the WhatsApp-number step (booking_plan_lead), when a booking becomes an enquiry for the desk
+--   (app.booking_lead) and when it's paid (app.booking_finalize): both set the booking's client.
+-- * First come, first kept: someone already referred (by a client, the team or anyone), or known to the studio before,
+--   keeps what they have. A partner is never their own referral.
+-- * When a partner is added, people who came through their code in the 30 days before are added too (Youga's link went
+--   out on 27 Dec 2026, before this part).
+-- Rewards for partners are for later: the referral statuses are what they would be paid on.
+
+create table if not exists public.referral_partners (
+  id uuid primary key default gen_random_uuid(),
+  studio_id uuid not null references public.studios(id) on delete cascade,
+  member_id uuid not null references public.members(id) on delete cascade,
+  code text not null check (code ~ '^[a-z0-9-]{2,24}$'),
+  kind text not null default 'other' check (kind in ('influencer', 'doctor', 'physio', 'dietitian', 'coach', 'corporate', 'other')),
+  -- Their profile, by profession: handle, audience, niche; specialty, practice, registration, qualification;
+  -- discipline, organisation; company, team_size; profession; city, about.
+  profile jsonb not null default '{}'::jsonb,
+  active boolean not null default true,
+  created_by uuid references public.staff(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create unique index if not exists referral_partners_code_idx on public.referral_partners (studio_id, code);
+create unique index if not exists referral_partners_member_idx on public.referral_partners (member_id);
+alter table public.referral_partners enable row level security;
+drop policy if exists referral_partners_read on public.referral_partners;
+create policy referral_partners_read on public.referral_partners for select to authenticated using (app.is_desk(studio_id));
+grant select on public.referral_partners to authenticated;
+-- People a partner referred directly from the app (a doctor's patient, a coach's athlete): what the coach should know,
+-- and whether they agreed to share how regularly they train with the partner.
+create table if not exists public.partner_referrals (
+  id uuid primary key default gen_random_uuid(),
+  studio_id uuid not null references public.studios(id) on delete cascade,
+  partner_id uuid not null references public.referral_partners(id) on delete cascade,
+  member_id uuid not null references public.members(id) on delete cascade,
+  note text check (length(note) <= 400),
+  share_progress boolean not null default false,
+  created_at timestamptz not null default now(),
+  unique (partner_id, member_id)
+);
+alter table public.partner_referrals enable row level security;
+drop policy if exists partner_referrals_read on public.partner_referrals;
+create policy partner_referrals_read on public.partner_referrals for select to authenticated using (app.is_desk(studio_id));
+grant select on public.partner_referrals to authenticated;
+
+-- The partner whose link someone came through (with referred_by_member_id, the partner's client account).
+alter table public.members add column if not exists referral_partner_id uuid references public.referral_partners(id) on delete set null;
+create index if not exists members_referral_partner_idx on public.members (referral_partner_id) where referral_partner_id is not null;
+
+-- The partner a visitor's link names: ?ref=<code> (the source's "staff"), or utm_source=<code> with utm_medium=referral.
+create or replace function app.partner_of(p_studio uuid, p_source jsonb)
+returns uuid language sql stable security definer set search_path = '' as $$
+  with c as (select lower(nullif(trim(p_source->>'staff'), '')) as ref,
+                    case when p_source->>'utm_medium' = 'referral' then lower(nullif(trim(p_source->>'utm_source'), '')) end as utm)
+  select r.id from public.referral_partners r, c
+  where r.studio_id = p_studio and r.active
+    and ((r.code = c.ref and not exists (select 1 from public.staff s where s.studio_id = p_studio and s.active and lower(s.ref_code) = c.ref))
+         or r.code = c.utm)
+  order by (r.code = c.ref) desc nulls last
+  limit 1
+$$;
+
+create or replace function app.credit_partner(p_member uuid, p_source jsonb, p_since timestamptz default null, p_partner uuid default null)
+returns boolean language plpgsql volatile security definer set search_path = '' as $$
+declare m public.members; r public.referral_partners; n int;
+begin
+  if p_member is null or p_source is null then return false; end if;
+  select * into m from public.members where id = p_member and deleted_at is null;
+  if m.id is null then return false; end if;
+  select * into r from public.referral_partners where id = app.partner_of(m.studio_id, p_source) and (p_partner is null or id = p_partner);
+  if r.id is null or r.member_id = m.id then return false; end if;
+  update public.members set referred_by_member_id = r.member_id, referral_partner_id = r.id
+  where id = m.id and referral_partner_id is null and referred_by_member_id is null and referred_by_staff_id is null
+    and nullif(trim(coalesce(third_party_referral, '')), '') is null
+    and created_at > coalesce(p_since, now() - interval '1 day');
+  get diagnostics n = row_count;
+  return n > 0;
+end $$;
+
+-- A booking gets its client when it becomes an enquiry for the desk or is paid: credit the link's partner then.
+create or replace function app.online_booking_partner()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if new.member_id is not null and new.member_id is distinct from old.member_id then
+    perform app.credit_partner(new.member_id, new.source);
+  end if;
+  return new;
+end $$;
+drop trigger if exists online_bookings_partner on public.online_bookings;
+create trigger online_bookings_partner after update of member_id on public.online_bookings
+  for each row execute function app.online_booking_partner();
+
+-- People who came through a partner's code since p_since: their bookings keep the link's source; a plan asked for on
+-- WhatsApp keeps "Came from: <utm_source>." in its follow-up.
+create or replace function app.partner_backfill(p_partner uuid, p_since timestamptz)
+returns int language plpgsql volatile security definer set search_path = '' as $$
+declare r public.referral_partners; x record; n int := 0;
+begin
+  select * into r from public.referral_partners where id = p_partner;
+  if r.id is null then return 0; end if;
+  for x in select b.member_id, b.source from public.online_bookings b
+           where b.studio_id = r.studio_id and b.member_id is not null and b.source is not null and b.created_at >= p_since
+             and (lower(b.source->>'staff') = r.code or lower(b.source->>'utm_source') = r.code) order by b.created_at loop
+    if app.credit_partner(x.member_id, x.source, p_since, r.id) then n := n + 1; end if;
+  end loop;
+  for x in select f.member_id from public.follow_ups f
+           where f.studio_id = r.studio_id and f.created_at >= p_since and f.notes like 'Asked for their plan on WhatsApp:%'
+             and f.notes like '%Came from: ' || r.code || '.%' order by f.created_at loop
+    if app.credit_partner(x.member_id, jsonb_build_object('utm_source', r.code, 'utm_medium', 'referral'), p_since, r.id) then n := n + 1; end if;
+  end loop;
+  return n;
+end $$;
+
+-- A referral's status, as the partner sees it: pending (left their details), joined (a plan, payment still due),
+-- paid (a plan paid in full). With their latest plan.
+create or replace function app.referral_status(p_member uuid)
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select coalesce((
+    select jsonb_build_object('status', case when app.sub_balance(s.id) > 0 then 'joined' else 'paid' end,
+      'plan', p.name, 'start', s.start_date, 'end', s.base_end_date,
+      'paid', coalesce((select sum(case when x.kind = 'payment' then x.amount when x.kind = 'refund' then -x.amount else 0 end)
+                        from public.payments x where x.member_id = p_member and x.status = 'paid'), 0),
+      'due', app.sub_balance(s.id))
+    from public.subscriptions s left join public.plans p on p.id = s.plan_id
+    where s.member_id = p_member and s.deleted_at is null and s.kind <> 'trial'
+    order by s.start_date desc, s.created_at desc limit 1),
+    jsonb_build_object('status', 'pending', 'paid', 0, 'due', 0))
+$$;
+revoke all on function app.partner_of(uuid, jsonb), app.credit_partner(uuid, jsonb, timestamptz, uuid), app.online_booking_partner(),
+  app.partner_backfill(uuid, timestamptz), app.referral_status(uuid) from public, anon, authenticated;
+
+-- A partner's profile, kept to the fields for their work: short text, no markup.
+create or replace function app.clean_partner_profile(p jsonb)
+returns jsonb language sql immutable as $$
+  select coalesce(jsonb_object_agg(k, v), '{}'::jsonb) from (
+    select k, left(regexp_replace(trim(p->>k), '\s+', ' ', 'g'), case when k = 'about' then 300 else 120 end) as v
+    from unnest(array['handle', 'audience', 'niche', 'specialty', 'practice', 'registration', 'qualification', 'discipline',
+                      'organisation', 'company', 'team_size', 'profession', 'city', 'about']) k
+    where jsonb_typeof(p) = 'object' and nullif(trim(coalesce(p->>k, '')), '') is not null) x
+$$;
+create or replace function app.partner_kinds() returns text[] language sql immutable as $$
+  select array['influencer', 'doctor', 'physio', 'dietitian', 'coach', 'corporate', 'other'] $$;
+
+-- Online booking › Referral partners (owner and front desk): each partner, their code and how their referrals stand.
+create or replace function public.referral_partners_list(p_studio uuid)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not app.is_desk(p_studio) then raise exception 'Only the owner and front desk can see referral partners'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('id', r.id, 'member_id', r.member_id, 'name', pm.full_name, 'phone', pm.phone, 'code', r.code,
+      'kind', r.kind, 'profile', r.profile, 'active', r.active, 'created_at', r.created_at, 'has_login', pm.user_id is not null,
+      'came', (select count(*) from public.members m where m.referral_partner_id = r.id and m.deleted_at is null),
+      'pending', (select count(*) from public.members m where m.referral_partner_id = r.id and m.deleted_at is null and app.referral_status(m.id)->>'status' = 'pending'),
+      'joined', (select count(*) from public.members m where m.referral_partner_id = r.id and m.deleted_at is null and app.referral_status(m.id)->>'status' = 'joined'),
+      'paid', (select count(*) from public.members m where m.referral_partner_id = r.id and m.deleted_at is null and app.referral_status(m.id)->>'status' = 'paid'))
+      order by r.active desc, pm.full_name)
+    from public.referral_partners r join public.members pm on pm.id = r.member_id where r.studio_id = p_studio), '[]'::jsonb);
+end $$;
+
+-- The owner adds a partner (name, mobile, type, link code), or changes a partner's type, or pauses or restarts them. The
+-- code can't change once added: it's in the links already shared. Their client account is the one with that mobile, or
+-- a new one (an enquiry; they sign in to the app like any client).
+create or replace function public.referral_partner_save(p_studio uuid, p_id uuid, p_name text default null, p_phone text default null,
+  p_kind text default 'other', p_code text default null, p_active boolean default true, p_profile jsonb default null)
+returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+declare v_name text := left(regexp_replace(regexp_replace(trim(coalesce(p_name, '')), '[^[:alpha:] .]', '', 'g'), '\s+', ' ', 'g'), 60);
+  v_code text := lower(trim(coalesce(p_code, ''))); v_kind text := coalesce(nullif(p_kind, ''), 'other');
+  v_digits text := coalesce(app.digits(p_phone), ''); v_phone text; m public.members; r public.referral_partners; v_added int := 0;
+begin
+  if not app.is_owner(p_studio) then raise exception 'Only the owner can change referral partners'; end if;
+  if v_kind <> all (app.partner_kinds()) then raise exception 'Choose the partner''s type.'; end if;
+  if p_id is not null then
+    update public.referral_partners set kind = v_kind, active = coalesce(p_active, active),
+      profile = case when p_profile is null then profile else profile || app.clean_partner_profile(p_profile) end
+    where id = p_id and studio_id = p_studio returning * into r;
+    if r.id is null then raise exception 'Partner not found.'; end if;
+    return jsonb_build_object('id', r.id, 'code', r.code, 'kind', r.kind, 'active', r.active, 'member_id', r.member_id);
+  end if;
+  if v_name = '' then raise exception 'Enter the partner''s name.'; end if;
+  v_phone := case when length(v_digits) = 10 then v_digits when length(v_digits) = 12 and left(v_digits, 2) = '91' then right(v_digits, 10)
+                  when length(v_digits) = 11 and left(v_digits, 1) = '0' then right(v_digits, 10) end;
+  if v_phone is null or v_phone !~ '^[6-9][0-9]{9}$' then raise exception 'Enter the partner''s 10-digit mobile number.'; end if;
+  if v_code !~ '^[a-z0-9-]{2,24}$' then raise exception 'The link code is 2 to 24 small letters, numbers or dashes.'; end if;
+  if exists (select 1 from public.staff s where s.studio_id = p_studio and lower(s.ref_code) = v_code) then
+    raise exception 'A team member''s booking link already uses "%". Choose another code.', v_code; end if;
+  if exists (select 1 from public.referral_partners x where x.studio_id = p_studio and x.code = v_code) then
+    raise exception 'Another partner already uses "%". Choose another code.', v_code; end if;
+  -- Same mobile number = same person.
+  select x.* into m from public.members x
+  where x.studio_id = p_studio and x.deleted_at is null and app.same_phone(x.phone, v_phone)
+  order by (x.kind = 'member') desc, x.created_at limit 1;
+  if m.id is null then
+    insert into public.members (studio_id, kind, first_name, last_name, phone, source_promotion, enquiry_date, notes)
+    values (p_studio, 'enquiry', split_part(v_name, ' ', 1), nullif(trim(substr(v_name, length(split_part(v_name, ' ', 1)) + 1)), ''), v_phone,
+            'Other', app.today(p_studio), 'Referral partner (' || v_kind || ').')
+    returning * into m;
+  end if;
+  if exists (select 1 from public.referral_partners x where x.member_id = m.id) then
+    raise exception '% is already a referral partner.', m.full_name; end if;
+  insert into public.referral_partners (studio_id, member_id, code, kind, active, created_by, profile)
+  values (p_studio, m.id, v_code, v_kind, coalesce(p_active, true), app.my_staff_id(p_studio), app.clean_partner_profile(p_profile)) returning * into r;
+  -- People who came through this code in the last 30 days (the code is kept on a phone for 30 days).
+  v_added := app.partner_backfill(r.id, now() - interval '30 days');
+  return jsonb_build_object('id', r.id, 'code', r.code, 'kind', r.kind, 'active', r.active, 'member_id', r.member_id, 'name', m.full_name, 'added', v_added);
+end $$;
+
+-- The app's "My referrals" for a partner: their link code, the counts, and each referral without personal details.
+create or replace function public.my_partner_referrals()
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare me public.members := app.my_member_row(); r public.referral_partners;
+begin
+  if me.id is null then return null; end if;
+  select * into r from public.referral_partners where member_id = me.id and active;
+  if r.id is null then return null; end if;
+  return jsonb_build_object('code', r.code, 'kind', r.kind, 'since', r.created_at, 'name', me.first_name, 'full_name', trim(me.first_name || coalesce(' ' || nullif(trim(me.last_name), ''), '')), 'profile', r.profile,
+    -- An influencer's link at work: the people who opened the booking pop-up through it (each visit once), all time and
+    -- in the last 7 days. Only counts: the funnel keeps no names or numbers.
+    'opened', (select count(distinct e.session) from public.booking_events e where e.studio_id = r.studio_id and e.event = 'open' and app.partner_of(r.studio_id, e.source) = r.id),
+    'opened_week', (select count(distinct e.session) from public.booking_events e where e.studio_id = r.studio_id and e.event = 'open'
+                    and e.created_at > now() - interval '7 days' and app.partner_of(r.studio_id, e.source) = r.id),
+    'referrals', coalesce((
+      select jsonb_agg(jsonb_build_object('n', q.n, 'name', q.label, 'came', q.came, 'direct', q.pr_id is not null, 'note', q.note) || q.st
+        -- How regularly they train, only for someone who agreed to share it with this partner (a doctor's patient).
+        || case when q.share then jsonb_build_object('sessions_30', (select count(*) from public.attendance a where a.member_id = q.mid
+                  and a.status = 'present' and a.date > app.today(r.studio_id) - 30),
+                'last_visit', (select max(a.date) from public.attendance a where a.member_id = q.mid and a.status = 'present')) else '{}'::jsonb end
+        order by q.came desc)
+      from (select row_number() over (order by m.created_at) as n, m.id as mid, m.created_at as came, app.referral_status(m.id) as st,
+                   trim(m.first_name || coalesce(' ' || left(nullif(trim(m.last_name), ''), 1) || '.', '')) as label,
+                   pr.id as pr_id, pr.note, coalesce(pr.share_progress, false) as share
+            from public.members m left join public.partner_referrals pr on pr.member_id = m.id and pr.partner_id = r.id
+            where m.referral_partner_id = r.id and m.deleted_at is null) q), '[]'::jsonb));
+end $$;
+
+-- A partner refers someone from the app (a doctor's patient, a coach's athlete, a company's employee): their name, mobile
+-- and what the coach should know. They become an enquiry for the front desk, with a follow-up to call them, and the
+-- partner's referral (first come, first kept: someone already known keeps what they had, and the partner isn't told
+-- whether they were). Up to 20 a day.
+create or replace function public.partner_refer(p jsonb)
+returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+declare me public.members := app.my_member_row(); r public.referral_partners; m public.members; v_name text; v_digits text; v_phone text;
+  v_note text := nullif(left(regexp_replace(trim(coalesce(p->>'note', '')), '\s+', ' ', 'g'), 400), ''); v_first text; v_last text; v_who text; v_new boolean := false;
+begin
+  select * into r from public.referral_partners where member_id = me.id and active;
+  if me.id is null or r.id is null then raise exception 'This is for Shaan Fitness referral partners.'; end if;
+  v_name := left(regexp_replace(regexp_replace(trim(coalesce(p->>'name', '')), '[^[:alpha:] .]', '', 'g'), '\s+', ' ', 'g'), 60);
+  if v_name = '' then raise exception 'Enter their name.'; end if;
+  v_digits := coalesce(app.digits(p->>'phone'), '');
+  v_phone := case when length(v_digits) = 10 then v_digits when length(v_digits) = 12 and left(v_digits, 2) = '91' then right(v_digits, 10)
+                  when length(v_digits) = 11 and left(v_digits, 1) = '0' then right(v_digits, 10) end;
+  if v_phone is null or v_phone !~ '^[6-9][0-9]{9}$' then raise exception 'Enter their 10-digit mobile number.'; end if;
+  if app.same_phone(me.phone, v_phone) then raise exception 'That''s your own number. Enter the mobile number of the person you''re referring.'; end if;
+  if (select count(*) from public.partner_referrals x where x.partner_id = r.id and x.created_at > now() - interval '1 day') >= 20 then
+    raise exception 'That''s 20 referrals today. The team will call them; add more tomorrow.'; end if;
+  select x.* into m from public.members x where x.studio_id = r.studio_id and x.deleted_at is null and app.same_phone(x.phone, v_phone)
+  order by (x.kind = 'member') desc, x.created_at desc limit 1;
+  if m.id is null then
+    v_first := split_part(v_name, ' ', 1); v_last := left(nullif(trim(substr(v_name, length(v_first) + 1)), ''), 60);
+    insert into public.members (studio_id, kind, first_name, last_name, phone, source_promotion, enquiry_date, notes, referred_by_member_id, referral_partner_id)
+    values (r.studio_id, 'enquiry', v_first, v_last, v_phone, 'Other', app.today(r.studio_id), 'Referred by ' || me.full_name || '.', r.member_id, r.id)
+    returning * into m;
+    v_new := true;
+  end if;
+  if m.referral_partner_id = r.id then
+    insert into public.partner_referrals (studio_id, partner_id, member_id, note, share_progress)
+    values (r.studio_id, r.id, m.id, v_note, coalesce((p->>'share_progress')::boolean, false))
+    on conflict (partner_id, member_id) do update set note = coalesce(excluded.note, partner_referrals.note), share_progress = excluded.share_progress;
+  end if;
+  v_who := me.full_name || ' (' || case r.kind when 'doctor' then 'doctor' when 'physio' then 'physiotherapist' when 'dietitian' then 'dietitian'
+    when 'coach' then 'coach' when 'corporate' then 'company' when 'influencer' then 'influencer' else 'partner' end || ')';
+  insert into public.follow_ups (studio_id, member_id, type, due_at, status, contact_type, notes, source)
+  values (r.studio_id, m.id, 'Referral', now(), 'open', 'Phone',
+    'Referred by ' || v_who || ': ' || v_name || '.' || coalesce(' What the coach should know: ' || v_note, '')
+    || case when v_new then '' else ' (Already in our records.)' end || ' Call to book their first session.', 'system');
+  perform app.add_alert(r.studio_id, 'booking', m.id, me.full_name || ' referred ' || v_name, coalesce(v_note, 'Call to book their first session.'), '/clients/' || m.id, null);
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- A partner keeps their own profile up to date (the fields for their work only).
+create or replace function public.partner_profile_save(p jsonb)
+returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+declare me public.members := app.my_member_row(); r public.referral_partners;
+begin
+  if me.id is null then raise exception 'This is for Shaan Fitness referral partners.'; end if;
+  update public.referral_partners set profile = app.clean_partner_profile(p) where member_id = me.id and active returning * into r;
+  if r.id is null then raise exception 'This is for Shaan Fitness referral partners.'; end if;
+  return r.profile;
+end $$;
+
+revoke all on function app.clean_partner_profile(jsonb) from public, anon;
+revoke all on function public.referral_partners_list(uuid), public.referral_partner_save(uuid, uuid, text, text, text, text, boolean, jsonb),
+  public.my_partner_referrals(), public.partner_refer(jsonb), public.partner_profile_save(jsonb) from public, anon;
+grant execute on function public.referral_partners_list(uuid), public.referral_partner_save(uuid, uuid, text, text, text, text, boolean, jsonb),
+  public.my_partner_referrals(), public.partner_refer(jsonb), public.partner_profile_save(jsonb) to authenticated;
+
+-- Their WhatsApp number for their plan (part 29), now crediting the link's partner. Otherwise as it was.
+create or replace function public.booking_plan_lead(p jsonb)
+returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+declare
+  v_studio uuid := app.booking_studio(p->>'studio'); cfg jsonb; v_prog jsonb; v_name text; v_digits text; v_phone text; m public.members;
+  v_first text; v_last text; v_summary text; v_url text; v_text text; v_source jsonb := app.clean_source(p->'source'); v_msg uuid;
+begin
+  if coalesce(p->>'website', '') <> '' then return jsonb_build_object('ok', true); end if;   -- robots
+  if v_studio is null then raise exception 'Please call or WhatsApp us.'; end if;
+  cfg := app.booking_settings(v_studio);
+  v_prog := app.booking_program(cfg, p->>'recommended');
+  if v_prog is null then raise exception 'Choose a program first.'; end if;
+  -- Only letters and spaces: this goes into a message sent from the studio's number.
+  v_name := left(regexp_replace(regexp_replace(trim(coalesce(p->>'name', '')), '[^[:alpha:] .]', '', 'g'), '\s+', ' ', 'g'), 40);
+  v_digits := coalesce(app.digits(p->>'phone'), '');
+  v_phone := case when length(v_digits) = 10 then v_digits
+                  when length(v_digits) = 12 and left(v_digits, 2) = '91' then right(v_digits, 10)
+                  when length(v_digits) = 11 and left(v_digits, 1) = '0' then right(v_digits, 10) end;
+  if v_phone is null or v_phone !~ '^[6-9][0-9]{9}$' then raise exception 'Enter a 10-digit mobile number.'; end if;
+  if (select count(*) from public.booking_events where event = 'lead' and created_at > now() - interval '10 minutes') >= 30
+     or (select count(*) from public.follow_ups f join public.members x on x.id = f.member_id
+         where x.studio_id = v_studio and app.same_phone(x.phone, v_phone) and f.notes like 'Asked for their plan on WhatsApp%' and f.created_at > now() - interval '1 day') >= 2 then
+    return jsonb_build_object('ok', true);   -- already sent today: no second message
+  end if;
+  v_summary := nullif(left(trim(coalesce(p->'consult'->>'summary', '')), 600), '');
+
+  select x.* into m from public.members x
+  where x.studio_id = v_studio and x.deleted_at is null and app.same_phone(x.phone, v_phone)
+  order by (x.kind = 'member') desc, x.created_at desc limit 1;
+  if m.id is null then
+    v_first := coalesce(nullif(split_part(v_name, ' ', 1), ''), 'Website');
+    v_last := left(nullif(trim(substr(v_name, length(split_part(v_name, ' ', 1)) + 1)), ''), 60);
+    insert into public.members (studio_id, kind, first_name, last_name, phone, source_promotion, enquiry_date, notes)
+    values (v_studio, 'enquiry', v_first, v_last, v_phone, 'Website', app.today(v_studio),
+            case when v_summary is not null then 'Website consultation: ' || v_summary end)
+    returning * into m;
+  end if;
+
+  v_url := rtrim(coalesce(nullif(cfg->>'site_url', ''), 'https://www.shaanfitness.com'), '/') || '/book?plan=' || (v_prog->>'code');
+  v_text := 'Hi ' || coalesce(nullif(split_part(v_name, ' ', 1), ''), m.first_name) || ', here is the plan our consultation picked for you at Shaan Fitness:' || E'\n\n'
+    || (v_prog->>'name') || coalesce(': ' || (v_prog->>'format'), '') || '.' || E'\n\n'
+    || 'See the live times and prices and book your seat: ' || v_url || E'\n'
+    || 'Questions? Reply here and a coach will help.';
+  v_msg := app.queue_message(m, 'whatsapp', 'enquiry', v_text, null, 'plan:' || m.id || ':' || to_char(now(), 'YYYYMMDD'));
+  update public.messages set scope = 'website' where id = v_msg;
+  insert into public.follow_ups (studio_id, member_id, type, due_at, status, contact_type, notes, source)
+  values (v_studio, m.id, 'Ready To Sign Up', now(), 'open', 'Phone',
+    'Asked for their plan on WhatsApp: ' || (v_prog->>'name') || ' recommended.' || coalesce(' ' || v_summary, '')
+    || coalesce(' Came from: ' || app.source_name(v_source) || '.', '') || ' Call to help them pick a time and book.', 'system')
+  on conflict do nothing;
+  perform app.add_alert(v_studio, 'booking', m.id, coalesce(nullif(v_name, ''), m.first_name) || ' asked for their plan: ' || (v_prog->>'name'),
+    coalesce(v_summary, 'From the website consultation.'), '/online-bookings', null);
+  perform app.credit_partner(m.id, v_source);   -- part 88: a partner's link makes them the partner's referral
+  perform app.track_event(v_studio, p->>'session', 'lead', v_prog->>'code', null, v_source);
+  return jsonb_build_object('ok', true);
+end $$;
+
+$u20261227000107$;
+  insert into app.schema_migrations (version) values ('20261227000107_partner_referrals');
+end $bu20261227000107$;
+
+-- ===== 20261227000108_group_calendar =====
+do $bu20261227000108$ begin
+  if exists (select 1 from app.schema_migrations where version = '20261227000108_group_calendar') then raise notice 'already has 20261227000108_group_calendar'; return; end if;
+  execute $u20261227000108$
+-- Part 89 (27 Dec 2026): group calendars for coached groups (Advanced Training).
+--
+-- A coached group runs in groups of 12 weeks (its longest whole-4-weeks length on sale), the first on a set Monday, with
+-- a week (or more) between groups: Mon 4 Jan to Sun 28 Mar 2027, then Mon 5 Apr to Sun 27 Jun, and so on.
+-- * 12 weeks start only on a group's first day, and the next one can always be pre-booked (past the usual window).
+-- * 4 weeks start only at a 4-week block of a group: 4 Jan, 1 Feb, 1 Mar; then 5 Apr, 3 May, 31 May.
+-- * Any other length (1 day, 1 week, own length) starts once the first group has begun, and finishes by the end of the
+--   group it starts in, or within the weeks between groups.
+-- * Before the first group starts: 12 weeks or 4 weeks, both from its first day.
+-- The website offers only these dates; booking_start and booking_request refuse any other (a check on new bookings).
+-- Settings: programs[].group = {"first": "2027-01-04", "gap_weeks": 1}, in Online booking. A coached group can also
+-- sell 1 day, 1 week and own lengths, priced by the system from 4 and 12 weeks: a longer stay never costs more a day.
+-- Advanced Training gets its calendar and those lengths: 1 day ₹799, 1 week ₹1,999, own lengths in between.
+
+-- The calendar of a program: its first group, its length (the longest whole-4-weeks length on sale), the 4-week block
+-- and the cycle (the group and the weeks after it). Null for a program without one.
+create or replace function app.group_info(prog jsonb)
+returns jsonb language sql immutable as $$
+  select case when jsonb_typeof(prog->'group') = 'object' and nullif(prog->'group'->>'first', '') is not null and l.len is not null then
+    jsonb_build_object('first', (prog->'group'->>'first')::date, 'len', l.len, 'block', 28,
+      'cycle', l.len + 7 * coalesce(nullif(prog->'group'->>'gap_weeks', '')::int, 1)) end
+  from (select max((t->>'days')::int) as len from jsonb_array_elements(case when jsonb_typeof(prog->'terms') = 'array' then prog->'terms' else '[]'::jsonb end) t
+        where coalesce(t->>'sale', 'on') = 'on' and not coalesce((t->>'auto')::boolean, false) and (t->>'days')::int >= 28 and (t->>'days')::int % 28 = 0) l
+$$;
+
+-- The first day of the first group starting on or after p_from.
+create or replace function app.group_next_start(g jsonb, p_from date)
+returns date language sql immutable as $$
+  select case when g is null then null
+    when p_from <= (g->>'first')::date then (g->>'first')::date
+    else (g->>'first')::date + (g->>'cycle')::int * ceil((p_from - (g->>'first')::date)::numeric / (g->>'cycle')::int)::int end
+$$;
+
+-- Why a start date isn't open for a length of a program with a calendar, or null when it is.
+create or replace function app.group_start_problem(prog jsonb, term jsonb, p_start date, p_today date)
+returns text language plpgsql immutable as $$
+declare g jsonb := app.group_info(prog); v_first date; v_len int; v_cycle int; v_days int := (term->>'days')::int; v_k int; v_s date; v_off int; v_end date;
+begin
+  if g is null or term is null or p_start is null then return null; end if;
+  v_first := (g->>'first')::date; v_len := (g->>'len')::int; v_cycle := (g->>'cycle')::int;
+  if v_days = v_len or (v_days % 28 = 0 and v_days >= 28 and not coalesce((term->>'flexible')::boolean, false)) then
+    -- A group (12 weeks) on a group's first day; whole 4 weeks at a block.
+    if p_start < v_first then return format('%s start on %s.', term->>'label', to_char(v_first, 'FMDay FMDD Mon')); end if;
+    v_k := (p_start - v_first) / v_cycle; v_s := v_first + v_k * v_cycle; v_off := p_start - v_s;
+    if v_days = v_len then
+      if v_off <> 0 then return format('%s start on a group''s first day: %s.', term->>'label', to_char(app.group_next_start(g, p_start), 'FMDay FMDD Mon')); end if;
+    elsif v_off % 28 <> 0 or v_off + v_days > v_len then
+      return format('%s start at the beginning of a 4-week block of the group, like %s.', term->>'label',
+        to_char(case when v_off < v_len - v_days + 1 then v_s + 28 * ceil(v_off / 28.0)::int else app.group_next_start(g, p_start) end, 'FMDay FMDD Mon'));
+    end if;
+    return null;
+  end if;
+  -- Any other length: once the first group has begun, inside one group or the weeks between groups.
+  if p_today < v_first or p_start < v_first then
+    return format('Until the group starts on %s, book 12 weeks or 4 weeks from that day.', to_char(v_first, 'FMDay FMDD Mon'));
+  end if;
+  v_k := (p_start - v_first) / v_cycle; v_s := v_first + v_k * v_cycle;
+  v_end := case when p_start - v_s < v_len then v_s + v_len - 1 else v_s + v_cycle - 1 end;
+  if p_start + v_days - 1 > v_end then
+    return format('%s from %s would run past %s, when this group ends. Pick a shorter length or another start.', term->>'label',
+      to_char(p_start, 'FMDD Mon'), to_char(v_end, 'FMDay FMDD Mon'));
+  end if;
+  return null;
+end $$;
+
+-- New online bookings keep to the calendar (booking_start and booking_request both make one).
+create or replace function app.online_booking_group_check()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare cfg jsonb := app.booking_settings(new.studio_id); prog jsonb := app.booking_program(cfg, new.program); v_problem text;
+begin
+  if app.group_info(prog) is null then return new; end if;
+  v_problem := app.group_start_problem(prog, app.booking_term(prog, new.term), new.start_date, app.today(new.studio_id));
+  if v_problem is not null then raise exception '%', v_problem; end if;
+  return new;
+end $$;
+revoke all on function app.online_booking_group_check() from public, anon, authenticated;
+drop trigger if exists online_bookings_group_check on public.online_bookings;
+create trigger online_bookings_group_check before insert on public.online_bookings
+  for each row execute function app.online_booking_group_check();
+
+-- The booking window (part 32), now reaching a group's next first day.
+create or replace function app.booking_window(p_studio uuid, prog jsonb, cfg jsonb)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare v_today date := app.today(p_studio); v_first date; v_min date; v_max date; g jsonb := app.group_info(prog); v_next date;
+begin
+  -- Self training (Day Club, 5AM Club) can start today while one of its times is still to come today; coaching starts
+  -- tomorrow at the earliest, so the coach can plan the first session.
+  v_first := case when prog->>'family' = 'general' and exists (
+      select 1 from public.online_slots s where s.studio_id = p_studio and s.program = prog->>'code' and s.active and not s.restricted
+        and s.start_time > app.now_time(p_studio)) then v_today else v_today + 1 end;
+  v_min := greatest(v_first, coalesce(nullif(prog->>'start_from', '')::date, v_first));
+  if extract(isodow from v_min) = 7 then v_min := v_min + 1; end if;
+  v_max := v_min + least(greatest(coalesce((cfg->>'days_ahead')::int, 60), 7), 180);
+  -- Part 89: a group's next first day can always be pre-booked, even past the usual window.
+  if g is not null then
+    v_next := app.group_next_start(g, v_min);
+    if v_next is not null and v_next > v_max then v_max := v_next; end if;
+  end if;
+  return jsonb_build_object('min', v_min, 'max', v_max,
+    'open', nullif(prog->>'sale_from', '') is null or v_today >= (prog->>'sale_from')::date,
+    'opens', nullif(prog->>'sale_from', ''));
+end $$;
+
+
+-- Programs as saved from Online booking (part 39), now with group calendars and short lengths for coached groups.
+create or replace function app.clean_booking_programs(p jsonb)
+returns jsonb language plpgsql immutable as $$
+declare o jsonb; t jsonb; v_out jsonb := '[]'::jsonb; v_terms jsonb; v_codes text[] := '{}'; v_tcodes text[]; v_name text; v_code text; v_tcode text;
+  v_days int; v_sessions int; v_ext int; v_price numeric; v_gp numeric; v_inc jsonb; v_sale text; v_auto boolean; v_day numeric; v_week numeric;
+  v_short boolean; v_group jsonb; v_gfirst date; v_ggap int;
+begin
+  if p is null or jsonb_typeof(p) <> 'array' or jsonb_array_length(p) = 0 then raise exception 'Add at least one program'; end if;
+  if jsonb_array_length(p) > 10 then raise exception 'At most 10 programs'; end if;
+  for o in select * from jsonb_array_elements(p) loop
+    v_code := lower(trim(coalesce(o->>'code', '')));
+    v_name := left(regexp_replace(trim(coalesce(o->>'name', '')), '\s+', ' ', 'g'), 60);
+    if v_code !~ '^[a-z0-9_]{2,20}$' then raise exception 'A program code must be 2 to 20 letters or numbers (%)', coalesce(nullif(v_name, ''), v_code); end if;
+    if v_code = any (v_codes) then raise exception 'Two programs have the code %', v_code; end if;
+    v_codes := v_codes || v_code;
+    if v_name = '' then raise exception 'Every program needs a name'; end if;
+    if coalesce(o->>'family', '') not in ('coaching', 'general') then raise exception 'Choose coaching or general for %', v_name; end if;
+    if coalesce(o->>'kind', '') not in ('gym', 'pt') then raise exception 'Choose gym or personal training for %', v_name; end if;
+    if jsonb_typeof(o->'terms') <> 'array' or jsonb_array_length(o->'terms') = 0 then raise exception 'Add a plan length to %', v_name; end if;
+    if jsonb_array_length(o->'terms') > 8 then raise exception '% has more than 8 plan lengths', v_name; end if;
+    -- Part 89: a coached group (gym, not personal training) can also sell 1 day, 1 week and own lengths.
+    v_short := o->>'family' = 'general' or (o->>'family' = 'coaching' and o->>'kind' = 'gym');
+    begin
+      perform nullif(o->>'sale_from', '')::date, nullif(o->>'start_from', '')::date;
+    exception when others then raise exception 'Check the dates of %', v_name;
+    end;
+    v_terms := '[]'::jsonb; v_tcodes := '{}';
+    for t in select * from jsonb_array_elements(o->'terms') loop
+      v_tcode := lower(trim(coalesce(t->>'code', '')));
+      if v_tcode !~ '^[a-z0-9]{1,8}$' then raise exception 'A plan length code must be 1 to 8 letters or numbers (%)', v_name; end if;
+      if v_tcode ~ '^[dm][0-9]+$' then raise exception 'Plan length codes like % are kept for flexible lengths (%)', v_tcode, v_name; end if;
+      v_sale := coalesce(nullif(t->>'sale', ''), 'on');
+      if v_sale not in ('on', 'shown', 'off') then raise exception 'Choose on sale, shown or hidden for each plan length (%)', v_name; end if;
+      v_auto := coalesce((t->>'auto')::boolean, false) and v_short;
+      if v_tcode = any (v_tcodes) then raise exception '% has two plan lengths with the code %', v_name, v_tcode; end if;
+      v_tcodes := v_tcodes || v_tcode;
+      begin
+        v_days := round(nullif(trim(t->>'days'), '')::numeric)::int;
+        v_sessions := round(nullif(trim(t->>'sessions'), '')::numeric)::int;
+        v_ext := coalesce(round(nullif(trim(t->>'extension_days'), '')::numeric)::int, 0);
+        v_price := round(nullif(trim(t->>'price'), '')::numeric);
+        v_gp := round(nullif(trim(t->>'general_price'), '')::numeric);
+      exception when others then raise exception 'Days, sessions and prices must be numbers (%)', v_name;
+      end;
+      if v_days is null or v_days < 1 or v_days > 400 then raise exception 'Days must be between 1 and 400 (%)', v_name; end if;
+      if v_sessions is not null and (v_sessions < 1 or v_sessions > 400) then raise exception 'Sessions must be between 1 and 400 (%)', v_name; end if;
+      if v_ext < 0 or v_ext > 120 then raise exception 'Extension must be 0 to 120 days (%)', v_name; end if;
+      if v_price is not null and (v_price < 1 or v_price > 9999999) then raise exception 'That price is out of range (%)', v_name; end if;
+      if v_gp is not null and (v_gp < 1 or v_gp > 9999999) then raise exception 'That price is out of range (%)', v_name; end if;
+      if o->>'family' = 'coaching' and v_price is null and v_sale <> 'off' and not v_auto then raise exception 'Give % a price for %', v_name, coalesce(nullif(trim(t->>'label'), ''), v_tcode); end if;
+      v_terms := v_terms || jsonb_build_array(jsonb_build_object('code', v_tcode,
+        'label', coalesce(left(nullif(trim(t->>'label'), ''), 30), v_tcode), 'days', v_days, 'sessions', v_sessions, 'extension_days', v_ext,
+        'price', v_price, 'general_price', v_gp, 'steam', left(nullif(trim(coalesce(t->>'steam', '')), ''), 120),
+        'sale', v_sale, 'auto', v_auto));
+    end loop;
+    if not exists (select 1 from jsonb_array_elements(v_terms) x where x->>'sale' = 'on' and not (x->>'auto')::boolean) and coalesce((o->>'active')::boolean, true) then
+      raise exception 'Keep at least one plan length of 1 month or more on sale for %, or stop selling it online', v_name;
+    end if;
+    begin
+      v_day := coalesce(nullif(o->'pricing'->>'day', '')::numeric, 0.22); v_week := coalesce(nullif(o->'pricing'->>'week', '')::numeric, 0.45);
+    exception when others then raise exception 'The day pass and week prices are a share of 1 month, like 0.22 (%)', v_name;
+    end;
+    if v_day not between 0.05 and 1 or v_week not between 0.1 and 1 or v_week <= v_day then
+      raise exception 'A day pass costs 5%% to 100%% of a month, and a week more than a day (%)', v_name;
+    end if;
+    -- Part 89: the group calendar (the first group's first day, a Monday, and the weeks between groups).
+    v_group := null;
+    if o->>'family' = 'coaching' and o->>'kind' = 'gym' and jsonb_typeof(o->'group') = 'object' and nullif(o->'group'->>'first', '') is not null then
+      begin
+        v_gfirst := (o->'group'->>'first')::date;
+        v_ggap := coalesce(round(nullif(trim(o->'group'->>'gap_weeks'), '')::numeric)::int, 1);
+      exception when others then raise exception 'Check the group dates of %', v_name;
+      end;
+      if extract(isodow from v_gfirst) <> 1 then raise exception 'A group starts on a Monday (%)', v_name; end if;
+      if v_ggap < 0 or v_ggap > 12 then raise exception 'Between groups: 0 to 12 weeks (%)', v_name; end if;
+      if not exists (select 1 from jsonb_array_elements(v_terms) x where x->>'sale' = 'on' and not (x->>'auto')::boolean and (x->>'days')::int >= 28 and (x->>'days')::int % 28 = 0) then
+        raise exception 'A group needs a length of whole 4 weeks on sale (%)', v_name; end if;
+      v_group := jsonb_build_object('first', v_gfirst, 'gap_weeks', v_ggap);
+    end if;
+    v_inc := coalesce((select jsonb_agg(left(trim(x), 120)) from jsonb_array_elements_text(case when jsonb_typeof(o->'includes') = 'array' then o->'includes' else '[]'::jsonb end) x
+                       where trim(x) <> ''), '[]'::jsonb);
+    v_out := v_out || jsonb_build_array(jsonb_build_object('code', v_code, 'name', v_name, 'family', o->>'family', 'kind', o->>'kind',
+      'active', coalesce((o->>'active')::boolean, true),
+      'format', left(nullif(trim(coalesce(o->>'format', '')), ''), 120), 'summary', left(nullif(trim(coalesce(o->>'summary', '')), ''), 200),
+      'sale_from', nullif(o->>'sale_from', ''), 'start_from', nullif(o->>'start_from', ''), 'includes', v_inc, 'terms', v_terms,
+      'flexible', coalesce((o->>'flexible')::boolean, false) and v_short,
+      'pricing', jsonb_build_object('day', round(v_day, 3), 'week', round(v_week, 3)),
+      'group', v_group));
+  end loop;
+  return v_out;
+end $$;
+
+
+-- Advanced Training: its calendar (first group Mon 4 Jan 2027, a week between groups), and 1 day, 1 week and own
+-- lengths: 1 day 16% and 1 week 40% of 4 weeks (₹799 and ₹1,999 at ₹4,999), own lengths priced in between. Only
+-- where Advanced Training has no calendar yet, so running this again changes nothing.
+update public.studios s set settings = jsonb_set(s.settings, '{booking,programs}', (
+  select jsonb_agg(case when p->>'code' = 'advanced' and p->'group' is null then
+    p || jsonb_build_object('group', jsonb_build_object('first', '2027-01-04', 'gap_weeks', 1), 'flexible', true,
+      'pricing', jsonb_build_object('day', 0.16, 'week', 0.4),
+      'terms', jsonb_build_array(
+        jsonb_build_object('code', '1d', 'label', '1 day', 'days', 1, 'sessions', 1, 'extension_days', 0, 'price', null, 'general_price', null, 'steam', null, 'sale', 'on', 'auto', true),
+        jsonb_build_object('code', '1w', 'label', '1 week', 'days', 7, 'sessions', null, 'extension_days', 0, 'price', null, 'general_price', null, 'steam', null, 'sale', 'on', 'auto', true))
+        || (select coalesce(jsonb_agg(t), '[]'::jsonb) from jsonb_array_elements(p->'terms') t where t->>'code' not in ('1d', '1w')))
+    else p end order by o)
+  from jsonb_array_elements(app.booking_settings(s.id)->'programs') with ordinality x(p, o)))
+where s.settings ? 'booking' and jsonb_typeof(s.settings->'booking'->'programs') = 'array'
+  and exists (select 1 from jsonb_array_elements(s.settings->'booking'->'programs') p where p->>'code' = 'advanced' and p->'group' is null);
+$u20261227000108$;
+  insert into app.schema_migrations (version) values ('20261227000108_group_calendar');
+end $bu20261227000108$;
+
+-- ===== 20261227000110_lead_first =====
+do $bu20261227000110$ begin
+  if exists (select 1 from app.schema_migrations where version = '20261227000110_lead_first') then raise notice 'already has 20261227000110_lead_first'; return; end if;
+  execute $u20261227000110$
+-- Part 91: the lead first. The coaching questions on the website start with the person's name and WhatsApp number, kept
+-- at once as a lead for the front desk: an enquiry (same mobile = same person), a follow-up to call them if they don't
+-- go on, an alert, and the referral partner's credit when they came through a partner's link. Nothing is sent to them
+-- yet: their plan goes on WhatsApp once they've answered the questions (booking_plan_lead, which now takes over the
+-- follow-up and counts the lead once).
+
+create or replace function public.booking_start_lead(p jsonb)
+returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+declare
+  v_studio uuid := app.booking_studio(p->>'studio'); v_name text; v_digits text; v_phone text; m public.members;
+  v_first text; v_last text; v_source jsonb := app.clean_source(p->'source'); v_from text;
+begin
+  if coalesce(p->>'website', '') <> '' then return jsonb_build_object('ok', true); end if;   -- robots
+  if v_studio is null then raise exception 'Please call or WhatsApp us.'; end if;
+  -- Only letters and spaces: the name may go into a message sent from the studio's number.
+  v_name := left(trim(regexp_replace(regexp_replace(trim(coalesce(p->>'name', '')), '[^[:alpha:] .]', '', 'g'), '\s+', ' ', 'g')), 40);
+  if length(regexp_replace(v_name, '[^[:alpha:]]', '', 'g')) < 2 then raise exception 'Enter your name.'; end if;
+  v_digits := coalesce(app.digits(p->>'phone'), '');
+  v_phone := case when length(v_digits) = 10 then v_digits
+                  when length(v_digits) = 12 and left(v_digits, 2) = '91' then right(v_digits, 10)
+                  when length(v_digits) = 11 and left(v_digits, 1) = '0' then right(v_digits, 10) end;
+  if v_phone is null or v_phone !~ '^[6-9][0-9]{9}$' then raise exception 'Enter a 10-digit mobile number.'; end if;
+  if (select count(*) from public.booking_events where event = 'lead' and created_at > now() - interval '10 minutes') >= 30 then
+    return jsonb_build_object('ok', true);   -- a flood: the lead isn't kept, the visitor goes on
+  end if;
+
+  select x.* into m from public.members x
+  where x.studio_id = v_studio and x.deleted_at is null and app.same_phone(x.phone, v_phone)
+  order by (x.kind = 'member') desc, x.created_at desc limit 1;
+  if m.id is null then
+    v_first := split_part(v_name, ' ', 1);
+    v_last := left(nullif(trim(substr(v_name, length(v_first) + 1)), ''), 60);
+    insert into public.members (studio_id, kind, first_name, last_name, phone, source_promotion, enquiry_date, notes)
+    values (v_studio, 'enquiry', v_first, v_last, v_phone, 'Website', app.today(v_studio), 'Started the coaching questions on the website.')
+    returning * into m;
+  end if;
+  perform app.credit_partner(m.id, v_source);   -- part 88: a partner's link makes them the partner's referral
+  v_from := app.source_name(v_source);
+  -- One follow-up and one alert while it's open: call them if they don't finish or book (their plan replaces it).
+  if not exists (select 1 from public.follow_ups f where f.member_id = m.id and f.status = 'open' and f.source = 'system'
+                   and f.notes like 'Started the coaching questions%') then
+    insert into public.follow_ups (studio_id, member_id, type, due_at, status, contact_type, notes, source)
+    values (v_studio, m.id, 'Enquiry', now() + interval '2 hours', 'open', 'Phone',
+      'Started the coaching questions on the website as ' || v_name || case when m.kind = 'member' then ' (already a client)' else '' end || '.'
+      || coalesce(' Came from: ' || v_from || '.', '') || ' If they haven''t finished the questions or booked, call them.', 'system')
+    on conflict do nothing;
+    perform app.add_alert(v_studio, 'lead', m.id, v_name || ' started the coaching questions',
+      'Name and WhatsApp number left at the start of the website''s coaching questions' || coalesce(' (came from ' || v_from || ')', '') || '.',
+      '/clients/' || m.id, null);
+  end if;
+  perform app.track_event(v_studio, p->>'session', 'lead', null, null, v_source);
+  return jsonb_build_object('ok', true);
+end $$;
+revoke all on function public.booking_start_lead(jsonb) from public;
+grant execute on function public.booking_start_lead(jsonb) to anon, authenticated;
+
+-- Their plan on WhatsApp (parts 29, 88), now after a lead kept at the start.
+create or replace function public.booking_plan_lead(p jsonb)
+returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+declare
+  v_studio uuid := app.booking_studio(p->>'studio'); cfg jsonb; v_prog jsonb; v_name text; v_digits text; v_phone text; m public.members;
+  v_first text; v_last text; v_summary text; v_url text; v_text text; v_source jsonb := app.clean_source(p->'source'); v_msg uuid;
+begin
+  if coalesce(p->>'website', '') <> '' then return jsonb_build_object('ok', true); end if;   -- robots
+  if v_studio is null then raise exception 'Please call or WhatsApp us.'; end if;
+  cfg := app.booking_settings(v_studio);
+  v_prog := app.booking_program(cfg, p->>'recommended');
+  if v_prog is null then raise exception 'Choose a program first.'; end if;
+  -- Only letters and spaces: this goes into a message sent from the studio's number.
+  v_name := left(regexp_replace(regexp_replace(trim(coalesce(p->>'name', '')), '[^[:alpha:] .]', '', 'g'), '\s+', ' ', 'g'), 40);
+  v_digits := coalesce(app.digits(p->>'phone'), '');
+  v_phone := case when length(v_digits) = 10 then v_digits
+                  when length(v_digits) = 12 and left(v_digits, 2) = '91' then right(v_digits, 10)
+                  when length(v_digits) = 11 and left(v_digits, 1) = '0' then right(v_digits, 10) end;
+  if v_phone is null or v_phone !~ '^[6-9][0-9]{9}$' then raise exception 'Enter a 10-digit mobile number.'; end if;
+  if (select count(*) from public.booking_events where event = 'lead' and created_at > now() - interval '10 minutes') >= 30
+     or (select count(*) from public.follow_ups f join public.members x on x.id = f.member_id
+         where x.studio_id = v_studio and app.same_phone(x.phone, v_phone) and f.notes like 'Asked for their plan on WhatsApp%' and f.created_at > now() - interval '1 day') >= 2 then
+    return jsonb_build_object('ok', true);   -- already sent today: no second message
+  end if;
+  v_summary := nullif(left(trim(coalesce(p->'consult'->>'summary', '')), 600), '');
+
+  select x.* into m from public.members x
+  where x.studio_id = v_studio and x.deleted_at is null and app.same_phone(x.phone, v_phone)
+  order by (x.kind = 'member') desc, x.created_at desc limit 1;
+  if m.id is null then
+    v_first := coalesce(nullif(split_part(v_name, ' ', 1), ''), 'Website');
+    v_last := left(nullif(trim(substr(v_name, length(split_part(v_name, ' ', 1)) + 1)), ''), 60);
+    insert into public.members (studio_id, kind, first_name, last_name, phone, source_promotion, enquiry_date, notes)
+    values (v_studio, 'enquiry', v_first, v_last, v_phone, 'Website', app.today(v_studio),
+            case when v_summary is not null then 'Website consultation: ' || v_summary end)
+    returning * into m;
+  end if;
+
+  v_url := rtrim(coalesce(nullif(cfg->>'site_url', ''), 'https://www.shaanfitness.com'), '/') || '/book?plan=' || (v_prog->>'code');
+  v_text := 'Hi ' || coalesce(nullif(split_part(v_name, ' ', 1), ''), m.first_name) || ', here is the plan our consultation picked for you at Shaan Fitness:' || E'\n\n'
+    || (v_prog->>'name') || coalesce(': ' || (v_prog->>'format'), '') || '.' || E'\n\n'
+    || 'See the live times and prices and book your seat: ' || v_url || E'\n'
+    || 'Questions? Reply here and a coach will help.';
+  v_msg := app.queue_message(m, 'whatsapp', 'enquiry', v_text, null, 'plan:' || m.id || ':' || to_char(now(), 'YYYYMMDD'));
+  update public.messages set scope = 'website' where id = v_msg;
+  insert into public.follow_ups (studio_id, member_id, type, due_at, status, contact_type, notes, source)
+  values (v_studio, m.id, 'Ready To Sign Up', now(), 'open', 'Phone',
+    'Asked for their plan on WhatsApp: ' || (v_prog->>'name') || ' recommended.' || coalesce(' ' || v_summary, '')
+    || coalesce(' Came from: ' || app.source_name(v_source) || '.', '') || ' Call to help them pick a time and book.', 'system')
+  on conflict do nothing;
+  perform app.add_alert(v_studio, 'booking', m.id, coalesce(nullif(v_name, ''), m.first_name) || ' asked for their plan: ' || (v_prog->>'name'),
+    coalesce(v_summary, 'From the website consultation.'), '/online-bookings', null);
+  perform app.credit_partner(m.id, v_source);   -- part 88: a partner's link makes them the partner's referral
+  -- Part 91: they gave their number at the start of the questions; the plan's follow-up takes over from that one, and
+  -- the funnel counts the lead once.
+  update public.follow_ups set status = 'done', notes = left(notes || ' Went on to their plan.', 2000)
+  where member_id = m.id and status = 'open' and source = 'system' and notes like 'Started the coaching questions%';
+  if not exists (select 1 from public.booking_events e where e.session = p->>'session' and e.event = 'lead') then
+    perform app.track_event(v_studio, p->>'session', 'lead', v_prog->>'code', null, v_source);
+  end if;
+  return jsonb_build_object('ok', true);
+end $$;
+$u20261227000110$;
+  insert into app.schema_migrations (version) values ('20261227000110_lead_first');
+end $bu20261227000110$;
+
+-- ===== 20261227000111_partner_codes =====
+do $bu20261227000111$ begin
+  if exists (select 1 from app.schema_migrations where version = '20261227000111_partner_codes') then raise notice 'already has 20261227000111_partner_codes'; return; end if;
+  execute $u20261227000111$
+-- Part 92: a referral code for every partner, and a partner's credit however people come.
+-- Sabir, 27 Dec 14:22: "Not only through link, either through walk-in or WhatsApp etc., also based on his promotion! And
+-- source of promotion will be @kakinadaautographs, his Insta ID ... give each one a short and unique creative referral
+-- code, where using the code can directly add into their source of promotion and their referral, and visible on their
+-- dashboard too."
+-- 1. Each partner has a short code made from their name and a word from training (YOUGAFIT, RAMESHLIFT…), unique in the
+--    studio (no partner or team member's link uses it), and a Source of Promotion label: their Instagram handle
+--    (@kakinadaautographs), else their name. The label is added to the studio's Source of Promotion list.
+-- 2. The code works everywhere: in a link (?ref=YOUGAFIT), typed on the website, or given at the studio (walk-in,
+--    WhatsApp, a call: the desk types it, picks the partner's Source of Promotion, or enters them as "Referred by").
+-- 3. Credited by any of these, the person is the partner's referral, their Source of Promotion is the partner's label,
+--    and the partner's dashboard shows how they came (link, code, at the studio, or referred from the app). First come,
+--    first kept, and never their own referral.
+
+alter table public.referral_partners add column if not exists promo_code text;
+alter table public.referral_partners add column if not exists source_label text;
+alter table public.referral_partners drop constraint if exists referral_partners_promo_check;
+alter table public.referral_partners add constraint referral_partners_promo_check check (promo_code is null or promo_code ~ '^[A-Z0-9]{4,12}$');
+alter table public.referral_partners drop constraint if exists referral_partners_label_check;
+alter table public.referral_partners add constraint referral_partners_label_check check (source_label is null or length(trim(source_label)) between 2 and 60);
+create unique index if not exists referral_partners_promo_uidx on public.referral_partners (studio_id, promo_code) where promo_code is not null;
+alter table public.members add column if not exists referral_via text;
+alter table public.members drop constraint if exists members_referral_via_check;
+alter table public.members add constraint members_referral_via_check check (referral_via is null or referral_via in ('link', 'code', 'studio', 'app'));
+
+-- Taken: a partner's link code or referral code, or a team member's booking link code, in this studio.
+create or replace function app.partner_code_taken(p_studio uuid, p_code text, p_except uuid default null)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.referral_partners r where r.studio_id = p_studio and r.id is distinct from p_except
+                   and (upper(r.promo_code) = upper(p_code) or upper(r.code) = upper(p_code)))
+      or exists (select 1 from public.staff s where s.studio_id = p_studio and upper(s.ref_code) = upper(p_code))
+$$;
+
+-- Their name (a title like Dr. left out, 6 letters at most) and a word from training: YOUGAFIT, RAMESHLIFT, then
+-- YOUGAFIT2 … when all are taken.
+create or replace function app.new_promo_code(p_studio uuid, p_name text, p_except uuid default null)
+returns text language plpgsql stable security definer set search_path = '' as $$
+declare v_words text[] := regexp_split_to_array(upper(trim(coalesce(p_name, ''))), '\s+'); v_base text; w text; v text; n int := 1;
+begin
+  v_base := regexp_replace(coalesce(v_words[1], ''), '[^A-Z]', '', 'g');
+  if v_base in ('DR', 'MR', 'MRS', 'MS', 'SRI', 'SMT') and array_length(v_words, 1) > 1 then v_base := regexp_replace(v_words[2], '[^A-Z]', '', 'g'); end if;
+  if length(v_base) > 6 then v_base := left(v_base, 5); end if;
+  if length(v_base) < 2 then v_base := 'SF'; end if;
+  foreach w in array array['FIT', 'LIFT', 'FLEX', 'PUMP', 'RISE', 'MOVE', 'BURN'] loop
+    v := v_base || w;
+    if not app.partner_code_taken(p_studio, v, p_except) then return v; end if;
+  end loop;
+  loop
+    n := n + 1; v := v_base || 'FIT' || n;
+    exit when not app.partner_code_taken(p_studio, v, p_except);
+  end loop;
+  return v;
+end $$;
+
+-- How the partner shows as a Source of Promotion: their Instagram handle (@kakinadaautographs), else their name.
+create or replace function app.partner_label(r public.referral_partners)
+returns text language sql stable security definer set search_path = '' as $$
+  select left(coalesce(
+    nullif(trim(r.source_label), ''),
+    case when nullif(trim(r.profile->>'handle'), '') is not null then '@' || ltrim(regexp_replace(trim(r.profile->>'handle'), '^https?://(www\.)?instagram\.com/', ''), '@') end,
+    (select nullif(trim(m.first_name || coalesce(' ' || nullif(trim(m.last_name), ''), '')), '') from public.members m where m.id = r.member_id),
+    'Referral partner'), 60)
+$$;
+
+-- Every partner gets their code and label when added (or when they have none); the label joins the studio's Source of
+-- Promotion list so the desk can pick it.
+create or replace function app.referral_partners_fill_codes()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if new.promo_code is null then
+    new.promo_code := app.new_promo_code(new.studio_id, (select m.first_name || ' ' || coalesce(m.last_name, '') from public.members m where m.id = new.member_id), new.id);
+  end if;
+  new.source_label := app.partner_label(new);
+  return new;
+end $$;
+drop trigger if exists referral_partners_codes on public.referral_partners;
+create trigger referral_partners_codes before insert or update of promo_code, source_label, profile on public.referral_partners
+  for each row execute function app.referral_partners_fill_codes();
+
+create or replace function app.referral_partners_source_list()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  insert into public.list_items (studio_id, list, label, sort)
+  values (new.studio_id, 'source_promotion', new.source_label, 5)
+  on conflict (studio_id, list, label) do update set active = true;
+  return null;
+end $$;
+drop trigger if exists referral_partners_source_list on public.referral_partners;
+create trigger referral_partners_source_list after insert or update of source_label on public.referral_partners
+  for each row execute function app.referral_partners_source_list();
+
+-- Partners already added: their codes and labels now (one at a time, so two with the same name get different codes).
+do $$ declare v_id uuid; begin
+  for v_id in select id from public.referral_partners where promo_code is null or source_label is null order by created_at loop
+    update public.referral_partners set promo_code = promo_code where id = v_id;
+  end loop;
+end $$;
+
+-- A link or a typed code (?ref=youga, ?ref=YOUGAFIT, a code typed on the website): the partner it names.
+create or replace function app.partner_of(p_studio uuid, p_source jsonb)
+returns uuid language sql stable security definer set search_path = '' as $$
+  with c as (select lower(nullif(trim(p_source->>'staff'), '')) as ref,
+                    case when p_source->>'utm_medium' = 'referral' then lower(nullif(trim(p_source->>'utm_source'), '')) end as utm)
+  select r.id from public.referral_partners r, c
+  where r.studio_id = p_studio and r.active
+    and (((r.code = c.ref or lower(r.promo_code) = c.ref)
+          and not exists (select 1 from public.staff s where s.studio_id = p_studio and s.active and lower(s.ref_code) = c.ref))
+         or r.code = c.utm or lower(r.promo_code) = c.utm)
+  order by (r.code = c.ref or lower(r.promo_code) = c.ref) desc nulls last
+  limit 1
+$$;
+
+-- Credited from the website (a link or a typed code): as before (someone new, or who came since), now with how they
+-- came and the partner's Source of Promotion (in place of the website's own "Website").
+create or replace function app.credit_partner(p_member uuid, p_source jsonb, p_since timestamptz default null, p_partner uuid default null)
+returns boolean language plpgsql volatile security definer set search_path = '' as $$
+declare m public.members; r public.referral_partners; n int;
+begin
+  if p_member is null or p_source is null then return false; end if;
+  select * into m from public.members where id = p_member and deleted_at is null;
+  if m.id is null then return false; end if;
+  select * into r from public.referral_partners where id = app.partner_of(m.studio_id, p_source) and (p_partner is null or id = p_partner);
+  if r.id is null or r.member_id = m.id then return false; end if;
+  update public.members set referred_by_member_id = r.member_id, referral_partner_id = r.id,
+    referral_via = case when r.promo_code is not null and upper(r.promo_code) in (upper(coalesce(p_source->>'staff', '')), upper(coalesce(p_source->>'utm_source', ''))) then 'code' else 'link' end,
+    source_promotion = case when coalesce(source_promotion, '') in ('', 'Website', 'Unknown', 'Other', 'Enquiry QR or Link') then r.source_label else source_promotion end
+  where id = m.id and referral_partner_id is null and referred_by_member_id is null and referred_by_staff_id is null
+    and nullif(trim(coalesce(third_party_referral, '')), '') is null
+    and created_at > coalesce(p_since, now() - interval '1 day');
+  get diagnostics n = row_count;
+  return n > 0;
+end $$;
+
+-- At the studio (a walk-in, a WhatsApp chat, a call): the desk picks the partner's Source of Promotion, or enters the
+-- partner as "Referred by", or types the code (which fills both). Any of these makes them the partner's referral, with
+-- the partner's label as their Source of Promotion. Someone already referred (by a partner, a team member, another
+-- member or a third party) keeps who referred them; a partner is never their own referral. Referred from the partner's
+-- app, it's marked so.
+create or replace function app.members_partner_source()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare r public.referral_partners;
+begin
+  if new.referral_partner_id is not null then
+    if tg_op = 'INSERT' and new.referral_via is null then   -- partner_refer: referred from the partner's app
+      select * into r from public.referral_partners where id = new.referral_partner_id;
+      new.referral_via := 'app';
+      new.source_promotion := coalesce(r.source_label, new.source_promotion);
+    end if;
+    return new;
+  end if;
+  if new.referred_by_member_id is not null and (tg_op = 'INSERT' or new.referred_by_member_id is distinct from old.referred_by_member_id) then
+    select * into r from public.referral_partners where member_id = new.referred_by_member_id and studio_id = new.studio_id and active;
+  end if;
+  if r.id is null and nullif(trim(coalesce(new.source_promotion, '')), '') is not null
+     and (tg_op = 'INSERT' or new.source_promotion is distinct from old.source_promotion) then
+    select * into r from public.referral_partners where studio_id = new.studio_id and active and lower(source_label) = lower(trim(new.source_promotion))
+    order by created_at limit 1;
+  end if;
+  if r.id is null or r.member_id = new.id then return new; end if;
+  if new.referred_by_staff_id is not null or nullif(trim(coalesce(new.third_party_referral, '')), '') is not null
+     or (new.referred_by_member_id is not null and new.referred_by_member_id <> r.member_id) then
+    return new;
+  end if;
+  new.referral_partner_id := r.id;
+  new.referred_by_member_id := r.member_id;
+  new.referral_via := coalesce(new.referral_via, 'studio');
+  new.source_promotion := r.source_label;
+  return new;
+end $$;
+drop trigger if exists members_partner_source on public.members;
+create trigger members_partner_source before insert or update of source_promotion, referred_by_member_id on public.members
+  for each row execute function app.members_partner_source();
+
+-- Referrals credited before this part: how they came, and the partner's Source of Promotion where the website's was.
+update public.members m set referral_via = case when exists (select 1 from public.partner_referrals pr where pr.member_id = m.id and pr.partner_id = m.referral_partner_id) then 'app' else 'link' end
+where m.referral_partner_id is not null and m.referral_via is null;
+update public.members m set source_promotion = r.source_label
+from public.referral_partners r
+where r.id = m.referral_partner_id and coalesce(m.source_promotion, '') in ('', 'Website', 'Unknown', 'Other', 'Enquiry QR or Link');
+
+-- The desk types a code (a walk-in, a WhatsApp chat): whose it is, to fill Source of Promotion and "Referred by".
+create or replace function public.referral_code_find(p_studio uuid, p_code text)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare r public.referral_partners; m public.members;
+begin
+  if not app.is_staff(p_studio) then raise exception 'Not allowed'; end if;
+  select * into r from public.referral_partners where studio_id = p_studio and active
+    and (upper(promo_code) = upper(trim(coalesce(p_code, ''))) or upper(code) = upper(trim(coalesce(p_code, '')))) limit 1;
+  if r.id is null then return null; end if;
+  select * into m from public.members where id = r.member_id;
+  return jsonb_build_object('partner_id', r.id, 'member_id', m.id, 'name', m.full_name, 'client_code', coalesce(m.member_code, m.enquiry_code),
+    'promo_code', r.promo_code, 'source_label', r.source_label, 'kind', r.kind);
+end $$;
+
+-- The website checks a typed code (only that it's a partner's, and their first name to thank).
+create or replace function public.booking_referral_code(p jsonb)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare v_studio uuid := app.booking_studio(p->>'studio'); r public.referral_partners;
+begin
+  if v_studio is null or length(trim(coalesce(p->>'code', ''))) not between 2 and 24 then return jsonb_build_object('ok', false); end if;
+  select * into r from public.referral_partners where studio_id = v_studio and active
+    and (upper(promo_code) = upper(trim(p->>'code')) or upper(code) = upper(trim(p->>'code'))) limit 1;
+  if r.id is null then return jsonb_build_object('ok', false); end if;
+  return jsonb_build_object('ok', true, 'code', coalesce(r.promo_code, r.code), 'name', (select m.first_name from public.members m where m.id = r.member_id));
+end $$;
+
+-- The owner changes a partner's code or their Source of Promotion label.
+create or replace function public.referral_partner_codes_save(p_id uuid, p_promo text, p_label text)
+returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+declare r public.referral_partners; v_code text := upper(regexp_replace(coalesce(p_promo, ''), '\s', '', 'g')); v_old text;
+begin
+  select * into r from public.referral_partners where id = p_id;
+  if r.id is null or not app.is_owner(r.studio_id) then raise exception 'Only the owner can change referral partners'; end if;
+  if v_code !~ '^[A-Z0-9]{4,12}$' then raise exception 'The referral code is 4 to 12 letters or numbers.'; end if;
+  if app.partner_code_taken(r.studio_id, v_code, r.id) then raise exception '"%" is already someone''s code. Choose another.', v_code; end if;
+  v_old := r.source_label;
+  update public.referral_partners set promo_code = v_code, source_label = nullif(left(trim(coalesce(p_label, '')), 60), '') where id = r.id returning * into r;
+  -- Their referrals follow a new label.
+  if r.source_label is distinct from v_old then
+    update public.members set source_promotion = r.source_label where referral_partner_id = r.id and source_promotion is not distinct from v_old;
+  end if;
+  return jsonb_build_object('promo_code', r.promo_code, 'source_label', r.source_label);
+end $$;
+
+-- The owner's list and the partner's dashboard, with the code, the label and how each referral came.
+create or replace function public.referral_partners_list(p_studio uuid)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not app.is_desk(p_studio) then raise exception 'Only the owner and front desk can see referral partners'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('id', r.id, 'member_id', r.member_id, 'name', pm.full_name, 'phone', pm.phone, 'code', r.code,
+      'kind', r.kind, 'profile', r.profile, 'active', r.active, 'promo_code', r.promo_code, 'source_label', r.source_label, 'created_at', r.created_at, 'has_login', pm.user_id is not null,
+      'came', (select count(*) from public.members m where m.referral_partner_id = r.id and m.deleted_at is null),
+      'pending', (select count(*) from public.members m where m.referral_partner_id = r.id and m.deleted_at is null and app.referral_status(m.id)->>'status' = 'pending'),
+      'joined', (select count(*) from public.members m where m.referral_partner_id = r.id and m.deleted_at is null and app.referral_status(m.id)->>'status' = 'joined'),
+      'paid', (select count(*) from public.members m where m.referral_partner_id = r.id and m.deleted_at is null and app.referral_status(m.id)->>'status' = 'paid'))
+      order by r.active desc, pm.full_name)
+    from public.referral_partners r join public.members pm on pm.id = r.member_id where r.studio_id = p_studio), '[]'::jsonb);
+end $$;
+
+create or replace function public.my_partner_referrals()
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare me public.members := app.my_member_row(); r public.referral_partners;
+begin
+  if me.id is null then return null; end if;
+  select * into r from public.referral_partners where member_id = me.id and active;
+  if r.id is null then return null; end if;
+  return jsonb_build_object('code', r.code, 'kind', r.kind, 'since', r.created_at, 'name', me.first_name, 'full_name', trim(me.first_name || coalesce(' ' || nullif(trim(me.last_name), ''), '')), 'profile', r.profile,
+    'promo_code', r.promo_code, 'source_label', r.source_label,
+    -- An influencer's link at work: the people who opened the booking pop-up through it (each visit once), all time and
+    -- in the last 7 days. Only counts: the funnel keeps no names or numbers.
+    'opened', (select count(distinct e.session) from public.booking_events e where e.studio_id = r.studio_id and e.event = 'open' and app.partner_of(r.studio_id, e.source) = r.id),
+    'opened_week', (select count(distinct e.session) from public.booking_events e where e.studio_id = r.studio_id and e.event = 'open'
+                    and e.created_at > now() - interval '7 days' and app.partner_of(r.studio_id, e.source) = r.id),
+    'referrals', coalesce((
+      select jsonb_agg(jsonb_build_object('n', q.n, 'name', q.label, 'came', q.came, 'direct', q.pr_id is not null, 'note', q.note, 'via', q.via) || q.st
+        -- How regularly they train, only for someone who agreed to share it with this partner (a doctor's patient).
+        || case when q.share then jsonb_build_object('sessions_30', (select count(*) from public.attendance a where a.member_id = q.mid
+                  and a.status = 'present' and a.date > app.today(r.studio_id) - 30),
+                'last_visit', (select max(a.date) from public.attendance a where a.member_id = q.mid and a.status = 'present')) else '{}'::jsonb end
+        order by q.came desc)
+      from (select row_number() over (order by m.created_at) as n, m.id as mid, m.created_at as came, app.referral_status(m.id) as st,
+                   trim(m.first_name || coalesce(' ' || left(nullif(trim(m.last_name), ''), 1) || '.', '')) as label,
+                   pr.id as pr_id, pr.note, coalesce(pr.share_progress, false) as share,
+                   case when pr.id is not null then 'app' else m.referral_via end as via
+            from public.members m left join public.partner_referrals pr on pr.member_id = m.id and pr.partner_id = r.id
+            where m.referral_partner_id = r.id and m.deleted_at is null) q), '[]'::jsonb));
+end $$;
+
+revoke all on function public.referral_code_find(uuid, text), public.referral_partner_codes_save(uuid, text, text) from public, anon;
+grant execute on function public.referral_code_find(uuid, text), public.referral_partner_codes_save(uuid, text, text) to authenticated;
+revoke all on function public.booking_referral_code(jsonb) from public;
+grant execute on function public.booking_referral_code(jsonb) to anon, authenticated;
+revoke all on function app.new_promo_code(uuid, text, uuid), app.partner_code_taken(uuid, text, uuid) from public, anon, authenticated;
+$u20261227000111$;
+  insert into app.schema_migrations (version) values ('20261227000111_partner_codes');
+end $bu20261227000111$;
 
 commit;
 

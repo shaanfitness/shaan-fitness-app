@@ -39,12 +39,22 @@ psql("update studios set settings = jsonb_set(settings, '{booking,deposits}', js
 psql("create or replace function app.now_time(p_studio uuid) returns time language sql stable security definer set search_path = '' as $$ select time '04:00' $$")
 due_long = f"{due.strftime('%a')}, {due.day} {due.strftime('%B')}"
 
+
+def lead_first(page, name, phone):
+    """A coaching program's link asks for their name and WhatsApp number first (part 91)."""
+    dialog = page.locator("dialog.sf-bk")
+    page.fill("#sf-q-name", name)
+    dialog.get_by_role("button", name="Next").click()
+    page.fill("#sf-camp-phone", phone)
+    dialog.get_by_role("button", name="Next").click()
+
 with sync_playwright() as p:
     browser = p.chromium.launch()
     for size, phone, label in ((PHONE, "9703155581", "phone"), (DESKTOP, "9703155582", "desktop")):
         page = new_page(browser, size)
         page.goto(BASE + "/book?program=advanced&length=4w")
         dialog = page.locator("dialog.sf-bk")
+        lead_first(page, f"Deposit {label.title()}", phone)
         expect(page.locator(".sf-show-name")).to_have_text("Advanced Training")
         ticket(page, "6:15 AM").click()
         dialog.get_by_role("button", name="Continue · ₹4,999").click()
@@ -142,6 +152,7 @@ with sync_playwright() as p:
     # With no deposit offered, the payment step has no choice ----------------------------------------------------------
     page = new_page(browser, PHONE)
     page.goto(BASE + "/book?program=advanced&length=4w")
+    lead_first(page, "No Deposit", "9703155583")
     ticket(page, "6:15 AM").click()
     page.locator("dialog.sf-bk").get_by_role("button", name="Continue · ₹4,999").click()
     expect(page.get_by_role("button", name="Pay ₹4,999")).to_be_visible()

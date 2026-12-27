@@ -31,6 +31,13 @@ export function captureSource() {
   } catch { /* storage off: no source */ }
 }
 
+/** A referral code typed in the booking pop-up (part 92): kept like a link's ?ref=, for 30 days. */
+export function rememberRef(code: string) {
+  const c = code.trim().toLowerCase()
+  if (!/^[a-z0-9-]{2,24}$/.test(c)) return
+  try { localStorage.setItem(STAFF, JSON.stringify({ code: c, at: Date.now() })) } catch { /* storage off */ }
+}
+
 export function source(): Source | null {
   try {
     const s = localStorage.getItem(SRC)

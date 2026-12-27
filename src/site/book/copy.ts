@@ -19,13 +19,13 @@ const en = {
   back: 'Back', next: 'Next', skip: 'Skip', continue: 'Continue',
   coach: 'Coach',
   q: {
-    name: { t: 'First, what should we call you?', sub: 'Your first name is enough.', ph: 'Your first name' },
+    name: { t: 'First, what’s your name?', sub: '', ph: 'Your name', need: 'Enter your name to begin.' },
     goal: { t: 'What do you want from the next 12 weeks?', named: '{{name}}, what do you want from the next 12 weeks?', sub: '' },
     level: { t: 'Where are you starting from?', sub: '' },
     body: { t: 'Anything your coach should know about?', sub: 'Choose all that apply. It stays between you and your coach.' },
     blockers: { t: 'What has got in the way before?', sub: 'Choose up to two.' },
     style: { t: 'How do you want to train?', sub: '' },
-    when: { t: 'When can you train?', sub: 'Monday to Saturday.' },
+    when: { t: 'When can you train?', sub: 'Monday to Saturday.', groupSub: 'The group times, Monday to Saturday.', none: ['None of these times', 'a coach at a time that suits me'] },
   },
   opt: {
     goal: {
@@ -43,7 +43,7 @@ const en = {
       pain: ['Pain or injury', ''], diet: ['Food and diet', ''], first: ['Nothing', 'this is my first time'],
     },
     style: {
-      self: ['On my own', 'with a trainer on the floor'], group: ['In a small group', 'with a coach'], pair: ['A coach beside me', 'with a training partner'],
+      self: ['On my own', 'self-training on the floor'], group: ['In a small group', 'with a coach'], pair: ['A coach beside me', 'with a training partner'],
       solo: ['One-on-one', 'the coach is only mine'], unsure: ['Not sure', 'recommend for me'],
     },
     when: { dawn: ['5–6 AM', 'before the day starts'], morning: ['6–10 AM', 'morning'], day: ['10 AM–5 PM', 'daytime'], evening: ['5–7:30 PM', 'after work'], night: ['7:30–9 PM', 'late evening'] },
@@ -58,6 +58,7 @@ const en = {
       styleUp: 'You asked to train {{style}}. With what you told us, we would start you here for the first weeks, then move you on once your plan is set.',
       coachingHours: '{{range}} is coaching time, so there is no open gym then. This is the program that runs when you can come.',
       noGroupTime: 'Group times are 6:15, 7:30 and 8:45 AM and 7:30 PM. Personal training runs all day, so it fits your {{range}} window.',
+      noGroupFit: 'None of the group times fits you, so a coach trains beside you at a time that suits you.',
       body: 'Your {{parts}}: your coach adjusts every exercise around it from the first session.',
       bodyGeneral: 'Your {{parts}}: tell the trainer on the floor, and we check it at your first body-composition check.',
       goal: {
@@ -120,7 +121,7 @@ const en = {
     live: 'Live seats', updated: 'Updated {{time}}',
     days: '{{n}} days', sessions: '{{n}} sessions', ext: 'Up to {{n}} more days if you miss sessions', daily: 'Six days a week',
     perMonth: '{{price}} a month', perDay: 'About {{price}} a day', perSession: 'About {{price}} a session', save: 'Save {{amount}} on three 4-week blocks',
-    from: 'from {{price}}', suggested: 'Suggested for your goal',
+    from: 'from {{price}}', suggested: 'Suggested for your goal', recommended: 'Recommended',
     left: { one: 'Last seat', many: '{{n}} of {{cap}} seats left', none: 'Full' },
     choose: 'Choose', chosen: 'Chosen', full: 'Full',
     general: 'General price', save2: 'You save {{amount}}',
@@ -239,6 +240,19 @@ const en = {
     title: 'Get this plan on WhatsApp', text: 'We send your plan, and a coach calls to help you pick a time.',
     phone: 'Your WhatsApp number', send: 'Send my plan', sending: 'Sending…', sent: 'Sent. A coach will call you soon.',
   },
+  // A new group (a coached group's "Earliest start" ahead, part 88): it starts together that day; and their number before the plan.
+  camp: {
+    kicker: 'New group · {{len}} from {{date}}', kickerNoLen: 'New group from {{date}}',
+    leadTitle: 'Thanks, {{name}}. Your WhatsApp number?', leadTitleNoName: 'Your WhatsApp number?',
+    leadText: 'Your plan comes here once you’ve answered a few quick questions, and a coach can help with anything you ask.',
+    leadTextAny: 'Your plan comes here once you’ve answered a few quick questions, and a coach can help with anything you ask.',
+    name: 'Your name', phone: 'Your WhatsApp number', show: 'Next', sending: 'One moment…', step: 'Your WhatsApp',
+    sent: 'Your plan is on its way to your WhatsApp.',
+    codeAsk: 'Have a referral code?', code: 'Referral code', codeBad: 'We couldn’t find that code. Check it, or leave it empty.',
+    together: 'A new group starts together on {{date}}, so you begin on day one with everyone else.',
+    seats: 'Each time has only {{n}} seats, so pre-book yours now.', payNote: 'You pay today. Your first class is on {{date}}.',
+    cta: 'Book my seat for {{date}}', starts: 'Starts {{date}}', runs: '{{len}}: {{start}} to {{end}}',
+  },
   proof: '{{n}} people booked in the last 7 days',
   methods: { upi: 'UPI', card: 'Card', netbanking: 'Net banking', wallet: 'Wallet', emi: 'EMI' } as Record<string, string>,
   months: { one: '1 month', many: '{{n}} months' },
@@ -268,13 +282,13 @@ const te: BookCopy = {
   back: 'వెనక్కి', next: 'తర్వాత', skip: 'దాటవేయండి', continue: 'కొనసాగండి',
   coach: 'కోచ్',
   q: {
-    name: { t: 'ముందుగా, మిమ్మల్ని ఏమని పిలవాలి?', sub: 'మీ మొదటి పేరు చాలు.', ph: 'మీ మొదటి పేరు' },
+    name: { t: 'ముందుగా, మీ పేరు ఏమిటి?', sub: '', ph: 'మీ పేరు', need: 'మొదలుపెట్టడానికి మీ పేరు రాయండి.' },
     goal: { t: 'వచ్చే 12 వారాల్లో మీకు ఏం కావాలి?', named: '{{name}}, వచ్చే 12 వారాల్లో మీకు ఏం కావాలి?', sub: '' },
     level: { t: 'మీరు ఎక్కడి నుండి మొదలుపెడుతున్నారు?', sub: '' },
     body: { t: 'మీ కోచ్ తెలుసుకోవాల్సినది ఏదైనా ఉందా?', sub: 'వర్తించేవన్నీ ఎంచుకోండి. ఇది మీకు, మీ కోచ్‌కు మధ్యే ఉంటుంది.' },
     blockers: { t: 'ఇంతకు ముందు ఏది అడ్డొచ్చింది?', sub: 'రెండు వరకు ఎంచుకోండి.' },
     style: { t: 'మీరు ఎలా ట్రైన్ అవ్వాలనుకుంటున్నారు?', sub: '' },
-    when: { t: 'మీరు ఎప్పుడు ట్రైన్ అవ్వగలరు?', sub: 'సోమవారం నుండి శనివారం.' },
+    when: { t: 'మీరు ఎప్పుడు ట్రైన్ అవ్వగలరు?', sub: 'సోమవారం నుండి శనివారం.', groupSub: 'గ్రూప్ సమయాలు, సోమవారం నుండి శనివారం.', none: ['ఈ సమయాలు ఏవీ కుదరవు', 'నాకు కుదిరే సమయంలో కోచ్'] },
   },
   opt: {
     goal: {
@@ -292,7 +306,7 @@ const te: BookCopy = {
       pain: ['నొప్పి లేదా గాయం', ''], diet: ['ఆహారం, డైట్', ''], first: ['ఏమీ లేదు', 'ఇదే నా మొదటిసారి'],
     },
     style: {
-      self: ['సొంతంగా', 'ఫ్లోర్‌పై ట్రైనర్ ఉంటారు'], group: ['చిన్న గ్రూప్‌లో', 'కోచ్‌తో'], pair: ['పక్కనే కోచ్', 'ట్రైనింగ్ పార్ట్‌నర్‌తో'],
+      self: ['సొంతంగా', 'ఫ్లోర్‌పై సొంత ట్రైనింగ్'], group: ['చిన్న గ్రూప్‌లో', 'కోచ్‌తో'], pair: ['పక్కనే కోచ్', 'ట్రైనింగ్ పార్ట్‌నర్‌తో'],
       solo: ['వన్-ఆన్-వన్', 'కోచ్ నాకు మాత్రమే'], unsure: ['తెలియదు', 'మీరే సూచించండి'],
     },
     when: { dawn: ['ఉదయం 5–6', 'రోజు మొదలయ్యే ముందు'], morning: ['ఉదయం 6–10', 'ఉదయం'], day: ['ఉదయం 10–సాయంత్రం 5', 'పగలు'], evening: ['సాయంత్రం 5–7:30', 'పని తర్వాత'], night: ['రాత్రి 7:30–9', 'రాత్రి'] },
@@ -307,6 +321,7 @@ const te: BookCopy = {
       styleUp: 'మీరు {{style}} ట్రైన్ అవ్వాలన్నారు. మీరు చెప్పిన దాన్ని బట్టి మొదటి వారాలు ఇక్కడ మొదలుపెడతాం, మీ ప్లాన్ సెట్ అయ్యాక ముందుకు వెళ్తారు.',
       coachingHours: '{{range}} కోచింగ్ సమయం, అప్పుడు ఓపెన్ జిమ్ ఉండదు. మీరు రాగల సమయంలో నడిచే ప్రోగ్రామ్ ఇది.',
       noGroupTime: 'గ్రూప్ టైమ్స్ ఉదయం 6:15, 7:30, 8:45, రాత్రి 7:30. పర్సనల్ ట్రైనింగ్ రోజంతా ఉంటుంది, కాబట్టి మీ {{range}} సమయానికి సరిపోతుంది.',
+      noGroupFit: 'గ్రూప్ సమయాలు ఏవీ మీకు కుదరవు, కాబట్టి మీకు కుదిరే సమయంలో కోచ్ మీ పక్కనే ట్రైన్ చేస్తారు.',
       body: 'మీ {{parts}}: మొదటి సెషన్ నుండే ప్రతి ఎక్సర్‌సైజ్‌ను మీ కోచ్ దానికి తగ్గట్టు మారుస్తారు.',
       bodyGeneral: 'మీ {{parts}}: ఫ్లోర్‌పై ట్రైనర్‌కు చెప్పండి, మొదటి బాడీ-కంపోజిషన్ చెక్‌లో చూస్తాం.',
       goal: {
@@ -369,7 +384,7 @@ const te: BookCopy = {
     live: 'లైవ్ సీట్లు', updated: '{{time}}కు అప్‌డేట్ అయింది',
     days: '{{n}} రోజులు', sessions: '{{n}} సెషన్లు', ext: 'సెషన్లు మిస్ అయితే {{n}} రోజుల వరకు అదనం', daily: 'వారానికి ఆరు రోజులు',
     perMonth: 'నెలకు {{price}}', perDay: 'రోజుకు సుమారు {{price}}', perSession: 'సెషన్‌కు సుమారు {{price}}', save: 'మూడు 4-వారాల బ్లాక్‌లపై {{amount}} ఆదా',
-    from: '{{price}} నుండి', suggested: 'మీ లక్ష్యానికి సూచన',
+    from: '{{price}} నుండి', suggested: 'మీ లక్ష్యానికి సూచన', recommended: 'మా సిఫార్సు',
     left: { one: 'చివరి సీటు', many: '{{cap}}లో {{n}} సీట్లు ఉన్నాయి', none: 'నిండిపోయింది' },
     choose: 'ఎంచుకోండి', chosen: 'ఎంచుకున్నారు', full: 'నిండిపోయింది',
     general: 'జనరల్ ధర', save2: '{{amount}} ఆదా',
@@ -486,6 +501,18 @@ const te: BookCopy = {
   lead: {
     title: 'ఈ ప్లాన్ WhatsAppలో పొందండి', text: 'మీ ప్లాన్ పంపిస్తాం, సమయం ఎంచుకోవడానికి కోచ్ కాల్ చేస్తారు.',
     phone: 'మీ WhatsApp నంబర్', send: 'నా ప్లాన్ పంపండి', sending: 'పంపుతోంది…', sent: 'పంపాం. కోచ్ త్వరలో కాల్ చేస్తారు.',
+  },
+  camp: {
+    kicker: 'కొత్త గ్రూప్ · {{date}} నుండి {{len}}', kickerNoLen: 'కొత్త గ్రూప్ {{date}} నుండి',
+    leadTitle: 'ధన్యవాదాలు, {{name}}. మీ WhatsApp నంబర్?', leadTitleNoName: 'మీ WhatsApp నంబర్?',
+    leadText: 'కొన్ని చిన్న ప్రశ్నలకు జవాబిచ్చాక మీ ప్లాన్ ఇక్కడికి వస్తుంది; మీరు అడిగే ఏ విషయంలోనైనా కోచ్ సహాయం చేస్తారు.',
+    leadTextAny: 'కొన్ని చిన్న ప్రశ్నలకు జవాబిచ్చాక మీ ప్లాన్ ఇక్కడికి వస్తుంది; మీరు అడిగే ఏ విషయంలోనైనా కోచ్ సహాయం చేస్తారు.',
+    name: 'మీ పేరు', phone: 'మీ WhatsApp నంబర్', show: 'తర్వాత', sending: 'ఒక్క క్షణం…', step: 'మీ WhatsApp',
+    sent: 'మీ ప్లాన్ మీ WhatsAppకు వస్తోంది.',
+    codeAsk: 'రెఫరల్ కోడ్ ఉందా?', code: 'రెఫరల్ కోడ్', codeBad: 'ఆ కోడ్ కనబడలేదు. సరిచూడండి, లేదా ఖాళీగా వదిలేయండి.',
+    together: '{{date}} న కొత్త గ్రూప్ కలిసి మొదలవుతుంది, కాబట్టి మీరు మొదటి రోజు నుండే అందరితో పాటు ప్రారంభిస్తారు.',
+    seats: 'ప్రతి సమయానికి {{n}} సీట్లు మాత్రమే, కాబట్టి ఇప్పుడే ముందుగా బుక్ చేసుకోండి.', payNote: 'ఈరోజు చెల్లిస్తారు. మీ మొదటి క్లాస్ {{date}} న.',
+    cta: '{{date}} కి నా సీటు బుక్ చేయండి', starts: '{{date}} న ప్రారంభం', runs: '{{len}}: {{start}} నుండి {{end}} వరకు',
   },
   proof: 'గత 7 రోజుల్లో {{n}} మంది బుక్ చేశారు',
   methods: { upi: 'UPI', card: 'కార్డు', netbanking: 'నెట్ బ్యాంకింగ్', wallet: 'వాలెట్', emi: 'EMI' },

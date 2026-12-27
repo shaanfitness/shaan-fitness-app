@@ -1,12 +1,15 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import QRCode from 'qrcode'
-import { useState } from 'react'
-import { bookingCatalog, onSale, staffBookingLinks, type StaffLink } from '../db/booking'
-import { Select } from './controls'
-import { ROLE_LABEL } from '../auth'
+import { Fragment, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { bookingCatalog, onSale, referralPartners, saveReferralCodes, saveReferralPartner, staffBookingLinks, type ReferralPartner, type StaffLink } from '../db/booking'
+import { Field, Notice, Select, TextInput } from './controls'
+import { ROLE_LABEL, useMe } from '../auth'
+import { ClientLoginCard } from './ClientLogin'
+import { FIELD_LABEL, KIND_LABEL, PARTNER_KINDS, QUICK_FIELDS, type PartnerKind, type PartnerProfile } from '../lib/partners'
 import { QrCard } from '../screens/staff/AppContent'
 import { useToast } from './toast'
-import { Icon } from './ui'
+import { Icon, Sheet } from './ui'
 
 // Team booking links: www.shaanfitness.com/book?ref=<code> (and the Day Club page). A client who opens a team member's
 // link or scans their QR books online as usual; the receipt is then signed by that team member, and the sale is theirs
@@ -14,6 +17,8 @@ import { Icon } from './ui'
 
 const origin = () => (typeof window !== 'undefined' ? window.location.origin : 'https://www.shaanfitness.com')
 export const bookingLink = (code: string, page: 'book' | 'day-club' = 'book') => `${origin()}/${page}?ref=${encodeURIComponent(code)}`
+/** A referral partner's link: the coaching pop-up, remembering the partner for 30 days (?ref) and tagged for the funnel. */
+export const partnerLink = (code: string) => `${origin()}/book?ref=${encodeURIComponent(code)}&utm_source=${encodeURIComponent(code)}&utm_medium=referral`
 
 /** The signed-in team member's own link and QR (Settings). */
 export function MyBookingLink({ studioId }: { studioId: string }) {
@@ -150,5 +155,162 @@ export function ShareLinks({ studioId }: { studioId: string }) {
         </div>
       </div>
     </section>
+  )
+}
+
+// Referral partners (part 88): influencers, doctors, therapists, coaches, companies and others who send people. Each has a
+// client account (they sign in to the app like any client and see the dashboard for their profession) and a link to the
+// coaching pop-up. Everyone who comes through a partner's link, or whom they refer from the app, is that partner's
+// referral (Client Referrals, and the partner's profile).
+const codeFrom = (name: string) => name.trim().toLowerCase().replace(/^dr\.?\s+/, '').split(/\s+/)[0]?.replace(/[^a-z0-9]/g, '').slice(0, 24) ?? ''
+const blank = { name: '', phone: '', kind: 'influencer' as PartnerKind, code: '', codeTouched: false, profile: {} as PartnerProfile }
+
+export function PartnerLinks({ studioId }: { studioId: string }) {
+  const me = useMe()
+  const owner = me.role === 'owner'
+  const qc = useQueryClient()
+  const toast = useToast()
+  const q = useQuery({ queryKey: ['referral-partners', studioId], queryFn: () => referralPartners(studioId), staleTime: 30_000 })
+  const [f, setF] = useState(blank)
+  const [open, setOpen] = useState<string | null>(null)
+  const [codes, setCodes] = useState<ReferralPartner | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const add = useMutation({
+    mutationFn: () => saveReferralPartner(studioId, { name: f.name, phone: f.phone, kind: f.kind, code: f.code, profile: f.profile }),
+    onSuccess: (r) => {
+      void qc.invalidateQueries({ queryKey: ['referral-partners', studioId] })
+      toast(r.added ? `${r.name} added, with ${r.added} ${r.added === 1 ? 'person' : 'people'} who came through the link already` : `${r.name} added`)
+      setF(blank); setError(null); setOpen(r.id)   // next: their app login
+    },
+    onError: (e: Error) => setError(e.message),
+  })
+  const pause = useMutation({
+    mutationFn: (x: ReferralPartner) => saveReferralPartner(studioId, { id: x.id, kind: x.kind, active: !x.active }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['referral-partners', studioId] }),
+    onError: (e: Error) => toast(e.message),
+  })
+  const copy = (x: ReferralPartner) => { void navigator.clipboard?.writeText(partnerLink(x.code)); toast(`${x.name}'s link copied`) }
+  const qr = async (x: ReferralPartner) => {
+    const data = await QRCode.toDataURL(partnerLink(x.code), { margin: 2, width: 1024 })
+    const a = document.createElement('a'); a.href = data; a.download = `shaan-fitness-partner-${x.code}.png`; a.click()
+  }
+  const detail = (x: ReferralPartner) => QUICK_FIELDS[x.kind].map((k) => x.profile?.[k]).filter(Boolean).join(' · ')
+  return (
+    <section className="card flex flex-col gap-3 p-5" aria-labelledby="partner-links-h" data-partner-links>
+      <h2 id="partner-links-h" className="eyebrow">Referral partners</h2>
+      <p className="m-0 text-[13px] leading-relaxed text-ink-soft">
+        Influencers, doctors, physiotherapists, dietitians, coaches, companies and others who send people to you. Each one has a link to the coaching
+        plans and a short referral code (like YOUGAFIT). Whoever uses either is their referral, whatever plan they choose: through the link, typing the
+        code on the website, or giving it at the studio (a walk-in or a WhatsApp chat: type it in the enquiry's Referral code, or pick the partner as
+        the Source of Promotion). Their Source of Promotion becomes the partner's (an influencer's Instagram handle). Doctors, therapists, coaches and
+        companies can also refer someone from the app. Partners sign in to the app like any client and see the dashboard for their profession, with
+        no one's mobile, email or photo.
+      </p>
+      {q.isLoading ? <p className="m-0 text-[13px] text-muted">Loading…</p> : q.isError ? <Notice tone="error">{(q.error as Error).message}</Notice>
+        : !q.data?.length ? <p className="m-0 text-[13px] text-muted">No partners yet.</p> : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-[13px]">
+            <caption className="sr-only">Referral partners</caption>
+            <thead><tr className="text-left text-muted">
+              <th className="py-2 pr-3 font-semibold">Partner</th><th className="py-2 pr-3 font-semibold">Link</th>
+              <th className="py-2 pr-3 text-right font-semibold">Came</th><th className="py-2 pr-3 text-right font-semibold">Pending</th>
+              <th className="py-2 pr-3 text-right font-semibold">Joined</th><th className="py-2 pr-3 text-right font-semibold">Paid</th>
+              <th className="py-2 font-semibold"><span className="sr-only">Actions</span></th>
+            </tr></thead>
+            <tbody>
+              {q.data.map((x) => (
+                <Fragment key={x.id}>
+                  <tr className={`border-t border-line ${x.active ? '' : 'opacity-60'}`} data-partner={x.code}>
+                    <td className="py-2 pr-3">
+                      <Link to={`/clients/${x.member_id}`} className="font-semibold text-ink">{x.name}</Link>
+                      {detail(x) && <div className="text-[12px] text-muted">{detail(x)}</div>}
+                      {x.source_label && <div className="text-[12px] text-muted" data-partner-source>Source of Promotion: {x.source_label}</div>}
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-muted">
+                        <span className="chip chip-gold">{KIND_LABEL[x.kind]}</span>
+                        {x.promo_code && <span className="chip" data-partner-code={x.promo_code} title="Their referral code">Code {x.promo_code}</span>}
+                        {!x.active && <span className="chip chip-muted">Paused</span>}
+                        <span className={`chip ${x.has_login ? 'chip-green' : 'chip-muted'}`}>{x.has_login ? 'App login' : 'No app login yet'}</span>
+                      </div>
+                    </td>
+                    <td className="py-2 pr-3"><code className="text-[12px]">?ref={x.code}</code></td>
+                    <td className="py-2 pr-3 text-right tabular-nums">{x.came}</td>
+                    <td className="py-2 pr-3 text-right tabular-nums">{x.pending}</td>
+                    <td className="py-2 pr-3 text-right tabular-nums">{x.joined}</td>
+                    <td className="py-2 pr-3 text-right tabular-nums">{x.paid}</td>
+                    <td className="py-2">
+                      <div className="flex flex-wrap justify-end gap-2">
+                        <button type="button" className="btn btn-sm" onClick={() => copy(x)} aria-label={`Copy ${x.name}'s link`}><Icon name="copy" size={15} />Link</button>
+                        <button type="button" className="btn btn-sm" onClick={() => { void qr(x) }} aria-label={`Download ${x.name}'s QR`}><Icon name="qr" size={15} />QR</button>
+                        <button type="button" className="btn btn-sm" aria-expanded={open === x.id} onClick={() => setOpen(open === x.id ? null : x.id)}>
+                          <Icon name="lock" size={15} />App login
+                        </button>
+                        {owner && x.promo_code && <button type="button" className="btn btn-sm" onClick={() => setCodes(x)} data-partner-codes={x.code}>Code</button>}
+                        {owner && <button type="button" className="btn btn-sm" disabled={pause.isPending} onClick={() => pause.mutate(x)}>{x.active ? 'Pause' : 'Restart'}</button>}
+                      </div>
+                    </td>
+                  </tr>
+                  {open === x.id && (
+                    <tr data-partner-login={x.code}><td colSpan={7} className="pb-3">
+                      <ClientLoginCard memberId={x.member_id} name={x.name} />
+                    </td></tr>
+                  )}
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {owner && (
+        <form className="grid gap-3 border-t border-line pt-3 sm:grid-cols-2" noValidate data-partner-add
+          onSubmit={(e) => { e.preventDefault(); setError(null); add.mutate() }}>
+          <h3 className="m-0 text-[14px] font-bold sm:col-span-2">Add a partner</h3>
+          <Field label="Type" id="pt-kind"><Select id="pt-kind" value={f.kind} onChange={(v) => setF({ ...f, kind: v as PartnerKind, profile: {} })}
+            options={PARTNER_KINDS.map((k) => ({ value: k, label: KIND_LABEL[k] }))} /></Field>
+          <Field label="Name" required id="pt-name"><TextInput id="pt-name" value={f.name} maxLength={60}
+            onChange={(v) => setF({ ...f, name: v, code: f.codeTouched ? f.code : codeFrom(v) })} /></Field>
+          <Field label="Mobile number" required id="pt-phone" hint="Their client account and app login use this number">
+            <TextInput id="pt-phone" type="tel" inputMode="tel" value={f.phone} maxLength={16} onChange={(v) => setF({ ...f, phone: v })} /></Field>
+          <Field label="Link code" required id="pt-code" hint={f.code ? partnerLink(f.code) : 'Small letters, numbers or dashes. It can’t change once the link is shared.'}>
+            <TextInput id="pt-code" value={f.code} maxLength={24} onChange={(v) => setF({ ...f, code: v.toLowerCase().replace(/[^a-z0-9-]/g, ''), codeTouched: true })} /></Field>
+          {QUICK_FIELDS[f.kind].map((k) => (
+            <Field key={k} label={FIELD_LABEL[k]} id={`pt-${k}`}>
+              <TextInput id={`pt-${k}`} value={f.profile[k] ?? ''} maxLength={120} onChange={(v) => setF({ ...f, profile: { ...f.profile, [k]: v } })} />
+            </Field>
+          ))}
+          {error && <div className="sm:col-span-2"><Notice tone="error">{error}</Notice></div>}
+          <p className="m-0 text-[12px] text-muted sm:col-span-2">A referral code is made from their name (like YOUGAFIT), and an influencer's Instagram handle is their Source of Promotion; change either with Code. Next, their app login (a password link on WhatsApp). They fill in the rest of their profile in the app.</p>
+          <button type="submit" className="btn btn-gold justify-self-start sm:col-span-2" disabled={add.isPending}>{add.isPending ? 'Adding…' : 'Add partner'}</button>
+        </form>
+      )}
+      <Sheet open={!!codes} onClose={() => setCodes(null)} title={codes ? `${codes.name}’s code` : ''}>
+        {codes && <CodesForm p={codes} onDone={() => { setCodes(null); void qc.invalidateQueries({ queryKey: ['referral-partners', studioId] }) }} />}
+      </Sheet>
+    </section>
+  )
+}
+
+/** Part 92: a partner's referral code and their Source of Promotion label (the owner). */
+function CodesForm({ p, onDone }: { p: ReferralPartner; onDone: () => void }) {
+  const toast = useToast()
+  const [code, setCode] = useState(p.promo_code ?? '')
+  const [label, setLabel] = useState(p.source_label ?? '')
+  const [error, setError] = useState<string | null>(null)
+  const save = useMutation({
+    mutationFn: () => saveReferralCodes(p.id, code, label),
+    onSuccess: (r) => { toast(`Saved: code ${r.promo_code}, Source of Promotion ${r.source_label}`); onDone() },
+    onError: (e: Error) => setError(e.message),
+  })
+  return (
+    <form className="flex flex-col gap-4" noValidate data-codes-form onSubmit={(e) => { e.preventDefault(); setError(null); save.mutate() }}>
+      <Field label="Referral code" id="pc-code" hint="4 to 12 letters or numbers. People give it at the studio, type it on the website, or use it in the link.">
+        <TextInput id="pc-code" value={code} maxLength={12} onChange={(v) => setCode(v.toUpperCase().replace(/[^A-Z0-9]/g, ''))} />
+      </Field>
+      <Field label="Shows as Source of Promotion" id="pc-label" hint="Their referrals' Source of Promotion. Leave empty for their Instagram handle, or their name.">
+        <TextInput id="pc-label" value={label} maxLength={60} onChange={setLabel} />
+      </Field>
+      <p className="m-0 text-[12px] text-muted">Their link stays {partnerLink(p.code)}; the code also works as {partnerLink(code || p.promo_code || '')}.</p>
+      {error && <Notice tone="error">{error}</Notice>}
+      <button type="submit" className="btn-gold self-start" disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save'}</button>
+    </form>
   )
 }

@@ -91,10 +91,12 @@ def ticket(page, time):
     return page.locator(".sf-ticket", has=page.locator(".sf-ticket-time", has_text=re.compile(f"^{re.escape(time)}$")))
 
 
-def answer(page, name, goal, level, body, blockers, style, when):
-    """Answers the consultation in the pop-up."""
-    page.fill("#sf-q-name", name)
-    page.get_by_role("button", name="Next" if name else "Skip").click()
+def answer(page, name, goal, level, body, blockers, style, when, phone="97031 55519"):
+    """Their name and WhatsApp number first (part 91: the lead), then the consultation in the pop-up."""
+    page.fill("#sf-q-name", name or "Guest Visitor")
+    page.get_by_role("button", name="Next").click()
+    page.fill("#sf-camp-phone", phone)
+    page.locator(".sf-bk").get_by_role("button", name="Next").click()
     tap(page, goal)
     tap(page, level)
     for x in body:
@@ -139,6 +141,21 @@ with sync_playwright() as p:
     # The studio's clock reads 4 AM for this run, so no time has started yet today, whatever hour the test runs at.
     psql("create or replace function app.now_time(p_studio uuid) returns time language sql stable security definer set search_path = '' as $$ select time '04:00' $$")
 
+    # A link straight to Advanced Training, before any question is answered: 12 weeks is chosen and recommended -------
+    first = new_page(browser, PHONE)
+    first.goto(BASE + "/book?program=advanced&utm_source=youga&utm_medium=referral")
+    # A coaching program's link asks for their name and WhatsApp number first too (part 91), then its times.
+    expect(first.get_by_role("heading", name="First, what’s your name?")).to_be_visible()
+    first.fill("#sf-q-name", "Asha Rao")
+    first.locator("dialog.sf-bk").get_by_role("button", name="Next").click()
+    first.fill("#sf-camp-phone", "97031 55520")
+    first.locator("dialog.sf-bk").get_by_role("button", name="Next").click()
+    expect(first.locator(".sf-show-name")).to_have_text("Advanced Training")
+    expect(first.locator(".sf-seg", has_text="12 weeks").locator("input")).to_be_checked()
+    expect(first.locator(".sf-seg", has_text="12 weeks")).to_contain_text("Recommended")
+    expect(first.locator(".sf-seg", has_text="4 weeks").locator(".sf-seg-tag")).to_have_count(0)
+    first.context.close()
+
     # Desktop, from a page of the website: the button opens the pop-up there ----------------------------------------
     page = new_page(browser, DESKTOP)
     page.goto(BASE + "/membership-plans?utm_source=instagram&utm_campaign=dec-reel")
@@ -146,11 +163,25 @@ with sync_playwright() as p:
     dialog = page.locator("dialog.sf-bk")
     expect(dialog).to_be_visible()
     expect(page).to_have_url(re.compile(r"/membership-plans\?.*booking=q0"))
-    expect(dialog.get_by_role("heading", name="First, what should we call you?")).to_be_visible()
+    expect(dialog.get_by_role("heading", name="First, what’s your name?")).to_be_visible()
     assert "₹" not in dialog.inner_text(), "no prices before the consultation"
     shot(page, "popup-first-question", full=False)
+    dialog.get_by_role("button", name="Next").click()
+    expect(page.locator("#sf-q-name-err")).to_have_text("Enter your name to begin.")
     page.fill("#sf-q-name", "Ravi Kumar")
     dialog.get_by_role("button", name="Next").click()
+    # Their WhatsApp number next (part 91): kept at once as a lead for the front desk, before any other question.
+    expect(dialog.get_by_role("heading", name="Thanks, Ravi. Your WhatsApp number?")).to_be_visible()
+    expect(page.locator(".sf-camp-lead")).to_contain_text("Your plan comes here once you’ve answered a few quick questions")
+    shot(page, "popup-whatsapp-first", full=False)
+    dialog.get_by_role("button", name="Next").click()
+    expect(page.locator("#sf-camp-err")).to_have_text("Enter a 10-digit mobile number.")
+    page.fill("#sf-camp-phone", "97031 55509")
+    dialog.get_by_role("button", name="Next").click()
+    # Kept at once, before any other question: an enquiry with their full name and a follow-up to call them.
+    expect(dialog.get_by_role("heading", name="Ravi, what do you want from the next 12 weeks?")).to_be_visible()
+    assert psql("select m.kind || '|' || m.first_name || ' ' || m.last_name || '|' || f.type from members m join follow_ups f on f.member_id = m.id "
+                "where m.phone = '9703155509' and f.status = 'open' and f.notes like 'Started the coaching questions%'") == "enquiry|Ravi Kumar|Enquiry"
     expect(dialog.get_by_role("heading", name="Ravi, what do you want from the next 12 weeks?")).to_be_visible()
     tap(page, "Lose fat")
     expect(dialog.get_by_role("heading", name="Where are you starting from?")).to_be_visible()
@@ -182,11 +213,14 @@ with sync_playwright() as p:
     expect(page.locator(".sf-rec-alt")).to_contain_text("Advanced Training")
     assert "₹" not in page.locator(".sf-rec").inner_text(), "the recommendation is about fit, not price"
     shot(page, "popup-recommendation", full=False)
-    # "Get this plan on WhatsApp": a lead for the front desk.
-    page.fill("#sf-lead-phone", "97031 55509")
-    page.get_by_role("button", name="Send my plan").click()
-    expect(page.locator(".sf-planlead-done")).to_contain_text("A coach will call you soon")
+    expect(page.locator(".sf-planlead-done")).to_have_text("Your plan is on its way to your WhatsApp.")
+    # Their plan goes to the number they gave at the start, and its follow-up takes over from the first one.
+    for _ in range(40):
+        if psql("select count(*) from follow_ups f join members m on m.id = f.member_id where m.phone = '9703155509' and f.notes like 'Asked for their plan on WhatsApp: Elite Coaching%'") == "1":
+            break
+        page.wait_for_timeout(250)
     assert psql("select count(*) from follow_ups f join members m on m.id = f.member_id where m.phone = '9703155509' and f.notes like 'Asked for their plan on WhatsApp: Elite Coaching%'") == "1"
+    assert psql("select count(*) from follow_ups f join members m on m.id = f.member_id where m.phone = '9703155509' and f.status = 'open' and f.notes like 'Started the coaching questions%'") == "0"
 
     dialog.get_by_role("button", name="See times and prices").click()
     expect(page.locator(".sf-show-name")).to_have_text("Elite Coaching")
@@ -206,7 +240,9 @@ with sync_playwright() as p:
     dialog.get_by_role("button", name="Continue · ₹7,999").click()
 
     expect(dialog.get_by_role("heading", name="Your details")).to_be_visible()
-    expect(page.locator("#sf-p-name")).to_have_value("Ravi")
+    expect(page.locator("#sf-p-name")).to_have_value("Ravi Kumar")       # the name they gave at the start, in full
+    expect(page.locator("#sf-p-phone")).to_have_value("9703155509")      # the number they gave for their plan
+    page.fill("#sf-p-phone", "")
     expect(page.locator(".sf-summary")).to_contain_text("₹7,999")
     expect(page.locator(".sf-rules")).to_contain_text("Your 12 sessions are used within 28 days, with up to 14 more days")
     expect(page.locator(".sf-test-mode")).to_have_text("Test mode: no real money is taken.")
@@ -251,7 +287,7 @@ with sync_playwright() as p:
     assert row.startswith("paid|checkout|elite|instagram|Goal: Lose fat and feel lighter. Starting: Trained before, then stopped. Mentions: knee."), row
     sess = psql(f"select session from online_bookings where token = '{token}'")
     steps = psql(f"select string_agg(event, ',' order by id) from booking_events where session = '{sess}'")
-    assert steps == "open,consult,lead,times,slot,details,pay,paid", steps
+    assert steps == "open,lead,consult,times,slot,details,pay,paid", steps
     shot(page, "receipt-desktop")
     page.close()
 
