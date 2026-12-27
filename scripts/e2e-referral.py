@@ -234,11 +234,21 @@ with sync_playwright() as p:
     page.screenshot(path=str(OUT / "05-influencer-dashboard.png"), full_page=True)
     page.context.close()
 
-    # The owner: Online booking › Referral partners -------------------------------------------------------------------------
+    # The owner: the Partners menu ------------------------------------------------------------------------------------
     page = new_page(browser, DESKTOP)
     page.route("**/rpc/booking_track", lambda r: r.fulfill(status=200, body="null", content_type="application/json"))
     login(page, "shaanfitnessgym@gmail.com", "/dashboard")
+    # Online booking points to the Partners menu; the menu has a page for each type.
     page.goto(BASE + "/settings/online-booking")
+    expect(page.locator("[data-partner-links]")).to_have_count(0)
+    page.locator("[data-partners-moved]").get_by_role("link", name="Open Partners").click()
+    page.wait_for_url("**/partners")
+    page.locator("[data-top-group=Partners]").click()
+    drop = page.locator("[data-top-drop=Partners]")
+    assert drop.get_by_role("menuitem").all_inner_texts() == ["All Partners", "Influencers", "Doctors & Therapists", "Coaches & Companies", "Partner Referrals"], drop.get_by_role("menuitem").all_inner_texts()
+    page.screenshot(path=str(OUT / "06a-partners-menu.png"))
+    page.locator("[data-top-group=Partners]").click()
+    expect(page.locator("[data-partners-tab=all]")).to_have_attribute("aria-selected", "true")
     card = page.locator("[data-partner-links]")
     yrow = card.locator("[data-partner=youga]")
     expect(yrow).to_contain_text("Youga Kakinada")
@@ -265,6 +275,19 @@ with sync_playwright() as p:
     page.screenshot(path=str(OUT / "06-owner-partners.png"))
     assert psql("select kind || '|' || full_name from members where phone = '9703155586'") == "enquiry|Ramesh Varma", "the partner's client account"
     assert psql("select kind || '|' || (profile->>'specialty') from referral_partners where code = 'ramesh'") == "doctor|Orthopaedics"
+    # Each type on its own tab: Youga under Influencers, Dr. Ramesh under Doctors & therapists.
+    page.locator("[data-partners-tab=influencers]").click()
+    page.wait_for_url("**/partners/influencers")
+    expect(card.locator("[data-partner=youga]")).to_be_visible()
+    expect(card.locator("[data-partner=ramesh]")).to_have_count(0)
+    expect(page.locator("#pt-kind option")).to_have_text(["Influencer or creator"])
+    page.locator("[data-partners-tab=clinical]").click()
+    page.wait_for_url("**/partners/clinical")
+    expect(card.locator("[data-partner=ramesh]")).to_be_visible()
+    expect(card.locator("[data-partner=youga]")).to_have_count(0)
+    page.locator("[data-partners-tab=others]").click()
+    expect(card).to_contain_text("No partners yet.")
+    page.screenshot(path=str(OUT / "06b-partners-clinical.png"))
     page.context.close()
 
     # Dr. Ramesh's dashboard: refer a patient, one question at a time ---------------------------------------------------
@@ -423,10 +446,21 @@ with sync_playwright() as p:
         page.wait_for_timeout(250)
     assert psql("select referral_via || '|' || source_promotion || '|' || (referred_by_member_id = (select id from members where phone = '9703155590'))::text from members where phone = '9703155582'") == "studio|@kakinadaautographs|true", "a walk-in with his code: his referral"
     # The owner's card shows his code and label.
-    page.goto(BASE + "/settings/online-booking")
+    page.goto(BASE + "/partners/influencers")
     yrow = page.locator("[data-partner-links] [data-partner=youga]")
     expect(yrow.locator("[data-partner-code]")).to_have_text("Code YOUGAFIT")
     expect(yrow.locator("[data-partner-source]")).to_have_text("Source of Promotion: @kakinadaautographs")
+    # Partner referrals: everyone partners brought, and how each came.
+    page.goto(BASE + "/partners/referrals")
+    refs = page.locator("[data-partner-referrals]")
+    expect(refs.locator("tr", has_text="Code Typer").locator("[data-referral-via]")).to_have_text("Their code")
+    expect(refs.locator("tr", has_text="Walk In").locator("[data-referral-via]")).to_have_text("At the studio")
+    expect(refs.locator("tr", has_text="Code Typer")).to_contain_text("Youga Kakinada")
+    expect(refs.locator("tr", has_text="Code Typer")).to_contain_text("@kakinadaautographs")
+    page.get_by_label("How they came").select_option("studio")
+    expect(refs.locator("tr", has_text="Code Typer")).to_have_count(0)
+    expect(refs.locator("tr", has_text="Walk In")).to_have_count(1)
+    page.screenshot(path=str(OUT / "12b-partner-referrals.png"), full_page=True)
     page.context.close()
 
     # Youga's dashboard: his code, and how each person came --------------------------------------------------------------
