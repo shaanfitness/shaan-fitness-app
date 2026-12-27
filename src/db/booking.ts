@@ -295,3 +295,14 @@ export const messageChannels = (studioId: string) => rpc<Channels>('message_chan
 export interface StaffLink { id: string; name: string; role: string; code: string; me: boolean }
 /** The signed-in team member's own link, or (owner and front desk) every active team member's. */
 export const staffBookingLinks = (studioId: string) => rpc<StaffLink[]>('staff_booking_links', { p_studio: studioId })
+
+/** Referral partners (part 88): influencers, doctors and others with a client account and a link to the coaching pop-up. */
+export interface ReferralPartner {
+  id: string; member_id: string; name: string; phone: string; code: string; kind: 'influencer' | 'doctor' | 'other'; active: boolean
+  created_at: string; has_login: boolean; came: number; pending: number; joined: number; paid: number
+}
+export const referralPartners = (studioId: string) => rpc<ReferralPartner[]>('referral_partners_list', { p_studio: studioId })
+export const saveReferralPartner = (studioId: string, p: { id?: string | null; name?: string; phone?: string; kind: string; code?: string; active?: boolean }) =>
+  rpc<{ id: string; code: string; name?: string; added?: number }>('referral_partner_save', {
+    p_studio: studioId, p_id: p.id ?? null, p_name: p.name ?? null, p_phone: p.phone ?? null, p_kind: p.kind, p_code: p.code ?? null, p_active: p.active ?? true,
+  })

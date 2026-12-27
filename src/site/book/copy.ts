@@ -239,11 +239,12 @@ const en = {
     title: 'Get this plan on WhatsApp', text: 'We send your plan, and a coach calls to help you pick a time.',
     phone: 'Your WhatsApp number', send: 'Send my plan', sending: 'Sending…', sent: 'Sent. A coach will call you soon.',
   },
-  // A campaign link (…&start=2027-01-05): a new group's start date and plan length, set by the link.
+  // A new group (a coached group's "Earliest start" ahead, part 88): it starts together that day; and their number before the plan.
   camp: {
     kicker: 'New group · {{len}} from {{date}}', kickerNoLen: 'New group from {{date}}',
     leadTitle: '{{name}}, your plan is ready', leadTitleNoName: 'Your plan is ready',
     leadText: 'Where should we send it on WhatsApp? A coach will also call to settle your start on {{date}}.',
+    leadTextAny: 'Where should we send it on WhatsApp? A coach will also call to help you pick a time.',
     name: 'Your name', phone: 'Your WhatsApp number', show: 'Show my plan', sending: 'Sending…', step: 'Your plan',
     sent: 'Your plan is on its way to your WhatsApp.',
     together: 'A new group starts together on {{date}}, so you begin on day one with everyone else.',
@@ -502,6 +503,7 @@ const te: BookCopy = {
     kicker: 'కొత్త గ్రూప్ · {{date}} నుండి {{len}}', kickerNoLen: 'కొత్త గ్రూప్ {{date}} నుండి',
     leadTitle: '{{name}}, మీ ప్లాన్ సిద్ధంగా ఉంది', leadTitleNoName: 'మీ ప్లాన్ సిద్ధంగా ఉంది',
     leadText: 'దీన్ని ఏ WhatsApp నంబర్‌కు పంపాలి? {{date}} న మీ ప్రారంభం గురించి కోచ్ కూడా కాల్ చేస్తారు.',
+    leadTextAny: 'దీన్ని ఏ WhatsApp నంబర్‌కు పంపాలి? సమయం ఎంచుకోవడానికి కోచ్ కూడా కాల్ చేస్తారు.',
     name: 'మీ పేరు', phone: 'మీ WhatsApp నంబర్', show: 'నా ప్లాన్ చూపించండి', sending: 'పంపుతోంది…', step: 'మీ ప్లాన్',
     sent: 'మీ ప్లాన్ మీ WhatsAppకు వస్తోంది.',
     together: '{{date}} న కొత్త గ్రూప్ కలిసి మొదలవుతుంది, కాబట్టి మీరు మొదటి రోజు నుండే అందరితో పాటు ప్రారంభిస్తారు.',

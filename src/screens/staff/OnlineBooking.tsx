@@ -1,4 +1,4 @@
-import { ShareLinks, TeamBookingLinks } from '../../components/BookingLinks'
+import { PartnerLinks, ShareLinks, TeamBookingLinks } from '../../components/BookingLinks'
 import { MetaAds } from '../../components/MetaAds'
 import { Justdial } from '../../components/Justdial'
 import { AssistantCard } from '../../components/AssistantCard'
@@ -45,6 +45,7 @@ function Forms({ a, studioId }: { a: BookingAdmin; studioId: string }) {
       <Section><MetaAds studioId={studioId} /></Section>
       <Section><Justdial studioId={studioId} /></Section>
       <Section><AssistantCard studioId={studioId} /></Section>
+      <Section><PartnerLinks studioId={studioId} /></Section>
       <Section><TeamBookingLinks studioId={studioId} /></Section>
       <Programs a={a} studioId={studioId} />
       <Deposits a={a} studioId={studioId} />

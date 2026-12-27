@@ -56,6 +56,16 @@ export const gymTraffic = (studioId: string) => rpc<Traffic | null>('gym_traffic
 export const referFriend = (name: string, phone: string, note: string) => rpc<string>('refer_friend', { p_name: name, p_phone: phone, p_note: note || null })
 export const myReferrals = () => rpc<{ id: string; name: string; created_at: string; joined: boolean }[]>('my_referrals', {})
 
+/** A referral partner's dashboard (part 88): their link code, how their link is doing, and each person they sent, with
+ *  no mobile, email, photo or other personal detail. Null for anyone who isn't an active partner. */
+export type PartnerKind = 'influencer' | 'doctor' | 'other'
+export interface PartnerReferral {
+  n: number; name: string; came: string; status: 'pending' | 'joined' | 'paid'
+  plan?: string | null; start?: string | null; end?: string | null; paid: number; due: number
+}
+export interface PartnerDashboard { code: string; kind: PartnerKind; since: string; name: string; opened: number; opened_week: number; referrals: PartnerReferral[] }
+export const myPartnerDashboard = () => rpc<PartnerDashboard | null>('my_partner_referrals', {})
+
 export interface Coach {
   id: string; name: string; designation: string; photo_url: string | null; services: string | null; years_experience: number | null
   phone: string | null; can_call: boolean; can_whatsapp: boolean; can_book: boolean

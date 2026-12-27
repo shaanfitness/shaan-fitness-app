@@ -12,6 +12,7 @@ import { Avatar, Icon, PageHeader, Section, Sheet } from '../components/ui'
 import { useOpenAs } from '../components/AppShell'
 import { DoorScanner } from '../components/DoorScanner'
 import { MyBookingLink } from '../components/BookingLinks'
+import { PartnerCard } from '../components/PartnerCard'
 import { haptic, hapticsOn, setHaptics } from '../lib/haptics'
 import { PushSettings } from '../components/PushCard'
 
@@ -75,6 +76,7 @@ export default function More() {
         </Section>
       )}
       <Sheet open={scan} onClose={() => setScan(false)} title={t('door.scan')}>{scan && <DoorScanner onClose={() => setScan(false)} />}</Sheet>
+      {isMember && <PartnerCard className="px-5 pt-1 lg:px-0" />}
 
       {isMember && (
         <Section>

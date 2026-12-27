@@ -91,8 +91,8 @@ def ticket(page, time):
     return page.locator(".sf-ticket", has=page.locator(".sf-ticket-time", has_text=re.compile(f"^{re.escape(time)}$")))
 
 
-def answer(page, name, goal, level, body, blockers, style, when):
-    """Answers the consultation in the pop-up."""
+def answer(page, name, goal, level, body, blockers, style, when, phone="97031 55519"):
+    """Answers the consultation in the pop-up, then gives a WhatsApp number for the plan (part 88)."""
     page.fill("#sf-q-name", name)
     page.get_by_role("button", name="Next" if name else "Skip").click()
     tap(page, goal)
@@ -105,6 +105,8 @@ def answer(page, name, goal, level, body, blockers, style, when):
     page.locator(".sf-bk").get_by_role("button", name="Next").click()
     tap(page, style)
     tap(page, when)
+    page.fill("#sf-camp-phone", phone)
+    page.locator(".sf-bk").get_by_role("button", name="Show my plan").click()
 
 
 # A small real JPEG (a grey square) for the client's photo.
@@ -184,6 +186,13 @@ with sync_playwright() as p:
     dialog.get_by_role("button", name="Next").click()
     tap(page, "Not sure")
     tap(page, "5–7:30 PM")
+    # Their WhatsApp number before the plan (part 88): a lead for the front desk, then the plan.
+    expect(dialog.get_by_role("heading", name="Ravi, your plan is ready")).to_be_visible()
+    expect(page.locator(".sf-camp-lead")).to_contain_text("A coach will also call to help you pick a time.")
+    dialog.get_by_role("button", name="Show my plan").click()
+    expect(page.locator("#sf-camp-err")).to_have_text("Enter a 10-digit mobile number.")
+    page.fill("#sf-camp-phone", "97031 55509")
+    dialog.get_by_role("button", name="Show my plan").click()
     expect(page.locator(".sf-rec-name")).to_have_text("Elite Coaching")
     reasons = page.locator(".sf-reasons li").all_inner_texts()
     assert any("knee" in r for r in reasons) and len(reasons) == 4, reasons
@@ -191,10 +200,7 @@ with sync_playwright() as p:
     expect(page.locator(".sf-rec-alt")).to_contain_text("Advanced Training")
     assert "₹" not in page.locator(".sf-rec").inner_text(), "the recommendation is about fit, not price"
     shot(page, "popup-recommendation", full=False)
-    # "Get this plan on WhatsApp": a lead for the front desk.
-    page.fill("#sf-lead-phone", "97031 55509")
-    page.get_by_role("button", name="Send my plan").click()
-    expect(page.locator(".sf-planlead-done")).to_contain_text("A coach will call you soon")
+    expect(page.locator(".sf-planlead-done")).to_have_text("Your plan is on its way to your WhatsApp.")
     assert psql("select count(*) from follow_ups f join members m on m.id = f.member_id where m.phone = '9703155509' and f.notes like 'Asked for their plan on WhatsApp: Elite Coaching%'") == "1"
 
     dialog.get_by_role("button", name="See times and prices").click()
@@ -216,6 +222,8 @@ with sync_playwright() as p:
 
     expect(dialog.get_by_role("heading", name="Your details")).to_be_visible()
     expect(page.locator("#sf-p-name")).to_have_value("Ravi")
+    expect(page.locator("#sf-p-phone")).to_have_value("9703155509")      # the number they gave for their plan
+    page.fill("#sf-p-phone", "")
     expect(page.locator(".sf-summary")).to_contain_text("₹7,999")
     expect(page.locator(".sf-rules")).to_contain_text("Your 12 sessions are used within 28 days, with up to 14 more days")
     expect(page.locator(".sf-test-mode")).to_have_text("Test mode: no real money is taken.")
@@ -260,7 +268,7 @@ with sync_playwright() as p:
     assert row.startswith("paid|checkout|elite|instagram|Goal: Lose fat and feel lighter. Starting: Trained before, then stopped. Mentions: knee."), row
     sess = psql(f"select session from online_bookings where token = '{token}'")
     steps = psql(f"select string_agg(event, ',' order by id) from booking_events where session = '{sess}'")
-    assert steps == "open,consult,lead,times,slot,details,pay,paid", steps
+    assert steps == "open,lead,consult,times,slot,details,pay,paid", steps
     shot(page, "receipt-desktop")
     page.close()
 

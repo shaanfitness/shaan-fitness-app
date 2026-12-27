@@ -1,7 +1,10 @@
--- Undo part 88 (20261227000107_partner_referrals): partner links no longer record referrals.
--- Referrals already recorded (members.third_party_referral) stay; they are ordinary data the desk can edit.
+-- Undo part 88 (20261227000107_partner_referrals): partner links no longer record referrals, and the partner list goes.
+-- Referrals already recorded (members.referred_by_member_id) stay: ordinary data the desk can edit.
 drop trigger if exists online_bookings_partner on public.online_bookings;
 drop function if exists app.online_booking_partner();
+drop function if exists public.referral_partners_list(uuid);
+drop function if exists public.referral_partner_save(uuid, uuid, text, text, text, text, boolean);
+drop function if exists public.my_partner_referrals();
 create or replace function public.booking_plan_lead(p jsonb)
 returns jsonb language plpgsql volatile security definer set search_path = '' as $$
 declare
@@ -57,5 +60,10 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
-drop function if exists app.credit_partner(uuid, jsonb);
-drop function if exists app.partner_name(jsonb);
+drop function if exists app.partner_backfill(uuid, timestamptz);
+drop function if exists app.credit_partner(uuid, jsonb, timestamptz, uuid);
+drop function if exists app.referral_status(uuid);
+drop function if exists app.partner_of(uuid, jsonb);
+drop index if exists public.members_referral_partner_idx;
+alter table public.members drop column if exists referral_partner_id;
+drop table if exists public.referral_partners;
