@@ -897,6 +897,13 @@ export default {
       for (const [k, v] of url.searchParams) to.searchParams.set(k, v)
       return Response.redirect(to.toString(), 302)
     }
+    // Youga's first link (27 Dec: /book?program=advanced&length=12w&utm_source=youga…) skipped the questions. Any Youga
+    // link without ?ref goes to Youga's final link: the coaching pop-up's questions, with ?ref=youga kept for 30 days.
+    if (url.pathname.replace(/\/+$/, '') === '/book' && (url.searchParams.get('utm_source') || '').toLowerCase() === 'youga' && !url.searchParams.has('ref')) {
+      const to = new URL('/book?ref=youga&utm_source=youga&utm_medium=referral', url.origin)
+      for (const k of ['fbclid', 'gclid']) if (url.searchParams.has(k)) to.searchParams.set(k, url.searchParams.get(k))
+      return Response.redirect(to.toString(), 302)
+    }
     // One address for everyone: shaanfitness.com goes to www.shaanfitness.com.
     if (url.hostname === 'shaanfitness.com') {
       url.hostname = 'www.shaanfitness.com'
