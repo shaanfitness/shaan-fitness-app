@@ -165,13 +165,19 @@ export function ShareLinks({ studioId }: { studioId: string }) {
 const codeFrom = (name: string) => name.trim().toLowerCase().replace(/^dr\.?\s+/, '').split(/\s+/)[0]?.replace(/[^a-z0-9]/g, '').slice(0, 24) ?? ''
 const blank = { name: '', phone: '', kind: 'influencer' as PartnerKind, code: '', codeTouched: false, profile: {} as PartnerProfile }
 
-export function PartnerLinks({ studioId }: { studioId: string }) {
+/** The partners (Partners menu): all of them, or one group of types (influencers; doctors and therapists; coaches,
+ *  companies and others), with the add form for the owner. */
+
+export function PartnerLinks({ studioId, kinds, title = 'Referral partners' }: { studioId: string; kinds?: PartnerKind[]; title?: string }) {
   const me = useMe()
   const owner = me.role === 'owner'
   const qc = useQueryClient()
   const toast = useToast()
   const q = useQuery({ queryKey: ['referral-partners', studioId], queryFn: () => referralPartners(studioId), staleTime: 30_000 })
-  const [f, setF] = useState(blank)
+  const rows = (q.data ?? []).filter((x) => !kinds || kinds.includes(x.kind))
+  const typeOptions = kinds ?? PARTNER_KINDS
+  const fresh = () => ({ ...blank, kind: typeOptions[0] })
+  const [f, setF] = useState(fresh)
   const [open, setOpen] = useState<string | null>(null)
   const [codes, setCodes] = useState<ReferralPartner | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -180,7 +186,7 @@ export function PartnerLinks({ studioId }: { studioId: string }) {
     onSuccess: (r) => {
       void qc.invalidateQueries({ queryKey: ['referral-partners', studioId] })
       toast(r.added ? `${r.name} added, with ${r.added} ${r.added === 1 ? 'person' : 'people'} who came through the link already` : `${r.name} added`)
-      setF(blank); setError(null); setOpen(r.id)   // next: their app login
+      setF(fresh()); setError(null); setOpen(r.id)   // next: their app login
     },
     onError: (e: Error) => setError(e.message),
   })
@@ -197,7 +203,7 @@ export function PartnerLinks({ studioId }: { studioId: string }) {
   const detail = (x: ReferralPartner) => QUICK_FIELDS[x.kind].map((k) => x.profile?.[k]).filter(Boolean).join(' · ')
   return (
     <section className="card flex flex-col gap-3 p-5" aria-labelledby="partner-links-h" data-partner-links>
-      <h2 id="partner-links-h" className="eyebrow">Referral partners</h2>
+      <h2 id="partner-links-h" className="eyebrow">{title}</h2>
       <p className="m-0 text-[13px] leading-relaxed text-ink-soft">
         Influencers, doctors, physiotherapists, dietitians, coaches, companies and others who send people to you. Each one has a link to the coaching
         plans and a short referral code (like YOUGAFIT). Whoever uses either is their referral, whatever plan they choose: through the link, typing the
@@ -207,7 +213,7 @@ export function PartnerLinks({ studioId }: { studioId: string }) {
         no one's mobile, email or photo.
       </p>
       {q.isLoading ? <p className="m-0 text-[13px] text-muted">Loading…</p> : q.isError ? <Notice tone="error">{(q.error as Error).message}</Notice>
-        : !q.data?.length ? <p className="m-0 text-[13px] text-muted">No partners yet.</p> : (
+        : !rows.length ? <p className="m-0 text-[13px] text-muted">No partners yet.</p> : (
         <div className="overflow-x-auto">
           <table className="w-full text-[13px]">
             <caption className="sr-only">Referral partners</caption>
@@ -218,7 +224,7 @@ export function PartnerLinks({ studioId }: { studioId: string }) {
               <th className="py-2 font-semibold"><span className="sr-only">Actions</span></th>
             </tr></thead>
             <tbody>
-              {q.data.map((x) => (
+              {rows.map((x) => (
                 <Fragment key={x.id}>
                   <tr className={`border-t border-line ${x.active ? '' : 'opacity-60'}`} data-partner={x.code}>
                     <td className="py-2 pr-3">
@@ -265,7 +271,7 @@ export function PartnerLinks({ studioId }: { studioId: string }) {
           onSubmit={(e) => { e.preventDefault(); setError(null); add.mutate() }}>
           <h3 className="m-0 text-[14px] font-bold sm:col-span-2">Add a partner</h3>
           <Field label="Type" id="pt-kind"><Select id="pt-kind" value={f.kind} onChange={(v) => setF({ ...f, kind: v as PartnerKind, profile: {} })}
-            options={PARTNER_KINDS.map((k) => ({ value: k, label: KIND_LABEL[k] }))} /></Field>
+            options={typeOptions.map((k) => ({ value: k, label: KIND_LABEL[k] }))} /></Field>
           <Field label="Name" required id="pt-name"><TextInput id="pt-name" value={f.name} maxLength={60}
             onChange={(v) => setF({ ...f, name: v, code: f.codeTouched ? f.code : codeFrom(v) })} /></Field>
           <Field label="Mobile number" required id="pt-phone" hint="Their client account and app login use this number">
