@@ -148,8 +148,13 @@ export function flexTerm(p: BookingProgram, code: string | null | undefined): Bo
 }
 export const termOf = (p: BookingProgram, code: string | null | undefined) => p.terms.find((t) => t.code === code) ?? flexTerm(p, code)
 /** The length to start on: the one asked for if it is on sale, else the first standard length on sale (1 month). */
+/** The 12-week plan a coaching program leads with (none for the open gym, or when it isn't on sale). */
+export const leadTerm = (p: BookingProgram): BookingTerm | undefined =>
+  p.family === 'coaching' ? p.terms.find((t) => t.days === 84 && onSale(t) && !t.auto) : undefined
+
+/** The length chosen when none is: the one asked for if it's on sale, else 12 weeks for coaching, else the first on sale. */
 export const defaultTerm = (p: BookingProgram, prefer?: string | null): BookingTerm =>
-  p.terms.find((t) => t.code === prefer && onSale(t)) ?? flexTerm(p, prefer) ?? p.terms.find((t) => onSale(t) && !t.auto) ?? p.terms.find(onSale) ?? p.terms[0]
+  p.terms.find((t) => t.code === prefer && onSale(t)) ?? flexTerm(p, prefer) ?? leadTerm(p) ?? p.terms.find((t) => onSale(t) && !t.auto) ?? p.terms.find(onSale) ?? p.terms[0]
 
 // Razorpay's checkout script, loaded the first time someone is about to pay.
 interface RazorpayResponse { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string }

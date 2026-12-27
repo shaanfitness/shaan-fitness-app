@@ -380,7 +380,7 @@ function assistantFactsFrom(site, cat, cfg) {
       lengths.push({ code: t.code, label: t.label || t.code, lo, hi, sold: !t.sale || t.sale === 'on' })
     }
     const mins = [...new Set(slots.map((x) => minsOf(x.start, x.end)).filter((n) => n > 0))]
-    const link = p.code === 'dayclub' ? `${ASSIST.site}/day-club?length=1m` : `${ASSIST.site}/book?program=${p.code}&length=${(p.terms || []).some((t) => t.code === '4w') ? '4w' : '1m'}`
+    const link = p.code === 'dayclub' ? `${ASSIST.site}/day-club?length=1m` : `${ASSIST.site}/book?program=${p.code}&length=${['12w', '4w'].find((c) => (p.terms || []).some((t) => t.code === c)) || '1m'}`
     programs.push({ code: p.code, name: p.name, family: p.family, summary: p.summary || p.format || '', includes: (p.includes || []).slice(0, 6), lengths, link,
       times: open.map((x) => clock(x.start)), full: slots.filter((x) => x.restricted).map((x) => clock(x.start)), mins,
       starts: p.start_from || p.window?.opens || null })
@@ -421,7 +421,7 @@ Your purpose: help each visitor feel understood, and guide them to the coaching 
 How a conversation goes:
 1. Connect first. If their first message asks the price, don't list prices yet: welcome them warmly and ask their main goal. One question only.
 2. Understand. Reflect what they said in a few of their own words, then ask what has made it hard so far (staying consistent, not knowing what to do, food, time, pain). Ask one question per message, and at most two before you recommend.
-3. Recommend one plan, tied to what they told you, with its 4-week price: a health condition, an injury or wanting full attention → VIP Coaching; training with a partner or friend, or needing their own plan and diet → Elite Coaching; wanting a coach and a small group to keep them going → Advanced Training. Offer at most one other option.
+3. Recommend one plan, tied to what they told you, with its 12-week price (12 weeks is the plan we lead with; 4 weeks is the shorter way to start, if they ask): a health condition, an injury or wanting full attention → VIP Coaching; training with a partner or friend, or needing their own plan and diet → Elite Coaching; wanting a coach and a small group to keep them going → Advanced Training. Offer at most one other option.
 4. Next step: ask morning or evening, then give the times and the exact booking link for that plan.
 If they ask the price a second time, or say "just tell me", give it plainly at once. Never dodge twice, and never hide or bend a price.
 
@@ -505,13 +505,13 @@ const ASK_COPY = {
       elite: (p) => `Elite Coaching suits you: your own written plan, a diet around the food you eat, and a coach checking on you every week. ${p}.`,
       vip: (p) => `VIP Coaching suits you: one coach, only you, every session and your diet planned around you. ${p}.`,
     },
-    four: (x) => `4 weeks is ${x}`, when: 'Morning or evening for you?',
+    four: (x) => `4 weeks is ${x}`, twelve: (x) => `12 weeks is ${x}`, when: 'Morning or evening for you?',
     info: {
       advanced: (p, t) => `Advanced Training is a coach with a small group (about 8), six sessions a week${t ? ` at ${t}` : ''}: strength, conditioning and mobility, every rep corrected. ${p}.`,
       elite: (p) => `Elite Coaching is one coach for just two people: 12 sessions in 4 weeks, your own plan, a diet around your food and a check every week. ${p}.`,
       vip: (p) => `VIP Coaching is one coach, only you: 12 sessions in 4 weeks, fully personal programming, your diet, weekly reviews and private steam. ${p}.`,
     },
-    lengths: (a, b) => (b ? `${a} for 4 weeks, ${b} for 12` : `${a} for 4 weeks`),
+    lengths: (a, b) => (b ? `${b} for 12 weeks, ${a} for 4` : `${a} for 4 weeks`),
     prices: (a, e, v, d) => `Sure. Coaching for 4 weeks: Advanced Training ${a}, Elite Coaching ${e}, VIP Coaching ${v}.${d ? ` Training on your own (Day Club) starts at ${d} a month.` : ''} Which one feels like you?`,
     cheap: (a, day, d) => `Fair question. Advanced Training is the lightest way to have a coach on every session: ${a} for 4 weeks, about ${day} a day.${d ? ` If you’d rather train on your own, Day Club starts at ${d} a month.` : ''} Which sounds right?`,
     dayclub: (r, a) => `Day Club is the gym on your own at your start time, with a trainer on the floor: ${r} a month, by start time.${a ? ` Want a coach planning it for you instead? Advanced Training is ${a} for 4 weeks.` : ''}`,
@@ -554,13 +554,13 @@ const ASK_COPY = {
       elite: (p) => `మీకు ఎలీట్ కోచింగ్ సరిపోతుంది: మీకోసమే రాసిన ప్లాన్, మీరు తినే ఆహారంతో డైట్, ప్రతి వారం కోచ్ చెక్. ${p}.`,
       vip: (p) => `మీకు VIP కోచింగ్ సరిపోతుంది: ఒక కోచ్, మీకు మాత్రమే, ప్రతి సెషన్, డైట్ మీకోసమే ప్లాన్. ${p}.`,
     },
-    four: (x) => `4 వారాలు ${x}`, when: 'మీకు ఉదయమా, సాయంత్రమా?',
+    four: (x) => `4 వారాలు ${x}`, twelve: (x) => `12 వారాలు ${x}`, when: 'మీకు ఉదయమా, సాయంత్రమా?',
     info: {
       advanced: (p, t) => `అడ్వాన్స్‌డ్ ట్రైనింగ్‌లో చిన్న గ్రూప్‌తో (సుమారు 8 మంది) కోచ్, వారానికి ఆరు సెషన్లు${t ? `, ${t}కి` : ''}: స్ట్రెంత్, కండిషనింగ్, మొబిలిటీ, ప్రతి రెప్ సరిచేస్తూ. ${p}.`,
       elite: (p) => `ఎలీట్ కోచింగ్‌లో ఇద్దరికి మాత్రమే ఒక కోచ్: 4 వారాల్లో 12 సెషన్లు, మీ సొంత ప్లాన్, మీ ఆహారంతో డైట్, ప్రతి వారం చెక్. ${p}.`,
       vip: (p) => `VIP కోచింగ్‌లో ఒక కోచ్, మీకు మాత్రమే: 4 వారాల్లో 12 సెషన్లు, పూర్తిగా మీకోసం ప్రోగ్రామ్, డైట్, ప్రతి వారం రివ్యూ, ప్రైవేట్ స్టీమ్. ${p}.`,
     },
-    lengths: (a, b) => (b ? `4 వారాలు ${a}, 12 వారాలు ${b}` : `4 వారాలు ${a}`),
+    lengths: (a, b) => (b ? `12 వారాలు ${b}, 4 వారాలు ${a}` : `4 వారాలు ${a}`),
     prices: (a, e, v, d) => `తప్పకుండా. 4 వారాల కోచింగ్: అడ్వాన్స్‌డ్ ట్రైనింగ్ ${a}, ఎలీట్ కోచింగ్ ${e}, VIP కోచింగ్ ${v}.${d ? ` సొంతంగా ట్రైన్ అవ్వాలంటే (డే క్లబ్) నెలకు ${d} నుండి.` : ''} మీకు ఏది సరిపోతుంది?`,
     cheap: (a, day, d) => `మంచి ప్రశ్న. ప్రతి సెషన్‌లో కోచ్ ఉండే సులభమైన మార్గం అడ్వాన్స్‌డ్ ట్రైనింగ్: 4 వారాలు ${a}, రోజుకు సుమారు ${day}.${d ? ` సొంతంగా ట్రైన్ అవ్వాలంటే డే క్లబ్ నెలకు ${d} నుండి.` : ''} మీకు ఏది సరిపోతుంది?`,
     dayclub: (r, a) => `డే క్లబ్: మీ సమయంలో సొంతంగా ట్రైనింగ్, ఫ్లోర్‌పై ట్రైనర్: సమయాన్ని బట్టి నెలకు ${r}.${a ? ` మీకోసం కోచ్ ప్లాన్ చేయాలంటే అడ్వాన్స్‌డ్ ట్రైనింగ్ 4 వారాలు ${a}.` : ''}`,
@@ -606,7 +606,7 @@ function assistantFromFacts(facts, q, lang, history = []) {
   const recIn = [...steps].reverse().find((x) => /^(rec|info)-(vip|elite|advanced)$/.test(x))
   const chosen = recIn ? recIn.split('-')[1] : null
   const offer = (code, feel) => {
-    const p = fee(code) ? L.four(fee(code)) : ''
+    const p = fee(code, '12w') ? L.twelve(fee(code, '12w')) : fee(code) ? L.four(fee(code)) : ''
     return say(`${feel ? `${feel}\n` : ''}${L.rec[code](p).replace(/\s\.$/, '.')} ${L.when}`, `rec-${code}`, L.whenChips)
   }
   const info = (code) => {
@@ -622,7 +622,7 @@ function assistantFromFacts(facts, q, lang, history = []) {
   // Times for the coaching they are looking at.
   if (chosen && (RX.morning.test(t) || RX.evening.test(t) || /time|slot|samayam|సమయ/.test(t)) && !RX.price.test(t)) {
     const p = prog(chosen)
-    const link = p?.link || `${ASSIST.site}/book?program=${chosen}&length=4w`
+    const link = p?.link || `${ASSIST.site}/book?program=${chosen}&length=12w`
     if (chosen !== 'advanced') return say(L.timesCoach(PROG_NAME[te ? 'te' : 'en'][chosen], link), 'when')
     const list = p?.times || []
     const half = list.filter((x) => (RX.evening.test(t) ? /PM$/.test(x) : RX.morning.test(t) ? /AM$/.test(x) : true))

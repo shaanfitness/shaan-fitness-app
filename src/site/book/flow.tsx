@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  bookingAvailability, bookingCatalog, bookingConfirm, bookingRelease, bookingRequest, bookingStart, defaultTerm, flexRange, flexTerm, onSale,
+  bookingAvailability, bookingCatalog, bookingConfirm, bookingRelease, bookingRequest, bookingStart, defaultTerm, flexRange, flexTerm, leadTerm, onSale,
   payWithRazorpay, slotPrice, termOf, type BookingCatalog, type BookingProgram, type BookingTerm, type PayPayload, type SlotAvailability,
   bookingFailed, bookingPayLater, depositFor, failKind, type PayFailure,
 } from '../../db/booking'
@@ -147,7 +147,7 @@ export default function BookingFlow({ step, go, close, plan, program: programPar
     )
     : step === 'plan' ? <Plan b={b} lang={lang} cat={cat} rec={rec} answers={answers} onChoose={choose} onEdit={() => go('q1')} />
     : step === 'times' && program ? (
-      <Showtimes b={b} lang={lang} cat={cat} program={program} choice={choice} setChoice={setChoice} suggested={program.code === rec.pick ? rec.term : null}
+      <Showtimes b={b} lang={lang} cat={cat} program={program} choice={choice} setChoice={setChoice} suggested={program.code === rec.pick ? rec.term : leadTerm(program)?.code ?? null} forGoal={!!answers.goal}
         onChange={() => (answers.goal ? go('plan') : go('q0'))} onNext={() => go('pay')} onProgram={(c) => { fromTab.current = true; choose(c, null) }} />
     )
     : step === 'pay' && program ? <Pay b={b} lang={lang} cat={cat} program={program} choice={choice} answers={answers} rec={rec} site={site} />
@@ -413,9 +413,9 @@ const seatTone = (left: number, cap: number) =>
   left <= 0 ? 'sold' : left <= Math.max(1, Math.ceil(cap * 0.2)) ? 'red' : left <= Math.ceil(cap * 0.5) ? 'yellow' : 'green'
 const groupOf = (start: string) => { const h = Number(start.slice(0, 2)); return h < 12 ? 'morning' : h < 16 ? 'afternoon' : h < 19 ? 'evening' : 'night' }
 
-function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, onChange, onNext, onProgram }: {
+function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, forGoal, onChange, onNext, onProgram }: {
   b: BookCopy; lang: string; cat: BookingCatalog; program: BookingProgram; choice: Choice; setChoice: (c: Choice) => void
-  suggested: string | null; onChange: () => void; onNext: () => void; onProgram: (code: string) => void
+  suggested: string | null; forGoal: boolean; onChange: () => void; onNext: () => void; onProgram: (code: string) => void
 }) {
   const win = program.window!
   const picked = termOf(program, choice.term)
@@ -527,7 +527,7 @@ function Showtimes({ b, lang, cat, program, choice, setChoice, suggested, onChan
                   <b>{termName(t, general, b)}</b>
                   <span>{!sold ? b.len.notNow : general && t.days < 28 ? price : `${fill(b.times.days, { n: t.days })}${price ? ` · ${price}` : ''}`}</span>
                   {sold && save > 0 && <em>{fill(b.times.save, { amount: rupees(save) })}</em>}
-                  {sold && suggested === t.code && <i className="sf-seg-tag">{b.times.suggested}</i>}
+                  {sold && suggested === t.code && <i className="sf-seg-tag">{forGoal ? b.times.suggested : b.times.recommended}</i>}
                 </label>
               )
             })}

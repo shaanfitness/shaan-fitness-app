@@ -59,7 +59,8 @@ export interface Recommendation {
   pick: Code
   alt: Code | null
   reasons: Reason[]
-  /** The plan length to suggest: 12 weeks for a change that takes time, 3 months when consistency was the problem. */
+  /** The plan length to suggest: 12 weeks for coaching (the plan the studio leads with); for the open gym, 3 months when
+   *  consistency was the problem, otherwise 1 month. */
   term: string
 }
 
@@ -110,8 +111,7 @@ export function recommend(a: Answers): Recommendation {
   else alt = 'elite'
   if (alt === pick) alt = null
 
-  const change = a.goal === 'fat_loss' || a.goal === 'strength' || a.goal === 'comeback' || a.goal === 'health' || a.goal === 'sport'
-  const term = isGeneral(pick) ? (a.blockers.includes('consistency') ? '3m' : '1m') : change ? '12w' : '4w'
+  const term = isGeneral(pick) ? (a.blockers.includes('consistency') ? '3m' : '1m') : '12w'
   return { pick, alt, reasons: dedupe(reasons).slice(0, 4), term }
 }
 

@@ -139,6 +139,15 @@ with sync_playwright() as p:
     # The studio's clock reads 4 AM for this run, so no time has started yet today, whatever hour the test runs at.
     psql("create or replace function app.now_time(p_studio uuid) returns time language sql stable security definer set search_path = '' as $$ select time '04:00' $$")
 
+    # A link straight to Advanced Training, before any question is answered: 12 weeks is chosen and recommended -------
+    first = new_page(browser, PHONE)
+    first.goto(BASE + "/book?program=advanced&utm_source=youga&utm_medium=referral")
+    expect(first.locator(".sf-show-name")).to_have_text("Advanced Training")
+    expect(first.locator(".sf-seg", has_text="12 weeks").locator("input")).to_be_checked()
+    expect(first.locator(".sf-seg", has_text="12 weeks")).to_contain_text("Recommended")
+    expect(first.locator(".sf-seg", has_text="4 weeks").locator(".sf-seg-tag")).to_have_count(0)
+    first.context.close()
+
     # Desktop, from a page of the website: the button opens the pop-up there ----------------------------------------
     page = new_page(browser, DESKTOP)
     page.goto(BASE + "/membership-plans?utm_source=instagram&utm_campaign=dec-reel")
