@@ -362,6 +362,23 @@ with sync_playwright() as p:
     expect(page.locator(".sf-show-fixed")).to_contain_text(long)                    # only the group's first day
     page.screenshot(path=str(OUT / "10-old-link-times.png"))
     assert psql("select kind || '|' || first_name || ' ' || last_name from members where phone = '9703155585'") == "enquiry|Old Link Visitor", "a lead before the times"
+    page.context.close()
+
+    # The website live before part 91's SQL: the number step doesn't stop anyone; the number is kept with their plan.
+    psql("alter function public.booking_start_lead(jsonb) rename to booking_start_lead_off")
+    try:
+        page = new_page(browser, PHONE)
+        page.goto(BASE + LINK)
+        dialog = page.locator("dialog.sf-bk")
+        page.fill("#sf-q-name", "Early Visitor")
+        dialog.get_by_role("button", name="Next").click()
+        page.fill("#sf-camp-phone", "97031 55584")
+        dialog.get_by_role("button", name="Next").click()
+        expect(dialog.get_by_role("heading", name="Early, what do you want from the next 12 weeks?")).to_be_visible()
+        expect(page.locator("#sf-camp-err")).to_have_count(0)
+    finally:
+        psql("alter function public.booking_start_lead_off(jsonb) rename to booking_start_lead")
+    errors[:] = [e for e in errors if "booking_start_lead" not in e]          # the missing function's 404, on purpose
     assert not errors, errors
     browser.close()
 print(json.dumps({"start": str(start), "errors": errors}, indent=1))

@@ -451,12 +451,15 @@ function LeadStep({ b, answers, setAnswers, lead, onDone }: {
     const full = name.trim().replace(/\s+/g, ' ').slice(0, 40)
     if (askName && full.replace(/[^\p{L}]/gu, '').length < 2) { setError(b.q.name.need); return }
     setBusy(true)
+    const go = () => { if (askName) setAnswers({ ...answers, name: full.split(' ')[0].slice(0, 24), full }); onDone({ name: full, phone: ten }) }
     try {
       await publicRpc('booking_start_lead', { p: { name: full, phone: ten, session: session(), source: source() } })
-      if (askName) setAnswers({ ...answers, name: full.split(' ')[0].slice(0, 24), full })
-      onDone({ name: full, phone: ten })
+      go()
     } catch (e) {
       const msg = (e as Error).message || ''
+      // A database without part 91 yet (the website went live first): they go on, and their number is kept with their
+      // plan at the end, as before. Never a dead end for the visitor.
+      if (/could not find the function|schema cache/i.test(msg)) { go(); return }
       setError(!msg || TECHNICAL.test(msg) ? b.pay.failed : msg)
     } finally { setBusy(false) }
   }
