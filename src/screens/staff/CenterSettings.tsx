@@ -9,6 +9,7 @@ import { Notice, TextInput } from '../../components/controls'
 import { Loading, PageHeader } from '../../components/ui'
 import { useToast } from '../../components/toast'
 import { DESIGNS, type DesignKey } from './DashboardDesigns'
+import { PrivacyCard } from '../../components/PrivacyCard'
 
 // YDL "Fitness Center Settings" and App Settings › "On/Off Permission" and "Measurement Settings".
 const opts = (xs: (string | [string, string])[]) => xs.map((x) => (Array.isArray(x) ? { value: x[0], label: x[1] } : { value: x, label: x }))
@@ -73,7 +74,8 @@ const CENTER_ROWS: SRow[] = [
 
 export function CenterSettings() {
   return <SettingsPage title="Fitness Center Settings" section="center" rows={CENTER_ROWS} defaults={{ member_messages: true }}
-    intro={<Notice>Every setting here works. A grey tag marks the few that are for things the gym doesn’t have; your choices are kept.</Notice>} />
+    intro={<Notice>Every setting here works. A grey tag marks the few that are for things the gym doesn’t have; your choices are kept.</Notice>}
+    extra={<PrivacyCard />} />
 }
 
 // App Settings › On/Off Permission ----------------------------------------------------------------------------
