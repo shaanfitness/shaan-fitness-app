@@ -3,7 +3,7 @@ import i18n, { registerTeLoader } from './i18n'
 // Member-facing words in each language. Telugu is a first draft:
 // have a native speaker check it before launch.
 export const en = {
-  nav: { home: 'Home', community: 'Community', book: 'Book', scan: 'Scan', scanLabel: 'Scan the door QR to check in', plan: 'Plan', chat: 'Chat', profile: 'Profile', today: 'Today', slots: 'Slots', followUps: 'Follow-ups', members: 'Members', more: 'More', dashboard: 'Dashboard', mySlots: 'My slots', consults: 'Consults' },
+  nav: { home: 'Home', community: 'Community', book: 'Book', scan: 'Scan', scanLabel: 'Scan the door QR to check in', checkIn: 'Check-in', checkInLabel: 'Your weekly check-in with your coach', plan: 'Plan', chat: 'Chat', profile: 'Profile', today: 'Today', slots: 'Slots', followUps: 'Follow-ups', members: 'Members', more: 'More', dashboard: 'Dashboard', mySlots: 'My slots', consults: 'Consults' },
   login: { tagline: 'Your trusted health partner', intro: 'Members, coaches and staff use this one app. After you log in, it opens your own space.', mobile: 'Mobile number', send: 'Send code', codeNote: 'We send a one-time code by SMS or WhatsApp. Staff accounts also need their password.', demo: 'Demo · open the app as', demoNote: 'This preview uses sample data. Real logins start once the database is connected.' },
   member: {
     hi: 'Hi {{name}}', thisCycle: 'This cycle', daysLeft_one: '{{count}} day left', daysLeft_other: '{{count}} days left', endsToday: 'Ends today', ended: 'Cycle ended',
@@ -678,7 +678,7 @@ export const en = {
   },
   details: {
     setupTitle: 'Finish setting up', setupSub: 'A couple of minutes, whenever suits you. The app is all yours meanwhile.',
-    setupDetails: 'Your details', setupDetailsH: 'For the door: your photo, birthday, address and someone to call in an emergency.',
+    setupDetails: 'Your details', setupDetailsH: 'For the door: your photo, birthday, address and someone to call in an emergency.', setupDetailsOnline: 'For your coach: your photo, birthday, address and someone to call in an emergency.',
     setupHc: 'Your health check', setupHcH: 'About 3 minutes, so every workout and diet is safe for your body.', setupGo: 'Start', setupAdd: 'Add',
     title: 'Your details', sub: 'For everyone’s safety, the gym needs these before you use it: your photo, date of birth, address and someone to call in an emergency.',
     photo: 'Your photo', photoHint: 'A clear photo of your face, so the team knows you at the door.', takePhoto: 'Take photo', changePhoto: 'Change photo', uploading: 'Uploading…',
@@ -738,7 +738,10 @@ export const en = {
     },
   },
   onl: {
-    title: 'Online training', menu: 'Online training',
+    title: 'Online training', menu: 'Online training', open: 'Open online training',
+    studioTitle: 'Train at the studio', studioCard: 'Train with us in Kakinada: your app becomes your studio app.',
+    studioText: 'Choose a coaching plan at the studio in Kakinada. The front desk calls you to fix your start time; once your studio plan is billed, your app opens the door, shows your start time and your classes.',
+    studioAsked: 'Thanks! The front desk has your request for {{plan}} and will call you.', studioPlan: 'Training at the studio', studioCall: 'Ask the front desk to call me',
     intro: 'Coached by Shaan Fitness wherever you are: a coach makes your workout and diet for you, changes them every week from your check-in, and talks to you on video calls.',
     none: 'Online coaching isn’t open in the app yet. Message the gym in Chat to ask about it.',
     weeks: '{{n}} weeks', buy: 'Start now', askPrice: 'Ask the price', askCall: 'Ask the gym to call me',

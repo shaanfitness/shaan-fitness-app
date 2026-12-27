@@ -59,7 +59,9 @@ def login(page, email, home):
 
 
 # A fresh stack loads the studio after the migrations: part 84 again adds its two starter packages.
-subprocess.run(["psql", "-h", "127.0.0.1", "-p", "54329", "-U", "postgres", "-d", "postgres", "-q", "-f", "supabase/migrations/20261224000103_online_training.sql"], check=True, capture_output=True)
+# Part 90 again after it, so its functions (online training billed) are the ones running.
+for f in ("20261224000103_online_training.sql", "20261227000109_online_billing.sql"):
+    subprocess.run(["psql", "-h", "127.0.0.1", "-p", "54329", "-U", "postgres", "-d", "postgres", "-q", "-f", f"supabase/migrations/{f}"], check=True, capture_output=True)
 ROHIT = sql("select id from members where email = 'member@example.com'")
 sql(f"update studios set settings = jsonb_set(settings, '{{app,is_online_training}}', 'true'::jsonb) where id = '{STUDIO}'")
 sql(f"update members set terms_agreed_at = now() where id = '{ROHIT}'")
@@ -125,6 +127,9 @@ def run(p):
     sf.locator("[data-online-go]").click()
     expect(row.locator("[data-online-status='active']")).to_be_visible(timeout=10000)
     assert sql(f"select status || ' ' || method || ' ' || amount::int from online_clients where member_id = '{ROHIT}'") == "active upi 12999"
+    # Part 90: started at the desk, it's billed: the agreed price and a UPI receipt.
+    assert sql(f"select s.selling_price::int || ' ' || y.mode from online_clients c join subscriptions s on s.id = c.subscription_id join payments y on y.subscription_id = s.id "
+               f"where c.member_id = '{ROHIT}' and c.status = 'active'") == "12999 UPI"
     shot(dp, "clients-active")
 
     # 4. The client checks in, one question at a time.
@@ -184,6 +189,9 @@ def run(p):
     expect(mp.locator("[data-online-week]")).to_have_text("Week 1 of 4", timeout=20000)
     shot(mp, "app-bought")
     assert sql(f"select count(*) from online_clients where member_id = '{ROHIT}' and status = 'active' and method = 'razorpay' and amount = 4999") == "1"
+    # Part 90: bought in the app, it's billed too, with its Razorpay receipt.
+    assert sql(f"select y.mode || ' ' || y.amount::int from online_clients c join payments y on y.subscription_id = c.subscription_id "
+               f"where c.member_id = '{ROHIT}' and c.status = 'active'") == "RazorPay 4999"
     mem.close()
     desk.close()
 

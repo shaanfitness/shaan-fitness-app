@@ -41,6 +41,8 @@ export interface AppTier {
   country?: string
   /** The coaching plans on sale (Advanced, Elite, VIP …), each with its 4- and 12-week prices. */
   coaching: CoachingProgram[]
+  /** Part 90: 'online' while they have online training and no studio plan running or booked; their app is the online one. */
+  mode?: 'online' | 'studio'
 }
 const NO_TIER: AppTier = { tier: 'basic', premium_until: null, premium: { enabled: false, pay: false, terms: [] }, coaching: [] }
 /** The member's level; Basic (and no plans) when the database is older than part 51. */
@@ -54,10 +56,13 @@ export async function myAppTier(): Promise<AppTier> {
   const coaching = Array.isArray(d.coaching) ? d.coaching.filter((c) => c && Array.isArray((c as CoachingProgram).terms)) : []
   return {
     tier: d.tier ?? 'basic', premium_until: d.premium_until ?? null, coaching, app_only: !!d.app_only, country: d.country ?? 'IN',
+    mode: d.mode === 'online' ? 'online' : 'studio',
     premium: { enabled: !!prem.enabled, pay: !!prem.pay, terms: prem.terms ?? [], currency: prem.currency ?? 'INR', region: prem.region },
   }
 }
 export const useAppTier = (enabled = true) => useQuery({ queryKey: ['app-tier'], queryFn: myAppTier, staleTime: 5 * 60_000, enabled })
+/** The client trains online (part 90): the app is built around their online coaching until they choose the studio. */
+export const useTrainsOnline = (enabled = true) => useAppTier(enabled).data?.mode === 'online'
 
 export const saveFoodPrefs = (p: Partial<{ allergies: string[]; dislikes: string[]; likes: string[]; food_notes: string }>) => rpc<null>('my_food_prefs_save', { p })
 

@@ -24,6 +24,8 @@ export interface OnlineClient {
   status: OnlineStatus; start_date: string | null; end_date: string | null; amount: number | null; currency: string; method: string | null
   coach_id: string | null; coach: string | null; call_link: string | null; checkin_weekday: number | null; notes: string | null; created_at: string
   last_checkin: string | null; open: number; due: boolean
+  /** Part 90: its bill in billing (null for online training started before then, until the desk makes it). */
+  subscription_id?: string | null; invoice_no?: string | null
 }
 export interface OnlineBoard { clients: OnlineClient[]; checkins: OnlineCheckin[]; coaches: { id: string; name: string }[] }
 
@@ -43,6 +45,8 @@ export async function savePackage(studioId: string, p: Partial<OnlinePackage> & 
 
 export interface EnrolInput { member_id: string; package_id: string; method: string; amount: number | null; currency: string; coach_id: string | null; start_date: string; call_link: string; notes: string }
 export const onlineEnrol = (p: EnrolInput) => rpc<string>('online_enrol', { p })
+/** Part 90: the bill for online training started before online plans were in billing. */
+export const onlineMakeBill = (id: string) => rpc<string>('online_make_bill', { p_id: id })
 export const onlineUpdate = (id: string, p: Record<string, unknown>) => rpc<void>('online_update', { p_id: id, p })
 export const onlineReply = (id: string, text: string) => rpc<void>('online_checkin_reply', { p_id: id, p_text: text })
 
