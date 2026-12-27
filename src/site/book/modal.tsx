@@ -12,7 +12,7 @@ import type { FlowStep } from './flow'
 
 const Flow = lazy(() => import('./flow'))
 export const BOOKING = 'booking'
-const STEPS = /^(q[0-9]|plan|times|pay)$/
+const STEPS = /^(q[0-9]|lead|plan|times|pay)$/
 
 /** Opens the pop-up on the page you're on (a program from a card answers "how do you want to train"). */
 export function useOpenBooking() {

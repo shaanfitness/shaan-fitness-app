@@ -1,3 +1,4 @@
+import type { PartnerKind, PartnerProfile } from '../lib/partners'
 import { publicRpc, getSupabase } from '../lib/rest'
 
 // Booking and paying online (supabase/migrations/…_online_booking.sql). The website reads what is sold and the live
@@ -17,9 +18,13 @@ export interface BookingTerm {
   /** A length the client chose: d<days> or m<months>. */
   flexible?: boolean
 }
+/** A coached group's calendar (part 89): the first group's first day (a Monday) and the weeks between groups. */
+export interface GroupCalendar { first: string; gap_weeks?: number | null }
 /** Flexible lengths on the website: from min_days up to max_days (the longest length on sale). */
 export interface FlexRange { min_days: number; max_days: number }
 export interface BookingProgram {
+  /** Part 89: groups of 12 weeks from a first Monday, a week between (Advanced Training). */
+  group?: GroupCalendar | null
   code: ProgramCode; name: string; family: 'coaching' | 'general'; kind: 'gym' | 'pt'; active?: boolean
   format: string | null; summary: string | null; includes: string[]; sale_from: string | null; start_from: string | null
   terms: BookingTerm[]
@@ -148,8 +153,13 @@ export function flexTerm(p: BookingProgram, code: string | null | undefined): Bo
 }
 export const termOf = (p: BookingProgram, code: string | null | undefined) => p.terms.find((t) => t.code === code) ?? flexTerm(p, code)
 /** The length to start on: the one asked for if it is on sale, else the first standard length on sale (1 month). */
+/** The 12-week plan a coaching program leads with (none for the open gym, or when it isn't on sale). */
+export const leadTerm = (p: BookingProgram): BookingTerm | undefined =>
+  p.family === 'coaching' ? p.terms.find((t) => t.days === 84 && onSale(t) && !t.auto) : undefined
+
+/** The length chosen when none is: the one asked for if it's on sale, else 12 weeks for coaching, else the first on sale. */
 export const defaultTerm = (p: BookingProgram, prefer?: string | null): BookingTerm =>
-  p.terms.find((t) => t.code === prefer && onSale(t)) ?? flexTerm(p, prefer) ?? p.terms.find((t) => onSale(t) && !t.auto) ?? p.terms.find(onSale) ?? p.terms[0]
+  p.terms.find((t) => t.code === prefer && onSale(t)) ?? flexTerm(p, prefer) ?? leadTerm(p) ?? p.terms.find((t) => onSale(t) && !t.auto) ?? p.terms.find(onSale) ?? p.terms[0]
 
 // Razorpay's checkout script, loaded the first time someone is about to pay.
 interface RazorpayResponse { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string }
@@ -290,3 +300,26 @@ export const messageChannels = (studioId: string) => rpc<Channels>('message_chan
 export interface StaffLink { id: string; name: string; role: string; code: string; me: boolean }
 /** The signed-in team member's own link, or (owner and front desk) every active team member's. */
 export const staffBookingLinks = (studioId: string) => rpc<StaffLink[]>('staff_booking_links', { p_studio: studioId })
+
+/** Referral partners (part 88): influencers, doctors and others with a client account and a link to the coaching pop-up. */
+export interface ReferralPartner {
+  id: string; member_id: string; name: string; phone: string; code: string; kind: PartnerKind; profile: PartnerProfile; active: boolean
+  created_at: string; has_login: boolean; came: number; pending: number; joined: number; paid: number
+  /** Part 92: their short referral code (YOUGAFIT) and how they show as a Source of Promotion (@kakinadaautographs). */
+  promo_code?: string | null; source_label?: string | null
+}
+/** Part 92: the owner changes a partner's referral code or their Source of Promotion label. */
+export const saveReferralCodes = (id: string, promo: string, label: string) =>
+  rpc<{ promo_code: string; source_label: string }>('referral_partner_codes_save', { p_id: id, p_promo: promo, p_label: label })
+export interface ReferralCodeMatch { partner_id: string; member_id: string; name: string; client_code: string | null; promo_code: string | null; source_label: string; kind: PartnerKind }
+/** Part 92: the desk types a code (a walk-in, a WhatsApp chat): whose it is. Null when nobody has it. */
+export const referralCodeFind = (studioId: string, code: string) => rpc<ReferralCodeMatch | null>('referral_code_find', { p_studio: studioId, p_code: code })
+export const referralPartners = (studioId: string) => rpc<ReferralPartner[]>('referral_partners_list', { p_studio: studioId })
+export const saveReferralPartner = (studioId: string, p: { id?: string | null; name?: string; phone?: string; kind: string; code?: string; active?: boolean; profile?: PartnerProfile | null }) =>
+  rpc<{ id: string; code: string; name?: string; added?: number; member_id: string }>('referral_partner_save', {
+    p_studio: studioId, p_id: p.id ?? null, p_name: p.name ?? null, p_phone: p.phone ?? null, p_kind: p.kind, p_code: p.code ?? null, p_active: p.active ?? true,
+    p_profile: p.profile ?? null,
+  })
+
+// Group calendars (part 89): the rules in a module of their own (no database), checked by scripts/check-groups.ts.
+export { groupInfo, newGroupStart, groupNextStart, groupRoom, groupStartOk, groupStarts, isoAdd, type GroupInfo } from '../lib/groupCalendar'

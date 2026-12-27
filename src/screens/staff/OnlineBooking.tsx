@@ -45,6 +45,12 @@ function Forms({ a, studioId }: { a: BookingAdmin; studioId: string }) {
       <Section><MetaAds studioId={studioId} /></Section>
       <Section><Justdial studioId={studioId} /></Section>
       <Section><AssistantCard studioId={studioId} /></Section>
+      <Section>
+        <div className="card flex flex-wrap items-center justify-between gap-3 p-5" data-partners-moved>
+          <div><h2 className="eyebrow">Referral partners</h2><p className="m-0 mt-1 text-[13px] text-muted">Influencers, doctors and other partners, their links and codes, and everyone they brought are in the Partners menu.</p></div>
+          <Link to="/partners" className="btn btn-sm no-underline">Open Partners</Link>
+        </div>
+      </Section>
       <Section><TeamBookingLinks studioId={studioId} /></Section>
       <Programs a={a} studioId={studioId} />
       <Deposits a={a} studioId={studioId} />
@@ -133,11 +139,19 @@ type TermRow = {
   code: string; label: string; days: string; sessions: string; extension_days: string; price: string; general_price: string; steam: string
   sale: 'on' | 'shown' | 'off'; auto: boolean
 }
-type ProgRow = Omit<BookingProgram, 'terms' | 'window' | 'includes' | 'sale_from' | 'start_from' | 'flexible' | 'pricing'> & {
+type ProgRow = Omit<BookingProgram, 'terms' | 'window' | 'includes' | 'sale_from' | 'start_from' | 'flexible' | 'pricing' | 'group'> & {
   sale_from: string; start_from: string; includes: string; terms: TermRow[]
   /** Clients choose their own length; a day pass and a week as a % of 1 month. */
   flexible: boolean; day: string; week: string
+  /** A coached group's calendar (part 89): the first group's first day and the weeks between groups. */
+  group_first: string; group_gap: string
 }
+/** Coached groups (gym, not personal training) and general programs can sell a day, a week and own lengths. */
+const shortOk = (p: Pick<ProgRow, 'family' | 'kind'>) => p.family === 'general' || (p.family === 'coaching' && p.kind === 'gym')
+const AUTO_TERMS: TermRow[] = [
+  { code: '1d', label: '1 day', days: '1', sessions: '1', extension_days: '0', price: '', general_price: '', steam: '', sale: 'on', auto: true },
+  { code: '1w', label: '1 week', days: '7', sessions: '', extension_days: '0', price: '', general_price: '', steam: '', sale: 'on', auto: true },
+]
 const str = (v: unknown) => (v == null ? '' : String(v))
 const SALE_OPTIONS = [{ value: 'on', label: 'On sale' }, { value: 'shown', label: 'Shown, not sold' }, { value: 'off', label: 'Hidden' }]
 const sharePct = (v: number | undefined, d: number) => String(Math.round((v ?? d) * 100))
@@ -155,6 +169,7 @@ function Programs({ a, studioId }: { a: BookingAdmin; studioId: string }) {
     terms: p.terms.map((t) => ({ code: t.code, label: t.label, days: str(t.days), sessions: str(t.sessions), extension_days: str(t.extension_days), price: str(t.price), general_price: str(t.general_price), steam: t.steam ?? '',
       sale: t.sale ?? 'on', auto: !!t.auto })),
     flexible: p.flexible === true || (!!p.flexible && typeof p.flexible === 'object'), day: sharePct(p.pricing?.day, 0.22), week: sharePct(p.pricing?.week, 0.45),
+    group_first: p.group?.first ?? '', group_gap: str(p.group?.gap_weeks ?? 1),
   })))
   const setP = (i: number, patch: Partial<ProgRow>) => setProgs((xs) => xs.map((x, j) => (j === i ? { ...x, ...patch } : x)))
   // Unsaved changes: the save bar stays in view (at the bottom of the screen) while this section is on screen.
@@ -166,8 +181,9 @@ function Programs({ a, studioId }: { a: BookingAdmin; studioId: string }) {
     mutationFn: () => saveBookingSettings(studioId, {
       enabled, hold_minutes: Number(hold) || 15, days_ahead: Number(ahead) || 60,
       founding: found.program ? { program: found.program, from: found.from, to: found.to, limit: Number(found.limit) || 0 } : null,
-      programs: progs.map(({ day, week, ...p }) => ({ ...p, includes: p.includes.split('\n').map((x) => x.trim()).filter(Boolean), sale_from: p.sale_from || null, start_from: p.start_from || null,
+      programs: progs.map(({ day, week, group_first, group_gap, ...p }) => ({ ...p, includes: p.includes.split('\n').map((x) => x.trim()).filter(Boolean), sale_from: p.sale_from || null, start_from: p.start_from || null,
         pricing: { day: (Number(day) || 22) / 100, week: (Number(week) || 45) / 100 },
+        group: group_first ? { first: group_first, gap_weeks: Number(group_gap || 1) } : null,
         terms: p.terms.map((t) => ({ ...t, days: Number(t.days), sessions: t.sessions ? Number(t.sessions) : null, extension_days: Number(t.extension_days || 0), price: t.price ? Number(t.price) : null, general_price: t.general_price ? Number(t.general_price) : null, steam: t.steam || null })) })) as unknown as BookingProgram[],
     }),
     onSuccess: () => { toast('Online booking saved'); void qc.invalidateQueries({ queryKey: ['booking-admin'] }) },
@@ -213,7 +229,9 @@ function Programs({ a, studioId }: { a: BookingAdmin; studioId: string }) {
                     <td className="pr-2"><TextInput small ariaLabel={`${t.label} days`} inputMode="numeric" value={t.days} onChange={(v) => setT(i, k, { days: v })} className="w-20" /></td>
                     <td className="pr-2"><TextInput small ariaLabel={`${t.label} sessions`} inputMode="numeric" value={t.sessions} onChange={(v) => setT(i, k, { sessions: v })} placeholder="Daily" className="w-20" /></td>
                     <td className="pr-2"><TextInput small ariaLabel={`${t.label} extension days`} inputMode="numeric" value={t.extension_days} onChange={(v) => setT(i, k, { extension_days: v })} className="w-20" /></td>
-                    <td className="pr-2">{p.family === 'coaching'
+                    <td className="pr-2">{p.family === 'coaching' && t.auto
+                      ? <span className="text-muted" title="Priced by the system from the lengths around it">Auto</span>
+                      : p.family === 'coaching'
                       ? <TextInput small ariaLabel={`${t.label} price`} inputMode="numeric" value={t.price} onChange={(v) => setT(i, k, { price: v })} className="w-28" />
                       : <TextInput small ariaLabel={`${t.label} general price`} inputMode="numeric" value={t.general_price} onChange={(v) => setT(i, k, { general_price: v })} className="w-28" />}</td>
                     <td><TextInput small ariaLabel={`${t.label} steam`} value={t.steam} onChange={(v) => setT(i, k, { steam: v })} /></td>
@@ -222,7 +240,26 @@ function Programs({ a, studioId }: { a: BookingAdmin; studioId: string }) {
               </tbody>
             </table>
           </div>
-          {p.family === 'general' && (
+          {p.family === 'coaching' && p.kind === 'gym' && (
+            <div className="flex flex-col gap-3 rounded-xl border border-line p-3" data-group-calendar={p.code}>
+              <strong className="text-[14px]">Group calendar</strong>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <Field label="First group starts" id={`p-gf-${i}`} hint="A Monday. Empty: no groups, any start date"><TextInput id={`p-gf-${i}`} type="date" value={p.group_first} onChange={(v) => setP(i, { group_first: v })} /></Field>
+                <Field label="Weeks between groups" id={`p-gg-${i}`}><TextInput id={`p-gg-${i}`} inputMode="numeric" value={p.group_gap} onChange={(v) => setP(i, { group_gap: v })} /></Field>
+              </div>
+              <p className="m-0 text-[12px] text-muted">
+                Each group runs for the longest length on sale (12 weeks), then the weeks between, then the next group. 12 weeks start only on a group's first day, and
+                the next one can always be pre-booked. 4 weeks start only at a 4-week block of a group. A day, a week and own lengths start once the first group has begun
+                and finish by the end of that group, or within the weeks between.
+              </p>
+              {!p.terms.some((t) => t.code === '1d') && (
+                <button type="button" className="btn btn-sm self-start" onClick={() => setP(i, { terms: [...AUTO_TERMS, ...p.terms.filter((t) => !AUTO_TERMS.some((x) => x.code === t.code))] })}>
+                  Add 1 day and 1 week
+                </button>
+              )}
+            </div>
+          )}
+          {shortOk(p) && (
             <div className="flex flex-col gap-3 rounded-xl border border-line p-3">
               <Checkbox checked={p.flexible} onChange={(v) => setP(i, { flexible: v })} label="Clients can choose their own length (any number of days, or months), up to the longest length on sale" />
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

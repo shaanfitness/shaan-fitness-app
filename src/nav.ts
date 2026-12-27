@@ -190,6 +190,13 @@ export const NAV: NavNode[] = [
     p('Check-ins to Answer', '/online/checkins', '(each online client’s weekly check-in, answered by their coach)', DC, { built: true, extra: true }),
     p('Online Packages', '/online/packages', '(the online coaching packages, what’s in them and their prices by currency)', D, { built: true, extra: true }),
   ], 'globe'),
+  g('Partners', [
+    p('All Partners', '/partners', '(influencers, doctors, therapists, coaches and companies who send people: links, referral codes, app logins)', D, { built: true, extra: true }),
+    p('Influencers', '/partners/influencers', '(influencers and creators: their links, codes and what they brought)', D, { built: true, extra: true }),
+    p('Doctors & Therapists', '/partners/clinical', '(doctors, physiotherapists and dietitians who refer patients)', D, { built: true, extra: true }),
+    p('Coaches & Companies', '/partners/others', '(coaches, companies and other professionals who send people)', D, { built: true, extra: true }),
+    p('Partner Referrals', '/partners/referrals', '(everyone a partner brought, and how each came: link, code, at the studio, the app)', D, { built: true, extra: true }),
+  ], 'userPlus'),
   g('Staff', [
     p('Add Staff Account', '/staff/new', '/fitness-center/account/basic-information/', D, { built: true }),
     p('Staff List', '/staff', '/merchant/fitness-centers/accounts/', D, { built: true }),

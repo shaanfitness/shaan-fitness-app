@@ -240,12 +240,15 @@ const OB = { settings: lazy(onlineBooking), list: page(onlineBooking, 'OnlineBoo
 const AppPremiumPage = lazy(() => import('./screens/staff/AppPremium'))
 const onlineP = () => import('./screens/staff/OnlineTraining')
 const ONL = { clients: page(onlineP, 'default'), checkins: page(onlineP, 'OnlineCheckinsPage'), packages: page(onlineP, 'OnlinePackagesPage') }
+const partnersP = () => import('./screens/staff/Partners')
+const PTN = { all: page(partnersP, 'default'), influencers: page(partnersP, 'PartnersInfluencers'), clinical: page(partnersP, 'PartnersClinical'),
+  others: page(partnersP, 'PartnersOthers'), referrals: page(partnersP, 'PartnersReferrals') }
 const MemberOnline = lazy(() => import('./screens/member/Online'))
 const importsP = () => import('./screens/staff/Imports')
 const DoorPage = lazy(() => import('./screens/Door'))
 const MA = {
   book: lazy(memberBook), details: lazy(() => import('./screens/member/Details')), memberships: page(memberAccount, 'MemberMemberships'), attendance: page(memberAccount, 'MemberAttendance'),
-  traffic: page(memberAccount, 'MemberTraffic'), refer: page(memberAccount, 'MemberRefer'), articles: page(() => import('./screens/member/Articles'), 'MemberArticles'), coaches: page(memberAccount, 'MemberCoaches'),
+  traffic: page(memberAccount, 'MemberTraffic'), refer: page(memberAccount, 'MemberRefer'), partner: page(() => import('./screens/member/Partner'), 'MemberPartner'), articles: page(() => import('./screens/member/Articles'), 'MemberArticles'), coaches: page(memberAccount, 'MemberCoaches'),
   alerts: page(alertsP, 'StaffNotifications'), importBatches: page(importsP, 'ImportBatches'), importPlans: page(importsP, 'ImportPlans'),
 }
 const MO = {
@@ -470,6 +473,11 @@ const BUILT: Record<string, { el: ReactNode; roles: Role[] }> = {
   '/online': { el: <Lazy key="onl-c" c={ONL.clients} />, roles: ['owner', 'front_desk', 'coach'] },
   '/online/checkins': { el: <Lazy key="onl-k" c={ONL.checkins} />, roles: ['owner', 'front_desk', 'coach'] },
   '/online/packages': { el: <Lazy key="onl-p" c={ONL.packages} />, roles: DESK },
+  '/partners': { el: <Lazy key="ptn-a" c={PTN.all} />, roles: DESK },
+  '/partners/influencers': { el: <Lazy key="ptn-i" c={PTN.influencers} />, roles: DESK },
+  '/partners/clinical': { el: <Lazy key="ptn-c" c={PTN.clinical} />, roles: DESK },
+  '/partners/others': { el: <Lazy key="ptn-o" c={PTN.others} />, roles: DESK },
+  '/partners/referrals': { el: <Lazy key="ptn-r" c={PTN.referrals} />, roles: DESK },
 }
 
 function Splash() {
@@ -587,6 +595,7 @@ export default function App() {
           <Route path="attendance" element={<Lazy c={MA.attendance} />} />
           <Route path="traffic" element={<Lazy c={MA.traffic} />} />
           <Route path="refer" element={<Lazy c={MA.refer} />} />
+          <Route path="partner" element={<Lazy c={MA.partner} />} />
           <Route path="articles" element={<Lazy c={MA.articles} />} />
           <Route path="online" element={<Lazy c={MemberOnline} />} />
           <Route path="track" element={<Lazy c={HL.track} />} />
