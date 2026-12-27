@@ -1,3 +1,4 @@
+import type { PartnerKind, PartnerProfile } from '../lib/partners'
 import { supabase } from '../lib/supabase'
 import { throwIf } from './studio'
 import type { SubscriptionOverview } from './types'
@@ -58,13 +59,22 @@ export const myReferrals = () => rpc<{ id: string; name: string; created_at: str
 
 /** A referral partner's dashboard (part 88): their link code, how their link is doing, and each person they sent, with
  *  no mobile, email, photo or other personal detail. Null for anyone who isn't an active partner. */
-export type PartnerKind = 'influencer' | 'doctor' | 'other'
 export interface PartnerReferral {
   n: number; name: string; came: string; status: 'pending' | 'joined' | 'paid'
   plan?: string | null; start?: string | null; end?: string | null; paid: number; due: number
+  /** Referred from the app (not through the link), with the partner's own note. */
+  direct: boolean; note?: string | null
+  /** Only when the person agreed to share it with this partner: present days in the last 30, and the last visit. */
+  sessions_30?: number; last_visit?: string | null
 }
-export interface PartnerDashboard { code: string; kind: PartnerKind; since: string; name: string; opened: number; opened_week: number; referrals: PartnerReferral[] }
+export interface PartnerDashboard {
+  code: string; kind: PartnerKind; since: string; name: string; full_name: string; profile: PartnerProfile
+  opened: number; opened_week: number; referrals: PartnerReferral[]
+}
 export const myPartnerDashboard = () => rpc<PartnerDashboard | null>('my_partner_referrals', {})
+/** Refer someone from the app: they become an enquiry the desk calls, and the partner's referral. */
+export const partnerRefer = (p: { name: string; phone: string; note?: string; share_progress?: boolean }) => rpc<{ ok: boolean }>('partner_refer', { p })
+export const partnerProfileSave = (p: PartnerProfile) => rpc<PartnerProfile>('partner_profile_save', { p })
 
 export interface Coach {
   id: string; name: string; designation: string; photo_url: string | null; services: string | null; years_experience: number | null

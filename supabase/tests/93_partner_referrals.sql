@@ -115,9 +115,63 @@ select public.referral_partner_save(:studio, (select id from public.referral_par
 reset role;
 select test.eq(app.partner_of(:studio, '{"staff": "youga"}'), null, 'a paused partner''s link records nobody');
 
+-- Professions and profiles -------------------------------------------------------------------------------------------
+\set doc_user '''10000000-0000-4000-8000-000000000094'''
+insert into auth.users (id, email) values (:doc_user, 'doctor@example.com') on conflict do nothing;
+set role authenticated;
+select set_config('request.jwt.claim.sub', :owner, false);
+select test.fails($$select public.referral_partner_save('00000000-0000-4000-8000-000000000001', null, 'Bad Kind', '9703177790', 'astrologer', 'badkind')$$, 'Choose the partner''s type', 'only the professions we know');
+select public.referral_partner_save(:studio, null, 'Ramesh Varma', '9703177791', 'doctor', 'drramesh', true,
+  '{"specialty": "  Orthopaedics ", "practice": "Varma Clinic", "registration": "APMC 12345", "salary": "secret", "about": "Knees and backs."}') as doc \gset
+reset role;
+select test.eq((select kind || '|' || (profile->>'specialty') || '|' || (profile->>'practice') || '|' || coalesce(profile->>'salary', 'none') from public.referral_partners where code = 'drramesh'),
+  'doctor|Orthopaedics|Varma Clinic|none', 'a doctor with a specialty and a clinic; nothing outside the profile''s fields');
+update public.members set user_id = :doc_user where phone = '9703177791';
+-- The doctor refers a patient from the app, who agrees to share how regularly they train; and one who doesn't.
+set role authenticated;
+select set_config('request.jwt.claim.sub', :doc_user, false);
+select test.eq(public.partner_refer('{"name": "Sita Lakshmi", "phone": "97031 77792", "note": "Post knee arthroscopy, cleared for exercise. No deep squats.", "share_progress": true}')->>'ok', 'true', 'the doctor refers a patient');
+select public.partner_refer('{"name": "Ravi Teja", "phone": "9703177793"}');
+select test.fails($$select public.partner_refer('{"name": "Me", "phone": "9703177791"}')$$, 'your own number', 'not their own number');
+select test.fails($$select public.partner_refer('{"name": "Nobody", "phone": "123"}')$$, '10-digit mobile', 'a real mobile number');
+-- Someone the studio already knew: the doctor is thanked all the same, and isn't told.
+select test.eq(public.partner_refer('{"name": "Known Person", "phone": "9703177702"}')->>'ok', 'true', 'an existing client: thanked, not told');
+select public.partner_profile_save('{"specialty": "Orthopaedics and sports injuries", "practice": "Varma Clinic", "city": "Kakinada", "phone": "999"}') as prof \gset
+select test.eq((:'prof'::jsonb)->>'specialty' || '|' || ((:'prof'::jsonb)->>'city') || '|' || coalesce((:'prof'::jsonb)->>'phone', 'none'), 'Orthopaedics and sports injuries|Kakinada|none',
+  'the doctor keeps their profile up to date (its fields only)');
+reset role;
+select test.eq((select m.kind || '|' || m.referred_by_member_id::text = 'enquiry|' || (select id from public.members where phone = '9703177791')::text from public.members m where m.phone = '9703177792'),
+  true, 'the patient is an enquiry, the doctor''s referral');
+select test.eq((select count(*) from public.follow_ups f join public.members m on m.id = f.member_id
+  where m.phone = '9703177792' and f.type = 'Referral' and f.notes like 'Referred by Ramesh Varma (doctor): Sita Lakshmi. What the coach should know: Post knee arthroscopy%'), 1::bigint,
+  'the front desk gets a follow-up with what the coach should know');
+select test.eq((select referral_partner_id from public.members where phone = '9703177702'), null, 'the client the studio already knew stays as they were');
+-- Sita trains three times; the doctor sees it because she agreed. Ravi didn't agree: no training shown.
+insert into public.attendance (studio_id, member_id, date, source, status)
+select :studio, m.id, app.today(:studio) - d, 'manual', 'present' from public.members m, generate_series(1, 3) d where m.phone = '9703177792';
+insert into public.attendance (studio_id, member_id, date, source, status)
+select :studio, m.id, app.today(:studio) - 2, 'manual', 'present' from public.members m where m.phone = '9703177793';
+set role authenticated;
+select set_config('request.jwt.claim.sub', :doc_user, false);
+select public.my_partner_referrals() as dd \gset
+select test.eq((select x->>'sessions_30' || '|' || (x->>'direct') || '|' || (x->>'note') from jsonb_array_elements((:'dd'::jsonb)->'referrals') x where x->>'name' = 'Sita L.'),
+  '3|true|Post knee arthroscopy, cleared for exercise. No deep squats.', 'Sita agreed: the doctor sees she trained 3 times in 30 days, and their note');
+select test.eq((select coalesce(x->>'sessions_30', 'hidden') from jsonb_array_elements((:'dd'::jsonb)->'referrals') x where x->>'name' = 'Ravi T.'), 'hidden', 'Ravi didn''t agree: nothing about his training');
+select test.eq((select count(*) from jsonb_array_elements((:'dd'::jsonb)->'referrals')), 2::bigint, 'the doctor''s list: their two patients, not the client we already knew');
+select test.eq((:'dd'::jsonb)->'profile'->>'city', 'Kakinada', 'and their profile');
+select test.eq((:'dd'::jsonb)::text ~ '97031|@example', false, 'no mobile or email anywhere');
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+set role authenticated;
+select set_config('request.jwt.claim.sub', :owner, false);
+select test.fails($$select public.partner_refer('{"name": "X", "phone": "9703177799"}')$$, 'for Shaan Fitness referral partners', 'only partners refer from the app');
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+
 -- Not callable from the website ---------------------------------------------------------------------------------------------
 select test.eq(has_function_privilege('anon', 'app.credit_partner(uuid, jsonb, timestamptz, uuid)', 'execute'), false, 'visitors can''t credit a partner themselves');
 select test.eq(has_function_privilege('authenticated', 'app.credit_partner(uuid, jsonb, timestamptz, uuid)', 'execute'), false, 'nor can signed-in people');
 select test.eq(has_function_privilege('anon', 'public.referral_partners_list(uuid)', 'execute'), false, 'visitors can''t list partners');
 select test.eq(has_function_privilege('anon', 'public.my_partner_referrals()', 'execute'), false, 'nor see a dashboard');
+select test.eq(has_function_privilege('anon', 'public.partner_refer(jsonb)', 'execute'), false, 'nor refer anyone');
 rollback;

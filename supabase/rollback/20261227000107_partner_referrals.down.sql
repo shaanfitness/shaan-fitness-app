@@ -3,7 +3,9 @@
 drop trigger if exists online_bookings_partner on public.online_bookings;
 drop function if exists app.online_booking_partner();
 drop function if exists public.referral_partners_list(uuid);
-drop function if exists public.referral_partner_save(uuid, uuid, text, text, text, text, boolean);
+drop function if exists public.referral_partner_save(uuid, uuid, text, text, text, text, boolean, jsonb);
+drop function if exists public.partner_refer(jsonb);
+drop function if exists public.partner_profile_save(jsonb);
 drop function if exists public.my_partner_referrals();
 create or replace function public.booking_plan_lead(p jsonb)
 returns jsonb language plpgsql volatile security definer set search_path = '' as $$
@@ -64,6 +66,9 @@ drop function if exists app.partner_backfill(uuid, timestamptz);
 drop function if exists app.credit_partner(uuid, jsonb, timestamptz, uuid);
 drop function if exists app.referral_status(uuid);
 drop function if exists app.partner_of(uuid, jsonb);
+drop function if exists app.clean_partner_profile(jsonb);
+drop function if exists app.partner_kinds();
 drop index if exists public.members_referral_partner_idx;
 alter table public.members drop column if exists referral_partner_id;
+drop table if exists public.partner_referrals;
 drop table if exists public.referral_partners;

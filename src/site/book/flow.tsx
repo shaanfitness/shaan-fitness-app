@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  bookingAvailability, bookingCatalog, bookingConfirm, bookingRelease, bookingRequest, bookingStart, defaultTerm, flexRange, flexTerm, groupInfo, groupNextStart,
+  bookingAvailability, bookingCatalog, bookingConfirm, bookingRelease, bookingRequest, bookingStart, defaultTerm, flexRange, flexTerm, groupInfo, newGroupStart,
   groupRoom, groupStarts, leadTerm, onSale,
   payWithRazorpay, slotPrice, termOf, type BookingCatalog, type BookingProgram, type BookingTerm, type PayPayload, type SlotAvailability,
   bookingFailed, bookingPayLater, depositFor, failKind, type PayFailure,
@@ -38,12 +38,6 @@ interface Lead { name: string; phone: string }
 interface Saved { answers: Answers; choice: Choice; lead?: Lead | null }
 /** A coached group's next group (part 89): the first day the pop-up leads with (Mon 4 Jan 2027, then Mon 5 Apr): its 12
  *  weeks start only then, booked and paid before. */
-export const newGroupStart = (p: BookingProgram | null | undefined): string | null => {
-  const g = groupInfo(p)
-  if (!g || !p?.window) return null
-  const s = groupNextStart(g, p.window.min)
-  return s <= p.window.max ? s : null
-}
 const KEY = 'sf-book'
 const NO_CHOICE: Choice = { program: null, term: null, start: null, slot: null }
 const SIZE: Record<string, number> = { advanced: 8, elite: 2, vip: 1 }

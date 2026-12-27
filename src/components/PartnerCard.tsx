@@ -18,7 +18,7 @@ export function PartnerCard({ className = '' }: { className?: string }) {
         <span className="flex-1">
           <b className="block text-[15px]">{t(`partner.kind.${d.kind}`)}</b>
           <span className="text-[13px] text-muted">
-            {d.kind === 'influencer' ? `${t('partner.opened')}: ${d.opened} · ` : ''}{t('partner.came')}: {d.referrals.length} · {t('partner.rate')}: {joined}
+            {d.kind === 'influencer' ? `${t('partner.opened')}: ${d.opened} · ${t('partner.came')}` : t('partner.referred')}: {d.referrals.length} · {t('partner.rate')}: {joined}
           </span>
         </span>
         <Icon name="chevronRight" size={16} />

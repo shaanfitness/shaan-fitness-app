@@ -216,6 +216,12 @@ with sync_playwright() as p:
     expect(page.locator("[data-stat=came] strong")).to_have_text("2")
     expect(page.locator("[data-stat=pending] strong")).to_have_text("1")
     expect(page.locator("[data-stat=paid] strong")).to_have_text("1")
+    now = page.locator("[data-partner-now]")
+    expect(now.locator("[data-partner-now-text]")).to_contain_text(f"starts {start:%A}")
+    expect(now.locator("[data-partner-now-text]")).to_contain_text(f"{start.day} {start:%B}")
+    expect(now.locator("[data-partner-caption]")).to_have_count(3)
+    expect(now.locator("[data-partner-caption]").first).to_contain_text("/book?ref=youga&utm_source=youga&utm_medium=referral")
+    expect(page.locator("[data-partner-refer]")).to_have_count(0)        # creators share; they don't refer by number
     lakshmi = page.locator("[data-referral]", has_text="Lakshmi")      # first name and initial; she gave only her first name
     expect(lakshmi).to_contain_text("Paid")
     expect(lakshmi).to_contain_text(f"from {start.day} {start:%b} {start.year}")
@@ -240,12 +246,107 @@ with sync_playwright() as p:
     expect(page.locator("#pt-code")).to_have_value("ramesh")
     page.fill("#pt-phone", "97031 55586")
     page.select_option("#pt-kind", "doctor")
+    page.fill("#pt-specialty", "Orthopaedics")
+    page.fill("#pt-practice", "Varma Clinic")
     card.get_by_role("button", name="Add partner").click()
-    expect(card.locator("[data-partner=ramesh]")).to_contain_text("Doctor")
-    expect(card.locator("[data-partner=ramesh]")).to_contain_text("No app login yet")
+    rrow = card.locator("[data-partner=ramesh]")
+    expect(rrow).to_contain_text("Doctor")
+    expect(rrow).to_contain_text("Orthopaedics · Varma Clinic")
+    expect(rrow).to_contain_text("No app login yet")
+    # Next, their app login: the card opens by itself; a password link for WhatsApp.
+    login_card = card.locator("[data-partner-login=ramesh]")
+    expect(login_card.locator("[data-login-status]")).to_contain_text("No app login yet")
+    login_card.get_by_role("button", name="Password link").click()
+    expect(login_card.locator("[data-login-link]")).to_contain_text("/set-password/")
     card.scroll_into_view_if_needed()
     page.screenshot(path=str(OUT / "06-owner-partners.png"))
     assert psql("select kind || '|' || full_name from members where phone = '9703155586'") == "enquiry|Ramesh Varma", "the partner's client account"
+    assert psql("select kind || '|' || (profile->>'specialty') from referral_partners where code = 'ramesh'") == "doctor|Orthopaedics"
+    page.context.close()
+
+    # Dr. Ramesh's dashboard: refer a patient, one question at a time ---------------------------------------------------
+    psql("insert into auth.users (id, email) values ('20000000-0000-4000-8000-000000000094', 'ramesh@example.com') on conflict do nothing")
+    psql("update members set user_id = '20000000-0000-4000-8000-000000000094' where phone = '9703155586'")
+    RAMESH = psql("select id from members where phone = '9703155586'")
+    page = new_page(browser, PHONE)
+    page.route("**/rpc/booking_track", lambda r: r.fulfill(status=200, body="null", content_type="application/json"))
+    login(page, "ramesh@example.com", "/app")
+    page.locator("[data-partner-card]", has_text="Doctor dashboard").click()
+    page.wait_for_url("**/app/partner")
+    expect(page.locator("[data-partner-style=clinical]")).to_be_visible()
+    expect(page.get_by_role("heading", name="Hi Ramesh")).to_be_visible()
+    expect(page.locator("[data-profile-field=specialty]")).to_contain_text("Orthopaedics")
+    expect(page.locator("[data-partner-list]")).to_have_count(0)
+    def refer(name, phone, note, share):
+        page.locator("[data-partner-refer]").click()
+        sheet = page.locator("dialog[open]")
+        expect(sheet.locator("[data-refer-step=name]")).to_contain_text("Question 1 of 4")
+        sheet.get_by_role("button", name="Next").click()
+        expect(sheet).to_contain_text("Enter their name.")
+        sheet.locator("#pr-name").fill(name)
+        sheet.get_by_role("button", name="Next").click()
+        sheet.locator("#pr-phone").fill("123")
+        sheet.get_by_role("button", name="Next").click()
+        expect(sheet).to_contain_text("Enter a 10-digit mobile number.")
+        sheet.locator("#pr-phone").fill(phone)
+        sheet.get_by_role("button", name="Next").click()
+        expect(sheet.locator("[data-refer-step=note]")).to_contain_text("What should the coach know?")
+        if note:
+            sheet.locator("#pr-note").fill(note)
+            sheet.get_by_role("button", name="Next").click()
+        else:
+            sheet.get_by_role("button", name="Skip").click()
+        expect(sheet.locator("[data-refer-step=share]")).to_contain_text("Can we show you how regularly they train?")
+        if name.startswith("Sita"):
+            page.screenshot(path=str(OUT / "07-doctor-refer.png"))
+        sheet.locator(f"[data-share={'yes' if share else 'no'}]").click()
+        expect(page.locator("dialog[open]")).to_have_count(0)
+        expect(page.get_by_text(f"Thank you! The front desk will call {name.split()[0]}.")).to_be_visible()
+    refer("Sita Lakshmi", "97031 55580", "Post knee arthroscopy, cleared for exercise. No deep squats.", True)
+    sita = page.locator("[data-referral]", has_text="Sita L.")
+    expect(sita).to_contain_text("You referred them")
+    expect(sita.locator("[data-referral-note]")).to_have_text("You told the coach: Post knee arthroscopy, cleared for exercise. No deep squats.")
+    expect(sita.locator("[data-referral-training]")).to_have_text("No training in the last 30 days")
+    refer("Ravi Teja", "9703155581", "", False)
+    expect(page.locator("[data-referral]", has_text="Ravi T.").locator("[data-referral-training]")).to_have_text("They chose to keep their training private")
+    assert psql(f"select string_agg(kind || '|' || (referred_by_member_id = '{RAMESH}')::text || '|' || (referral_partner_id is not null)::text, ',' order by phone) "
+                "from members where phone in ('9703155580', '9703155581')") == "enquiry|true|true,enquiry|true|true", "both patients: enquiries and the doctor's referrals"
+    assert psql("select count(*) from follow_ups f join members m on m.id = f.member_id where m.phone = '9703155580' and f.type = 'Referral' "
+                "and f.notes like '%What the coach should know: Post knee arthroscopy%'") == "1", "the desk's follow-up carries what the coach should know"
+    # Sita trains twice; the doctor sees it because she agreed. Ravi trains too; nothing shows.
+    psql("insert into attendance (studio_id, member_id, date, source, status) select studio_id, id, current_date - d, 'manual', 'present' "
+         "from members, generate_series(1, 2) d where phone in ('9703155580', '9703155581')")
+    page.reload()
+    expect(page.locator("[data-referral]", has_text="Sita L.").locator("[data-referral-training]")).to_contain_text("Trained 2 times in the last 30 days")
+    expect(page.locator("[data-referral]", has_text="Ravi T.").locator("[data-referral-training]")).to_have_text("They chose to keep their training private")
+    expect(page.locator("[data-stat=came] strong")).to_have_text("2")
+    expect(page.locator("[data-stat=pending] strong")).to_have_text("2")
+    # Their profile, one question at a time.
+    page.locator("[data-profile-edit]").click()
+    sheet = page.locator("dialog[open]")
+    expect(sheet.locator("#pf-specialty")).to_have_value("Orthopaedics")
+    sheet.get_by_role("button", name="Next").click()
+    expect(sheet.locator("#pf-practice")).to_have_value("Varma Clinic")
+    sheet.get_by_role("button", name="Next").click()
+    sheet.locator("#pf-registration").fill("APMC 45210")
+    sheet.get_by_role("button", name="Next").click()
+    sheet.locator("#pf-city").fill("Kakinada")
+    sheet.get_by_role("button", name="Next").click()
+    sheet.get_by_role("button", name="Save profile").click()
+    expect(page.get_by_text("Profile saved")).to_be_visible()
+    expect(page.locator("[data-profile-field=registration]")).to_contain_text("APMC 45210")
+    expect(page.locator("[data-profile-field=city]")).to_contain_text("Kakinada")
+    assert psql("select profile->>'practice' || '|' || (profile->>'city') from referral_partners where code = 'ramesh'") == "Varma Clinic|Kakinada"
+    # The clinic poster: a print-size PNG.
+    with page.expect_download() as dl:
+        page.locator("[data-partner-poster]").get_by_role("button", name="Download poster").click()
+    poster = OUT / "08-clinic-poster.png"
+    dl.value.save_as(str(poster))
+    head = poster.read_bytes()[:24]
+    assert head[:8] == b"\x89PNG\r\n\x1a\n" and int.from_bytes(head[16:20], "big") == 1240 and int.from_bytes(head[20:24], "big") == 1754, "an A4-shaped PNG poster"
+    text = page.locator("[data-partner-dashboard]").inner_text()
+    assert not re.search(r"97031|9703155|@example", text), "no one's mobile or email on the doctor's dashboard"
+    page.screenshot(path=str(OUT / "09-doctor-dashboard.png"), full_page=True)
     assert not errors, errors
     browser.close()
 print(json.dumps({"start": str(start), "errors": errors}, indent=1))

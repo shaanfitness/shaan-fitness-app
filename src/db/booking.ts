@@ -1,3 +1,4 @@
+import type { PartnerKind, PartnerProfile } from '../lib/partners'
 import { publicRpc, getSupabase } from '../lib/rest'
 
 // Booking and paying online (supabase/migrations/…_online_booking.sql). The website reads what is sold and the live
@@ -302,14 +303,15 @@ export const staffBookingLinks = (studioId: string) => rpc<StaffLink[]>('staff_b
 
 /** Referral partners (part 88): influencers, doctors and others with a client account and a link to the coaching pop-up. */
 export interface ReferralPartner {
-  id: string; member_id: string; name: string; phone: string; code: string; kind: 'influencer' | 'doctor' | 'other'; active: boolean
+  id: string; member_id: string; name: string; phone: string; code: string; kind: PartnerKind; profile: PartnerProfile; active: boolean
   created_at: string; has_login: boolean; came: number; pending: number; joined: number; paid: number
 }
 export const referralPartners = (studioId: string) => rpc<ReferralPartner[]>('referral_partners_list', { p_studio: studioId })
-export const saveReferralPartner = (studioId: string, p: { id?: string | null; name?: string; phone?: string; kind: string; code?: string; active?: boolean }) =>
-  rpc<{ id: string; code: string; name?: string; added?: number }>('referral_partner_save', {
+export const saveReferralPartner = (studioId: string, p: { id?: string | null; name?: string; phone?: string; kind: string; code?: string; active?: boolean; profile?: PartnerProfile | null }) =>
+  rpc<{ id: string; code: string; name?: string; added?: number; member_id: string }>('referral_partner_save', {
     p_studio: studioId, p_id: p.id ?? null, p_name: p.name ?? null, p_phone: p.phone ?? null, p_kind: p.kind, p_code: p.code ?? null, p_active: p.active ?? true,
+    p_profile: p.profile ?? null,
   })
 
 // Group calendars (part 89): the rules in a module of their own (no database), checked by scripts/check-groups.ts.
-export { groupInfo, groupNextStart, groupRoom, groupStartOk, groupStarts, isoAdd, type GroupInfo } from '../lib/groupCalendar'
+export { groupInfo, newGroupStart, groupNextStart, groupRoom, groupStartOk, groupStarts, isoAdd, type GroupInfo } from '../lib/groupCalendar'

@@ -44,3 +44,10 @@ export function groupStarts(p: BookingProgram, term: BookingTerm, today: string)
   for (let d = p.window.min; d <= p.window.max; d = isoAdd(d, 1)) if (new Date(utc(d)).getUTCDay() !== 0 && groupStartOk(g, term, d, today)) out.push(d)
   return out
 }
+/** The next group's first day that can still be booked (in the booking window), or null. */
+export const newGroupStart = (p: BookingProgram | null | undefined): string | null => {
+  const g = groupInfo(p)
+  if (!g || !p?.window) return null
+  const s = groupNextStart(g, p.window.min)
+  return s <= p.window.max ? s : null
+}
