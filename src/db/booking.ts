@@ -305,7 +305,15 @@ export const staffBookingLinks = (studioId: string) => rpc<StaffLink[]>('staff_b
 export interface ReferralPartner {
   id: string; member_id: string; name: string; phone: string; code: string; kind: PartnerKind; profile: PartnerProfile; active: boolean
   created_at: string; has_login: boolean; came: number; pending: number; joined: number; paid: number
+  /** Part 92: their short referral code (YOUGAFIT) and how they show as a Source of Promotion (@kakinadaautographs). */
+  promo_code?: string | null; source_label?: string | null
 }
+/** Part 92: the owner changes a partner's referral code or their Source of Promotion label. */
+export const saveReferralCodes = (id: string, promo: string, label: string) =>
+  rpc<{ promo_code: string; source_label: string }>('referral_partner_codes_save', { p_id: id, p_promo: promo, p_label: label })
+export interface ReferralCodeMatch { partner_id: string; member_id: string; name: string; client_code: string | null; promo_code: string | null; source_label: string; kind: PartnerKind }
+/** Part 92: the desk types a code (a walk-in, a WhatsApp chat): whose it is. Null when nobody has it. */
+export const referralCodeFind = (studioId: string, code: string) => rpc<ReferralCodeMatch | null>('referral_code_find', { p_studio: studioId, p_code: code })
 export const referralPartners = (studioId: string) => rpc<ReferralPartner[]>('referral_partners_list', { p_studio: studioId })
 export const saveReferralPartner = (studioId: string, p: { id?: string | null; name?: string; phone?: string; kind: string; code?: string; active?: boolean; profile?: PartnerProfile | null }) =>
   rpc<{ id: string; code: string; name?: string; added?: number; member_id: string }>('referral_partner_save', {

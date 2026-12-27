@@ -1059,6 +1059,7 @@ html.sf-locked { overflow: hidden; }
 .sf-camp-kicker { justify-self: start; margin: 4px 0 0; padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(217, 185, 122, .45); background: rgba(217, 185, 122, .1); color: var(--sf-champagne); font-size: 14px; font-weight: 800; }
 .sf-camp-together { margin: 4px 0 0; padding: 12px 14px; border-left: 3px solid var(--sf-champagne); border-radius: 0 12px 12px 0; background: rgba(255, 255, 255, .05); font-weight: 600; line-height: 1.45; }
 .sf-camp-label { display: block; margin: 14px 0 6px; font-size: 14px; font-weight: 700; color: var(--sf-champagne); }
+.sf-camp-codeask { background: none; border: 0; padding: 4px 0; cursor: pointer; font: inherit; font-size: 14px; align-self: flex-start; justify-self: start; margin-top: 2px; }
 .sf-show-fixed { display: grid; gap: 4px; margin: 4px 0 8px; padding: 14px 16px; border-radius: 18px; border: 1px solid rgba(217, 185, 122, .45); background: rgba(217, 185, 122, .08); }
 .sf-show-fixed b { font-size: 17px; }
 .sf-show-fixed span { font-size: 14px; opacity: .8; }

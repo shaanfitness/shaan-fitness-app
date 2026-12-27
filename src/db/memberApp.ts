@@ -66,9 +66,13 @@ export interface PartnerReferral {
   direct: boolean; note?: string | null
   /** Only when the person agreed to share it with this partner: present days in the last 30, and the last visit. */
   sessions_30?: number; last_visit?: string | null
+  /** Part 92: how they came: the partner's link, their code, at the studio (walk-in, WhatsApp, a call), or referred from the app. */
+  via?: 'link' | 'code' | 'studio' | 'app' | null
 }
 export interface PartnerDashboard {
   code: string; kind: PartnerKind; since: string; name: string; full_name: string; profile: PartnerProfile
+  /** Part 92: their referral code (YOUGAFIT) and how their referrals show as a Source of Promotion. */
+  promo_code?: string | null; source_label?: string | null
   opened: number; opened_week: number; referrals: PartnerReferral[]
 }
 export const myPartnerDashboard = () => rpc<PartnerDashboard | null>('my_partner_referrals', {})

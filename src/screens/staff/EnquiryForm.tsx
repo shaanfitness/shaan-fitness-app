@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../../auth'
+import { referralCodeFind } from '../../db/booking'
 import { findByCode, findByPhone, getClient, saveClient } from '../../db/clients'
 import { useBatches, useLists, useServices, useTeam } from '../../db/studio'
 import { fmtClock, localInput, localInputToIso, studioToday } from '../../lib/dates'
@@ -24,7 +25,7 @@ const blank = {
   primary_tag: '', secondary_tag: '', trainer_id: '', ref_no: '',
   fu_stage: 'untapped', fu_type: 'Enquiry', fu_assign: '', fu_response: 'Open Follow up', fu_conv: '', fu_exp_date: '', fu_exp_amt: '',
   fu_next: localInput(1, 11), fu_contact: 'Phone', fu_notes: '', notes: '',
-  referred_by_staff_id: '', member_lookup: '', referred_by_member_id: '', referred_by_label: '', third_party_referral: '',
+  referred_by_staff_id: '', member_lookup: '', referred_by_member_id: '', referred_by_label: '', third_party_referral: '', referral_code: '',
   employment_status: '', occupation: '', interested_service_ids: [] as string[], batch_ids: [] as string[],
   emergency_first_name: '', emergency_last_name: '', emergency_email: '', emergency_phone: '', emergency_relationship: '',
 }
@@ -81,7 +82,11 @@ export default function EnquiryForm({ mode: modeProp }: { mode?: ClientFormMode 
   }, [existing.data])
 
   const set = <K extends keyof FormState>(k: K) => (v: FormState[K]) => setF((x) => ({ ...x, [k]: v }))
-  const label = (name: string) => opts((lists?.[name] ?? []).filter((i) => i.active).map((i) => i.label))
+  // A partner's label filled in from their code shows even before the lists reload.
+  const label = (name: string) => {
+    const all = (lists?.[name] ?? []).filter((i) => i.active).map((i) => i.label)
+    return opts(name === 'source_promotion' && f.source_promotion && !all.includes(f.source_promotion) ? [f.source_promotion, ...all] : all)
+  }
   const responses = (lists?.followup_response ?? []).filter((i) => i.active)
   const responseKind = responses.find((r) => r.label === f.fu_response)?.kind ?? 'open'
   const member = existing.data?.member
@@ -97,6 +102,23 @@ export default function EnquiryForm({ mode: modeProp }: { mode?: ClientFormMode 
   const checkPhone = async () => {
     if (!f.phone) return setDupes([])
     setDupes(await findByPhone(me.studioId, `${f.country_code}${f.phone}`, id))
+  }
+
+  // Part 92: a referral partner's code (a walk-in, a WhatsApp chat): they're the partner's referral, with the partner's
+  // Source of Promotion (an influencer's Instagram handle).
+  const [codeMsg, setCodeMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const applyCode = async () => {
+    const code = f.referral_code.trim()
+    if (!code) return setCodeMsg(null)
+    try {
+      const p = await referralCodeFind(me.studioId, code)
+      if (!p) { setCodeMsg({ ok: false, text: 'No referral partner has that code.' }); return }
+      setF((x) => ({ ...x, source_promotion: p.source_label, referred_by_member_id: p.member_id, referred_by_label: `${p.client_code ?? ''} ${p.name} (referral partner)`.trim(),
+        referred_by_staff_id: '', third_party_referral: '' }))
+      setCodeMsg({ ok: true, text: `${p.name}’s code: Source of Promotion is ${p.source_label}, and they’re ${p.name.split(' ')[0]}’s referral.` })
+    } catch (err) {
+      setCodeMsg({ ok: false, text: /could not find the function|schema cache/i.test((err as Error).message) ? 'Referral codes need the latest database update.' : (err as Error).message })
+    }
   }
 
   const lookupMember = async () => {
@@ -190,8 +212,18 @@ export default function EnquiryForm({ mode: modeProp }: { mode?: ClientFormMode 
   const staffOptions = team.staffAccounts.map((s) => ({ value: s.id, label: s.full_name }))
   const trainerOptions = team.trainers.map((s) => ({ value: s.id, label: `${s.full_name} (${s.staff_code})` }))
 
+  // Part 92: always in view on an enquiry (next to Source of promotion), with the referral fields on a member's form.
+  const codeField = (
+    <Field label="Referral code" id="refcode" hint={codeMsg?.ok ? codeMsg.text : 'A referral partner’s code, like YOUGAFIT (walk-in, WhatsApp, a call)'} error={codeMsg && !codeMsg.ok ? codeMsg.text : undefined}>
+      <div className="flex gap-2">
+        <TextInput id="refcode" value={f.referral_code} onChange={(v) => { setF((x) => ({ ...x, referral_code: v.toUpperCase() })); setCodeMsg(null) }} onBlur={() => { void applyCode() }} placeholder="Code" />
+        <button type="button" className="btn btn-sm flex-none" onClick={() => { void applyCode() }} data-apply-code>Apply code</button>
+      </div>
+    </Field>
+  )
   const referral = (
     <>
+      {!enq && codeField}
       <Field label={enq ? 'Referral by trainer / employee' : 'Referral by'} id="refstaff">
         <Select id="refstaff" value={f.referred_by_staff_id} onChange={set('referred_by_staff_id')} placeholder="Referral by Trainer/Employee"
           options={team.everyone.map((s) => ({ value: s.id, label: s.full_name + (s.role === 'coach' ? ' (trainer)' : '') }))} />
@@ -260,6 +292,7 @@ export default function EnquiryForm({ mode: modeProp }: { mode?: ClientFormMode 
               {errors.gender && <span className="text-[12px] text-red" role="alert">{errors.gender}</span>}
             </div>
             {enq && <Field label="Source of promotion" id="sp"><Select id="sp" value={f.source_promotion} onChange={set('source_promotion')} placeholder="Select source of promotion" options={label('source_promotion')} /></Field>}
+            {enq && codeField}
             {enq && <Field label="Source of enquiry" id="se"><Select id="se" value={f.source_enquiry} onChange={set('source_enquiry')} placeholder="Select source of enquiry" options={label('source_enquiry')} /></Field>}
             {(isMember || !enq) && <div className={quick ? opt(!!f.ref_no) : ''}><Field label="Reference Number" id="refno"><TextInput id="refno" value={f.ref_no} onChange={set('ref_no')} /></Field></div>}
             {!quick && <div className={opt(!!(f.company_name || f.gst_number || f.pan || f.aadhaar_last4))}><Field label="Aadhaar Number" id="aadhaar" error={errors.aadhaar}

@@ -56,7 +56,8 @@ function Dashboard({ d }: { d: PartnerDashboard }) {
         <p className="m-0 text-[14px] text-muted">{intro}</p>
       </header>
 
-      {style === 'creator' ? <ShareNow code={d.code} /> : (
+      {d.promo_code && <CodeCard d={d} />}
+      {style === 'creator' ? <ShareNow code={d.code} promo={d.promo_code ?? null} /> : (
         <section className="card flex flex-col gap-3 p-4" aria-labelledby="pt-refer-h" data-partner-refer-card>
           <h2 id="pt-refer-h" className="m-0 text-[15px] font-bold">{referLabel}</h2>
           <p className="m-0 text-[13px] text-muted">{style === 'clinical' ? t('partner.refer.patientText') : t('partner.refer.someoneText')}</p>
@@ -134,7 +135,7 @@ function Row({ r, clinical }: { r: PartnerReferral; clinical: boolean }) {
     <li className="flex items-start justify-between gap-3 border-b border-line-soft px-4 py-3 last:border-b-0" data-referral={r.n}>
       <div className="flex min-w-0 flex-col gap-0.5">
         <strong className="text-[14px]">{r.name}</strong>
-        <span className="text-[12px] text-muted">{r.direct ? `${t('partner.byYou')} · ` : ''}{t('partner.cameOn', { date: fmtDay(r.came, 'd MMM yyyy') })}</span>
+        <span className="text-[12px] text-muted" data-referral-via={r.via ?? (r.direct ? 'app' : '')}>{r.via ? `${t(`partner.via.${r.via}`)} · ` : r.direct ? `${t('partner.byYou')} · ` : ''}{t('partner.cameOn', { date: fmtDay(r.came, 'd MMM yyyy') })}</span>
         {r.plan && <span className="text-[12px] text-muted">{r.start ? t('partner.planFrom', { plan: r.plan, date: fmtDay(r.start, 'd MMM yyyy') }) : r.plan}</span>}
         {r.note && <span className="text-[12px] text-ink-soft" data-referral-note>{t('partner.youTold', { note: r.note })}</span>}
         {shared ? (
@@ -157,7 +158,7 @@ const dateLong = (iso: string, lang: string) =>
   new Intl.DateTimeFormat(lang === 'te' ? 'te-IN' : 'en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`))
 
 /** For creators: what to post now (the next group, while it can be booked) and captions with their link in them. */
-function ShareNow({ code }: { code: string }) {
+function ShareNow({ code, promo }: { code: string; promo: string | null }) {
   const { t, i18n } = useTranslation()
   const toast = useToast()
   const cat = useQuery({ queryKey: ['partner-catalog'], queryFn: bookingCatalog, staleTime: 5 * 60_000 })
@@ -166,10 +167,11 @@ function ShareNow({ code }: { code: string }) {
   const start = newGroupStart(group)
   const seats = group ? Math.max(0, ...(cat.data?.slots ?? []).filter((s) => s.program === group.code).map((s) => s.capacity ?? 0)) || 8 : 8
   const date = start ? dateLong(start, i18n.language) : ''
+  const withCode = (c: string) => (promo ? `${c} ${t('partner.captionCode', { code: promo })}` : c)
   const captions = [
     ...(start ? [t('partner.captionGroup', { date, seats, link })] : []),
     t('partner.captionPlan', { link }), t('partner.captionLocal', { link }),
-  ]
+  ].map(withCode)
   return (
     <section className="card flex flex-col gap-3 p-4" aria-labelledby="pt-now-h" data-partner-now>
       <h2 id="pt-now-h" className="m-0 text-[15px] font-bold">{t('partner.nowTitle')}</h2>
@@ -186,6 +188,26 @@ function ShareNow({ code }: { code: string }) {
           </li>
         ))}
       </ul>
+    </section>
+  )
+}
+
+/** Part 92: their referral code, for people who come any way (the front desk, WhatsApp, typed on the website). */
+function CodeCard({ d }: { d: PartnerDashboard }) {
+  const { t } = useTranslation()
+  const toast = useToast()
+  const code = d.promo_code ?? ''
+  const share = t('partner.codeShare', { code, link: partnerLink(code) })
+  return (
+    <section className="card flex flex-col gap-3 border-gold p-4" aria-labelledby="pt-code-h" data-partner-promo>
+      <h2 id="pt-code-h" className="m-0 text-[15px] font-bold">{t('partner.codeTitle')}</h2>
+      <p className="m-0 text-[30px] font-bold tracking-[0.08em] text-gold" data-partner-promo-code>{code}</p>
+      <p className="m-0 text-[13px] text-muted">{t('partner.codeText')}</p>
+      {d.source_label && <p className="m-0 text-[12px] text-muted" data-partner-source>{t('partner.sourceAs', { label: d.source_label })}</p>}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="btn-gold" onClick={() => { void navigator.clipboard?.writeText(code); toast(t('partner.codeCopied')) }}><Icon name="copy" size={16} />{t('partner.copyCode')}</button>
+        <a className="btn" href={`https://wa.me/?text=${encodeURIComponent(share)}`} target="_blank" rel="noreferrer"><Icon name="share" size={16} />{t('partner.whatsapp')}</a>
+      </div>
     </section>
   )
 }

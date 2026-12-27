@@ -93,7 +93,9 @@ with sync_playwright() as p:
     psql("insert into auth.users (id, email) values ('20000000-0000-4000-8000-000000000093', 'youga@example.com') on conflict do nothing")
     psql("insert into members (studio_id, kind, first_name, last_name, phone, source_promotion, enquiry_date, user_id) "
          "select id, 'enquiry', 'Youga', 'Kakinada', '9703155590', 'Other', current_date, '20000000-0000-4000-8000-000000000093' from studios where slug = 'shaan-fitness'")
-    psql("insert into referral_partners (studio_id, member_id, code, kind) select studio_id, id, 'youga', 'influencer' from members where phone = '9703155590'")
+    psql("insert into referral_partners (studio_id, member_id, code, kind, profile) select studio_id, id, 'youga', 'influencer', '{\"handle\": \"kakinadaautographs\"}' from members where phone = '9703155590'")
+    # Part 92: a short code from the name, and the Instagram handle as the Source of Promotion.
+    assert psql("select promo_code || '|' || source_label from referral_partners where code = 'youga'") == "YOUGAFIT|@kakinadaautographs"
     YOUGA = psql("select id from members where phone = '9703155590'")
 
     browser = p.chromium.launch()
@@ -134,6 +136,7 @@ with sync_playwright() as p:
 
     expect(page.locator(".sf-rec-name")).to_have_text("Advanced Training")
     assert psql(f"select referred_by_member_id = '{YOUGA}' and referral_partner_id is not null from members where phone = '9703155588'") == "t", "Lakshmi is Youga's referral"
+    assert psql("select referral_via || '|' || source_promotion from members where phone = '9703155588'") == "link|@kakinadaautographs", "through the link; Source of Promotion: his handle"
     assert psql("select referral_from from referral_overview where phone = '9703155588'") == "Youga Kakinada", "listed in Client Referrals under Youga"
     seats = psql("select max(capacity) from online_slots where program = 'advanced' and active")
     expect(page.locator(".sf-camp-together")).to_have_text(
@@ -379,6 +382,67 @@ with sync_playwright() as p:
     finally:
         psql("alter function public.booking_start_lead_off(jsonb) rename to booking_start_lead")
     errors[:] = [e for e in errors if "booking_start_lead" not in e]          # the missing function's 404, on purpose
+
+    # Part 92: someone who heard of Youga but didn't come through his link types his code on the website --------------
+    page = new_page(browser, PHONE)
+    page.goto(BASE + "/book")
+    dialog = page.locator("dialog.sf-bk")
+    page.fill("#sf-q-name", "Code Typer")
+    dialog.get_by_role("button", name="Next").click()
+    page.fill("#sf-camp-phone", "97031 55583")
+    dialog.locator("[data-code-ask]").click()
+    page.fill("#sf-camp-code", "nope99")
+    dialog.get_by_role("button", name="Next").click()
+    expect(page.locator("#sf-camp-code-err")).to_have_text("We couldn’t find that code. Check it, or leave it empty.")
+    page.fill("#sf-camp-code", "yougafit")
+    page.screenshot(path=str(OUT / "11-code-on-website.png"))
+    dialog.get_by_role("button", name="Next").click()
+    expect(dialog.get_by_role("heading", name="Code, what do you want from the next 12 weeks?")).to_be_visible()
+    assert psql(f"select (referral_partner_id is not null)::text || '|' || referral_via || '|' || source_promotion from members where phone = '9703155583'") == "true|code|@kakinadaautographs", "his code typed: his referral"
+    page.context.close()
+
+    # A walk-in at the studio: the desk types his code on the new enquiry -----------------------------------------------
+    page = new_page(browser, DESKTOP)
+    page.route("**/rpc/booking_track", lambda r: r.fulfill(status=200, body="null", content_type="application/json"))
+    login(page, "shaanfitnessgym@gmail.com", "/dashboard")
+    page.goto(BASE + "/enquiries/new")
+    page.fill("#first", "Walk In")
+    page.fill("#last", "Visitor")
+    page.fill("#mobile", "9703155582")
+    page.locator("label", has_text="Female").first.click()
+    page.fill("#refcode", "yougafit")
+    page.locator("[data-apply-code]").click()
+    expect(page.locator("#sp")).to_have_value("@kakinadaautographs")
+    expect(page.get_by_text("Youga Kakinada’s code: Source of Promotion is @kakinadaautographs")).to_be_visible()
+    page.screenshot(path=str(OUT / "12-desk-code.png"))
+    page.get_by_role("button", name="Save", exact=True).click()
+    page.wait_for_timeout(1500)
+    for _ in range(20):
+        if psql("select count(*) from members where phone = '9703155582'") == "1":
+            break
+        page.wait_for_timeout(250)
+    assert psql("select referral_via || '|' || source_promotion || '|' || (referred_by_member_id = (select id from members where phone = '9703155590'))::text from members where phone = '9703155582'") == "studio|@kakinadaautographs|true", "a walk-in with his code: his referral"
+    # The owner's card shows his code and label.
+    page.goto(BASE + "/settings/online-booking")
+    yrow = page.locator("[data-partner-links] [data-partner=youga]")
+    expect(yrow.locator("[data-partner-code]")).to_have_text("Code YOUGAFIT")
+    expect(yrow.locator("[data-partner-source]")).to_have_text("Source of Promotion: @kakinadaautographs")
+    page.context.close()
+
+    # Youga's dashboard: his code, and how each person came --------------------------------------------------------------
+    page = new_page(browser, PHONE)
+    page.route("**/rpc/booking_track", lambda r: r.fulfill(status=200, body="null", content_type="application/json"))
+    login(page, "youga@example.com", "/app")
+    page.goto(BASE + "/app/partner")
+    expect(page.locator("[data-partner-promo-code]")).to_have_text("YOUGAFIT")
+    expect(page.locator("[data-partner-source]").first).to_contain_text("@kakinadaautographs")
+    expect(page.locator("[data-referral]", has_text="Code T.").locator("[data-referral-via]")).to_contain_text("Your code")
+    expect(page.locator("[data-referral]", has_text="Walk In V.").locator("[data-referral-via]")).to_contain_text("At the studio")
+    expect(page.locator("[data-referral]", has_text="Lakshmi").locator("[data-referral-via]")).to_contain_text("Your link")
+    expect(page.locator("[data-partner-caption]").first).to_contain_text("Or give my code YOUGAFIT at the studio.")
+    text = page.locator("[data-partner-dashboard]").inner_text()
+    assert not re.search(r"97031|9703155|@example", text), "no one's mobile or email on Youga's dashboard"
+    page.screenshot(path=str(OUT / "13-youga-code-dashboard.png"), full_page=True)
     assert not errors, errors
     browser.close()
 print(json.dumps({"start": str(start), "errors": errors}, indent=1))

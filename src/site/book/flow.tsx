@@ -15,7 +15,7 @@ import { rupees } from '../data'
 import { useCopy } from '../layout'
 import { BOOK_COPY, type BookCopy } from './copy'
 import { clockOf, consultSummary, dateOf, fmtDate, isoOf, sessionMins } from './format'
-import { session, source, track } from './track'
+import { rememberRef, session, source, track } from './track'
 import { bookingOtpState } from '../../db/access'
 import { CodeCheck, type Proof } from './CodeCheck'
 import {
@@ -443,14 +443,26 @@ function LeadStep({ b, answers, setAnswers, lead, onDone }: {
   const [phone, setPhone] = useState(lead?.phone ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Part 92: a referral partner's code, for someone who heard of us from them but didn't come through their link.
+  const fromLink = !!source()?.staff
+  const [askCode, setAskCode] = useState(false)
+  const [code, setCode] = useState('')
+  const [codeError, setCodeError] = useState<string | null>(null)
   const send = async () => {
-    setError(null)
+    setError(null); setCodeError(null)
     const d = phone.replace(/\D/g, '')
     const ten = d.length === 12 && d.startsWith('91') ? d.slice(2) : d.length === 11 && d.startsWith('0') ? d.slice(1) : d
     if (!/^[6-9]\d{9}$/.test(ten)) { setError(b.pay.errors.phone); return }
     const full = name.trim().replace(/\s+/g, ' ').slice(0, 40)
     if (askName && full.replace(/[^\p{L}]/gu, '').length < 2) { setError(b.q.name.need); return }
     setBusy(true)
+    if (code.trim()) {
+      try {
+        const r = await publicRpc<{ ok: boolean }>('booking_referral_code', { p: { code: code.trim() } })
+        if (!r?.ok) { setCodeError(b.camp.codeBad); setBusy(false); return }
+      } catch { /* an older database: the code goes along and counts once it can */ }
+      rememberRef(code)
+    }
     const go = () => { if (askName) setAnswers({ ...answers, name: full.split(' ')[0].slice(0, 24), full }); onDone({ name: full, phone: ten }) }
     try {
       await publicRpc('booking_start_lead', { p: { name: full, phone: ten, session: session(), source: source() } })
@@ -476,6 +488,12 @@ function LeadStep({ b, answers, setAnswers, lead, onDone }: {
       <input id="sf-camp-phone" className="sf-q-input" type="tel" inputMode="tel" autoComplete="tel" maxLength={16} value={phone} onChange={(e) => { setPhone(e.target.value); setError(null) }}
         aria-invalid={!!error || undefined} aria-describedby={error ? 'sf-camp-err' : undefined} />
       {error && <p id="sf-camp-err" className="sf-field-err" role="alert">{error}</p>}
+      {!fromLink && (askCode ? <>
+        <label className="sf-camp-label" htmlFor="sf-camp-code">{b.camp.code}</label>
+        <input id="sf-camp-code" className="sf-q-input" type="text" autoComplete="off" autoCapitalize="characters" maxLength={24} value={code}
+          onChange={(e) => { setCode(e.target.value.toUpperCase()); setCodeError(null) }} aria-invalid={!!codeError || undefined} aria-describedby={codeError ? 'sf-camp-code-err' : undefined} />
+        {codeError && <p id="sf-camp-code-err" className="sf-field-err" role="alert">{codeError}</p>}
+      </> : <button type="button" className="sf-link sf-camp-codeask" onClick={() => setAskCode(true)} data-code-ask>{b.camp.codeAsk}</button>)}
       <div className="sf-bk-foot"><button type="submit" className="sf-btn sf-btn-red sf-bk-go" disabled={busy}>{busy ? b.camp.sending : b.camp.show}</button></div>
     </form>
   )
