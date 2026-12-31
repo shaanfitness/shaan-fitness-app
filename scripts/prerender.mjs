@@ -61,9 +61,12 @@ const introVeil = `<script>(function(){try{${warm3d}}catch(e){}try{var d=documen
 // disablePushState: the pixel doesn't count address changes itself (each booking step changes ?booking=…); the site
 // counts a page view only when the page itself changes. autoConfig off: no automatic button-click or page-text
 // events (only the events we send), so nothing from the dashboard or forms is picked up.
+// Only on www.shaanfitness.com (31 Dec 2026): preview builds (*.pages.dev, Netlify) and any other host load nothing and
+// send nothing to Meta, and the dataset's allow list (shaanfitness.com) refuses them too. No <noscript> image: it would
+// count a page view from any host, as a page without JavaScript can't check where it is.
 const META_PIXEL_ID = '1841105727172656'
-const metaPixel = `<script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq.disablePushState=true;fbq('set','autoConfig',false,'${META_PIXEL_ID}');fbq('init','${META_PIXEL_ID}');fbq('track','PageView');</script>`
-const metaNoscript = `<noscript><img height="1" width="1" style="display:none" alt="" src="https://www.facebook.com/tr?id=${META_PIXEL_ID}&ev=PageView&noscript=1" /></noscript>`
+const META_HOST = 'www.shaanfitness.com'
+const metaPixel = `<script>if(location.hostname==='${META_HOST}'){!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq.disablePushState=true;fbq('set','autoConfig',false,'${META_PIXEL_ID}');fbq('init','${META_PIXEL_ID}');fbq('track','PageView')}</script>`
 // Every website page is dark: say so before the stylesheet arrives, so the browser never paints a white page first.
 const darkFirst = `<meta name="color-scheme" content="dark" />\n    <style id="sf-dark">html{background:#080C24}</style>`
 
@@ -81,7 +84,6 @@ for (const id of ssr.PAGE_IDS) {
     .replace(/<title>[^<]*<\/title>/, '')
     .replace(/<meta name="description"[^>]*>/, '')
     .replace('</head>', `    ${page.head}\n    ${preload}\n    ${id === 'home' ? introVeil : ''}\n    ${metaPixel}\n  </head>`)
-    .replace('<body>', `<body>\n    ${metaNoscript}`)
     // The app's theme fonts load without holding up the page.
     .replace(/<link rel="stylesheet" href="(https:\/\/fonts\.googleapis\.com[^"]+)" \/>/, '<link rel="stylesheet" href="$1" media="print" onload="this.media=\'all\'" />')
     .replace('<div id="root"></div>', `<div id="root">${page.html}</div>\n    <script>window.__SITE__ = ${json(ssr.normalizeSite(site))}</script>`)

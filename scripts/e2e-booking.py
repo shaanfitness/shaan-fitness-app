@@ -112,6 +112,12 @@ def answer(page, name, goal, level, body, blockers, style, when, phone="97031 55
     page.locator(".sf-bk").get_by_role("button", name="Next").click()
     tap(page, goal)
     tap(page, level)
+    # 31 Dec: the website names no health conditions; the details go in the app's questions, after booking.
+    bk = page.locator(".sf-bk")
+    expect(bk).to_contain_text("Anything your coach should know before you train?")
+    expect(bk).to_contain_text("Something else")
+    said = bk.inner_text()
+    assert not re.search(r"thyroid|PCOS|pregnan|medical|surgery|doctor", said, re.I) and not re.search(r"\bBP\b", said), said
     for x in body:
         tap(page, x)
     page.locator(".sf-bk").get_by_role("button", name="Next").click()
@@ -285,6 +291,7 @@ with sync_playwright() as p:
     head = pdf_path.read_bytes()
     assert head[:5] == b"%PDF-" and len(head) > 40000, f"the receipt PDF is a real PDF ({len(head)} bytes)"
     expect(page.locator(".sf-paper-signname")).to_have_text("Website Enrolled")
+    expect(page.locator("body")).to_contain_text("Before it, answer your coach’s questions in the app.")
     expect(page.get_by_role("button", name="Download receipt (PDF)")).to_be_visible()
     expect(page.locator(".sf-lede")).to_have_text("Payment received. Your receipt is below: download it as a PDF.")   # nothing connected yet: no "sent" claim
     acct = page.locator("dialog.sf-pw")

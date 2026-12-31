@@ -86,9 +86,9 @@ export function Terms() {
       </Part>
       <Part title="Health and safety">
         <ul>
-          <li>Tell us about any injury, medical condition or pregnancy before you train, and check with your doctor if you are unsure.</li>
+          <li>Tell your coach about anything that could affect your training before you start, and check with your doctor if you are unsure.</li>
           <li>Follow the trainer’s instructions and use equipment only as shown.</li>
-          <li>We are not responsible for injury caused by ignoring instructions or by a condition you did not tell us about.</li>
+          <li>We are not responsible for injury caused by ignoring instructions or by something you did not tell us about.</li>
           <li>Keep your belongings with you; we are not responsible for items lost or left behind.</li>
         </ul>
       </Part>

@@ -468,7 +468,7 @@ const RX = {
   dayclub: /day ?club|on my own|by myself|gym only|only (the )?gym|just (the )?gym|self.?train|డే క్లబ్|సొంతంగా/,
 }
 const GOAL_RX = [
-  ['health', /thyroid|pcos|pcod|\bbp\b|blood pressure|sugar|diabet|back ?pain|knee|injur|\bpain\b|surgery|disc\b|pregnan|post.?partum|doctor|heart|asthma|health (issue|problem|condition)|థైరాయిడ్|షుగర్|నొప్పి|గాయం|బీపీ|ఆరోగ్య సమస్య/],
+  ['health', /thyroid|pcos|pcod|\bbp\b|blood pressure|sugar|diabet|back ?pain|knee|injur|\bpain\b|surgery|disc\b|pregnan|post.?partum|doctor|heart|asthma|health (issue|problem|condition)|coach should know|థైరాయిడ్|షుగర్|నొప్పి|గాయం|బీపీ|ఆరోగ్య సమస్య|తెలుసుకోవాల్సినది/],
   ['muscle', /gain (some )?weight|weight gain|put on weight|muscle|bulk|build|\babs\b|six.?pack|physique|shape|\btone\b|కండ/],
   ['lose', /lose|loss|\bfat\b|weight|belly|tummy|slim|reduce|obese|overweight|\bkgs?\b|బరువు|కొవ్వు|తగ్గ|thaggali|baruvu/],
   ['strong', /strong|strength|power|బలం/],
@@ -483,7 +483,7 @@ const STRUGGLE_RX = [
 const pick = (rx, t) => (rx.find(([, r]) => r.test(t)) || [null])[0]
 const ASK_COPY = {
   en: {
-    goalChips: ['Lose fat', 'Build muscle', 'Get stronger', 'Feel fitter', 'A health issue'],
+    goalChips: ['Lose fat', 'Build muscle', 'Get stronger', 'Feel fitter', 'Something my coach should know'],
     struggleChips: ['Staying consistent', 'Not sure what to do', 'Food and diet', 'Finding time'],
     whenChips: ['Morning', 'Evening', 'Tell me more'],
     progChips: ['Advanced Training', 'Elite Coaching', 'VIP Coaching'],
@@ -499,7 +499,7 @@ const ASK_COPY = {
     hard: 'What’s made it hard so far?',
     feel: { steady: 'That’s the most common one, and it’s why a fixed time with a coach waiting for you works.', know: 'Makes sense. Guessing wastes months; a coach takes that away.',
       food: 'Food is where most of the change happens, so your diet gets planned too.', time: 'A fixed slot with a coach makes every minute count.',
-      partner: 'Training together keeps you both going.', health: 'Thank you for telling me. Your coach plans every session around it, with your doctor’s okay.', none: 'Got it.' },
+      partner: 'Training together keeps you both going.', health: 'Thank you for telling me. Your coach plans every session around it, starting with your assessment.', none: 'Got it.' },
     rec: {
       advanced: (p) => `Advanced Training suits you: a coach with a small group, six days a week, correcting every rep. ${p}.`,
       elite: (p) => `Elite Coaching suits you: your own written plan, a diet around the food you eat, and a coach checking on you every week. ${p}.`,
@@ -532,7 +532,7 @@ const ASK_COPY = {
     other: `Good one for the team: they’ll answer on WhatsApp at ${ASSIST.wa}.`,
   },
   te: {
-    goalChips: ['కొవ్వు తగ్గాలి', 'కండరాలు పెంచాలి', 'బలం పెరగాలి', 'ఫిట్‌గా ఉండాలి', 'ఆరోగ్య సమస్య ఉంది'],
+    goalChips: ['కొవ్వు తగ్గాలి', 'కండరాలు పెంచాలి', 'బలం పెరగాలి', 'ఫిట్‌గా ఉండాలి', 'కోచ్ తెలుసుకోవాల్సినది ఉంది'],
     struggleChips: ['రెగ్యులర్‌గా ఉండటం', 'ఏం చేయాలో తెలియదు', 'ఆహారం, డైట్', 'సమయం దొరకడం'],
     whenChips: ['ఉదయం', 'సాయంత్రం', 'ఇంకా చెప్పండి'],
     progChips: ['అడ్వాన్స్‌డ్ ట్రైనింగ్', 'ఎలీట్ కోచింగ్', 'VIP కోచింగ్'],
@@ -548,7 +548,7 @@ const ASK_COPY = {
     hard: 'ఇప్పటివరకు ఏది కష్టంగా అనిపించింది?',
     feel: { steady: 'చాలామందికి ఇదే సమస్య, అందుకే కోచ్ ఎదురుచూసే ఫిక్స్‌డ్ సమయం పనిచేస్తుంది.', know: 'అర్థమైంది. ఊహించుకుంటూ నెలలు పోతాయి; కోచ్ ఆ గందరగోళాన్ని తీసేస్తారు.',
       food: 'మార్పు ఎక్కువగా ఆహారంలోనే ఉంటుంది, అందుకే మీ డైట్ కూడా ప్లాన్ చేస్తాం.', time: 'కోచ్‌తో ఫిక్స్‌డ్ సమయం ఉంటే ప్రతి నిమిషం ఉపయోగపడుతుంది.',
-      partner: 'ఇద్దరూ కలిసి చేస్తే ఒకరికొకరు తోడుగా ఉంటారు.', health: 'చెప్పినందుకు ధన్యవాదాలు. మీ డాక్టర్ అనుమతితో, మీ కోచ్ ప్రతి సెషన్‌ని దాన్ని దృష్టిలో పెట్టుకుని ప్లాన్ చేస్తారు.', none: 'అర్థమైంది.' },
+      partner: 'ఇద్దరూ కలిసి చేస్తే ఒకరికొకరు తోడుగా ఉంటారు.', health: 'చెప్పినందుకు ధన్యవాదాలు. అసెస్‌మెంట్ నుండే మీ కోచ్ ప్రతి సెషన్‌ని దాన్ని దృష్టిలో పెట్టుకుని ప్లాన్ చేస్తారు.', none: 'అర్థమైంది.' },
     rec: {
       advanced: (p) => `మీకు అడ్వాన్స్‌డ్ ట్రైనింగ్ సరిపోతుంది: చిన్న గ్రూప్‌తో కోచ్, వారానికి ఆరు రోజులు, ప్రతి రెప్‌ని సరిచేస్తూ. ${p}.`,
       elite: (p) => `మీకు ఎలీట్ కోచింగ్ సరిపోతుంది: మీకోసమే రాసిన ప్లాన్, మీరు తినే ఆహారంతో డైట్, ప్రతి వారం కోచ్ చెక్. ${p}.`,

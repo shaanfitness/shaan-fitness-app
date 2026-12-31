@@ -138,7 +138,7 @@ export function Facts({ site }: { site: SiteInfo }) {
 }
 
 export function Marquee({ site }: { site: SiteInfo }) {
-  const list = [...services(site), ...site.studio.facilities.filter((f) => /steam|sauna|rehab|nutrition|transformation|calisthenics/i.test(f))]
+  const list = [...services(site), ...site.studio.facilities.filter((f) => /steam|sauna|nutrition|transformation|calisthenics/i.test(f))]
   const uniq = [...new Set(list)].slice(0, 14)
   if (uniq.length < 4) return null
   const ul = (hidden: boolean) => <ul aria-hidden={hidden || undefined}>{uniq.map((x) => <li key={x}>{x}</li>)}</ul>
