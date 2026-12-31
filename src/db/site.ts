@@ -67,8 +67,12 @@ export function normalizeSite(d: SiteInfo | null): SiteInfo | null {
   const managed = 'phone' in d.website
   const call = (managed && d.website.phone) || CONTACT.call
   const whatsapp = (managed && d.website.whatsapp) || CONTACT.whatsapp
-  return { ...d, studio: { ...d.studio, mobile: call }, website: { ...d.website, whatsapp } }
+  // The website speaks as a fitness studio, not a clinic (31 Dec 2026: Meta categorised the site as health-related and
+  // blocked its conversion events): facilities such as "Injury Rehab" stay in the dashboard, not on public pages.
+  const facilities = (d.studio.facilities ?? []).filter((f) => !CLINICAL.test(f))
+  return { ...d, studio: { ...d.studio, mobile: call, facilities }, website: { ...d.website, whatsapp } }
 }
+const CLINICAL = /rehab|physio|therap|medical|clinic/i
 
 export async function siteInfo(slug?: string) {
   return normalizeSite(await publicRpc<SiteInfo | null>('site_info', { p_slug: slug ?? null }))

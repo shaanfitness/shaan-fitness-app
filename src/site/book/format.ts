@@ -19,7 +19,9 @@ export function consultSummary(a: Answers) {
   if (a.goal) parts.push(`Goal: ${e.opt.goal[a.goal].join(' ')}`)
   if (a.level) parts.push(`Starting: ${e.opt.level[a.level].join(', ')}`)
   const body = a.body.filter((x) => x !== 'none')
-  parts.push(body.length ? `Mentions: ${body.map((x) => e.opt.body[x][0].toLowerCase()).join(', ')}` : a.body.length ? 'Mentions: nothing' : '')
+  // 'Something else' on the website: for the team, it means they'll tell the coach at the assessment (the app's questions).
+  const said = [...new Set(body.map((x) => (['coach', 'surgery', 'medical', 'pregnancy'].includes(x) ? 'something to tell the coach' : e.opt.body[x][0].toLowerCase())))]
+  parts.push(body.length ? `Mentions: ${said.join(', ')}` : a.body.length ? 'Mentions: nothing' : '')
   const bl = a.blockers.filter((x) => x !== 'first')
   if (bl.length) parts.push(`Held back by: ${bl.map((x) => e.opt.blockers[x][0].toLowerCase()).join(', ')}`)
   if (a.style) parts.push(`Prefers: ${e.opt.style[a.style].join(', ')}`)

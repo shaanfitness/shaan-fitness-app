@@ -54,6 +54,10 @@ const base = { ...EMPTY, goal: 'fat_loss' as const, level: 'returning' as const,
 eq(recommend({ ...base, slot: '07:30', when: 'morning' }).pick, 'advanced', 'a group time: Advanced Training')
 eq(recommend({ ...base, slot: 'none', when: null }).pick, 'elite', 'none of the group times: Elite Coaching')
 eq(recommend({ ...base, slot: 'none', when: null }).reasons.some((r) => r.k === 'noGroupFit'), true, 'and why')
+// 31 Dec: "Something else, I'll tell my coach" (the website names no conditions) is read as before for a medical reason.
+eq(recommend({ ...base, body: ['coach'], slot: '07:30', when: 'morning' }).pick, 'elite', 'something for the coach: a coach beside them')
+eq(recommend({ ...base, body: ['coach'], slot: '07:30', when: 'morning' }).reasons[0].k, 'safety', 'and why, first')
+eq(recommend({ ...base, body: ['medical'], slot: '07:30', when: 'morning' }).pick, 'elite', 'an older answer reads the same')
 
 if (fails.length) { console.error(fails.join('\n')); process.exit(1) }
 console.log('group calendars: ok')

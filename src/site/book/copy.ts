@@ -22,7 +22,7 @@ const en = {
     name: { t: 'First, what’s your name?', sub: '', ph: 'Your name', need: 'Enter your name to begin.' },
     goal: { t: 'What do you want from the next 12 weeks?', named: '{{name}}, what do you want from the next 12 weeks?', sub: '' },
     level: { t: 'Where are you starting from?', sub: '' },
-    body: { t: 'Anything your coach should know about?', sub: 'Choose all that apply. It stays between you and your coach.' },
+    body: { t: 'Anything your coach should know before you train?', sub: 'Choose all that apply. Only your coach sees it, and you go through it together at your assessment.' },
     blockers: { t: 'What has got in the way before?', sub: 'Choose up to two.' },
     style: { t: 'How do you want to train?', sub: '' },
     when: { t: 'When can you train?', sub: 'Monday to Saturday.', groupSub: 'The group times, Monday to Saturday.', none: ['None of these times', 'a coach at a time that suits me'] },
@@ -30,17 +30,20 @@ const en = {
   opt: {
     goal: {
       fat_loss: ['Lose fat', 'and feel lighter'], strength: ['Build muscle', 'and get stronger'], fitness: ['Get fitter', 'with more energy every day'],
-      sport: ['Play better', 'speed, power and stamina for my sport'], comeback: ['Come back', 'after a break or an injury'],
-      health: ['Look after my health', 'thyroid, BP, sugar, PCOS'],
+      sport: ['Play better', 'speed, power and stamina for my sport'], comeback: ['Come back', 'after a break or time off'],
+      health: ['Feel healthier', 'more energy, an active routine'],
     },
     level: { new: ['New to training', 'never, or only a little'], returning: ['Trained before', 'then stopped'], regular: ['I train regularly', 'and want more from it'] },
     body: {
-      knee: ['Knee', ''], back: ['Lower back', ''], shoulder: ['Shoulder or neck', ''], joints: ['Wrist, elbow or ankle', ''], surgery: ['A recent surgery', ''],
-      medical: ['A medical condition', 'thyroid, BP, sugar, PCOS…'], pregnancy: ['Pregnancy', 'or a recent delivery'], none: ['Nothing', 'I am good to go'],
+      knee: ['Knee', ''], back: ['Lower back', ''], shoulder: ['Shoulder or neck', ''], joints: ['Wrist, elbow or ankle', ''],
+      coach: ['Something else', 'I’ll tell my coach at the assessment'], none: ['Nothing', 'I am good to go'],
+      // Answers from before 31 Dec (kept in a visitor's browser) read the same way.
+      surgery: ['Something else', 'I’ll tell my coach at the assessment'], medical: ['Something else', 'I’ll tell my coach at the assessment'],
+      pregnancy: ['Something else', 'I’ll tell my coach at the assessment'],
     },
     blockers: {
       know_how: ['Not knowing what to do', ''], consistency: ['Staying consistent', ''], time: ['Finding time', ''], crowd: ['Crowded gyms', ''],
-      pain: ['Pain or injury', ''], diet: ['Food and diet', ''], first: ['Nothing', 'this is my first time'],
+      pain: ['Aches or an old niggle', ''], diet: ['Food and diet', ''], first: ['Nothing', 'this is my first time'],
     },
     style: {
       self: ['On my own', 'self-training on the floor'], group: ['In a small group', 'with a coach'], pair: ['A coach beside me', 'with a training partner'],
@@ -54,7 +57,7 @@ const en = {
     why: 'Why this fits you', includes: 'What you get', alt: 'Or, if you prefer', altCta: 'Choose {{name}} instead', cta: 'See times and prices',
     edit: 'Change my answers', all: 'See every program',
     reasons: {
-      safety: 'You mentioned {{what}}. We want a coach beside you on every set. Please bring your doctor’s advice to your first session.',
+      safety: 'You have something to tell your coach. A coach beside you plans every session around it, starting with your assessment.',
       styleUp: 'You asked to train {{style}}. With what you told us, we would start you here for the first weeks, then move you on once your plan is set.',
       coachingHours: '{{range}} is coaching time, so there is no open gym then. This is the program that runs when you can come.',
       noGroupTime: 'Group times are 6:15, 7:30 and 8:45 AM and 7:30 PM. Personal training runs all day, so it fits your {{range}} window.',
@@ -66,8 +69,8 @@ const en = {
         strength: 'Strength needs a plan that adds weight week by week, with your technique checked as it gets heavy.',
         fitness: 'Fitness that lasts comes from a routine at a fixed time, with the variety planned for you.',
         sport: 'Sport needs speed, power and conditioning planned around your season, tuned session by session.',
-        comeback: 'Coming back is when injuries happen. We start from where you are now, not where you were.',
-        health: 'Exercise helps thyroid, BP, sugar and PCOS when it is planned around you and progressed carefully.',
+        comeback: 'Coming back is when people overdo it. We start from where you are now, not where you were.',
+        health: 'Feeling healthier comes from a routine you keep: regular training planned around you and built up step by step.',
       },
       level: {
         new: 'New to training? You will not have to guess: every session is planned for you and coached.',
@@ -224,7 +227,7 @@ const en = {
       failed: 'Your password is saved, but signing in didn\'t work here. Sign in with your mobile number and password.',
     },
     next: 'What happens next',
-    steps: ['We call you to confirm your first session.', 'Come 10 minutes early on your start date. We set up your biometric entry.', 'Your first session starts with an assessment: posture, mobility and strength.'],
+    steps: ['We call you to confirm your first session.', 'Before it, answer your coach’s questions in the app. It takes a few minutes, and only your coach sees your answers.', 'Come 10 minutes early on your start date. We set up your biometric entry.', 'Your first session starts with an assessment: posture, mobility, strength and your answers from the app.'],
     founding: 'Founding member: this price stays on every on-time renewal, and your body-composition assessment is free.',
     waText: 'Hi Shaan Fitness, I just booked online. Receipt {{no}}.',
   },
@@ -285,7 +288,7 @@ const te: BookCopy = {
     name: { t: 'ముందుగా, మీ పేరు ఏమిటి?', sub: '', ph: 'మీ పేరు', need: 'మొదలుపెట్టడానికి మీ పేరు రాయండి.' },
     goal: { t: 'వచ్చే 12 వారాల్లో మీకు ఏం కావాలి?', named: '{{name}}, వచ్చే 12 వారాల్లో మీకు ఏం కావాలి?', sub: '' },
     level: { t: 'మీరు ఎక్కడి నుండి మొదలుపెడుతున్నారు?', sub: '' },
-    body: { t: 'మీ కోచ్ తెలుసుకోవాల్సినది ఏదైనా ఉందా?', sub: 'వర్తించేవన్నీ ఎంచుకోండి. ఇది మీకు, మీ కోచ్‌కు మధ్యే ఉంటుంది.' },
+    body: { t: 'ట్రైనింగ్ ముందు మీ కోచ్ తెలుసుకోవాల్సినది ఏదైనా ఉందా?', sub: 'వర్తించేవన్నీ ఎంచుకోండి. మీ కోచ్ మాత్రమే చూస్తారు, అసెస్‌మెంట్‌లో ఇద్దరూ కలిసి మాట్లాడుకుంటారు.' },
     blockers: { t: 'ఇంతకు ముందు ఏది అడ్డొచ్చింది?', sub: 'రెండు వరకు ఎంచుకోండి.' },
     style: { t: 'మీరు ఎలా ట్రైన్ అవ్వాలనుకుంటున్నారు?', sub: '' },
     when: { t: 'మీరు ఎప్పుడు ట్రైన్ అవ్వగలరు?', sub: 'సోమవారం నుండి శనివారం.', groupSub: 'గ్రూప్ సమయాలు, సోమవారం నుండి శనివారం.', none: ['ఈ సమయాలు ఏవీ కుదరవు', 'నాకు కుదిరే సమయంలో కోచ్'] },
@@ -293,17 +296,19 @@ const te: BookCopy = {
   opt: {
     goal: {
       fat_loss: ['ఫ్యాట్ తగ్గాలి', 'తేలికగా అనిపించాలి'], strength: ['కండలు పెరగాలి', 'బలం పెరగాలి'], fitness: ['ఫిట్‌గా ఉండాలి', 'రోజంతా ఎనర్జీతో'],
-      sport: ['ఆటలో మెరుగవ్వాలి', 'నా ఆటకు వేగం, పవర్, స్టామినా'], comeback: ['మళ్లీ మొదలుపెట్టాలి', 'బ్రేక్ లేదా గాయం తర్వాత'],
-      health: ['ఆరోగ్యం చూసుకోవాలి', 'థైరాయిడ్, BP, షుగర్, PCOS'],
+      sport: ['ఆటలో మెరుగవ్వాలి', 'నా ఆటకు వేగం, పవర్, స్టామినా'], comeback: ['మళ్లీ మొదలుపెట్టాలి', 'బ్రేక్ తర్వాత'],
+      health: ['మరింత ఆరోగ్యంగా ఉండాలి', 'ఎక్కువ ఎనర్జీ, చురుకైన రొటీన్'],
     },
     level: { new: ['ట్రైనింగ్‌కు కొత్త', 'ఎప్పుడూ చేయలేదు, లేదా కొంచెమే'], returning: ['ఇంతకు ముందు చేశాను', 'తర్వాత ఆపేశాను'], regular: ['రెగ్యులర్‌గా చేస్తున్నాను', 'ఇంకా ఎక్కువ కావాలి'] },
     body: {
-      knee: ['మోకాలు', ''], back: ['నడుము', ''], shoulder: ['భుజం లేదా మెడ', ''], joints: ['మణికట్టు, మోచేయి లేదా చీలమండ', ''], surgery: ['ఇటీవల సర్జరీ', ''],
-      medical: ['ఆరోగ్య సమస్య', 'థైరాయిడ్, BP, షుగర్, PCOS…'], pregnancy: ['గర్భం', 'లేదా ఇటీవల డెలివరీ'], none: ['ఏమీ లేదు', 'నేను రెడీ'],
+      knee: ['మోకాలు', ''], back: ['నడుము', ''], shoulder: ['భుజం లేదా మెడ', ''], joints: ['మణికట్టు, మోచేయి లేదా చీలమండ', ''], 
+      coach: ['ఇంకేదైనా', 'అసెస్‌మెంట్‌లో కోచ్‌కు చెబుతాను'], none: ['ఏమీ లేదు', 'నేను రెడీ'],
+      surgery: ['ఇంకేదైనా', 'అసెస్‌మెంట్‌లో కోచ్‌కు చెబుతాను'], medical: ['ఇంకేదైనా', 'అసెస్‌మెంట్‌లో కోచ్‌కు చెబుతాను'],
+      pregnancy: ['ఇంకేదైనా', 'అసెస్‌మెంట్‌లో కోచ్‌కు చెబుతాను'],
     },
     blockers: {
       know_how: ['ఏం చేయాలో తెలియకపోవడం', ''], consistency: ['క్రమం తప్పకుండా రావడం', ''], time: ['సమయం దొరకకపోవడం', ''], crowd: ['జిమ్‌లో రద్దీ', ''],
-      pain: ['నొప్పి లేదా గాయం', ''], diet: ['ఆహారం, డైట్', ''], first: ['ఏమీ లేదు', 'ఇదే నా మొదటిసారి'],
+      pain: ['చిన్న నొప్పులు లేదా పాత ఇబ్బంది', ''], diet: ['ఆహారం, డైట్', ''], first: ['ఏమీ లేదు', 'ఇదే నా మొదటిసారి'],
     },
     style: {
       self: ['సొంతంగా', 'ఫ్లోర్‌పై సొంత ట్రైనింగ్'], group: ['చిన్న గ్రూప్‌లో', 'కోచ్‌తో'], pair: ['పక్కనే కోచ్', 'ట్రైనింగ్ పార్ట్‌నర్‌తో'],
@@ -317,7 +322,7 @@ const te: BookCopy = {
     why: 'ఇది మీకు ఎందుకు సరిపోతుంది', includes: 'మీకు లభించేవి', alt: 'లేదా, మీకు ఇష్టమైతే', altCta: 'బదులుగా {{name}} ఎంచుకోండి', cta: 'టైమ్స్, ధరలు చూడండి',
     edit: 'నా సమాధానాలు మార్చండి', all: 'అన్ని ప్రోగ్రామ్‌లు చూడండి',
     reasons: {
-      safety: 'మీరు {{what}} గురించి చెప్పారు. ప్రతి సెట్‌లో మీ పక్కన కోచ్ ఉండాలని మేం అనుకుంటున్నాం. మొదటి సెషన్‌కు మీ డాక్టర్ సలహా తీసుకురండి.',
+      safety: 'మీ కోచ్‌కు చెప్పాల్సినది ఉందన్నారు. అసెస్‌మెంట్ నుండే మీ పక్కన ఉండే కోచ్ ప్రతి సెషన్‌ను దానికి తగ్గట్టు ప్లాన్ చేస్తారు.',
       styleUp: 'మీరు {{style}} ట్రైన్ అవ్వాలన్నారు. మీరు చెప్పిన దాన్ని బట్టి మొదటి వారాలు ఇక్కడ మొదలుపెడతాం, మీ ప్లాన్ సెట్ అయ్యాక ముందుకు వెళ్తారు.',
       coachingHours: '{{range}} కోచింగ్ సమయం, అప్పుడు ఓపెన్ జిమ్ ఉండదు. మీరు రాగల సమయంలో నడిచే ప్రోగ్రామ్ ఇది.',
       noGroupTime: 'గ్రూప్ టైమ్స్ ఉదయం 6:15, 7:30, 8:45, రాత్రి 7:30. పర్సనల్ ట్రైనింగ్ రోజంతా ఉంటుంది, కాబట్టి మీ {{range}} సమయానికి సరిపోతుంది.',
@@ -329,8 +334,8 @@ const te: BookCopy = {
         strength: 'బలానికి వారం వారం బరువు పెంచే ప్లాన్ కావాలి, బరువు పెరిగే కొద్దీ టెక్నిక్ చెక్ చేస్తూ.',
         fitness: 'నిలిచే ఫిట్‌నెస్ నిర్ణీత సమయంలో రొటీన్‌తో వస్తుంది, వెరైటీ మేమే ప్లాన్ చేస్తాం.',
         sport: 'ఆటకు వేగం, పవర్, కండిషనింగ్ మీ సీజన్‌కు తగ్గట్టు ప్లాన్ చేయాలి, సెషన్ సెషన్‌కు సరిచేస్తూ.',
-        comeback: 'మళ్లీ మొదలుపెట్టేటప్పుడే గాయాలు జరుగుతాయి. మీరు ఇప్పుడు ఉన్న చోటు నుండి మొదలుపెడతాం.',
-        health: 'మీకు తగ్గట్టు ప్లాన్ చేసి జాగ్రత్తగా పెంచితే, థైరాయిడ్, BP, షుగర్, PCOSకు ఎక్సర్‌సైజ్ సహాయపడుతుంది.',
+        comeback: 'మళ్లీ మొదలుపెట్టేటప్పుడే చాలామంది ఎక్కువ చేసేస్తారు. మీరు ఇప్పుడు ఉన్న చోటు నుండి మొదలుపెడతాం.',
+        health: 'మరింత ఆరోగ్యంగా అనిపించడం మీరు కొనసాగించే రొటీన్‌తోనే: మీకు తగ్గట్టు ప్లాన్ చేసి, అడుగడుగునా పెంచే రెగ్యులర్ ట్రైనింగ్.',
       },
       level: {
         new: 'ట్రైనింగ్‌కు కొత్తా? ఏం చేయాలో ఊహించాల్సిన పని లేదు: ప్రతి సెషన్ మీ కోసం ప్లాన్ చేసి, కోచ్ చేస్తారు.',
@@ -486,7 +491,7 @@ const te: BookCopy = {
       failed: 'మీ పాస్‌వర్డ్ సేవ్ అయింది, కానీ ఇక్కడ సైన్ ఇన్ కాలేదు. మీ మొబైల్ నంబర్, పాస్‌వర్డ్‌తో సైన్ ఇన్ చేయండి.',
     },
     next: 'తర్వాత ఏమిటి',
-    steps: ['మీ మొదటి సెషన్ నిర్ధారించడానికి కాల్ చేస్తాం.', 'మొదటి రోజు 10 నిమిషాలు ముందుగా రండి. మీ బయోమెట్రిక్ ఎంట్రీ సెట్ చేస్తాం.', 'మొదటి సెషన్ అసెస్‌మెంట్‌తో మొదలవుతుంది: పోస్చర్, మొబిలిటీ, బలం.'],
+    steps: ['మీ మొదటి సెషన్ నిర్ధారించడానికి కాల్ చేస్తాం.', 'దానికి ముందు, యాప్‌లో మీ కోచ్ ప్రశ్నలకు సమాధానం ఇవ్వండి. కొన్ని నిమిషాలే, మీ సమాధానాలు మీ కోచ్ మాత్రమే చూస్తారు.', 'మొదటి రోజు 10 నిమిషాలు ముందుగా రండి. మీ బయోమెట్రిక్ ఎంట్రీ సెట్ చేస్తాం.', 'మొదటి సెషన్ అసెస్‌మెంట్‌తో మొదలవుతుంది: పోస్చర్, మొబిలిటీ, బలం, యాప్‌లో మీ సమాధానాలు.'],
     founding: 'ఫౌండింగ్ మెంబర్: సమయానికి రెన్యూ చేస్తే ఇదే ధర, బాడీ-కంపోజిషన్ అసెస్‌మెంట్ ఉచితం.',
     waText: 'హాయ్ షాన్ ఫిట్‌నెస్, నేను ఇప్పుడే ఆన్‌లైన్‌లో బుక్ చేశాను. రసీదు {{no}}.',
   },

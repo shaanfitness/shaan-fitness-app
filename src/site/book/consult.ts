@@ -3,7 +3,9 @@
 
 export type Goal = 'fat_loss' | 'strength' | 'fitness' | 'sport' | 'comeback' | 'health'
 export type Level = 'new' | 'returning' | 'regular'
-export type Body = 'knee' | 'back' | 'shoulder' | 'joints' | 'surgery' | 'medical' | 'pregnancy' | 'none'
+/** 'coach': something they'll tell their coach at the assessment (31 Dec: the website names no conditions; the details go
+ *  in the app's questions, which only their coach sees). surgery, medical, pregnancy: answers from before, read as 'coach'. */
+export type Body = 'knee' | 'back' | 'shoulder' | 'joints' | 'coach' | 'surgery' | 'medical' | 'pregnancy' | 'none'
 export type Blocker = 'know_how' | 'consistency' | 'time' | 'crowd' | 'pain' | 'diet' | 'first'
 export type Style = 'self' | 'group' | 'pair' | 'solo' | 'unsure'
 export type When = 'dawn' | 'morning' | 'day' | 'evening' | 'night'
@@ -29,7 +31,7 @@ export const QUESTIONS = [
   { key: 'name', kind: 'text' },
   { key: 'goal', kind: 'one', options: ['fat_loss', 'strength', 'fitness', 'sport', 'comeback', 'health'] },
   { key: 'level', kind: 'one', options: ['new', 'returning', 'regular'] },
-  { key: 'body', kind: 'multi', options: ['knee', 'back', 'shoulder', 'joints', 'surgery', 'medical', 'pregnancy', 'none'], none: 'none' },
+  { key: 'body', kind: 'multi', options: ['knee', 'back', 'shoulder', 'joints', 'coach', 'none'], none: 'none' },
   { key: 'blockers', kind: 'multi', max: 2, options: ['know_how', 'consistency', 'time', 'crowd', 'pain', 'diet', 'first'], none: 'first' },
   { key: 'style', kind: 'one', options: ['self', 'group', 'pair', 'solo', 'unsure'] },
   { key: 'when', kind: 'one', options: ['dawn', 'morning', 'day', 'evening', 'night'] },
@@ -71,7 +73,7 @@ export interface Recommendation {
 
 export function recommend(a: Answers): Recommendation {
   const parts = a.body.filter((b) => b !== 'none')
-  const serious = parts.filter((b) => b === 'surgery' || b === 'medical' || b === 'pregnancy')
+  const serious = parts.filter((b) => b === 'coach' || b === 'surgery' || b === 'medical' || b === 'pregnancy')
   const risk: 'high' | 'some' | 'none' = serious.length ? 'high' : parts.length || a.blockers.includes('pain') ? 'some' : 'none'
   const needsCoach = risk !== 'none' || a.level === 'new' || a.blockers.includes('know_how') || a.goal === 'comeback' || a.goal === 'health' || a.goal === 'sport'
   const general = generalFor(a.when)
@@ -81,7 +83,7 @@ export function recommend(a: Answers): Recommendation {
   const style = a.style ?? 'unsure'
   if (STYLE_PICK[style]) {
     pick = STYLE_PICK[style]!
-    // A group moves at the group's pace: with a medical reason, a coach beside you comes first.
+    // A group moves at the group's pace: with something for the coach to know, a coach beside you comes first.
     if (pick === 'advanced' && risk === 'high') { pick = 'elite'; reasons.push({ k: 'styleUp', style }) }
   } else if (style === 'self') {
     if (risk === 'high') { pick = 'elite'; reasons.push({ k: 'styleUp', style }) }
