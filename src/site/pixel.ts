@@ -1,8 +1,9 @@
 // The Meta Pixel (dataset 1841105727172656). Its base code sits in every website page's head, as Meta asks
 // (scripts/prerender.mjs), and counts the first page view. Moving between pages without a reload counts the next ones
-// here; "ViewContent" when someone opens a program's start times. Checkouts and purchases go to Meta twice on purpose,
-// from here and from the database (Conversions API, which also counts when a browser blocks the pixel), under the same
-// event ID, so Meta counts each once (part 93). Requests and enquiries go from the database only. Never in the way:
+// here; "ViewContent" when someone opens a program's start times. The lead at the start of the coaching questions (part
+// 94), checkouts and purchases (part 93) go to Meta twice on purpose, from here and from the database (Conversions API,
+// which also counts when a browser blocks the pixel), under the same event ID, so Meta counts each once. Requests and
+// the website's enquiry forms go from the database only. Never in the way:
 // failures are ignored. Not loaded in development or in the app (signed-in clients and the team).
 
 export const META_PIXEL_ID = '1841105727172656'
@@ -63,21 +64,30 @@ function writeJson(key: string, v: unknown) {
   try { localStorage.setItem(key, JSON.stringify(v)) } catch { /* private mode: Meta still drops repeats of the same ID */ }
 }
 
-const busy = new Set<string>()   // a second call while the first is still hashing waits its turn, then finds it sent
+const memo = new Set<string>()   // the same, for a browser that keeps nothing (private mode)
+
+/** One event under its ID, once in this browser. The check and the record happen together (no await in between), so two
+ *  calls at once still send one. */
+function sendId(name: 'Lead' | 'InitiateCheckout' | 'Purchase', id: string, params: object) {
+  const f = fbq()
+  if (!f) return false
+  const sent = readJson<string[]>(SENT, [])
+  if (sent.includes(id) || memo.has(id)) return false
+  try { f('track', name, params, { eventID: id }) } catch { return false }
+  memo.add(id)
+  writeJson(SENT, [...sent, id].slice(-40))
+  return true
+}
 
 async function sendOnce(name: 'InitiateCheckout' | 'Purchase', kind: 'checkout' | 'purchase', token: string, params: MetaCommerce) {
-  const f = fbq()
-  if (!f || busy.has(kind + token)) return false
-  busy.add(kind + token)
-  try {
-    const id = await metaEventId(kind, token)
-    if (!id) return false
-    const sent = readJson<string[]>(SENT, [])
-    if (sent.includes(id)) return false
-    f('track', name, params, { eventID: id })
-    writeJson(SENT, [...sent, id].slice(-40))
-    return true
-  } catch { return false } finally { busy.delete(kind + token) }
+  const id = await metaEventId(kind, token)
+  return id ? sendId(name, id, params) : false
+}
+
+/** The name and WhatsApp number given at the start (part 94): Lead, once, under the ID the database gave its own Lead
+ *  (none comes back from an older database or for a robot, and then nothing is sent from here). The plan when known. */
+export function pixelLead(eventId: string, plan?: { code: string; name: string }) {
+  return sendId('Lead', eventId, { lead_type: 'booking_start', ...(plan ? { content_name: plan.name, content_category: plan.code } : {}) })
 }
 
 /** Razorpay is opening for this booking: InitiateCheckout, once. */

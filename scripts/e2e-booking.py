@@ -167,6 +167,12 @@ with sync_playwright() as p:
     expect(first.locator(".sf-seg", has_text="12 weeks").locator("input")).to_be_checked()
     expect(first.locator(".sf-seg", has_text="12 weeks")).to_contain_text("Recommended")
     expect(first.locator(".sf-seg", has_text="4 weeks").locator(".sf-seg-tag")).to_have_count(0)
+    # Meta (part 94): one Lead from the pixel, under the database's own Lead ID, with the plan they came for.
+    ld = pixel_calls(first, "Lead")
+    srv = psql("select event_id || '|' || (payload->'custom_data'->>'content_name') from meta_events where event_name = 'Lead' "
+               "and payload->'user_data'->'ph'->>0 = encode(sha256(convert_to('919703155520', 'UTF8')), 'hex') order by id desc limit 1")
+    assert len(ld) == 1 and srv == f"{ld[0][3]['eventID']}|Advanced Training", (ld, srv)
+    assert ld[0][2] == {"lead_type": "booking_start", "content_name": "Advanced Training", "content_category": "advanced"}, ld
     first.context.close()
 
     # Desktop, from a page of the website: the button opens the pop-up there ----------------------------------------
@@ -301,6 +307,11 @@ with sync_playwright() as p:
     sess = psql(f"select session from online_bookings where token = '{token}'")
     steps = psql(f"select string_agg(event, ',' order by id) from booking_events where session = '{sess}'")
     assert steps == "open,lead,consult,times,slot,details,pay,paid", steps
+    # Meta (part 94): the lead at the start, once, no plan yet (they hadn't chosen one), the same ID as the database's.
+    ld = pixel_calls(page, "Lead")
+    srv = psql("select string_agg(event_id, ',') from meta_events where event_name = 'Lead' "
+               "and payload->'user_data'->'ph'->>0 = encode(sha256(convert_to('919703155509', 'UTF8')), 'hex')")
+    assert len(ld) == 1 and srv == ld[0][3]["eventID"] and "content_name" not in ld[0][2], (ld, srv)
     # Meta (part 93): the pixel sent InitiateCheckout when Razorpay opened and Purchase once paid, each once, under the
     # IDs the database's Conversions API events carry, so Meta counts them once.
     import hashlib

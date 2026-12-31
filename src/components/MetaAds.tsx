@@ -9,7 +9,7 @@ import { useToast } from './toast'
 // Dashboard › Online booking › Meta ads (owner): the pixel that every website page carries, and the Conversions API,
 // which sends checkouts, purchases, requests and enquiries from the database to Meta.
 
-const NAMES: Record<string, string> = { InitiateCheckout: 'Checkout started', Purchase: 'Purchase', Schedule: 'Start time requested', Lead: 'Enquiry', PageView: 'Page view' }
+const NAMES: Record<string, string> = { InitiateCheckout: 'Checkout started', Purchase: 'Purchase', Schedule: 'Start time requested', Lead: 'Lead', PageView: 'Page view' }
 const STATUS: Record<string, string> = { queued: 'Waiting to send', sent: 'Received by Meta', failed: 'Not taken', skipped: 'Too old to send' }
 
 export function MetaAds({ studioId }: { studioId: string }) {
@@ -19,10 +19,12 @@ export function MetaAds({ studioId }: { studioId: string }) {
       <h2 id="meta-h" className="eyebrow">Meta ads: Pixel and Conversions API</h2>
       <p className="m-0 text-[13px] leading-relaxed text-ink-soft">
         The Meta Pixel (dataset <code>{META_PIXEL_ID}</code>) is on every website page: page views, "ViewContent" when someone opens a program's
-        start times, <b>checkout started</b> when Razorpay opens and <b>purchase</b> once the payment is confirmed. The Conversions API sends what
+        start times, <b>lead</b> when someone leaves their name and WhatsApp number at the start of the coaching questions, <b>checkout started</b>
+        when Razorpay opens and <b>purchase</b> once the payment is confirmed. The Conversions API sends what
         really happens from the database, so payments count even when a browser blocks the pixel: <b>checkout started</b> (a seat held while
-        paying), <b>purchase</b> (paid: the amount paid, in rupees, the plan and the receipt number), <b>start time requested</b> and{' '}
-        <b>enquiry</b>. A checkout or purchase sent both ways carries the same event ID, so Meta counts it once. Emails, mobile numbers and names
+        paying), <b>purchase</b> (paid: the amount paid, in rupees, the plan and the receipt number), <b>start time requested</b>,{' '}
+        <b>lead</b> (the name and number at the start, and the website's enquiry forms). A lead, checkout or purchase sent both ways carries the
+        same event ID, so Meta counts it once. Emails, mobile numbers and names
         go scrambled (SHA-256), never in plain text.
       </p>
       {q.isLoading ? <p className="m-0 text-[13px] text-muted">Loading…</p>
@@ -67,7 +69,7 @@ function MetaForm({ m, studioId }: { m: MetaAdmin; studioId: string }) {
           hint={m.token_saved_at ? `Saved ${fmtDateTime(m.token_saved_at)}. Paste a new one to replace it.` : 'Not saved. Events Manager › your dataset › Settings › Conversions API › Generate access token. Paste it here only, never in a chat.'}>
           <TextInput id="meta-token" type="password" value={token} onChange={setToken} autoComplete="new-password" placeholder="EAA…" />
         </Field>
-        <Field label="Test event code (optional)" id="meta-test" hint="Events Manager › Test events. While set, events show there and don't count for ads, and the test button also sends a test checkout and purchase: clear it when done.">
+        <Field label="Test event code (optional)" id="meta-test" hint="Events Manager › Test events. While set, events show there and don't count for ads, and the test button also sends a test lead, checkout and purchase: clear it when done.">
           <TextInput id="meta-test" value={code} onChange={setCode} autoComplete="off" placeholder="TEST12345" />
         </Field>
       </div>
@@ -80,7 +82,7 @@ function MetaForm({ m, studioId }: { m: MetaAdmin; studioId: string }) {
       {save.isError && <Notice tone="error">Not saved: {(save.error as Error).message}</Notice>}
       {(test.data || test.error) && (
         <p role="status" className={`m-0 text-[13px] ${test.data?.ok ? 'text-[var(--ok,#16a34a)]' : 'text-[var(--danger,#dc2626)]'}`}>
-          {test.data?.ok ? `Meta received the test ${test.data.events?.includes('Purchase') ? 'page view, checkout and purchase' : 'event'}${test.data.test_code ? ` (see Events Manager › Test events, code ${test.data.test_code})` : ''}.`
+          {test.data?.ok ? `Meta received the test ${test.data.events?.includes('Purchase') ? (test.data.events.includes('Lead') ? 'page view, lead, checkout and purchase' : 'page view, checkout and purchase') : 'event'}${test.data.test_code ? ` (see Events Manager › Test events, code ${test.data.test_code})` : ''}.`
             : `Not received: ${test.data?.error ?? (test.error as Error).message}`}
         </p>
       )}
