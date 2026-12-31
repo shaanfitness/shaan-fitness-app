@@ -16,6 +16,7 @@ import { useCopy } from '../layout'
 import { BOOK_COPY, type BookCopy } from './copy'
 import { clockOf, consultSummary, dateOf, fmtDate, isoOf, sessionMins } from './format'
 import { rememberRef, session, source, track } from './track'
+import { pixelCheckout, pixelLead } from '../pixel'
 import { bookingOtpState } from '../../db/access'
 import { CodeCheck, type Proof } from './CodeCheck'
 import {
@@ -184,6 +185,7 @@ export default function BookingFlow({ step, go, close, plan, program: programPar
     )
     : step === 'lead' ? (
       <LeadStep b={b} answers={answers} setAnswers={setAnswers} lead={lead}
+        plan={program /* set only when they came through a program's link: the plan isn't chosen yet otherwise */}
         onDone={(l) => { setLead(l); const next = afterLead.current ?? `q${order[1]}`; afterLead.current = null; go(next as FlowStep) }} />
     )
     : step === 'plan' ? <Plan b={b} lang={lang} cat={cat} rec={rec} answers={answers} onChoose={choose} onEdit={() => go('q1')}
@@ -435,8 +437,11 @@ function Plan({ b, lang, cat, rec, answers, onChoose, onEdit, group, sent }: {
 /** Right after their name (part 91): their WhatsApp number, kept at once as a lead for the front desk
  *  (booking_start_lead: an enquiry, a follow-up to call them if they don't go on, a partner's referral). Their plan comes
  *  to this number once they've answered the questions. */
-function LeadStep({ b, answers, setAnswers, lead, onDone }: {
-  b: BookCopy; answers: Answers; setAnswers: (a: Answers) => void; lead: Lead | null; onDone: (l: Lead) => void
+function LeadStep({ b, answers, setAnswers, lead, plan, onDone }: {
+  b: BookCopy; answers: Answers; setAnswers: (a: Answers) => void; lead: Lead | null
+  /** The plan they came for (a program's link), when known: it goes with Meta's Lead. */
+  plan: { code: string; name: string } | null
+  onDone: (l: Lead) => void
 }) {
   const askName = !answers.name
   const [name, setName] = useState(answers.full || answers.name || lead?.name || '')
@@ -465,7 +470,9 @@ function LeadStep({ b, answers, setAnswers, lead, onDone }: {
     }
     const go = () => { if (askName) setAnswers({ ...answers, name: full.split(' ')[0].slice(0, 24), full }); onDone({ name: full, phone: ten }) }
     try {
-      await publicRpc('booking_start_lead', { p: { name: full, phone: ten, session: session(), source: source() } })
+      const r = await publicRpc<{ ok: boolean; meta_id?: string }>('booking_start_lead',
+        { p: { name: full, phone: ten, session: session(), source: source(), ...(plan ? { program: plan.code } : {}) } })
+      if (r?.meta_id) pixelLead(r.meta_id, plan ? { code: plan.code, name: plan.name } : undefined)   // Meta: the same Lead as the database's
       go()
     } catch (e) {
       const msg = (e as Error).message || ''
@@ -917,6 +924,9 @@ function Pay({ b, lang, cat, program, choice, answers, rec, site, lead }: {
     const p: PayPayload = res
     setHold(p.hold_until)
     setState('paying')
+    // Meta: the payment starts now (the database sends the same event, under the same ID).
+    void pixelCheckout(p.token, { value: p.amount / 100, currency: 'INR', content_name: `${program.name} · ${term.label}`,
+      content_ids: [`${program.code}-${term.code}`], content_type: 'product', content_category: program.code, num_items: 1 })
     let paid
     const fail: { e: PayFailure | null } = { e: null }
     setFailed(null)
