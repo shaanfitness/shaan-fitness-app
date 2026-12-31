@@ -95,6 +95,11 @@ with sync_playwright() as p:
         row = psql(f"select b.amount || '|' || b.full_price || '|' || s.total_amount || '|' || o.balance_amount || '|' || s.balance_due_date from online_bookings b "
                    f"join subscriptions s on s.id = b.subscription_id join subscription_overview o on o.id = s.id where b.phone = '{phone}' and b.status = 'paid'")
         assert row == f"2000.00|4999.00|4999.00|2999.00|{due}", row
+        # Meta (part 93): the purchase's value is what was paid now, the deposit, from the pixel and the database alike.
+        pu = pixel_calls(page, "Purchase")
+        assert len(pu) == 1 and pu[0][2]["value"] == 2000 and pu[0][2]["currency"] == "INR", pu
+        assert psql(f"select e.payload->'custom_data'->>'value' from meta_events e join online_bookings b on b.id = e.booking_id "
+                    f"where b.phone = '{phone}' and b.status = 'paid' and e.event_name = 'Purchase'") == "2000.00"
         fu = psql(f"select count(*) from follow_ups f join online_bookings b on b.subscription_id = f.subscription_id where b.phone = '{phone}' and f.type = 'Balance due' and f.status = 'open'")
         assert fu == "1", fu
         page.close()

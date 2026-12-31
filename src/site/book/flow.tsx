@@ -16,6 +16,7 @@ import { useCopy } from '../layout'
 import { BOOK_COPY, type BookCopy } from './copy'
 import { clockOf, consultSummary, dateOf, fmtDate, isoOf, sessionMins } from './format'
 import { rememberRef, session, source, track } from './track'
+import { pixelCheckout } from '../pixel'
 import { bookingOtpState } from '../../db/access'
 import { CodeCheck, type Proof } from './CodeCheck'
 import {
@@ -917,6 +918,9 @@ function Pay({ b, lang, cat, program, choice, answers, rec, site, lead }: {
     const p: PayPayload = res
     setHold(p.hold_until)
     setState('paying')
+    // Meta: the payment starts now (the database sends the same event, under the same ID).
+    void pixelCheckout(p.token, { value: p.amount / 100, currency: 'INR', content_name: `${program.name} · ${term.label}`,
+      content_ids: [`${program.code}-${term.code}`], content_type: 'product', content_category: program.code, num_items: 1 })
     let paid
     const fail: { e: PayFailure | null } = { e: null }
     setFailed(null)

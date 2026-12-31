@@ -8,6 +8,7 @@ import { Ic } from '../art'
 import { fill, PATHS } from '../content'
 import { rupees } from '../data'
 import { SiteLayout, useCopy } from '../layout'
+import { pixelPurchase } from '../pixel'
 import { BOOK_COPY, type BookCopy } from './copy'
 import { clockOf, fmtDate } from './format'
 import { downloadReceiptPdf } from './receiptPdf'
@@ -41,6 +42,14 @@ export default function ReceiptPage() {
     },
   })
   useEffect(() => { if (q.data?.status === 'held') setTries((n) => n + 1) }, [q.dataUpdatedAt, q.data?.status])
+  // Meta: paid. Once, and only where the payment started (pixelPurchase checks); the database sends it too, same ID.
+  const paid = q.data?.status === 'paid' ? q.data : null
+  useEffect(() => {
+    if (!paid) return
+    void pixelPurchase(paid.token, { value: Number(paid.amount), currency: 'INR', content_name: `${paid.program_name} · ${paid.term_label}`,
+      content_ids: [`${paid.program}-${paid.term}`], content_type: 'product', content_category: paid.program, num_items: 1,
+      ...(paid.receipt_no ? { order_id: paid.receipt_no } : {}) })
+  }, [paid])
   useEffect(() => {
     document.title = `${b.receipt.receipt} | Shaan Fitness`
     const m = document.createElement('meta'); m.name = 'robots'; m.content = 'noindex'

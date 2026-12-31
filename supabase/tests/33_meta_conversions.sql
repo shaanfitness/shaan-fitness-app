@@ -28,7 +28,8 @@ select test.eq(app.clean_source('{"fbp": "fb.1.1712248396123.1098115397", "fbc":
   '{"fbc": "fb.1.1712248396123.IwAR2F4-dbP0l7Mn1IawQQ", "fbp": "fb.1.1712248396123.1098115397", "utm_source": "fb"}'::jsonb, 'Meta''s browser and click IDs kept');
 select test.eq(app.clean_source('{"fbp": "<script>", "fbc": "fb.1.x.y"}'::jsonb) is null, true, 'anything else dropped');
 
--- Off: nothing is queued.
+-- Off: nothing is queued (part 28's rule; part 93 keeps them, tested in 98). Events earlier tests left queued are cleared.
+delete from public.meta_events where studio_id = :studio;
 insert into public.online_bookings (studio_id, program, term, program_name, term_label, slot_text, start_date, end_date, amount, name, phone, email, status, page)
 values (:studio, 'dayclub', '1m', 'Day Club', '1 month', '11:30 AM', current_date + 1, current_date + 28, 999, 'Meta Off', '+91 90000 33001', null, 'held', '/day-club');
 select test.eq((select count(*) from public.meta_events where studio_id = :studio)::int, 0, 'nothing while the Conversions API is off');

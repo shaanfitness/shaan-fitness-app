@@ -11,7 +11,8 @@ export interface MetaAdmin {
   counts: { queued: number; sent: number; failed: number }
   recent: MetaEvent[]
 }
-export interface MetaTest { ok: boolean; received?: number; error?: string; test_code?: string | null }
+/** With a test event code, the test also sends a checkout and a purchase (part 93): `events` names what went. */
+export interface MetaTest { ok: boolean; received?: number; error?: string; test_code?: string | null; events?: string[] }
 
 async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await (await getSupabase()).rpc(fn, args)

@@ -74,9 +74,22 @@ def watch(page):
     page.on("response", lambda r: r.status >= 400 and not r.url.endswith(FAKED) and errors.append(f"{r.status} {r.request.method} {r.url[:140]}"))
 
 
+# Meta's pixel, as far as the website uses it: every fbq(...) call is kept (in sessionStorage too, so a reload keeps the
+# list) and nothing goes to Meta. The page's base code leaves an fbq that is already there alone.
+FAKE_FBQ = """
+window.__fbq = JSON.parse(sessionStorage.getItem('__fbq') || '[]');
+window.fbq = function () { window.__fbq.push(Array.prototype.slice.call(arguments)); try { sessionStorage.setItem('__fbq', JSON.stringify(window.__fbq)); } catch (e) {} };
+"""
+
+
+def pixel_calls(page, name):
+    return [c for c in page.evaluate("window.__fbq || []") if c[0] == "track" and c[1] == name]
+
+
 def new_page(browser, size):
     ctx = browser.new_context(viewport=size, locale="en-IN", timezone_id="Asia/Kolkata", reduced_motion="reduce")
     ctx.route("https://checkout.razorpay.com/**", lambda route: route.fulfill(status=200, content_type="application/javascript", body=FAKE_CHECKOUT))
+    ctx.add_init_script(FAKE_FBQ)
     page = ctx.new_page()
     watch(page)
     return page
@@ -288,6 +301,24 @@ with sync_playwright() as p:
     sess = psql(f"select session from online_bookings where token = '{token}'")
     steps = psql(f"select string_agg(event, ',' order by id) from booking_events where session = '{sess}'")
     assert steps == "open,lead,consult,times,slot,details,pay,paid", steps
+    # Meta (part 93): the pixel sent InitiateCheckout when Razorpay opened and Purchase once paid, each once, under the
+    # IDs the database's Conversions API events carry, so Meta counts them once.
+    import hashlib
+    h = hashlib.sha256(token.encode()).hexdigest()[:32]
+    receipt_no = psql(f"select receipt_no from online_bookings where token = '{token}'")
+    ic, pu = pixel_calls(page, "InitiateCheckout"), pixel_calls(page, "Purchase")
+    assert len(ic) == 1 and len(pu) == 1, (ic, pu)
+    assert ic[0][3] == {"eventID": f"checkout-{h}"}, ic
+    assert pu[0][3] == {"eventID": f"purchase-{h}"}, pu
+    assert ic[0][2]["value"] == 7999 and ic[0][2]["currency"] == "INR" and ic[0][2]["content_ids"] == [psql(f"select program || '-' || term from online_bookings where token = '{token}'")], ic
+    assert pu[0][2]["value"] == 7999 and pu[0][2]["currency"] == "INR" and pu[0][2]["order_id"] == receipt_no, pu
+    assert pu[0][2]["content_name"] == psql(f"select program_name || ' · ' || term_label from online_bookings where token = '{token}'"), pu
+    server = psql(f"select string_agg(event_name || '=' || event_id || '=' || (e.payload->'custom_data'->>'value'), ',' order by e.id) from meta_events e join online_bookings b on b.id = e.booking_id where b.token = '{token}'")
+    assert server == f"InitiateCheckout=checkout-{h}=7999.00,Purchase=purchase-{h}=7999.00", server
+    page.reload()
+    expect(page.get_by_role("heading", name="You are in, Ravi.")).to_be_visible()
+    page.wait_for_timeout(1500)
+    assert len(pixel_calls(page, "Purchase")) == 1, "a refresh sends no second Purchase"
     shot(page, "receipt-desktop")
     page.close()
 
