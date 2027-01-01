@@ -18,9 +18,12 @@ export const slotKind = (b: Pick<SiteBatch, 'name'>): SlotKind => (/day\s*club|5
 /** The batches a visitor can join. Batches named only by their time ("6:00 AM - 7:30 AM", general membership's old
  *  timetable, still used by members who have it) and the athletes' group aren't on sale; shown, each one read as an
  *  Advanced Training time. A gym whose batches are all named by time keeps them all. */
-export function publicBatches(site: SiteInfo): SiteBatch[] {
-  const named = site.batches.filter((b) => !/^\s*\d{1,2}([:.]\d{2})?\s*([ap]m)?\s*(-|–|to)\s*\d/i.test(b.name) && !/athletes?\b/i.test(b.name))
-  return named.length ? named : site.batches
+export function publicBatches(site: SiteInfo, offered?: { program: string; start: string }[] | null): SiteBatch[] {
+  const all = site.batches.filter((b) => !/^\s*\d{1,2}([:.]\d{2})?\s*([ap]m)?\s*(-|–|to)\s*\d/i.test(b.name) && !/athletes?\b/i.test(b.name))
+  if (!all.length) return site.batches
+  // A Day Club time switched off in Online booking leaves the timetable too, though clients who have it keep the batch.
+  const club = new Set((offered ?? []).filter((s) => s.program === 'dayclub').map((s) => s.start.slice(0, 5)))
+  return club.size ? all.filter((b) => !/day\s*club/i.test(b.name) || club.has(b.start_time.slice(0, 5))) : all
 }
 /** Rooms and equipment only: the facility list also holds goals and programs ("Fat Loss", "Weight Gain"). */
 export const amenities = (site: SiteInfo) =>
