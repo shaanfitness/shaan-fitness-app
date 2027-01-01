@@ -11,6 +11,7 @@ import { MemberShell } from './components/MemberShell'
 import { prettyPhone, telLink, useSite } from './db/site'
 import { Notice } from './components/controls'
 import { syncPush } from './lib/push'
+import { FeatureLocked } from './components/GymPlan'
 
 // The website's pages tell the browser they're dark before their styles load; the app has light themes too.
 if (typeof document !== 'undefined') document.querySelectorAll('meta[name="color-scheme"], #sf-dark').forEach((el) => el.remove())
@@ -233,6 +234,8 @@ const HL = {
 }
 const alertsP = () => import('./screens/staff/Alerts')
 const MoveFromYdl = lazy(() => import('./screens/staff/MoveFromYdl'))
+const ControlRoomPage = lazy(() => import('./screens/staff/ControlRoom'))
+const MySubscriptionPage = lazy(() => import('./screens/staff/MySubscription'))
 const BookingReceipt = lazy(() => import('./site/book/Receipt'))
 const BillLink = lazy(() => import('./screens/BillLink'))
 const onlineBooking = () => import('./screens/staff/OnlineBooking')
@@ -281,6 +284,7 @@ function Rights({ right, children }: { right?: [string, string]; children: React
   const access = useAccess()
   const page = pageFor(pathname)
   if (!access.ready) return null
+  if (!access.module(pathname)) return <FeatureLocked title={page?.label} />
   const ok = right ? access.can(right[0], right[1]) : !page || access.page(page)
   if (ok) return <>{children}</>
   return (
@@ -294,6 +298,8 @@ function Rights({ right, children }: { right?: [string, string]; children: React
 // The pages that are live; every other menu page shows what's being built.
 const BUILT: Record<string, { el: ReactNode; roles: Role[] }> = {
   '/dashboard': { el: <Dashboard />, roles: DESK },
+  '/control-room': { el: <Lazy c={ControlRoomPage} />, roles: ['owner'] },
+  '/subscription': { el: <Lazy c={MySubscriptionPage} />, roles: ['owner'] },
   '/enquiries': { el: <Enquiries />, roles: DESK },
   '/enquiries/new': { el: <EnquiryForm />, roles: DESK },
   '/follow-ups': { el: <FollowUps />, roles: ['owner', 'front_desk', 'coach'] },

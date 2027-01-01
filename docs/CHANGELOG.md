@@ -6,6 +6,10 @@ How to add an entry: one line per significant change, under today's date, saying
 
 ## December 2026
 
+### 31 December
+- **Part 95, the Control Room** (`20261231000114_control_room`): Shaan Fitness can give this app to other gyms as YDL gives its software to Shaan Fitness. New tables `platform_admins`, `platform_plans`, `studio_subscriptions`, `platform_payments`, `platform_settings`, `platform_log`; the console at `/control-room` (gyms, plans, payments, payment details, log; a new gym is made with its owner's login); each gym's My Subscription at `/subscription`. Modules per plan hide pages and show "Feature locked" (`src/lib/modules.ts`). After the end date and grace days, or when suspended, the gym is locked: a restrictive `studio_open` policy on every table with `studio_id`, and the access checks (`app.has_role`, `app.can`, `app.my_member` and others) treat its team and clients as no one there. Gyms without a subscription row, and the gyms already in the database (set to lifetime), are unchanged. Test `100_control_room`; `scripts/test-db.sh` now runs three-digit test files too.
+- **Parts 93–94, Meta** (`…112_meta_event_ids`, `…113_meta_lead`): checkout, purchase and lead sent from the browser and the server with the same event ID, counted once.
+
 ### 25 December
 - **Developer documentation** (this folder): README, architecture, development, database (with a generated table catalogue, `scripts/db-catalogue.py`), deployment, security, integrations, the SFOS roadmap and this changelog. `.gitignore` now also excludes `.env` files and database dumps.
 - **Part 86, phone notifications** (`20261225000105_push`): Web Push for clients, the front desk and coaches without app-store apps. New tables `push_subscriptions`, `push_prefs`, queue `app.push_outbox`, job `shaan-push`; worker routes `/push/send` and `/push/keys` (RFC 8291 encryption, VAPID); service worker v3 shows and opens notifications.

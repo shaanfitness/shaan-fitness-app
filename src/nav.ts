@@ -184,6 +184,7 @@ export const NAV: NavNode[] = [
     p('Online bookings', '/online-bookings', '(who booked and paid on the website, or started to)', D, { built: true, extra: true }),
     p('App Premium', '/premium', '(the app plans precisely around each client: prices, who bought or was given it)', D, { built: true, extra: true }),
     p('Move from YDL', '/migrate', '(bring members, plans sold, receipts and history over from YDL’s CSV exports)', O, { built: true, extra: true }),
+    p('My Subscription', '/subscription', '(YDL’s subscription banner and renewal: this gym’s plan, modules, end date and how to renew)', O, { built: true, extra: true }),
   ], 'settings'),
   g('Online Training', [
     p('Online Clients', '/online', '(coaching for clients anywhere: who has it, their coach, dates and check-ins)', DC, { built: true, extra: true }),
@@ -271,6 +272,8 @@ export const NAV: NavNode[] = [
       p('Client Orders', '/store/orders', '/ecommerce/product-order-list/', D, { built: true }),
     ]),
   ], 'more'),
+  // YDL's own side, for Shaan Fitness to provide this software to other gyms (part 95); only the provider's team sees it.
+  { ...p('Control Room', '/control-room', '(the provider console: every gym on this software, its plan, modules, end date, payments)', O, { built: true, extra: true }), icon: 'lock' },
 ]
 
 // Screens YDL opens from its top bar or from inside lists, not from the menu.

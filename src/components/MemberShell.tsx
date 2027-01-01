@@ -1,3 +1,5 @@
+import { ClientAppPaused } from './GymPlan'
+import { useSubscription } from '../db/platform'
 import { lazy, Suspense, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
@@ -48,7 +50,15 @@ function TermsGate() {
 }
 
 const NEEDS_CHECK = /^\/app\/(plan|train|recipe-maker)(\/|$)/
+// A locked gym, or a plan without the client app (part 95): only the paused screen, and nothing else loads.
 export function MemberShell() {
+  const plan = useSubscription()
+  if (!plan.ready) return <PageLoading />
+  if (plan.sub?.locked || plan.sub?.app_on === false) return <ClientAppPaused />
+  return <ClientShell />
+}
+
+function ClientShell() {
   const me = useMe()
   const { pathname, search } = useLocation()
   const hc = useHealthCheck()

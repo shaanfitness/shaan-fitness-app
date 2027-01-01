@@ -1,3 +1,5 @@
+import { GymLocked, PlanBanner } from './GymPlan'
+import { useSubscription } from '../db/platform'
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { PageLoading } from './PageLoading'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
@@ -307,7 +309,15 @@ function DbBehindBanner() {
   )
 }
 
+// A locked gym (part 95) sees only the lock screen: nothing else loads, so nothing asks the database for what it refuses.
 export function AppShell() {
+  const plan = useSubscription()
+  if (!plan.ready) return <PageLoading />
+  if (plan.sub?.locked) return <GymLocked sub={plan.sub} />
+  return <StaffShell />
+}
+
+function StaffShell() {
   const me = useMe()
   const { data: studio } = useStudio()
   setCurrency(studio?.currency)
@@ -383,6 +393,7 @@ export function AppShell() {
       <main className={`min-w-0 flex-1 ${inChat ? '' : 'pb-28 lg:pb-12'}`}>
         <div className="mx-auto max-w-[1280px]">
           {(me.role === 'owner' || me.role === 'front_desk') && <DbBehindBanner />}
+          {(me.role === 'owner' || me.role === 'front_desk') && <PlanBanner />}
           <Suspense fallback={<PageLoading />}><Outlet /></Suspense>
         </div>
       </main>

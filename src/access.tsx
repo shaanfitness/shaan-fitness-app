@@ -5,6 +5,8 @@ import { useMe } from './auth'
 import { supabase } from './lib/supabase'
 import spec from './lib/access-control.json'
 import type { NavPage } from './nav'
+import { usePlatformAdmin, useSubscription } from './db/platform'
+import { moduleForPath, moduleOn } from './lib/modules'
 
 // YDL "Staff Accounts Access Control" in the app: which pages, buttons and CSV exports a
 // front-desk staff member gets. The owner gets everything; the database enforces the same rules.
@@ -21,6 +23,8 @@ export const ACCESS_TYPES = ACCESS_SPEC.types
 export const OWNER_TYPE = { key: 'owner', label: 'Owner' }
 export const accessTypeLabel = (k: string | null | undefined) =>
   k === 'owner' ? 'Owner' : ACCESS_TYPES.find((t) => t.key === k)?.label ?? 'Front Desk Executive'
+
+export const CONTROL_ROOM = '/control-room'
 
 /** The right each page needs (path → [right, part]). Pages not listed need only the role. */
 export const PAGE_RIGHT: Record<string, [string, string]> = {
@@ -70,6 +74,8 @@ export interface Access {
   can: (key: string, sub?: string) => boolean
   page: (p: Pick<NavPage, 'path' | 'label' | 'roles'>) => boolean
   csv: (path: string) => boolean
+  /** Whether the gym's plan has the module this page belongs to (the Control Room, part 95). */
+  module: (path: string) => boolean
 }
 
 export function useAccess(): Access {
@@ -84,16 +90,23 @@ export function useAccess(): Access {
       return res.data as { owner: boolean; type: string | null; rights: Rights; nav_off: string[] }
     },
   })
+  const plan = useSubscription()
+  const provider = usePlatformAdmin(owner)
   return useMemo<Access>(() => {
     const rights = q.data?.rights ?? {}
     const navOff = new Set(q.data?.nav_off ?? [])
     const can = (key: string, sub = 'on') => owner || (desk && !!rights[key]?.includes(sub))
+    const module = (path: string) => moduleOn(plan.sub, moduleForPath(path))
     return {
       owner,
-      ready: !desk || !!q.data || !!q.error,
+      ready: plan.ready && provider.ready && (!desk || !!q.data || !!q.error),
       can,
+      module,
       page: (p) => {
         if (!p.roles.includes(me.role)) return false
+        // The Control Room: the provider's team only (part 95).
+        if (p.path === CONTROL_ROOM) return provider.admin
+        if (!module(p.path)) return false
         if (!desk) return true
         if (navOff.has(p.label)) return false
         const r = PAGE_RIGHT[p.path]
@@ -101,7 +114,7 @@ export function useAccess(): Access {
       },
       csv: (path) => owner || (desk && !!CSV_RIGHT[path] && can('csv', CSV_RIGHT[path])),
     }
-  }, [q.data, q.error, owner, desk, me.role])
+  }, [q.data, q.error, owner, desk, me.role, plan.sub, plan.ready, provider.admin, provider.ready])
 }
 
 /** Whether the current page's list may be exported to CSV (YDL "Download CSV Access"). */
