@@ -4,6 +4,11 @@ Significant changes to the system, newest first. Each database part names its mi
 
 How to add an entry: one line per significant change, under today's date, saying what changed for the people who use it and, for architecture, what changed in the system. Name the migration if there is one.
 
+## January 2027
+
+### 2 January
+- **Dashboard looks, starting with Glass** (`src/looks/`): the top of the dashboard can be dressed differently, chosen with the Look button and kept on that phone or computer (`sf.look`). Glass shows the day's start times over the sea, the next person to call, the month's money and free coaching seats, all from numbers the dashboard already had (no database change). The owner starts on Glass; everyone else stays on Classic until they pick. A look draws its background in AppShell's `#page-backdrop` and re-colours the page through the theme tokens. Test: `scripts/e2e-looks.py`.
+
 ## December 2026
 
 ### 25 December
