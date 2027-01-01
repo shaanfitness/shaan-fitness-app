@@ -92,9 +92,9 @@ with sync_playwright() as p:
     # The people to call, one at a time, and the month's money.
     nxt = page.locator("[data-glass-next]")
     expect(nxt).to_be_visible()
-    if page.locator("[data-glass-next-person]").count():
+    if page.locator("[data-next-person]").count():
         first = nxt.locator("h2").inner_text()
-        page.locator("[data-glass-next-person]").click()
+        page.locator("[data-next-person]").click()
         assert nxt.locator("h2").inner_text() != first or "2 of" in nxt.inner_text()
     collected = sql(f"select coalesce(sum(case when kind = 'refund' then -amount else amount end), 0)::bigint from payments where studio_id = '{STUDIO}' and status = 'paid' and kind in ('payment','refund') and receipt_date between date_trunc('month', date '{TODAY}') and '{TODAY}'")
     money = re.sub(r"[^\d]", "", page.locator("[data-glass-money] p").first.inner_text())
@@ -151,6 +151,39 @@ with sync_playwright() as p:
     pg.mouse.move(300, 300)
     pg.context.close()
     print("ok play")
+
+    # Pulse and Muggu, on the same numbers.
+    evening = [r for r in rows.items() if int(r[0][:2]) >= 17]
+    for look, ground in (("pulse", "rgb(12, 11, 10)"), ("muggu", "rgb(124, 31, 23)")):
+        for name, when, size in [("desktop", at(17, 10), (1440, 1000)), ("phone", at(7, 20), (390, 844)), ("small", at(21, 45), (340, 700))]:
+            pg = open_as(browser, "shaanfitnessgym@gmail.com", when, size, look=look)
+            box = pg.locator(f"[data-look={look}]")
+            expect(box).to_be_visible(timeout=15000)
+            expect(box.locator("[data-look-money]")).to_be_visible(timeout=15000)
+            assert pg.locator("#page-backdrop > *").evaluate("e => getComputedStyle(e).backgroundColor") == ground
+            pg.evaluate("document.fonts.ready")
+            pg.wait_for_timeout(700)
+            wide = pg.evaluate("document.documentElement.scrollWidth")
+            assert wide <= size[0] + 1, f"{look} {name}: {wide}px wide"
+            pg.screenshot(path=str(OUT / f"{look}-{name}.png"), full_page=size[0] < 500)
+            if name == "desktop":
+                text = re.sub(r"[^\d]", "", box.locator("[data-look-money] p").first.inner_text())
+                assert text == collected, (look, text, collected)
+                box.locator("[data-look-next]").get_by_role("button", name="Next (").click()
+                if look == "pulse":
+                    expect(box.locator("[data-look-headline]")).to_contain_text(f"{sum(v[0] for _, v in evening)} still to come")
+                    assert box.locator("[data-pulse-ring] .pu-dot").count() == sum(v[0] for v in rows.values())
+                    assert box.locator("[data-pulse-ring] .pu-dot[rx='1']").count() == sum(v[0] - v[1] for t, v in rows.items() if int(t[:2]) < 17)
+                else:
+                    expect(box.locator("[data-look-headline]")).to_contain_text(f"{came} people have drawn")
+                    for n, (t, v) in enumerate(rows.items()):
+                        box.get_by_role("group", name="Start times").get_by_role("button").nth(n).click()
+                        expect(box.locator("[data-muggu-line]")).to_contain_text(f"{v[1]} of {v[0]} came" if int(t[:2]) < 17 else "due")
+                    expect(box.locator("[data-muggu-week]")).to_contain_text(f"{came} came")
+                pg.get_by_role("button", name="Quick follow up").click()
+                assert "rgba" not in pg.locator("dialog[open]").evaluate("e => getComputedStyle(e).backgroundColor")
+            pg.context.close()
+        print("ok", look)
 
     # The front desk keeps the dashboard it knows, and can pick Glass.
     desk = sql("select u.email from auth.users u join staff s on s.user_id = u.id where s.role = 'front_desk' and s.active limit 1")

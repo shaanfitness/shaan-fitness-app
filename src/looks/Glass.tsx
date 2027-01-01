@@ -5,9 +5,9 @@ import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { AlertsBell } from '../screens/staff/Alerts'
 import { fmtDay } from '../lib/dates'
-import { money, telLink, waLink } from '../lib/format'
 import { LookPicker } from './LookPicker'
 import { useDay, type Slot } from './day'
+import { NextPerson, inr, many, moneyLine, still } from './parts'
 
 // The Glass look: the studio's day over the sea. The sky is the time of day, each bar is a start time, and the lens reads
 // the one under it. Everything on it is the studio's own data (src/looks/day.ts).
@@ -19,12 +19,10 @@ const SKIES: [number, string][] = [
   [1030, 'linear-gradient(180deg,#3A2A6E 0%,#A8447A 46%,#DE5F52 80%,#FF9A4A 100%)'],
   [1170, 'linear-gradient(180deg,#050B22 0%,#0E1E4A 60%,#2B3F78 100%)'],
 ]
-const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 const lite = () => {
   const n = navigator as Navigator & { deviceMemory?: number }
   return (n.deviceMemory ?? 8) <= 3 || (n.hardwareConcurrency ?? 8) <= 3
 }
-const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`
 
 /** The sky, the sun or the moon, the boat and the sea, drawn behind the page (in AppShell's #page-backdrop). */
 function Scene({ t, boat }: { t: number; boat: number }) {
@@ -96,12 +94,9 @@ function DayStrip({ slots, i, counted, onPick }: { slots: Slot[]; i: number; cou
   )
 }
 
-const full = (cc: string | null, phone: string) => `${(cc ?? '+91').replace(/\D/g, '')}${phone.replace(/\D/g, '')}`
-
 export default function Glass({ studioId, place, canMonth, children }: { studioId: string; place: string; canMonth: boolean; children: ReactNode }) {
   const { today, now, slots, batches, summary, growth } = useDay(studioId)
   const [sel, setSel] = useState<number | null>(null)
-  const [move, setMove] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [plain] = useState(lite)
   const root = useRef<HTMLDivElement>(null)
@@ -120,10 +115,8 @@ export default function Glass({ studioId, place, canMonth, children }: { studioI
   const here = Math.max(0, slots.filter((x) => x.start <= now).length - 1)
   const i = Math.min(sel ?? here, Math.max(0, slots.length - 1))
   const t = sel === null ? now : slots[i]?.start ?? now
-  const moves = g?.moves ?? [], m = moves.length ? moves[move % moves.length] : null
   const seats = (g?.seats ?? []).map((x) => ({ ...x, free: Math.max(0, x.capacity - x.taken) })).filter((x) => x.free > 0).slice(0, 3)
   const level = g ? 8 + Math.min(1, g.collected / Math.max(1, g.target)) * 50 : 0
-  const inr = (v: number) => money(Math.round(v))
 
   // The glass leans towards the mouse. Set straight on the element, so the page doesn't redraw.
   const lean = (e: React.PointerEvent) => {
@@ -165,17 +158,7 @@ export default function Glass({ studioId, place, canMonth, children }: { studioI
         {canMonth && g && (
           <div className="mt-5 flex flex-wrap gap-5">
             <section aria-label="Do this next" className="gl-pane flex min-w-0 flex-[2_1_320px] flex-col p-6" data-glass-next>
-              {m ? (
-                <div key={`${m.member_id}-${move}`} className="gl-in flex h-full flex-col">
-                  <h2 className="m-0 text-[28px] leading-[1.12] font-medium tracking-[-.02em]"><Link to={`/clients/${m.member_id}`} className="text-white no-underline hover:underline">{m.name}</Link></h2>
-                  <p className="m-0 mt-2 mb-5 text-[16px]">{m.text}. {inr(m.amount)}.</p>
-                  <div className="mt-auto flex flex-wrap gap-2.5">
-                    {m.phone && <a className="btn-gold min-h-[52px] flex-[1_1_130px]" href={telLink(`+${full(m.country_code, m.phone)}`)}>Call</a>}
-                    {m.phone && <a className="btn min-h-[52px] flex-[1_1_130px]" href={waLink(full(m.country_code, m.phone))} target="_blank" rel="noreferrer">WhatsApp</a>}
-                    {moves.length > 1 && <button type="button" className="btn min-h-[52px]" onClick={() => setMove((v) => v + 1)} data-glass-next-person>Next ({(move % moves.length) + 1} of {moves.length})</button>}
-                  </div>
-                </div>
-              ) : <><h2 className="m-0 text-[28px] leading-[1.12] font-medium">No payment needs you today.</h2><p className="m-0 mt-2">Your follow-ups are below.</p></>}
+              <NextPerson g={g} enter="gl-in" titleClass="m-0 text-[28px] leading-[1.12] font-medium tracking-[-.02em]" />
             </section>
 
             <section aria-label={`${g.month}’s money`} className="gl-pane relative min-h-[240px] min-w-0 flex-[1_1_270px] overflow-hidden" data-glass-money>
@@ -185,7 +168,7 @@ export default function Glass({ studioId, place, canMonth, children }: { studioI
               <div className="relative flex h-full flex-col p-6">
                 <h2 className="m-0 text-[16px] font-semibold">{g.month} so far</h2>
                 <p className="m-0 text-[36px] leading-tight font-medium tracking-[-.03em]">{inr(g.collected)}</p>
-                <p className="m-0 mb-4">{g.collected < g.breakeven ? `${inr(g.breakeven - g.collected)} more covers the bills.` : g.collected < g.target ? `Bills are covered. ${inr(g.target - g.collected)} to the target.` : 'Target reached.'}</p>
+                <p className="m-0 mb-4">{moneyLine(g)}</p>
                 <Link to="/quick-billing" className="btn-gold mt-auto self-start">Take a payment</Link>
               </div>
             </section>
