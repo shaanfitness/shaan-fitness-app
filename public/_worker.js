@@ -871,6 +871,9 @@ async function pushKeys(request) {
   return new Response(JSON.stringify({ public: b64u(pub), private: jwk.d }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
 }
 
+// The first part of every address the app and the website have; scripts/prerender.mjs fills it in at build time.
+const APP_PATHS = []
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url)
@@ -919,6 +922,9 @@ export default {
     const isPage = (request.method === 'GET' || request.method === 'HEAD') && !/\.[a-z0-9]{1,8}$/i.test(url.pathname)
     if (res.status !== 404 || !isPage) return res
     const shell = await env.ASSETS.fetch(new Request(new URL('/app', url), { headers: request.headers }))
-    return new Response(request.method === 'HEAD' ? null : shell.body, { status: 200, headers: shell.headers })
+    // An address neither the website nor the app has: the same "This page isn't here" screen, answered as not found.
+    const first = url.pathname.split('/')[1]
+    const known = !APP_PATHS.length || !first || APP_PATHS.includes(first)
+    return new Response(request.method === 'HEAD' ? null : shell.body, { status: known ? 200 : 404, headers: shell.headers })
   },
 }

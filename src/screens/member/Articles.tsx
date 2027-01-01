@@ -18,7 +18,7 @@ export function MemberArticles() {
         <>
           <p className="m-0 text-[14px] text-muted">{t('articles.sub')}</p>
           <ul className="m-0 flex list-none flex-col gap-3 p-0" data-articles>
-            {GUIDES.map((g) => (
+            {GUIDES.filter((g) => g.id !== 'gym').map((g) => (
               <li key={g.id}><a href={g.path} className="card flex items-center gap-3 p-4 text-ink no-underline">
                 <span className="min-w-0 flex-1"><b className="block text-[16px]">{g.copy[lang].h1}</b><span className="mt-1 block text-[13px] text-muted">{g.copy[lang].desc}</span></span>
                 <Icon name="chevronRight" size={16} /></a></li>

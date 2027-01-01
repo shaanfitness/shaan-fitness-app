@@ -245,6 +245,7 @@ const en = {
   },
   // A new group (a coached group's "Earliest start" ahead, part 88): it starts together that day; and their number before the plan.
   camp: {
+    chosen: 'You chose {{name}}. First, a few quick questions for your coach.',
     kicker: 'New group · {{len}} from {{date}}', kickerNoLen: 'New group from {{date}}',
     leadTitle: 'Thanks, {{name}}. Your WhatsApp number?', leadTitleNoName: 'Your WhatsApp number?',
     leadText: 'Your plan comes here once you’ve answered a few quick questions, and a coach can help with anything you ask.',
@@ -508,6 +509,7 @@ const te: BookCopy = {
     phone: 'మీ WhatsApp నంబర్', send: 'నా ప్లాన్ పంపండి', sending: 'పంపుతోంది…', sent: 'పంపాం. కోచ్ త్వరలో కాల్ చేస్తారు.',
   },
   camp: {
+    chosen: 'మీరు {{name}} ఎంచుకున్నారు. ముందు, మీ కోచ్ కోసం కొన్ని చిన్న ప్రశ్నలు.',
     kicker: 'కొత్త గ్రూప్ · {{date}} నుండి {{len}}', kickerNoLen: 'కొత్త గ్రూప్ {{date}} నుండి',
     leadTitle: 'ధన్యవాదాలు, {{name}}. మీ WhatsApp నంబర్?', leadTitleNoName: 'మీ WhatsApp నంబర్?',
     leadText: 'కొన్ని చిన్న ప్రశ్నలకు జవాబిచ్చాక మీ ప్లాన్ ఇక్కడికి వస్తుంది; మీరు అడిగే ఏ విషయంలోనైనా కోచ్ సహాయం చేస్తారు.',

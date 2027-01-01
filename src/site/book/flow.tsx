@@ -90,6 +90,8 @@ export default function BookingFlow({ step, go, close, plan, program: programPar
   const preset = !!(plan && PLAN_STYLE[plan])
   const order = useMemo(() => QUESTIONS.map((_, i) => i).filter((i) => !(preset && QUESTIONS[i].key === 'style')), [preset])
   const lastQ = order[order.length - 1]
+  // They pressed "Choose Elite Coaching": the first question says so, and why there are questions.
+  const chosenName = preset ? cat?.programs.find((p) => p.code === plan)?.name ?? null : null
   // The new group the pop-up leads with (Advanced Training's 12 weeks from Mon 4 Jan 2027), if there is one.
   const group = cat?.programs.find((p) => newGroupStart(p)) ?? null
   const groupStart = newGroupStart(group)
@@ -180,7 +182,7 @@ export default function BookingFlow({ step, go, close, plan, program: programPar
     : !cat.enabled ? <Problem b={b} site={site} closed onClose={close} />
     : qIndex >= 0 && qIndex < QUESTIONS.length ? (
       <Question key={qIndex} b={b} index={qIndex} answers={answers} setAnswers={setAnswers} groupTimes={groupTimes?.length ? groupTimes : null}
-        kicker={groupStart && qIndex === 0 && !onTab ? fill(groupLen ? b.camp.kicker : b.camp.kickerNoLen, { len: groupLen, date: dateText(groupStart, 'long') }) : null}
+        kicker={qIndex === 0 && !onTab && chosenName ? fill(b.camp.chosen, { name: chosenName }) : groupStart && qIndex === 0 && !onTab ? fill(groupLen ? b.camp.kicker : b.camp.kickerNoLen, { len: groupLen, date: dateText(groupStart, 'long') }) : null}
         onNext={() => { const n = order[qPos + 1]; go(qPos === 0 ? 'lead' : qPos >= 0 && n != null ? `q${n}` : 'plan') }} />
     )
     : step === 'lead' ? (

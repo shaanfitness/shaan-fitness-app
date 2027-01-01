@@ -13,7 +13,7 @@ const DIAMOND = '✦'
  *  barbell's place (bar={false}). */
 export function Crest({ className, bar = true }: { className?: string; bar?: boolean }) {
   const ticks = Array.from({ length: 60 }, (_, i) => i)
-  const text = `SHAAN FITNESS ${DIAMOND} KAKINADA ${DIAMOND} YOUR TRUSTED HEALTH PARTNER ${DIAMOND} `
+  const text = `SHAAN FITNESS ${DIAMOND} KAKINADA ${DIAMOND} YOUR TRUSTED FITNESS PARTNER ${DIAMOND} `
   return (
     <svg className={className} viewBox="0 0 600 600" aria-hidden="true" focusable="false">
       <defs>

@@ -12,6 +12,19 @@ const kindByName = (name: string): Tier =>
 /** A subscription's kind: from its group size, or from its name when the owner hides sizes. */
 export const offerTier = (o: Pick<SiteOffer, 'name' | 'size'>): Tier => (o.size == null ? kindByName(o.name) : o.size <= 1 ? 'elite' : o.size === 2 ? 'semi' : 'group')
 export const batchTier = (b: Pick<SiteBatch, 'name'>): Tier => kindByName(b.name)
+/** What a batch on the public timetable is: a kind of coaching, or self training (Day Club, the 5AM Club). */
+export type SlotKind = Tier | 'self'
+export const slotKind = (b: Pick<SiteBatch, 'name'>): SlotKind => (/day\s*club|5\s*am\s*club/i.test(b.name) ? 'self' : batchTier(b))
+/** The batches a visitor can join. Batches named only by their time ("6:00 AM - 7:30 AM", general membership's old
+ *  timetable, still used by members who have it) and the athletes' group aren't on sale; shown, each one read as an
+ *  Advanced Training time. A gym whose batches are all named by time keeps them all. */
+export function publicBatches(site: SiteInfo): SiteBatch[] {
+  const named = site.batches.filter((b) => !/^\s*\d{1,2}([:.]\d{2})?\s*([ap]m)?\s*(-|–|to)\s*\d/i.test(b.name) && !/athletes?\b/i.test(b.name))
+  return named.length ? named : site.batches
+}
+/** Rooms and equipment only: the facility list also holds goals and programs ("Fat Loss", "Weight Gain"). */
+export const amenities = (site: SiteInfo) =>
+  site.studio.facilities.filter((f) => !/loss|gain|training$|^cardio$|bodybuilding|calisthenics|counselling|plans?$|nutrition|toilet|wi-?fi|biometric/i.test(f.trim()))
 /** The subscriptions the website shows, in the owner's order. */
 export const offers = (site: SiteInfo | null) => siteOffers(site)
 /** The cheapest shown price, when prices are shown. */

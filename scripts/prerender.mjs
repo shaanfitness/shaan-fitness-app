@@ -44,6 +44,17 @@ const shell = template.replace('<head>', '<head>\n    <meta name="robots" conten
 await writeFile(path.join(dist, 'app.html'), shell)
 await writeFile(path.join(dist, '404.html'), shell)
 
+// Unknown addresses answer 404 (they used to say 200, so a search engine could keep them), while the app's own
+// addresses still open the app. The worker learns the app's first path parts from the route and menu files here, so a
+// new screen is covered without listing it by hand. Without the list (the placeholder left as it is) nothing is 404.
+const routes = (await Promise.all(['src/App.tsx', 'src/nav.ts'].map((f) => readFile(path.join(root, f), 'utf8')))).join('\n')
+const appPaths = [...new Set([...routes.matchAll(/['"`]\/([a-z0-9][a-z0-9_-]*)/g)].map((m) => m[1]).concat(Object.values(ssr.PATHS).map((p) => p.split('/')[1]).filter(Boolean)))].sort()
+if (appPaths.length < 40 || !['login', 'dashboard', 'door', 'booking', 'receipt', 'set-password', 'events'].every((x) => appPaths.includes(x))) throw new Error('prerender: the app\'s addresses could not be read')
+const workerFile = path.join(dist, '_worker.js')
+const worker = await readFile(workerFile, 'utf8')
+if (!worker.includes('const APP_PATHS = []')) throw new Error('prerender: APP_PATHS is missing from _worker.js')
+await writeFile(workerFile, worker.replace('const APP_PATHS = []', `const APP_PATHS = ${JSON.stringify(appPaths)}`))
+
 // The website's two fonts (Lovelo Black for the headlines, Garet for everything else), preloaded so the first paint
 // is already in them.
 const assetFiles = await readdir(path.join(dist, 'assets'))
@@ -94,7 +105,7 @@ for (const id of ssr.PAGE_IDS) {
 }
 
 const today = new Date().toISOString().slice(0, 10)
-const priority = { home: '1.0', personal: '0.9', group: '0.9', weightLoss: '0.9', plans: '0.9', timings: '0.8', contact: '0.8', coaches: '0.6', results: '0.6', about: '0.6', certified: '0.6', book: '0.8', dayclub: '0.9' }
+const priority = { home: '1.0', gym: '0.9', personal: '0.9', group: '0.9', weightLoss: '0.9', plans: '0.9', timings: '0.8', contact: '0.8', coaches: '0.6', results: '0.6', about: '0.6', certified: '0.6', book: '0.8', dayclub: '0.9' }
 await writeFile(path.join(dist, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${ssr.PAGE_IDS.map((id) => `  <url><loc>${origin}${ssr.PATHS[id]}</loc><lastmod>${today}</lastmod><priority>${priority[id] ?? '0.5'}</priority></url>`).join('\n')}

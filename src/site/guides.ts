@@ -4,7 +4,7 @@ import type { Lang } from './content'
 // goal (strength, training after 40, athletes). Each answers one search, in English and Telugu. Prices never appear
 // here; the subscriptions block near the end of a page reads them from the CRM.
 
-export type GuideId = 'semi' | 'assessment' | 'strength' | 'seniors' | 'athletes'
+export type GuideId = 'gym' | 'semi' | 'assessment' | 'strength' | 'seniors' | 'athletes'
 
 type Item = { t: string; d: string }
 type Tone = { tone?: 'deep' | 'ink' }
@@ -34,6 +34,95 @@ export interface Guide {
 }
 
 export const GUIDES: Guide[] = [
+  {
+    id: 'gym',
+    path: '/gym-in-kakinada',
+    seo: {
+      title: 'Gym in Kakinada, Near D-Mart | Shaan Fitness',
+      description: 'A gym in Kakinada at Godari Gunta, near D-Mart. Train with a coach in a small group, side by side or one-on-one, or on your own in Day Club.',
+    },
+    service: 'Gym and fitness coaching',
+    copy: {
+      en: {
+        nav: 'Gym in Kakinada',
+        desc: 'Every way to train here, and what to ask any gym before you join.',
+        h1: 'A gym in Kakinada that coaches you',
+        intro: 'Shaan Fitness is at Godari Gunta, near D-Mart on RTO Office Road. Train with a coach in a small group, side by side or one-on-one, or train on your own in Day Club.',
+        blocks: [
+          {
+            kind: 'cards', title: 'Four ways to train', cols: 2,
+            items: [
+              { t: 'Advanced Training', d: 'A small coached group: strength, conditioning and mobility, with every rep corrected.' },
+              { t: 'Elite Coaching', d: 'One coach and two people side by side, each on your own written plan.' },
+              { t: 'VIP Coaching', d: 'One-on-one. The coach is yours for the whole session.' },
+              { t: 'Day Club', d: 'Self training at the start time you choose, with at most 10 members per start time and a trainer on the floor.' },
+            ],
+          },
+          {
+            kind: 'checks', tone: 'deep', title: 'At the gym', sub: 'Everything is on one floor, in five training zones.',
+            items: ['Strength and cardio equipment, with AC', 'Lockers, showers and changing rooms', 'Steam and sauna with some plans', 'A woman trainer on the team', 'Your workouts, diet and progress in the Shaan app', 'Andhra Pradesh’s first IREFs certified gym'],
+          },
+          {
+            kind: 'steps', title: 'What to ask any gym before you join', sub: 'Visit at the hour you plan to train, and ask these.',
+            items: [
+              { t: 'Who will correct my form?', d: 'Ask how many people share one coach at your time. Here it is about eight, two or only you, depending on your plan.' },
+              { t: 'How busy is it at my time?', d: 'A gym that is quiet at noon can be full at 7 PM. We limit the places at every start time, and you see what’s left when you book.' },
+              { t: 'What is the full fee?', d: 'Ask about the length, what’s included and refunds before you pay. We show the exact fee first. Memberships are non-refundable.' },
+              { t: 'What if I travel or fall ill?', d: 'Ask if you can pause. You can ask to freeze your plan from our app, and your end date moves once it’s approved.' },
+            ],
+          },
+          { kind: 'subs', title: 'Choose your coaching' },
+          { kind: 'link', tone: 'deep', title: 'Not sure where to start?', text: 'A coach checks your posture, mobility and strength, and tells you which way to train fits.', to: 'assessment', label: 'What happens at the assessment' },
+        ],
+        faq: [
+          { q: 'Where is the gym in Kakinada?', a: 'On the 5th floor of PNR Enclave, RTO Office Road, Godari Gunta, near D-Mart. The contact page has the map and directions.' },
+          { q: 'How much are the gym fees?', a: 'Coaching is paid for 4 or 12 weeks. Day Club is priced by your start time, and quieter hours cost less. Book your plan shows your exact fee before you pay.' },
+          { q: 'Can I use the gym without a coach?', a: 'Yes. Day Club is self training at a start time you choose, with a trainer on the floor to help.' },
+          { q: 'Is the gym good for beginners?', a: 'Yes. Your coach starts with an assessment and scales every exercise to your level.' },
+          { q: 'Is the gym open on Sunday?', a: 'No. We are open Monday to Saturday, and Sunday is a rest day.' },
+        ],
+      },
+      te: {
+        nav: 'కాకినాడలో జిమ్',
+        desc: 'ఇక్కడ ట్రైన్ అయ్యే అన్ని మార్గాలు, ఏ జిమ్‌లోనైనా చేరే ముందు అడగాల్సినవి.',
+        h1: 'మీకు కోచింగ్ ఇచ్చే కాకినాడ జిమ్',
+        intro: 'షాన్ ఫిట్‌నెస్ గోదారి గుంటలో, RTO ఆఫీస్ రోడ్‌లో D-Mart దగ్గర ఉంది. కోచ్‌తో చిన్న గ్రూప్‌లో, పక్కపక్కనే లేదా వన్-ఆన్-వన్ ట్రైన్ అవ్వండి, లేదా డే క్లబ్‌లో సొంతంగా ట్రైన్ అవ్వండి.',
+        blocks: [
+          {
+            kind: 'cards', title: 'ట్రైన్ అవ్వడానికి నాలుగు మార్గాలు', cols: 2,
+            items: [
+              { t: 'అడ్వాన్స్‌డ్ ట్రైనింగ్', d: 'కోచ్‌తో చిన్న గ్రూప్: బలం, కండిషనింగ్, మొబిలిటీ. ప్రతి రెప్‌ను కోచ్ సరిచేస్తారు.' },
+              { t: 'ఎలీట్ కోచింగ్', d: 'ఒక కోచ్, పక్కపక్కనే ఇద్దరు, ఎవరి ప్లాన్ వారిది.' },
+              { t: 'VIP కోచింగ్', d: 'వన్-ఆన్-వన్. సెషన్ మొత్తం కోచ్ మీకే.' },
+              { t: 'డే క్లబ్', d: 'మీరు ఎంచుకున్న సమయంలో సెల్ఫ్ ట్రైనింగ్. ఒక్కో సమయానికి గరిష్ఠంగా 10 మంది, ఫ్లోర్‌పై ట్రైనర్.' },
+            ],
+          },
+          {
+            kind: 'checks', tone: 'deep', title: 'జిమ్‌లో', sub: 'అన్నీ ఒకే ఫ్లోర్‌లో, ఐదు ట్రైనింగ్ జోన్‌లలో.',
+            items: ['స్ట్రెంత్, కార్డియో పరికరాలు, AC', 'లాకర్లు, షవర్లు, చేంజింగ్ రూమ్‌లు', 'కొన్ని ప్లాన్‌లతో స్టీమ్, సౌనా', 'బృందంలో మహిళా ట్రైనర్', 'మీ వర్కౌట్లు, డైట్, ప్రగతి షాన్ యాప్‌లో', 'ఆంధ్రప్రదేశ్‌లో మొదటి IREFs సర్టిఫైడ్ జిమ్'],
+          },
+          {
+            kind: 'steps', title: 'ఏ జిమ్‌లోనైనా చేరే ముందు అడగాల్సినవి', sub: 'మీరు ట్రైన్ అవ్వాలనుకునే సమయంలోనే వెళ్ళి, ఇవి అడగండి.',
+            items: [
+              { t: 'నా ఫామ్‌ను ఎవరు సరిచేస్తారు?', d: 'మీ సమయంలో ఒక కోచ్‌ను ఎంత మంది పంచుకుంటారో అడగండి. ఇక్కడ మీ ప్లాన్‌ను బట్టి సుమారు ఎనిమిది మంది, ఇద్దరు, లేదా మీరు మాత్రమే.' },
+              { t: 'నా సమయంలో ఎంత రద్దీ?', d: 'మధ్యాహ్నం ఖాళీగా ఉండే జిమ్ రాత్రి 7కు నిండిపోవచ్చు. మేము ప్రతి సమయానికి సీట్లు పరిమితం చేస్తాం, ఎన్ని మిగిలాయో బుక్ చేసేటప్పుడు కనిపిస్తుంది.' },
+              { t: 'మొత్తం ఫీజు ఎంత?', d: 'చెల్లించే ముందు వ్యవధి, ఏమేం ఉన్నాయి, రిఫండ్ గురించి అడగండి. మేము కచ్చితమైన ఫీజును ముందే చూపిస్తాం. మెంబర్‌షిప్‌లకు రిఫండ్ లేదు.' },
+              { t: 'ప్రయాణం లేదా అనారోగ్యం అయితే?', d: 'ప్లాన్ ఆపవచ్చా అని అడగండి. మా యాప్ నుండి మీ ప్లాన్‌ను ఫ్రీజ్ చేయమని అడగవచ్చు; ఆమోదం తర్వాత ముగింపు తేదీ మారుతుంది.' },
+            ],
+          },
+          { kind: 'subs', title: 'మీ కోచింగ్ ఎంచుకోండి' },
+          { kind: 'link', tone: 'deep', title: 'ఎక్కడ మొదలుపెట్టాలో తెలియదా?', text: 'కోచ్ మీ పోస్చర్, మొబిలిటీ, బలం చూసి, ఏ ట్రైనింగ్ సరిపోతుందో చెబుతారు.', to: 'assessment', label: 'అసెస్‌మెంట్‌లో ఏం జరుగుతుంది' },
+        ],
+        faq: [
+          { q: 'కాకినాడలో జిమ్ ఎక్కడ ఉంది?', a: 'గోదారి గుంట, RTO ఆఫీస్ రోడ్, PNR ఎన్‌క్లేవ్ 5వ అంతస్తులో, D-Mart దగ్గర. మ్యాప్, దారి సంప్రదించండి పేజీలో ఉన్నాయి.' },
+          { q: 'జిమ్ ఫీజు ఎంత?', a: 'కోచింగ్‌కు 4 లేదా 12 వారాలకు చెల్లిస్తారు. డే క్లబ్ ధర మీ సమయాన్ని బట్టి, రద్దీ తక్కువ ఉన్న సమయాలకు తక్కువ. చెల్లించే ముందే మీ కచ్చితమైన ఫీజు కనిపిస్తుంది.' },
+          { q: 'కోచ్ లేకుండా జిమ్ వాడుకోవచ్చా?', a: 'అవును. డే క్లబ్ అంటే మీరు ఎంచుకున్న సమయంలో సెల్ఫ్ ట్రైనింగ్, సహాయానికి ఫ్లోర్‌పై ట్రైనర్ ఉంటారు.' },
+          { q: 'కొత్తవారికి ఈ జిమ్ సరిపోతుందా?', a: 'అవును. కోచ్ అసెస్‌మెంట్‌తో మొదలుపెట్టి, ప్రతి వ్యాయామాన్ని మీ స్థాయికి సర్దుతారు.' },
+          { q: 'ఆదివారం జిమ్ తెరిచి ఉంటుందా?', a: 'లేదు. సోమవారం నుండి శనివారం వరకు తెరిచి ఉంటుంది, ఆదివారం విశ్రాంతి రోజు.' },
+        ],
+      },
+    },
+  },
   {
     id: 'semi',
     path: '/semi-private-training-kakinada',
@@ -84,9 +173,9 @@ export const GUIDES: Guide[] = [
               { t: 'Busy professionals', d: 'Every minute of the hour is planned, so you don’t waste a session.' },
             ],
           },
-          { kind: 'story', tone: 'deep', title: 'Who it isn’t for', text: 'If you want to train alone with headphones and nobody correcting you, a regular gym will suit you better. At Shaan, a coach is always watching.' },
+          { kind: 'story', tone: 'deep', title: 'Who it isn’t for', text: 'If you want to train alone with headphones and nobody correcting you, coaching isn’t for you. Our Day Club is: self training at your own start time, with a trainer on the floor.' },
           { kind: 'subs', title: 'Choose how you train' },
-          { kind: 'link', title: 'It starts with an assessment', text: 'Before you choose, a coach checks how you move, how strong you are and what you want.', to: 'assessment', label: 'What happens at the assessment' },
+          { kind: 'link', title: 'It starts with an assessment', text: 'A coach checks how you move, how strong you are and what you want, before you choose or in your first session.', to: 'assessment', label: 'What happens at the assessment' },
         ],
         faq: [
           { q: 'What is semi-private training?', a: 'Personal training shared by a few people. Each of you follows your own written plan, and one coach watches and corrects every set.' },
@@ -137,7 +226,7 @@ export const GUIDES: Guide[] = [
               { t: 'బిజీ ప్రొఫెషనల్స్', d: 'గంటలో ప్రతి నిమిషం ప్లాన్ చేసి ఉంటుంది, కాబట్టి ఏ సెషన్ వృథా కాదు.' },
             ],
           },
-          { kind: 'story', tone: 'deep', title: 'ఎవరికి సరిపోదు', text: 'హెడ్‌ఫోన్స్ పెట్టుకుని, ఎవరూ సరిచేయకుండా ఒంటరిగా ట్రైన్ అవ్వాలనుకుంటే, సాధారణ జిమ్ మీకు బాగుంటుంది. షాన్‌లో కోచ్ ఎప్పుడూ చూస్తూనే ఉంటారు.' },
+          { kind: 'story', tone: 'deep', title: 'ఎవరికి సరిపోదు', text: 'హెడ్‌ఫోన్స్ పెట్టుకుని, ఎవరూ సరిచేయకుండా ఒంటరిగా ట్రైన్ అవ్వాలనుకుంటే, కోచింగ్ మీకు సరిపోదు. మా డే క్లబ్ సరిపోతుంది: మీ సమయంలో సెల్ఫ్ ట్రైనింగ్, ఫ్లోర్‌పై ట్రైనర్.' },
           { kind: 'subs', title: 'ఎలా ట్రైన్ అవ్వాలో ఎంచుకోండి' },
           { kind: 'link', title: 'అసెస్‌మెంట్‌తో మొదలవుతుంది', text: 'మీరు ఎంచుకునే ముందు, మీరు ఎలా కదులుతారు, ఎంత బలంగా ఉన్నారు, మీకు ఏం కావాలో కోచ్ చూస్తారు.', to: 'assessment', label: 'అసెస్‌మెంట్‌లో ఏం జరుగుతుంది' },
         ],
@@ -163,7 +252,7 @@ export const GUIDES: Guide[] = [
         nav: 'The assessment',
         desc: 'Where every plan starts: how you move, how strong you are, what you want.',
         h1: 'The Shaan Assessment',
-        intro: 'Every member starts here. Before you choose a plan, a coach checks how you move, how strong you are and what you want, then tells you honestly how to train.',
+        intro: 'Every member starts here. A coach checks how you move, how strong you are and what you want, then tells you honestly how to train. Book it before you choose a plan, or book a plan online and it’s your first session.',
         blocks: [
           {
             kind: 'steps', title: 'What we check',
@@ -196,14 +285,14 @@ export const GUIDES: Guide[] = [
           { q: 'Do I need to be fit before the assessment?', a: 'No. The assessment is how we find your starting level. Every test is scaled to you.' },
           { q: 'What should I bring?', a: 'Training clothes and shoes and a water bottle. Answer your coach’s questions in the app before you come: it takes a few minutes.' },
           { q: 'I haven’t trained in years. Can I still start?', a: 'Yes. Tell your coach anything they should know at the assessment. Your plan starts at your level and builds from there.' },
-          { q: 'What happens after the assessment?', a: 'Your coach tells you which way to train fits you. You choose a subscription, and your first session and batch time are fixed.' },
+          { q: 'What happens after the assessment?', a: 'Your coach tells you which way to train fits you. You choose a subscription, and your first session and batch time are fixed. If you have already booked a plan, you start it.' },
         ],
       },
       te: {
         nav: 'అసెస్‌మెంట్',
         desc: 'ప్రతి ప్లాన్ ఇక్కడే మొదలవుతుంది: మీరు ఎలా కదులుతారు, ఎంత బలం, మీకేం కావాలి.',
         h1: 'షాన్ అసెస్‌మెంట్',
-        intro: 'ప్రతి సభ్యుడు ఇక్కడే మొదలుపెడతారు. మీరు ప్లాన్ ఎంచుకునే ముందు, మీరు ఎలా కదులుతారు, ఎంత బలంగా ఉన్నారు, మీకు ఏం కావాలో కోచ్ చూసి, ఎలా ట్రైన్ అవ్వాలో నిజాయితీగా చెబుతారు.',
+        intro: 'ప్రతి సభ్యుడు ఇక్కడే మొదలుపెడతారు. మీరు ఎలా కదులుతారు, ఎంత బలంగా ఉన్నారు, మీకు ఏం కావాలో కోచ్ చూసి, ఎలా ట్రైన్ అవ్వాలో నిజాయితీగా చెబుతారు. ప్లాన్ ఎంచుకునే ముందు బుక్ చేయండి, లేదా ఆన్‌లైన్‌లో ప్లాన్ బుక్ చేస్తే ఇదే మీ మొదటి సెషన్.',
         blocks: [
           {
             kind: 'steps', title: 'మేము ఏం చూస్తాం',
