@@ -24,7 +24,7 @@ import { Actions, Block, Board, Classes, DESIGNS, designOf, Funnel, MonthCompare
 import { PushPrompt } from '../../components/PushCard'
 import { useLook } from '../../looks/look'
 import { LookPicker } from '../../looks/LookPicker'
-const Glass = lazy(() => import('../../looks/Glass'))
+const LOOK = { glass: lazy(() => import('../../looks/Glass')), pulse: lazy(() => import('../../looks/Pulse')), muggu: lazy(() => import('../../looks/Muggu')) }
 
 // YDL dashboard, section by section: alerts, filters, expected payments, my follow-ups,
 // missed follow-ups, today's batches, the twelve cards, traffic, quick links,
@@ -446,13 +446,14 @@ export default function Dashboard() {
       <FollowUpDialog target={respond} onClose={() => setRespond(null)} />
       <FollowUpHistory member={history} onClose={() => setHistory(null)} />
   </>)
-  if (look === 'glass') {
+  if (look !== 'classic') {
+    const Look = LOOK[look]
     return (
       <Suspense fallback={<PageLoading />}>
-        <Glass studioId={sid} place={studio?.name ?? ''} canMonth={moneyRights.month}>
+        <Look studioId={sid} place={studio?.name ?? ''} canMonth={moneyRights.month}>
           {notes}
           {parts.map((k) => <Fragment key={k}>{part[k]}</Fragment>)}
-        </Glass>
+        </Look>
         {sheets}
       </Suspense>
     )

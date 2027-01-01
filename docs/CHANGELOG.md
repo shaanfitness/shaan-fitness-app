@@ -8,6 +8,7 @@ How to add an entry: one line per significant change, under today's date, saying
 
 ### 2 January
 - **Dashboard looks, starting with Glass** (`src/looks/`): the top of the dashboard can be dressed differently, chosen with the Look button and kept on that phone or computer (`sf.look`). Glass shows the day's start times over the sea, the next person to call, the month's money and free coaching seats, all from numbers the dashboard already had (no database change). The owner starts on Glass; everyone else stays on Classic until they pick. A look draws its background in AppShell's `#page-backdrop` and re-colours the page through the theme tokens. Test: `scripts/e2e-looks.py`.
+- **Pulse and Muggu**, two more looks on the same numbers (`src/looks/day.ts`): Pulse draws the day as a ring with a dot for each person; Muggu draws it as a rangoli, with a small one for each of the last seven days.
 
 ## December 2026
 
