@@ -88,7 +88,7 @@
 }
 .sf-btn:hover { border-color: var(--sf-porcelain); }
 .sf-btn svg { flex: none; }
-.sf-btn-red { background: var(--sf-crimson); border-color: var(--sf-crimson); color: #fff; box-shadow: 0 10px 30px -12px rgba(232, 40, 59, .8); }
+.sf-btn-red { background: #DE2438; border-color: #DE2438; color: #fff; /* a shade under the crimson, so white text reads (4.7:1) */ box-shadow: 0 10px 30px -12px rgba(232, 40, 59, .8); }
 .sf-btn-red:hover { background: var(--sf-crimson-hi); border-color: var(--sf-crimson-hi); }
 .sf-acct { gap: 8px; padding-left: 6px; }
 .sf-acct-i { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--sf-crimson); color: #fff; font-size: 13px; font-weight: 800; }
@@ -463,6 +463,7 @@
 .sf-slot span { font-size: 12px; color: var(--sf-mist); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sf-slot.is-semi { border-color: rgba(217, 185, 122, .55); background: linear-gradient(160deg, rgba(217, 185, 122, .16), var(--sf-panel) 60%); }
 .sf-slot.is-elite { border-color: rgba(232, 40, 59, .7); background: linear-gradient(160deg, rgba(232, 40, 59, .22), var(--sf-panel) 60%); }
+.sf-slot.is-self { border-style: dashed; background: transparent; }
 .sf-slot.is-live { box-shadow: 0 0 0 2px var(--sf-porcelain); }
 .sf-now { position: absolute; top: 4px; bottom: 26px; width: 2px; background: var(--sf-crimson); transform: translateX(-1px); }
 .sf-now::before { content: attr(data-label); position: absolute; top: -2px; left: 8px; padding: 2px 8px; border-radius: 6px; background: var(--sf-crimson); color: #fff; font-size: 12px; font-weight: 700; white-space: nowrap; }
@@ -470,6 +471,7 @@
 .sf-legend { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 18px; font-size: 14px; color: var(--sf-mist); }
 .sf-legend i { display: inline-block; width: 14px; height: 14px; border-radius: 5px; margin-right: 8px; vertical-align: -2px; border: 1px solid var(--sf-line-strong); background: var(--sf-panel); }
 .sf-legend i.is-semi { border-color: var(--sf-champagne); }
+.sf-legend i.is-self { border-style: dashed; background: transparent; }
 .sf-legend i.is-elite { border-color: var(--sf-crimson); background: rgba(232, 40, 59, .3); }
 
 /* How joining works: a real sequence, so it's numbered. */
@@ -899,6 +901,7 @@ html[data-intro='1'] .sf-loader, .sf-loader.is-on { display: grid; }
 /* Phones: the breadcrumb stays on one line and the page name shortens with an ellipsis. */
 @media (max-width: 640px) {
   .sf-crumbs { flex-wrap: nowrap; white-space: nowrap; }
+  .sf-page-hero .sf-wrap > *, .sf-page-hero nav { min-width: 0; max-width: 100%; }
   .sf-crumbs li:last-child { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 }
 
@@ -1392,6 +1395,8 @@ html.sf-locked { overflow: hidden; }
 .sf-ask-fab.is-open::after { animation: none; opacity: 0; }
 .sf-ask-fab-ic { display: grid; place-items: center; }
 @media (min-width: 900px) { .sf-ask-fab { right: 24px; bottom: 24px; } }
+/* Phones: the icon alone, so the button doesn't sit on the headings. */
+@media (max-width: 640px) { .sf-ask-fab { padding: 0 15px; } .sf-ask-fab-l { display: none; } }
 @keyframes sf-ask-ring { 0% { transform: scale(.92); opacity: .9; } 70%, 100% { transform: scale(1.18); opacity: 0; } }
 
 .sf-ask { position: fixed; z-index: 57; left: 8px; right: 8px; bottom: calc(148px + env(safe-area-inset-bottom)); display: flex; flex-direction: column;

@@ -69,9 +69,16 @@ export function normalizeSite(d: SiteInfo | null): SiteInfo | null {
   const whatsapp = (managed && d.website.whatsapp) || CONTACT.whatsapp
   // The website speaks as a fitness studio, not a clinic (31 Dec 2026: Meta categorised the site as health-related and
   // blocked its conversion events): facilities such as "Injury Rehab" stay in the dashboard, not on public pages.
-  const facilities = (d.studio.facilities ?? []).filter((f) => !CLINICAL.test(f))
-  return { ...d, studio: { ...d.studio, mobile: call, facilities }, website: { ...d.website, whatsapp } }
+  const facilities = (d.studio.facilities ?? []).filter((f) => !CLINICAL.test(f)).map(plain)
+  // "Dr No." on the records is the door number; on a health and fitness page it reads as a doctor.
+  const street1 = d.studio.street1?.replace(/^Dr\.?\s*No\.?\s*/i, 'D.No. ') ?? d.studio.street1
+  const tag_line = d.studio.tag_line?.replace(/health partner/i, 'Fitness Partner') ?? d.studio.tag_line
+  return { ...d, studio: { ...d.studio, mobile: call, facilities, street1, tag_line }, website: { ...d.website, whatsapp },
+    services: (d.services ?? []).map((s) => ({ ...s, name: plain(s.name) })),
+    trainers: (d.trainers ?? []).map((t) => ({ ...t, services: (t.services ?? []).map(plain) })) }
 }
+/** CrossFit is a trademark that only its affiliates may use for their gym: the website says functional training. */
+const plain = (name: string) => name.replace(/cross[- ]?fit( workout| training)?/gi, 'Functional training')
 const CLINICAL = /rehab|physio|therap|medical|clinic/i
 
 export async function siteInfo(slug?: string) {

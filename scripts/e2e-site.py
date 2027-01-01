@@ -204,11 +204,35 @@ with sync_playwright() as p:
              "/fitness-after-40-kakinada": ("Strong at every age: training after 40", "Fitness After 40"),
              "/athletic-training-kakinada": ("Athletic training in Kakinada", "Athletic Training in Kakinada"),
              "/irefs-certified-gym-kakinada": ("IREFs certified gym in Kakinada", "IREFs Certified Gym in Kakinada"),
+             "/gym-in-kakinada": ("A gym in Kakinada that coaches you", "Gym in Kakinada"),
              "/contact": ("Visit Shaan Fitness in Kakinada", "Contact Shaan Fitness")}
     for path, (h1, title) in pages.items():
         page.goto(BASE + path)
         expect(page.get_by_role("heading", level=1)).to_have_text(h1)
         expect(page).to_have_title(re.compile("^" + re.escape(title)))
+    # The timetable shows what a visitor can join: old time-only batches and the athletes' group aren't Advanced Training.
+    def old_batches(route):
+        res = route.fetch()
+        d = res.json()
+        b = dict(d["batches"][0], days=[1, 2, 3, 4, 5, 6])
+        named = [("Advanced Training · 6:15 AM", "06:15:00", "07:15:00"), ("Day Club · 10:00 AM", "10:00:00", "11:30:00"), ("VIP Coaching · 5:00 AM", "05:00:00", "07:00:00"),
+                 ("6:00 AM - 7:30 AM", "06:00:00", "07:30:00"), ("Athletes Group · 5:00 AM", "05:00:00", "06:30:00")]
+        d["batches"] = [dict(b, id=f"00000000-0000-4000-9000-00000000000{i}", name=n, start_time=x, end_time=y) for i, (n, x, y) in enumerate(named)]
+        d["studio"] = dict(d["studio"], facilities=["Steam", "Fat Loss", "Weight Gain", "Crossfit Workout"], street1="Dr No. 3-17")
+        route.fulfill(response=res, json=d)
+    page.route("**/rpc/site_info", old_batches)
+    page.goto(BASE + "/gym-timings")
+    expect(page.locator(".sf-slot")).to_have_count(3)
+    expect(page.locator(".sf-slot.is-group")).to_have_count(1)
+    expect(page.locator(".sf-slot.is-self")).to_have_count(1)
+    expect(page.locator(".sf-legend")).to_contain_text("Self training")
+    expect(page.locator("footer.sf-foot address")).to_contain_text("D.No. 3-17")
+    page.goto(BASE + "/about")
+    expect(page.locator(".sf-studio .sf-tags li")).to_have_text(["Steam"])
+    page.unroute("**/rpc/site_info")
+    # "Choose Elite Coaching" opens the booking questions saying so.
+    page.goto(BASE + "/book?plan=elite")
+    expect(page.locator("[data-campaign]")).to_contain_text("You chose Elite Coaching", timeout=20000)
     # The semi-private page explains before it sells: the ways to train as figures, a fair comparison, then plans.
     page.goto(BASE + "/semi-private-training-kakinada")
     expect(page.locator(".sf-ways li")).to_have_count(3)
@@ -271,7 +295,7 @@ with sync_playwright() as p:
     expect(page.locator("iframe[title^='Map']")).to_be_attached()
     expect(page.get_by_role("link", name="Google reviews")).to_be_visible()
     page.get_by_role("banner").get_by_role("button", name="Training").click()
-    expect(page.locator("#sf-training a")).to_have_count(7)
+    expect(page.locator("#sf-training a")).to_have_count(8)
     page.get_by_role("banner").get_by_role("link", name="Weight loss").click()
     page.wait_for_url("**/weight-loss-kakinada")
     page.get_by_role("banner").get_by_role("link", name="Subscriptions").click()

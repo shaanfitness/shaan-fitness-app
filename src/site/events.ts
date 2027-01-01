@@ -349,8 +349,8 @@ export const EVENTS: ShaanEvent[] = [
             title: 'The winners',
             items: [
               { t: '1st · Pandu Ranga', d: '170 kg at 68 kg body weight: 250%' },
-              { t: '2nd · Anil Varma', d: '130 kg at 62 kg body weight: 209%' },
-              { t: '3rd · Govind Menon', d: '160 kg at 77 kg body weight: 207%' },
+              { t: '2nd · Anil Varma', d: '130 kg at 62 kg body weight: 210%' },
+              { t: '3rd · Govind Menon', d: '160 kg at 77 kg body weight: 208%' },
             ],
           },
         ],
@@ -381,8 +381,8 @@ export const EVENTS: ShaanEvent[] = [
             title: 'విజేతలు',
             items: [
               { t: '1వ · పాండు రంగ', d: '68 కి. బరువుతో 170 కి.: 250%' },
-              { t: '2వ · అనిల్ వర్మ', d: '62 కి. బరువుతో 130 కి.: 209%' },
-              { t: '3వ · గోవింద్ మీనన్', d: '77 కి. బరువుతో 160 కి.: 207%' },
+              { t: '2వ · అనిల్ వర్మ', d: '62 కి. బరువుతో 130 కి.: 210%' },
+              { t: '3వ · గోవింద్ మీనన్', d: '77 కి. బరువుతో 160 కి.: 208%' },
             ],
           },
         ],

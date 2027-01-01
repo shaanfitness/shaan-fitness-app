@@ -49,7 +49,7 @@ export const SEO: Record<PageId, { title: string; description: string }> = {
   },
   personal: {
     title: 'Personal Trainer in Kakinada | 1:1 Coaching | Shaan Fitness',
-    description: 'One-to-one personal training in Kakinada for fat loss, muscle gain, getting back into training and sport, with a diet plan and progress tracked in the Shaan app.',
+    description: 'One-to-one personal training in Kakinada for fat loss, muscle gain and sport, with a diet plan and your progress tracked in the Shaan app.',
   },
   group: {
     title: 'Group Fitness Classes in Kakinada | Shaan Fitness',
@@ -61,7 +61,7 @@ export const SEO: Record<PageId, { title: string; description: string }> = {
   },
   plans: {
     title: 'Gym Subscriptions and Fees in Kakinada | Shaan Fitness',
-    description: 'How subscriptions and fees work at Shaan Fitness, Kakinada: coaching paid by 4 or 12 weeks, Day Club priced by start time. See your exact fee before you pay, or ask on WhatsApp.',
+    description: 'How fees work at Shaan Fitness, Kakinada: coaching for 4 or 12 weeks, Day Club priced by start time. See your exact fee before you pay.',
   },
   timings: {
     title: 'Gym Timings in Kakinada | Morning & Evening | Shaan Fitness',
@@ -85,7 +85,7 @@ export const SEO: Record<PageId, { title: string; description: string }> = {
   },
   dayclub: {
     title: 'Day Club: Self Training at Your Own Time | Shaan Fitness, Kakinada',
-    description: 'Self training at Shaan Fitness, Kakinada, at your own start time: 90-minute sessions from 10 AM, 10 members per time, a trainer on the floor. Live seats, pay online.',
+    description: 'Self training in Kakinada at your own start time: 90-minute sessions from 10 AM, 10 members per time, a trainer on the floor. Live seats online.',
   },
   book: {
     title: 'Book Your Plan Online | Shaan Fitness, Kakinada',
@@ -150,13 +150,13 @@ const en = {
   day: {
     title: 'A day at Shaan',
     sub: 'Coached sessions morning and evening, six days a week, with one-on-one coaching by appointment.',
-    now: 'Now', group: 'Group', semi: 'Semi-private', elite: '1:1 Elite', other: 'Batch', fullTimings: 'Full timings',
+    now: 'Now', group: 'Group', semi: 'Semi-private', elite: '1:1 Elite', self: 'Self training', other: 'Batch', fullTimings: 'Full timings',
   },
   join: {
     title: 'How joining works',
     steps: [
-      { t: 'Book an assessment', d: 'Fill the form or message us on WhatsApp. We call you and fix a time that suits you.' },
-      { t: 'Meet your coach', d: 'Your coach checks your posture, mobility, strength and goals, asks about anything that affects your training, and tells you which subscription fits.' },
+      { t: 'Book an assessment, or your plan', d: 'Not sure yet? Book an assessment and we call you to fix a time. Know what you want? Book your plan online, and the assessment is your first session.' },
+      { t: 'Meet your coach', d: 'Your coach checks your posture, mobility, strength and goals, asks about anything that affects your training, and makes sure your subscription fits.' },
       { t: 'Get your plan', d: 'Your training plan, your batch time, and your workouts and diet in the Shaan app.' },
       { t: 'Train and track', d: 'Every session is coached and logged, so you see your progress week by week.' },
     ],
@@ -175,7 +175,7 @@ const en = {
     c2a: 'Every rep,', c2b: 'coached.', c2: 'Your coach plans each block, watches every set and measures your progress week by week. Nothing is left to chance.',
     c3a: 'Written for', c3b: 'one body.', c3: 'Yours. Posture, mobility, strength and your training history come first, then a plan built on five pillars: FORGE, BLAZE, FLOW, STRIKE and TRIBE.',
     s3a: 'Small numbers,', s3b: 'by design.', s3: 'Places in every batch are limited, so your coach’s attention never is. Train in a small group, side by side or one-on-one.',
-    c4a: 'It starts with', c4b: 'an assessment.', c4: 'Every member begins with a coach: posture, mobility, strength, training history and your goal. Then you choose how to train.',
+    c4a: 'It starts with', c4b: 'an assessment.', c4: 'Every member begins with a coach: posture, mobility, strength, training history and your goal. Book it first, or book your plan and it’s your first session.',
   },
   subs: {
     title: 'Choose how you train',
@@ -246,7 +246,7 @@ const en = {
     times: { morning: 'Morning', evening: 'Evening', any: 'Any time' },
     message: 'Anything we should know (optional)', send: 'Book my assessment', sending: 'Sending…',
     sent: 'Thank you, {{name}}. We’ll call you soon to fix your assessment.', already: 'We already have your request. We’ll call you soon.',
-    errName: 'Enter your name.', errPhone: 'Enter a 10-digit mobile number.', privacy: 'We use your number only to call you about your assessment.',
+    errName: 'Enter your name.', errPhone: 'Enter a 10-digit mobile number.', privacy: 'We use your number to call you about your assessment. Our privacy notice explains how we also measure our ads.',
     busy: 'We’re getting a lot of requests right now. Please call or WhatsApp us.', failed: 'That didn’t send. Please try again, or call or WhatsApp us.',
     orWhatsapp: 'Prefer WhatsApp?', whatsappIt: 'Message us', waText: 'Hi Shaan Fitness, I’d like to book an assessment.',
     d: {
@@ -321,7 +321,7 @@ const en = {
   },
   timings: {
     h1: 'Gym timings and batches',
-    intro: 'Shaan Fitness is open six days a week, from early morning to late evening. Every batch is coached, so choose a time you can keep.',
+    intro: 'Shaan Fitness is open six days a week, from early morning to late evening. Coaching runs in small batches; Day Club is self training with a trainer on the floor. Choose a time you can keep.',
     hoursTitle: 'Opening hours', batchesTitle: 'Batches', sundayNote: 'Sunday is a rest day.',
   },
   coachesPage: { h1: 'Meet your coaches', intro: 'The people who plan and coach every session at Shaan Fitness, Kakinada.' },
@@ -397,7 +397,7 @@ const en = {
     dcWhat: { q: 'What is Day Club?', a: 'Self training at Shaan Fitness at a start time you choose. Times from 10 AM are 90 minutes and the early-morning times are 1 hour; at most 10 members start together, and a trainer is on the floor to help.' },
     dcPrice: { q: 'Why does the price change with the time?', a: 'Quieter hours cost less. Late morning and early afternoon are the lowest; evenings, when the studio is busiest, cost more. You pay the price of the time you book, and a month is 28 days.' },
     timings: { q: 'What are the gym timings?', a: 'We are open {{days}}, {{hours}}. Batches start throughout the morning and evening.' },
-    assess: { q: 'What happens at the assessment?', a: 'A coach checks your posture, mobility and strength, asks about your training history and your goal, and tells you which subscription fits. Book it with the form on this page or on WhatsApp.' },
+    assess: { q: 'What happens at the assessment?', a: 'A coach checks your posture, mobility and strength, asks about your training history and your goal, and tells you which subscription fits. Book it with the form on this page or on WhatsApp. If you book a plan online, it’s your first session.' },
     women: { q: 'Is there a woman trainer?', a: 'Yes. Our team includes a woman trainer, and there are changing rooms and showers on site. For complete privacy, choose one-to-one personal training.' },
     weight: { q: 'Can you help me lose weight?', a: 'Yes. Fat loss plans combine strength training, conditioning and a diet plan with home food, and you track it all in the Shaan app.' },
     beginner: { q: 'I’m a complete beginner. Is this for me?', a: 'Yes. Your coach starts with an assessment and scales every exercise to your level.' },
@@ -468,13 +468,13 @@ const te: Copy = {
   day: {
     title: 'షాన్‌లో ఒక రోజు',
     sub: 'వారానికి ఆరు రోజులు ఉదయం, సాయంత్రం కోచ్ సెషన్లు, అపాయింట్‌మెంట్‌తో వన్-ఆన్-వన్ కోచింగ్.',
-    now: 'ఇప్పుడు', group: 'గ్రూప్', semi: 'సెమీ-ప్రైవేట్', elite: '1:1 ఎలీట్', other: 'బ్యాచ్', fullTimings: 'పూర్తి టైమింగ్స్',
+    now: 'ఇప్పుడు', group: 'గ్రూప్', semi: 'సెమీ-ప్రైవేట్', elite: '1:1 ఎలీట్', self: 'సెల్ఫ్ ట్రైనింగ్', other: 'బ్యాచ్', fullTimings: 'పూర్తి టైమింగ్స్',
   },
   join: {
     title: 'చేరడం ఎలా',
     steps: [
-      { t: 'అసెస్‌మెంట్ బుక్ చేయండి', d: 'ఫారం నింపండి లేదా WhatsApp చేయండి. మేము కాల్ చేసి మీకు సరిపోయే సమయం నిర్ణయిస్తాం.' },
-      { t: 'మీ కోచ్‌ను కలవండి', d: 'కోచ్ మీ పోస్చర్, మొబిలిటీ, బలం, లక్ష్యాలు చూస్తారు, మీ ట్రైనింగ్‌పై ప్రభావం చూపే వాటి గురించి అడుగుతారు, ఏ సబ్‌స్క్రిప్షన్ సరిపోతుందో చెబుతారు.' },
+      { t: 'అసెస్‌మెంట్ లేదా మీ ప్లాన్ బుక్ చేయండి', d: 'ఇంకా తెలియదా? అసెస్‌మెంట్ బుక్ చేయండి, మేము కాల్ చేసి సమయం నిర్ణయిస్తాం. ఏం కావాలో తెలుసా? ఆన్‌లైన్‌లో ప్లాన్ బుక్ చేయండి, అసెస్‌మెంట్ మీ మొదటి సెషన్ అవుతుంది.' },
+      { t: 'మీ కోచ్‌ను కలవండి', d: 'కోచ్ మీ పోస్చర్, మొబిలిటీ, బలం, లక్ష్యాలు చూస్తారు, మీ ట్రైనింగ్‌పై ప్రభావం చూపే వాటి గురించి అడుగుతారు, మీ సబ్‌స్క్రిప్షన్ మీకు సరిపోయేలా చూస్తారు.' },
       { t: 'మీ ప్లాన్ పొందండి', d: 'మీ ట్రైనింగ్ ప్లాన్, బ్యాచ్ సమయం, షాన్ యాప్‌లో వర్కౌట్లు, డైట్.' },
       { t: 'ట్రైన్ అవ్వండి, ట్రాక్ చేయండి', d: 'ప్రతి సెషన్ కోచ్‌తో, రికార్డుతో, కాబట్టి వారం వారం మీ ప్రగతి కనిపిస్తుంది.' },
     ],
@@ -493,7 +493,7 @@ const te: Copy = {
     c2a: 'ప్రతి రెప్‌కూ', c2b: 'కోచ్.', c2: 'కోచ్ ప్రతి బ్లాక్ ప్లాన్ చేస్తారు, ప్రతి సెట్ చూస్తారు, వారం వారం మీ ప్రగతి కొలుస్తారు. ఏదీ అదృష్టానికి వదలరు.',
     c3a: 'ఒక్కరి కోసం', c3b: 'రాసిన ప్లాన్.', c3: 'అది మీదే. ముందు పోస్చర్, మొబిలిటీ, బలం, ట్రైనింగ్ చరిత్ర; తర్వాత ఐదు పిల్లర్ల మీద ప్లాన్: FORGE, BLAZE, FLOW, STRIKE, TRIBE.',
     s3a: 'తక్కువ మంది,', s3b: 'కావాలనే.', s3: 'ప్రతి బ్యాచ్‌లో స్థానాలు పరిమితం, అందుకే మీ కోచ్ శ్రద్ధకు పరిమితి ఉండదు. చిన్న గ్రూప్‌లో, పక్కపక్కనే, లేదా వన్-ఆన్-వన్ ట్రైన్ అవ్వండి.',
-    c4a: 'మొదలు', c4b: 'అసెస్‌మెంట్‌తో.', c4: 'ప్రతి సభ్యుడు ముందు కోచ్‌ను కలుస్తారు: పోస్చర్, మొబిలిటీ, బలం, ట్రైనింగ్ చరిత్ర, మీ లక్ష్యం. తర్వాతే ఎలా ట్రైన్ అవ్వాలో ఎంచుకుంటారు.',
+    c4a: 'మొదలు', c4b: 'అసెస్‌మెంట్‌తో.', c4: 'ప్రతి సభ్యుడు ముందు కోచ్‌ను కలుస్తారు: పోస్చర్, మొబిలిటీ, బలం, ట్రైనింగ్ చరిత్ర, మీ లక్ష్యం. ముందు అసెస్‌మెంట్ బుక్ చేయండి, లేదా ప్లాన్ బుక్ చేస్తే అదే మీ మొదటి సెషన్.',
   },
   subs: {
     title: 'మీరు ఎలా ట్రైన్ అవుతారో ఎంచుకోండి',
@@ -564,7 +564,7 @@ const te: Copy = {
     times: { morning: 'ఉదయం', evening: 'సాయంత్రం', any: 'ఎప్పుడైనా' },
     message: 'మేము తెలుసుకోవలసింది ఏదైనా (ఐచ్ఛికం)', send: 'నా అసెస్‌మెంట్ బుక్ చేయండి', sending: 'పంపుతున్నాం…',
     sent: 'ధన్యవాదాలు, {{name}}. మీ అసెస్‌మెంట్ కోసం త్వరలో కాల్ చేస్తాం.', already: 'మీ రిక్వెస్ట్ మాకు ఇప్పటికే వచ్చింది. త్వరలో కాల్ చేస్తాం.',
-    errName: 'మీ పేరు రాయండి.', errPhone: '10 అంకెల మొబైల్ నంబర్ రాయండి.', privacy: 'మీ నంబర్‌ను మీ అసెస్‌మెంట్ గురించి కాల్ చేయడానికి మాత్రమే వాడతాం.',
+    errName: 'మీ పేరు రాయండి.', errPhone: '10 అంకెల మొబైల్ నంబర్ రాయండి.', privacy: 'మీ అసెస్‌మెంట్ గురించి కాల్ చేయడానికి మీ నంబర్ వాడతాం. మా యాడ్స్‌ను ఎలా కొలుస్తామో ప్రైవసీ నోటీసులో ఉంది.',
     busy: 'ఇప్పుడు చాలా రిక్వెస్ట్‌లు వస్తున్నాయి. దయచేసి కాల్ లేదా WhatsApp చేయండి.', failed: 'పంపడం కుదరలేదు. మళ్ళీ ప్రయత్నించండి, లేదా కాల్ లేదా WhatsApp చేయండి.',
     orWhatsapp: 'WhatsApp కావాలా?', whatsappIt: 'మెసేజ్ చేయండి', waText: 'హాయ్ షాన్ ఫిట్‌నెస్, నేను అసెస్‌మెంట్ బుక్ చేయాలనుకుంటున్నాను.',
     d: {
@@ -639,7 +639,7 @@ const te: Copy = {
   },
   timings: {
     h1: 'జిమ్ టైమింగ్స్, బ్యాచ్‌లు',
-    intro: 'షాన్ ఫిట్‌నెస్ వారానికి ఆరు రోజులు, తెల్లవారుజాము నుండి రాత్రి వరకు తెరిచి ఉంటుంది. ప్రతి బ్యాచ్‌కు కోచ్ ఉంటారు, కాబట్టి మీరు పాటించగల సమయం ఎంచుకోండి.',
+    intro: 'షాన్ ఫిట్‌నెస్ వారానికి ఆరు రోజులు, తెల్లవారుజాము నుండి రాత్రి వరకు తెరిచి ఉంటుంది. కోచింగ్ చిన్న బ్యాచ్‌లలో జరుగుతుంది; డే క్లబ్ అంటే సెల్ఫ్ ట్రైనింగ్, ఫ్లోర్‌పై ట్రైనర్ ఉంటారు. మీరు పాటించగల సమయం ఎంచుకోండి.',
     hoursTitle: 'పని వేళలు', batchesTitle: 'బ్యాచ్‌లు', sundayNote: 'ఆదివారం విశ్రాంతి రోజు.',
   },
   coachesPage: { h1: 'మీ కోచ్‌లను కలవండి', intro: 'కాకినాడ షాన్ ఫిట్‌నెస్‌లో ప్రతి సెషన్ ప్లాన్ చేసి, నడిపించే వ్యక్తులు.' },
@@ -715,7 +715,7 @@ const te: Copy = {
     dcWhat: { q: 'డే క్లబ్ అంటే ఏమిటి?', a: 'మీరు ఎంచుకున్న సమయంలో షాన్ ఫిట్‌నెస్‌లో సెల్ఫ్ ట్రైనింగ్. ఉదయం 10 నుంచి సమయాలు 90 నిమిషాలు, తెల్లవారుజాము సమయాలు 1 గంట; ఒకేసారి గరిష్టంగా 10 మంది, సహాయానికి ఫ్లోర్‌పై ట్రైనర్.' },
     dcPrice: { q: 'సమయాన్ని బట్టి ధర ఎందుకు మారుతుంది?', a: 'రద్దీ తక్కువ సమయాలకు ధర తక్కువ. ఉదయం చివర, మధ్యాహ్నం మొదట్లో అత్యంత తక్కువ; స్టూడియో రద్దీగా ఉండే సాయంత్రం ఎక్కువ. మీరు బుక్ చేసిన సమయం ధర చెల్లిస్తారు, ఒక నెల అంటే 28 రోజులు.' },
     timings: { q: 'జిమ్ టైమింగ్స్ ఏమిటి?', a: 'మేము {{days}}, {{hours}} తెరిచి ఉంటాం. ఉదయం, సాయంత్రం అంతా బ్యాచ్‌లు మొదలవుతాయి.' },
-    assess: { q: 'అసెస్‌మెంట్‌లో ఏం జరుగుతుంది?', a: 'కోచ్ మీ పోస్చర్, మొబిలిటీ, బలం చూస్తారు, మీ ట్రైనింగ్ చరిత్ర, లక్ష్యం అడుగుతారు, ఏ సబ్‌స్క్రిప్షన్ సరిపోతుందో చెబుతారు. ఈ పేజీలోని ఫారంతో లేదా WhatsAppలో బుక్ చేయండి.' },
+    assess: { q: 'అసెస్‌మెంట్‌లో ఏం జరుగుతుంది?', a: 'కోచ్ మీ పోస్చర్, మొబిలిటీ, బలం చూస్తారు, మీ ట్రైనింగ్ చరిత్ర, లక్ష్యం అడుగుతారు, ఏ సబ్‌స్క్రిప్షన్ సరిపోతుందో చెబుతారు. ఈ పేజీలోని ఫారంతో లేదా WhatsAppలో బుక్ చేయండి. ఆన్‌లైన్‌లో ప్లాన్ బుక్ చేస్తే, అదే మీ మొదటి సెషన్.' },
     women: { q: 'మహిళా ట్రైనర్ ఉన్నారా?', a: 'అవును. మా బృందంలో మహిళా ట్రైనర్ ఉన్నారు, చేంజింగ్ రూమ్‌లు, షవర్లు కూడా ఉన్నాయి. పూర్తి ప్రైవసీ కోసం వన్-టు-వన్ పర్సనల్ ట్రైనింగ్ ఎంచుకోండి.' },
     weight: { q: 'బరువు తగ్గడానికి సహాయం చేస్తారా?', a: 'అవును. ఫ్యాట్ లాస్ ప్లాన్లలో బలం ట్రైనింగ్, కండిషనింగ్, ఇంటి భోజనంతో డైట్ ప్లాన్ ఉంటాయి, అన్నీ షాన్ యాప్‌లో ట్రాక్ చేస్తారు.' },
     beginner: { q: 'నేను పూర్తిగా కొత్తవాడిని. ఇది నాకు సరిపోతుందా?', a: 'అవును. కోచ్ అసెస్‌మెంట్‌తో మొదలుపెట్టి ప్రతి వ్యాయామాన్ని మీ స్థాయికి మారుస్తారు.' },

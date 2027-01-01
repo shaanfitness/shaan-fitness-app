@@ -610,11 +610,11 @@ with sync_playwright() as p:
 
     # The door QR: scanned, checked in, the device opens the door ------------------------------------------------------
     # (On a Sunday the gym is closed, so a plan bought today starts tomorrow: start it today for this check.)
-    psql("update subscriptions s set start_date = current_date from members m where m.id = s.member_id and m.first_name = 'Suresh' "
-         "and s.start_date = current_date + 1 and extract(dow from current_date) = 0")
+    psql("update subscriptions s set start_date = (now() at time zone 'Asia/Kolkata')::date from members m where m.id = s.member_id and m.first_name = 'Suresh' "
+         "and s.start_date = (now() at time zone 'Asia/Kolkata')::date + 1 and extract(dow from (now() at time zone 'Asia/Kolkata')::date) = 0")
     page.goto(BASE + f"/door/{DOOR}")
     expect(page.get_by_role("heading", name="Welcome, Suresh! Asking the door to open…")).to_be_visible(timeout=15000)
-    assert psql("select count(*) || '|' || min(source) from attendance a join members m on m.id = a.member_id where m.phone = '9703155577' and a.date = current_date") == "1|qr"
+    assert psql("select count(*) || '|' || min(source) from attendance a join members m on m.id = a.member_id where m.phone = '9703155577' and a.date = (now() at time zone 'Asia/Kolkata')::date") == "1|qr"
     poll = psql("select public.device_poll('E2EDOOR1', '{}')")
     assert "AC_UNLOCK" in poll, poll
     cmd = psql("select cmd_no from device_operations where operation = 'open_door' and status = 'sent' order by created_at desc limit 1")

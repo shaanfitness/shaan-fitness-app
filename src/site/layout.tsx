@@ -33,6 +33,7 @@ export const TRAINING: { id: PageId; icon: keyof typeof Ic; desc: Record<Lang, s
   { id: 'personal', icon: 'dumbbell', desc: { en: 'One coach, only you, with a plan written for your body.', te: 'ఒక కోచ్, మీరు మాత్రమే, మీ శరీరానికి రాసిన ప్లాన్‌తో.' } },
   { id: 'group', icon: 'people', desc: { en: 'Small coached batches, mornings and evenings.', te: 'ఉదయం, సాయంత్రం చిన్న కోచ్ బ్యాచ్‌లు.' } },
   { id: 'weightLoss', icon: 'flame', desc: { en: 'Fat loss with strength, conditioning and home food.', te: 'బలం, కండిషనింగ్, ఇంటి భోజనంతో ఫ్యాట్ లాస్.' } },
+  guideItem('gym', 'barbell', true),
   guideItem('strength', 'barbell', true),
   guideItem('seniors', 'heart', true),
   guideItem('athletes', 'bolt', true),
@@ -191,6 +192,10 @@ function Footer() {
   const spans = site ? openSpans(site) : null
   const social = w ? ([['Instagram', w.instagram, 'instagram'], ['Facebook', w.facebook, 'facebook'], ['YouTube', w.youtube, 'youtube'], ['X', w.twitter, 'x']] as const)
     .filter(([, u]) => u && /^https:\/\//.test(u)) : []
+  // The page is written at build time, and React keeps its text when it takes over: drawn afresh once it's running, so
+  // a page built in December doesn't show that year in January.
+  const [live, setLive] = useState(false)
+  useEffect(() => setLive(true), [])
   const year = new Date().getFullYear()
   return (
     <footer className="sf-foot">
@@ -246,7 +251,7 @@ function Footer() {
       </div>
       <div className="sf-foot-legal">
         <div className="sf-wrap" style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 }}>
-          <span suppressHydrationWarning>{fill(c.common.rights, { year })}</span>
+          <span key={live ? 'live' : 'built'} suppressHydrationWarning>{fill(c.common.rights, { year })}</span>
           <span style={{ display: 'flex', flexWrap: 'wrap', gap: 18 }}>
             <Link to="/terms">{c.common.terms}</Link>
             <Link to="/refund-policy">{c.common.refunds}</Link>

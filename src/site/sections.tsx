@@ -6,7 +6,7 @@ import { bookingCatalog } from '../db/booking'
 import { publicRpc } from '../lib/rest'
 import { GLYPHS, Ic, PAGE_ART, Squad, cosd, sind } from './art'
 import { PATHS, fill, type PageId } from './content'
-import { addressText, batchTier, clock, cycle, liveStatus, offerTier, offers, openSpans, services, type Tier } from './data'
+import { addressText, amenities, clock, cycle, liveStatus, offerTier, offers, openSpans, publicBatches, services, slotKind, type SlotKind, type Tier } from './data'
 import { canUseDom, prefersReducedMotion, useCountUp, useInView, useNow } from './motion'
 import { BookLink } from './book/modal'
 import { useCopy } from './layout'
@@ -303,7 +303,7 @@ export function Studio({ site }: { site: SiteInfo }) {
   const days = [1, 2, 3, 4, 5, 6, 7].filter((d) => spans[d].length).length
   const facts: [string, string][] = [['5', c.studio.zones]]
   // What a visitor cares about; everyday items (toilet, wifi, the biometric reader) stay off the list.
-  const amenities = site.studio.facilities.filter((f) => !/toilet|wifi|wi-fi|biometric|^training$/i.test(f.trim())).slice(0, 10)
+  const rooms = amenities(site).slice(0, 10)
   const starts = useStartTimes()
   if (days) facts.push([String(days), c.facts.days])
   if (starts) facts.push([String(starts), c.facts.starts])
@@ -314,7 +314,7 @@ export function Studio({ site }: { site: SiteInfo }) {
           <h2 id="sf-studio" className="sf-h2">{c.studio.title}</h2>
           <p className="sf-lede">{c.studio.text}</p>
           <dl className="sf-stats">{facts.map(([v, l]) => <div key={l}><dt>{l}</dt><dd>{v}</dd></div>)}</dl>
-          {amenities.length > 0 && <ul className="sf-tags sf-tags-lg">{amenities.map((f) => <li key={f}>{f}</li>)}</ul>}
+          {rooms.length > 0 && <ul className="sf-tags sf-tags-lg">{rooms.map((f) => <li key={f}>{f}</li>)}</ul>}
         </div>
         <StudioArt />
       </div>
@@ -361,7 +361,7 @@ export function DayRail({ site, only, title, sub, link = true }: { site: SiteInf
   const day = now && spans[now.day]?.length ? now.day : open[0] ?? 1
   const shifts = spans[day] ?? []
   const toMin = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + (m || 0) }
-  const batches = site.batches.filter((b) => (!only || only.includes(batchTier(b))) && (!b.days.length || b.days.includes(day)))
+  const batches = publicBatches(site).filter((b) => (!only || (only as SlotKind[]).includes(slotKind(b))) && (!b.days.length || b.days.includes(day)))
     .sort((a, b) => a.start_time.localeCompare(b.start_time))
   if (!batches.length && !shifts.length) return null
   // Overlapping batches stack into lanes, so every slot stays readable.
@@ -380,7 +380,7 @@ export function DayRail({ site, only, title, sub, link = true }: { site: SiteInf
   const hours = Array.from({ length: (hi - lo) / 60 + 1 }, (_, i) => lo + i * 60)
   const showNow = now && now.day === day && now.min >= lo && now.min <= hi
   const named = offers(site)
-  const label = (t: Tier) => named.find((o) => offerTier(o) === t)?.name ?? (t === 'elite' ? c.day.elite : t === 'semi' ? c.day.semi : c.day.group)
+  const label = (t: SlotKind) => t === 'self' ? c.day.self : named.find((o) => offerTier(o) === t)?.name ?? (t === 'elite' ? c.day.elite : t === 'semi' ? c.day.semi : c.day.group)
   const slotH = lanes > 3 ? 48 : 66, gap = 8, top = 40
   const height = top + lanes * (slotH + gap) + 44
   return (
@@ -394,7 +394,7 @@ export function DayRail({ site, only, title, sub, link = true }: { site: SiteInf
           <div className={`sf-rail ${placed.length > 12 ? 'is-dense' : ''}`} style={{ height, minWidth: Math.max(860, hours.length * 70, placed.length * 64) }}>
             {shifts.map(([a, b]) => <div key={a} className="sf-rail-shift" style={{ left: pct(a), width: `calc(${pct(b)} - ${pct(a)})`, top: top - 12, bottom: 34 }} />)}
             {placed.map(({ b, a, e, lane }) => {
-              const t = batchTier(b)
+              const t = slotKind(b)
               const live = now && now.day === day && now.min >= a && now.min < e
               return (
                 <div key={b.id} className={`sf-slot is-${t} ${live ? 'is-live' : ''}`} style={{ left: `calc(${pct(a)} + 3px)`, width: `calc(${pct(e)} - ${pct(a)} - 6px)`, top: top + lane * (slotH + gap), height: slotH }}
@@ -408,7 +408,7 @@ export function DayRail({ site, only, title, sub, link = true }: { site: SiteInf
           </div>
         </div>
         <div className="sf-legend">
-          {(['group', 'semi', 'elite'] as Tier[]).filter((t) => placed.some((x) => batchTier(x.b) === t)).map((t) => <span key={t}><i className={t === 'group' ? '' : `is-${t}`} />{label(t)}</span>)}
+          {(['group', 'semi', 'elite', 'self'] as SlotKind[]).filter((t) => placed.some((x) => slotKind(x.b) === t)).map((t) => <span key={t}><i className={t === 'group' ? '' : `is-${t}`} />{label(t)}</span>)}
           {link && <Link to={PATHS.timings} viewTransition className="sf-link sf-tap">{c.day.fullTimings}</Link>}
         </div>
       </div>
@@ -809,7 +809,7 @@ export function PageHero({ id, title, intro, site }: { id: PageId; title: string
       <div className="sf-wrap sf-page-hero-grid sf-enter">
         <div>
           <nav aria-label={c.common.breadcrumb}>
-            <ol className="sf-crumbs"><li><Link to="/" viewTransition>Shaan Fitness</Link></li><li aria-current="page">{title.length > 40 ? crumb : title}</li></ol>
+            <ol className="sf-crumbs"><li><Link to="/" viewTransition>Shaan Fitness</Link></li><li aria-current="page">{title.length > 32 ? crumb : title}</li></ol>
           </nav>
           {site && <div style={{ marginBottom: 18 }}><LiveChip site={site} /></div>}
           <h1 id="sf-h1" className="sf-h1">{title}</h1>

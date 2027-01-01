@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { googlePlace, justdialPlace, mapsLink, type SiteInfo } from '../db/site'
 import { COPY, PATHS, SEO, type Lang, type PageId } from './content'
-import { faqFor, offerTier, offers, openSpans } from './data'
+import { amenities, faqFor, offerTier, offers, openSpans } from './data'
 import { eventById, isEventId, type EventId } from './events'
 import { guideById, isGuideId, type GuideId } from './guides'
 
@@ -36,7 +36,7 @@ export function jsonLd(id: PageId, site: SiteInfo | null, origin: string, lang: 
       ...(googlePlace(s) ? { geo: { '@type': 'GeoCoordinates', latitude: googlePlace(s)!.lat, longitude: googlePlace(s)!.lng } } : {}),
       openingHoursSpecification: Object.entries(hours).map(([k, days]) => ({ '@type': 'OpeningHoursSpecification', dayOfWeek: days, opens: k.slice(0, 5), closes: k.slice(6) })),
       priceRange: '₹₹',
-      amenityFeature: s.facilities.slice(0, 12).map((f) => ({ '@type': 'LocationFeatureSpecification', name: f, value: true })),
+      amenityFeature: amenities(site).slice(0, 12).map((f) => ({ '@type': 'LocationFeatureSpecification', name: f, value: true })),
       // The studio's IREFs membership (certificate: Unique ID IREFS1042, 8 July 2025 to 7 July 2027).
       hasCredential: { '@type': 'EducationalOccupationalCredential', name: 'IREFs Member, Swastha Bharat Abhiyan', credentialCategory: 'certification',
         identifier: 'IREFS1042', url: 'https://irefs.in/center-detail?id=IREFsSBASH0720251042',
@@ -87,13 +87,16 @@ const NAV_NAME: Record<Exclude<PageId, EventId | GuideId>, string> = {
 }
 const navName = (id: PageId) => (isEventId(id) ? eventById(id).copy.en.name : isGuideId(id) ? guideById(id).copy.en.nav : NAV_NAME[id])
 
-export interface Head { title: string; description: string; canonical: string; image: string; jsonld: Record<string, unknown>[] }
+export interface Head { title: string; description: string; canonical: string; image: string; /** 1200 × 630, the size link previews want; event photos have their own. */ card: boolean; jsonld: Record<string, unknown>[] }
+/** Pages with their own share picture (public/og, made by scripts/make-og.py); the others share the studio's. */
+export const OG_PAGES: PageId[] = ['gym', 'semi', 'personal', 'group', 'weightLoss', 'strength', 'seniors', 'athletes', 'assessment', 'plans', 'dayclub', 'timings', 'coaches', 'results', 'book', 'contact', 'about']
 /** Descriptions never carry prices: they come with the booking flow. */
 const describe = (id: PageId) => SEO[id].description
 
 export function headFor(id: PageId, site: SiteInfo | null, origin: string): Head {
-  const image = isEventId(id) && eventById(id).image ? `${origin}${eventById(id).image}` : `${origin}/og.png`
-  return { title: SEO[id].title, description: describe(id), canonical: origin + (PATHS[id] === '/' ? '/' : PATHS[id]), image, jsonld: jsonLd(id, site, origin) }
+  const photo = isEventId(id) ? eventById(id).image : null
+  const image = `${origin}${photo || (OG_PAGES.includes(id) ? `/og/${id}.png` : '/og.png')}`
+  return { title: SEO[id].title, description: describe(id), canonical: origin + (PATHS[id] === '/' ? '/' : PATHS[id]), image, card: !photo, jsonld: jsonLd(id, site, origin) }
 }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -110,8 +113,7 @@ export function headHtml(h: Head) {
     `<meta property="og:description" content="${esc(h.description)}" />`,
     `<meta property="og:url" content="${esc(h.canonical)}" />`,
     `<meta property="og:image" content="${esc(h.image)}" />`,
-    `<meta property="og:image:width" content="1200" />`,
-    `<meta property="og:image:height" content="630" />`,
+    ...(h.card ? [`<meta property="og:image:width" content="1200" />`, `<meta property="og:image:height" content="630" />`] : []),
     `<meta name="twitter:card" content="summary_large_image" />`,
     `<meta name="geo.region" content="IN-AP" />`,
     `<meta name="geo.placename" content="Kakinada" />`,
