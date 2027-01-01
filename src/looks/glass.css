@@ -1,0 +1,82 @@
+/* The Glass look: clear panels over the sea. It re-colours the page through the same tokens every screen uses, so the
+   lists under the scene wear it too. Blur is only on the few panels at the top; phones with little memory get none. */
+[data-look="glass"] {
+  --color-surface: rgba(24, 12, 38, .56);
+  --color-surface-2: rgba(255, 255, 255, .1);
+  --color-surface-3: rgba(255, 255, 255, .14);
+  --color-field: rgba(12, 6, 24, .5);
+  --color-chip: rgba(255, 255, 255, .15);
+  --color-line: rgba(255, 255, 255, .24);
+  --color-line-soft: rgba(255, 255, 255, .16);
+  --color-line-strong: rgba(255, 255, 255, .42);
+  --color-ink: #FFFFFF;
+  --color-ink-soft: #F3ECF8;
+  --color-muted: #E6DDEE;
+  --color-faint: #CFC4DA;
+  --color-gold: #FFFFFF;
+  --color-gold-hover: #EFE6F6;
+  --color-gold-light: #FFFFFF;
+  --color-on-gold: #24123C;
+  --color-accent-tint: rgba(255, 255, 255, .14);
+  --color-accent-line: rgba(255, 255, 255, .4);
+  --color-red: #FFB7A8;
+  --color-amber: #FFD995;
+  --color-green: #A9F0CB;
+  --color-info: #CFE6FF;
+  --color-stripe: #FFFFFF;
+  --font-display: "Instrument Sans Variable", "Manrope", system-ui, sans-serif;
+  --font-sans: "Instrument Sans Variable", "Manrope", "Noto Sans Telugu", system-ui, sans-serif;
+  font-family: var(--font-sans);
+  color: var(--color-ink);
+  position: relative;
+}
+/* Pop-ups must hide what's under them, and lists in a select are drawn by the phone. */
+[data-look="glass"] dialog { --color-surface: #2A1842; --color-field: #1B0F2E; }
+[data-look="glass"] option { background: #2A1842; color: #FFF; }
+[data-look="glass"] .card, [data-look="glass"] .kpi { border-radius: 26px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28); }
+[data-look="glass"] .btn, [data-look="glass"] .btn-gold { border-radius: 999px; }
+
+.gl {
+  --hz: 350px;
+  --arc: .2;
+  --a: 120deg;
+}
+@media (min-width: 900px) { .gl { --hz: clamp(300px, 24vw, 350px); --arc: .6; } }
+.gl-pane {
+  background: linear-gradient(var(--a), rgba(255, 255, 255, .34), rgba(255, 255, 255, .05) 34%, rgba(255, 255, 255, 0) 66%, rgba(255, 255, 255, .16)), rgba(24, 12, 38, .5);
+  -webkit-backdrop-filter: blur(16px) saturate(1.25);
+  backdrop-filter: blur(16px) saturate(1.25);
+  border: 1px solid rgba(255, 255, 255, .34);
+  border-radius: 34px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), 0 24px 60px rgba(4, 12, 30, .3);
+  transform: perspective(1400px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform .5s cubic-bezier(.2, .8, .2, 1);
+}
+.gl-strip { background: linear-gradient(var(--a), rgba(255, 255, 255, .34), rgba(255, 255, 255, .05) 34%, rgba(255, 255, 255, 0) 66%, rgba(255, 255, 255, .16)), rgba(24, 12, 38, .32); }
+.gl-lens {
+  background: linear-gradient(var(--a), rgba(255, 255, 255, .55), rgba(255, 255, 255, .04) 30%, rgba(255, 255, 255, 0) 72%, rgba(255, 255, 255, .3)), rgba(24, 12, 38, .7);
+  -webkit-backdrop-filter: blur(6px) saturate(1.5);
+  backdrop-filter: blur(6px) saturate(1.5);
+  border: 1px solid rgba(255, 255, 255, .7);
+  box-shadow: inset 0 2px 1px rgba(255, 255, 255, .8), inset 0 -10px 22px rgba(255, 255, 255, .16), 0 18px 44px rgba(4, 12, 30, .5);
+  transition: left .5s cubic-bezier(.2, 1.1, .3, 1);
+}
+.gl-lite .gl-pane, .gl-lite .gl-lens { -webkit-backdrop-filter: none; backdrop-filter: none; transform: none; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5); }
+.gl-lite .gl-pane { background-color: rgba(36, 20, 54, .84); }
+.gl-lite .gl-lens { background-color: rgba(36, 20, 54, .95); }
+.gl-range { position: absolute; z-index: 2; inset: -14px 0 auto; width: 100%; height: 228px; margin: 0; opacity: 0; cursor: grab; touch-action: pan-y; }
+.gl-range:focus-visible + .gl-lens { outline: 3px solid #FFF; outline-offset: 3px; }
+.gl-sky { transition: opacity .6s; }
+.gl-move { transition: left .7s cubic-bezier(.2, .8, .2, 1), top .7s cubic-bezier(.2, .8, .2, 1), background .6s; }
+.gl-bob { animation: gl-bob 5s ease-in-out infinite; }
+.gl-glint { animation: gl-glint 3s ease-in-out infinite; }
+.gl-wave { animation: gl-wave 7s linear infinite; }
+.gl-in { animation: gl-in .5s cubic-bezier(.2, .8, .2, 1); }
+@keyframes gl-wave { to { transform: translateX(-50%); } }
+@keyframes gl-bob { 0%, 100% { transform: translateY(0) rotate(-1.5deg); } 50% { transform: translateY(5px) rotate(1.5deg); } }
+@keyframes gl-glint { 0%, 100% { opacity: .2; transform: scaleX(.7); } 50% { opacity: .7; transform: scaleX(1.1); } }
+@keyframes gl-in { from { transform: translateY(22px) scale(.97); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .gl *, .gl { animation: none !important; transition: none !important; }
+  .gl-pane { transform: none; }
+}

@@ -16,11 +16,15 @@ import { Select, TextInput, opts } from '../../components/controls'
 import { FollowUpDialog, FollowUpHistory, type FollowUpTarget } from '../../components/FollowUp'
 import { DataTable, type Column } from '../../components/table'
 import { Icon, PageHeader, Sheet } from '../../components/ui'
+import { PageLoading } from '../../components/PageLoading'
 import { AlertsBell } from './Alerts'
 const AtRiskPanel = lazy(() => import('../../components/AtRisk').then((m) => ({ default: m.AtRiskPanel })))
 const GrowthDesign = lazy(() => import('./Growth').then((m) => ({ default: m.GrowthDesign })))
 import { Actions, Block, Board, Classes, DESIGNS, designOf, Funnel, MonthCompare, NEEDS_DESIGN_DATA, Pulse, SummaryGroups, TodayStrip, Trends, type SectionKey } from './DashboardDesigns'
 import { PushPrompt } from '../../components/PushCard'
+import { useLook } from '../../looks/look'
+import { LookPicker } from '../../looks/LookPicker'
+const Glass = lazy(() => import('../../looks/Glass'))
 
 // YDL dashboard, section by section: alerts, filters, expected payments, my follow-ups,
 // missed follow-ups, today's batches, the twelve cards, traffic, quick links,
@@ -427,13 +431,8 @@ export default function Dashboard() {
     growth: <Suspense fallback={null}><GrowthDesign studioId={sid} /></Suspense>,
   }
 
-  return (
-    <>
-      <PageHeader title="Dashboard" sub={`${studio?.name ?? ''}${studio?.branch_name ? ` (${studio.branch_name})` : ''} · ${fmtDay(today, 'EEEE, d MMMM yyyy')}`}
-        actions={<div className="flex items-center gap-2">
-          {access.can('fitness_center', 'edit') && <Link to="/centers/settings" className="btn btn-sm hidden sm:inline-flex" title="Change it in Fitness Center Settings">Design: {DESIGNS[design].label}</Link>}
-          <AlertsBell />
-        </div>} />
+  const look = useLook(me.role === 'owner')
+  const notes = (<>
       {extra.error && <p className="m-0 px-5 pt-4 text-[13px] text-amber lg:px-8" role="status">
         {/dashboard_designs|could not find the function/i.test((extra.error as Error).message)
           ? 'This design’s numbers come with the database update (part 73). Paste the Database update SQL in Supabase to see them.'
@@ -441,11 +440,36 @@ export default function Dashboard() {
       </p>}
       {(me.role === 'owner' || me.role === 'front_desk') && <PushPrompt className="px-5 pt-4 lg:px-8" />}
       {(me.role === 'owner' || me.role === 'front_desk') && <ByHandPanel studioId={me.studioId} />}
-      {parts.map((k) => <Fragment key={k}>{part[k]}</Fragment>)}
-
+  </>)
+  const sheets = (<>
       <QuickFollowUp open={quick} onClose={() => setQuick(false)} onPick={(t) => { setQuick(false); setRespond(t) }} />
       <FollowUpDialog target={respond} onClose={() => setRespond(null)} />
       <FollowUpHistory member={history} onClose={() => setHistory(null)} />
+  </>)
+  if (look === 'glass') {
+    return (
+      <Suspense fallback={<PageLoading />}>
+        <Glass studioId={sid} place={studio?.name ?? ''} canMonth={moneyRights.month}>
+          {notes}
+          {parts.map((k) => <Fragment key={k}>{part[k]}</Fragment>)}
+        </Glass>
+        {sheets}
+      </Suspense>
+    )
+  }
+
+  return (
+    <>
+      <PageHeader title="Dashboard" sub={`${studio?.name ?? ''}${studio?.branch_name ? ` (${studio.branch_name})` : ''} · ${fmtDay(today, 'EEEE, d MMMM yyyy')}`}
+        actions={<div className="flex items-center gap-2">
+          {access.can('fitness_center', 'edit') && <Link to="/centers/settings" className="btn btn-sm hidden sm:inline-flex" title="Change it in Fitness Center Settings">Design: {DESIGNS[design].label}</Link>}
+          <LookPicker look="classic" />
+          <AlertsBell />
+        </div>} />
+      {notes}
+      {parts.map((k) => <Fragment key={k}>{part[k]}</Fragment>)}
+
+      {sheets}
     </>
   )
 }

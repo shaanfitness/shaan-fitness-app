@@ -380,8 +380,10 @@ export function AppShell() {
         </div>
       </aside>}
 
-      <main className={`min-w-0 flex-1 ${inChat ? '' : 'pb-28 lg:pb-12'}`}>
-        <div className="mx-auto max-w-[1280px]">
+      <main className={`relative min-w-0 flex-1 ${inChat ? '' : 'pb-28 lg:pb-12'}`}>
+        {/* A page's own full-width background, behind it (the dashboard's looks draw theirs here). */}
+        <div id="page-backdrop" aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden" />
+        <div className="relative mx-auto max-w-[1280px]">
           {(me.role === 'owner' || me.role === 'front_desk') && <DbBehindBanner />}
           <Suspense fallback={<PageLoading />}><Outlet /></Suspense>
         </div>

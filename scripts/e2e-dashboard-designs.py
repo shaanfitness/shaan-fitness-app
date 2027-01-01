@@ -31,6 +31,7 @@ DESIGNS = {
 
 def sign_in(browser, email, size):
     ctx = browser.new_context(viewport=size, locale="en-IN", timezone_id="Asia/Kolkata", reduced_motion="reduce")
+    ctx.add_init_script("localStorage.setItem('sf.look', 'classic')")  # the designs are the Classic look's pages
     page = ctx.new_page()
     page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
     page.on("response", lambda r: r.status >= 400 and "/auth/v1/token" not in r.url and errors.append(f"{r.status} {r.request.method} {r.url[:140]}"))
