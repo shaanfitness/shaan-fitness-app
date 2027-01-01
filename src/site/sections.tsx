@@ -361,7 +361,8 @@ export function DayRail({ site, only, title, sub, link = true }: { site: SiteInf
   const day = now && spans[now.day]?.length ? now.day : open[0] ?? 1
   const shifts = spans[day] ?? []
   const toMin = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + (m || 0) }
-  const batches = publicBatches(site).filter((b) => (!only || (only as SlotKind[]).includes(slotKind(b))) && (!b.days.length || b.days.includes(day)))
+  const catalog = useQuery({ queryKey: ['booking-catalog'], queryFn: bookingCatalog, staleTime: 60_000 })
+  const batches = publicBatches(site, catalog.data?.slots).filter((b) => (!only || (only as SlotKind[]).includes(slotKind(b))) && (!b.days.length || b.days.includes(day)))
     .sort((a, b) => a.start_time.localeCompare(b.start_time))
   if (!batches.length && !shifts.length) return null
   // Overlapping batches stack into lanes, so every slot stays readable.

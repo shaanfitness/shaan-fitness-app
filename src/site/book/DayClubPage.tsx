@@ -18,7 +18,7 @@ import { BOOKING, BookLink } from './modal'
 /** Day Club's timetable as the site was built (prices and seats come from the live catalog). */
 const TIMES: { start: string; end: string; ask?: boolean }[] = [
   { start: '06:15', end: '07:15', ask: true }, { start: '07:30', end: '08:30', ask: true }, { start: '08:45', end: '09:45', ask: true },
-  { start: '10:00', end: '11:30' }, { start: '10:30', end: '12:00' }, { start: '11:00', end: '12:30' }, { start: '11:30', end: '13:00' }, { start: '12:00', end: '13:30' },
+  { start: '10:00', end: '11:30' }, { start: '10:30', end: '12:00' }, { start: '11:00', end: '12:30' }, { start: '11:30', end: '13:00' },
   { start: '14:00', end: '15:30' }, { start: '14:30', end: '16:00' }, { start: '15:00', end: '16:30' }, { start: '15:30', end: '17:00' },
   { start: '16:00', end: '17:30' }, { start: '16:30', end: '18:00' }, { start: '17:00', end: '18:30' }, { start: '17:30', end: '19:00' },
   { start: '18:00', end: '19:30' }, { start: '18:30', end: '20:00', ask: true }, { start: '19:00', end: '20:30', ask: true }, { start: '19:30', end: '21:00', ask: true },

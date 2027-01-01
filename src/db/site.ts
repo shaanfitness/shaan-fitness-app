@@ -32,7 +32,7 @@ export interface SiteOffer { name: string; note: string | null; size: number | n
 export const DEFAULT_OFFERS: SiteOffer[] = [
   { name: 'Advanced Training', note: 'Group of 8 approx', size: 8, price: 4999, weeks: 4, show: true },
   { name: 'Elite Coaching', note: 'Side-by-side personal training', size: 2, price: 7999, weeks: 4, show: true },
-  { name: 'VIP Coaching', note: 'One-on-one', size: 1, price: 13999, weeks: 4, show: true },
+  { name: 'VIP Coaching', note: 'One-on-one', size: 1, price: 14999, weeks: 4, show: true },
 ]
 
 /** The subscriptions a visitor sees. Before the database update that adds them, the studio's three, with prices

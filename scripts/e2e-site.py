@@ -216,12 +216,12 @@ with sync_playwright() as p:
         d = res.json()
         b = dict(d["batches"][0], days=[1, 2, 3, 4, 5, 6])
         named = [("Advanced Training · 6:15 AM", "06:15:00", "07:15:00"), ("Day Club · 10:00 AM", "10:00:00", "11:30:00"), ("VIP Coaching · 5:00 AM", "05:00:00", "07:00:00"),
-                 ("6:00 AM - 7:30 AM", "06:00:00", "07:30:00"), ("Athletes Group · 5:00 AM", "05:00:00", "06:30:00")]
+                 ("Day Club · 1:00 PM", "13:00:00", "14:30:00"), ("6:00 AM - 7:30 AM", "06:00:00", "07:30:00"), ("Athletes Group · 5:00 AM", "05:00:00", "06:30:00")]
         d["batches"] = [dict(b, id=f"00000000-0000-4000-9000-00000000000{i}", name=n, start_time=x, end_time=y) for i, (n, x, y) in enumerate(named)]
         d["studio"] = dict(d["studio"], facilities=["Steam", "Fat Loss", "Weight Gain", "Crossfit Workout"], street1="Dr No. 3-17")
         route.fulfill(response=res, json=d)
     page.route("**/rpc/site_info", old_batches)
-    page.goto(BASE + "/gym-timings")
+    page.goto(BASE + "/gym-timings")   # 1 PM isn't an offered Day Club time, so its batch stays off the timetable
     expect(page.locator(".sf-slot")).to_have_count(3)
     expect(page.locator(".sf-slot.is-group")).to_have_count(1)
     expect(page.locator(".sf-slot.is-self")).to_have_count(1)
