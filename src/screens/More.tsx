@@ -7,7 +7,8 @@ import { useSwitches } from '../lib/switches'
 import { useTrainsOnline } from '../db/healthCheck'
 import { money } from '../lib/format'
 import { setLanguage } from '../i18n'
-import { LOOKS } from '../looks/look'
+import { CLIENT_LOOKS, LOOKS, useClientLook, type ClientLookId } from '../looks/look'
+import { ClientLookPicker } from '../looks/ClientLookPicker'
 import { LookPicker } from '../looks/LookPicker'
 import { useMyLook } from '../looks/useMyLook'
 import { GROUP_LABEL, THEMES, groupOf, useTheme, type ThemeGroup, type ThemeId } from '../theme'
@@ -31,7 +32,8 @@ export default function More() {
   const isMember = me.role === 'member'
   const { data: studio } = useStudio()
   const { data: plans } = usePlans()
-  const { theme, personal, defaults, setPersonal, setDefault } = useTheme()
+  const { theme, personal, defaults, setPersonal, setDefault, clientLook, setClientDefault } = useTheme()
+  const mine = useClientLook(clientLook)
   const look = useMyLook()
   const [buzz, setBuzz] = useState(hapticsOn)
   const s = studio?.settings
@@ -126,7 +128,8 @@ export default function More() {
             <LookPicker look={look}>Change</LookPicker>
           </div>
         )}
-        <div role="radiogroup" aria-labelledby="look-h" className="grid max-w-[560px] grid-cols-3 gap-2.5">
+        {me.role === 'member' && <><ClientLookPicker look={mine} /><p className="m-0 text-[13px] text-muted">{t('spot.lookHint')}</p></>}
+        {(me.role !== 'member' || mine === 'classic') && <div role="radiogroup" aria-labelledby="look-h" className="grid max-w-[560px] grid-cols-3 gap-2.5">
           {(Object.keys(THEMES) as ThemeId[]).map((id) => {
             const th = THEMES[id]
             const on = theme === id
@@ -147,8 +150,8 @@ export default function More() {
               </button>
             )
           })}
-        </div>
-        {personal && (
+        </div>}
+        {personal && (me.role !== 'member' || mine === 'classic') && (
           <button type="button" className="self-start text-[13px] font-semibold text-gold" onClick={() => save(setPersonal(null), 'Using the studio default')}>
             Use the studio's default ({THEMES[defaults[groupOf(me.role)]].name})
           </button>
@@ -182,6 +185,12 @@ export default function More() {
                 </select>
               </div>
             ))}
+            <div className="row flex-wrap">
+              <label htmlFor="def-client" className="min-w-[140px] flex-1 text-[14px] font-semibold">Client app<span className="block text-[12px] font-normal text-muted">Classic wears the Members colours above.</span></label>
+              <select id="def-client" className="input h-11 w-auto min-w-[170px]" value={clientLook ?? 'classic'} onChange={(e) => save(setClientDefault(e.target.value as ClientLookId), 'Client app look saved')}>
+                {CLIENT_LOOKS.map((l) => <option key={l.id} value={l.id}>{t(`spot.look.${l.id}`)}</option>)}
+              </select>
+            </div>
           </div>
         </Section>
       )}

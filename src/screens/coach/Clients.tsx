@@ -1,3 +1,6 @@
+import { Print } from '../../components/Print'
+import { trainedDays } from '../../db/trained'
+import { ClientPrintLine } from './Feed'
 import { Fragment, useMemo, useState } from 'react'
 import { MessageClientButton } from '../../components/MessageButton'
 import { useTranslation } from 'react-i18next'
@@ -112,6 +115,7 @@ export function CoachClient() {
   const client = useQuery({ queryKey: ['client', id], queryFn: () => getClient(id) })
   const brief = useQuery({ queryKey: ['client-brief', id], queryFn: () => clientBrief(id) })
   const ms = useMeasurements(id)
+  const trained = useQuery({ queryKey: ['trained-days', id], queryFn: () => trainedDays(id) })
   const c = client.data?.member
   if (client.isLoading || brief.isLoading) return <Loading />
   if (!c || !brief.data) return <div className="p-6"><Notice tone="error">Client not found.</Notice></div>
@@ -128,6 +132,12 @@ export function CoachClient() {
         bmi ? `BMI ${bmi}, ${bmiBand(bmi).toLowerCase()}` : null].filter(Boolean).join(' · ') || 'Add a measurement for BMI'}
         actions={c.user_id ? <MessageClientButton memberId={id} /> : undefined} />
       <div className="flex flex-col gap-4 px-5 pt-3 pb-10 lg:px-8" data-coach-client-page>
+        {trained.data && (
+          <div className="card flex items-center gap-4 p-4" data-coach-print={trained.data.length}>
+            <div className="w-[76px] flex-none"><Print id={id} days={trained.data} draw={false} label={`${trained.data.length} days trained, one line each`} /></div>
+            <div className="min-w-0 flex-1"><ClientPrintLine days={trained.data} /></div>
+          </div>
+        )}
         {(brief.data.injuries.length > 0 || conds.size > 0) && (
           <div className="flex flex-wrap gap-1.5" data-flags>
             {brief.data.injuries.map((i, k) => <span key={k} className="chip chip-amber">{AREAS.find((a) => a.id === i.area)?.label ?? i.area}{i.side ? ` (${i.side})` : ''} · {i.severity}</span>)}
