@@ -13,7 +13,7 @@ export function PartnerCard({ className = '' }: { className?: string }) {
   const joined = d.referrals.filter((r) => r.status !== 'pending').length
   return (
     <div className={className}>
-      <Link to="/app/partner" className="card flex items-center gap-3 p-4 text-ink no-underline" data-partner-card>
+      <Link to="/partner" className="card flex items-center gap-3 p-4 text-ink no-underline" data-partner-card>
         <Icon name="userPlus" size={22} />
         <span className="flex-1">
           <b className="block text-[15px]">{t(`partner.kind.${d.kind}`)}</b>

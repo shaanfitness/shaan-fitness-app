@@ -1,4 +1,5 @@
 import { PartnerCard } from '../../components/PartnerCard'
+import { CareCard } from './Care'
 import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -19,6 +20,7 @@ import { SalePlans } from './Plans'
 import { LangToggle } from '../../site/chrome'
 import { useStudio } from '../../db/studio'
 import { useTheme } from '../../theme'
+import { useClientLook } from '../../looks/look'
 import type { Batch, SubscriptionOverview } from '../../db/types'
 import { HomeExtras } from './AppPages'
 import { useSwitches } from '../../lib/switches'
@@ -28,6 +30,8 @@ import { NotificationBell } from './Notifications'
 import { myProgram } from '../../db/programsApi'
 import { PushPrompt } from '../../components/PushCard'
 
+// The home in Dawn and Night (src/looks): the client's print, the one thing to do now, and their week.
+const SpotHome = lazy(() => import('./SpotHome'))
 const TrafficCard = lazy(() => import('./Account').then((m) => ({ default: m.TrafficCard })))
 const TodayCard = lazy(() => import('./Health').then((m) => ({ default: m.TodayCard })))
 const ProgramHomeCard = lazy(() => import('./Program').then((m) => ({ default: m.ProgramHomeCard })))
@@ -75,14 +79,16 @@ function useHomeData() {
 export default function MemberHome() {
   const me = useMe()
   const { t } = useTranslation()
-  const { theme } = useTheme()
+  const { theme, clientLook } = useTheme()
+  const spot = useClientLook(clientLook) !== 'classic'
   const { data: d, error } = useHomeData()
   const sw = useSwitches()
   const [qr, setQr] = useState(false)
   const tier = useAppTier()
   const online = tier.data?.mode === 'online'
   if (error) return <div className="p-8 text-red">{(error as Error).message}</div>
-  if (!d) return <Loading />
+  // In Dawn and Night the page comes in one go: nothing below appears first and then jumps down.
+  if (!d || (spot && tier.isLoading)) return <Loading />
   const c = d.subscriptions.find((s) => s.state === 'active' || s.state === 'frozen') ?? d.subscriptions[0]
   const first = me.name.split(' ')[0]
   const next = nextSession(d.batches)
@@ -92,7 +98,7 @@ export default function MemberHome() {
   const props = { c, first, next, t: t as T, onCheckIn: sw.app('is_QR_Tab_Allowed') ? () => setQr(true) : undefined }
   const minimal = sw.app('show_other_home_page', false)
   const banner = sw.appText('custom_screen_banner')
-  return (
+  const page = (
     <div className="pb-6 lg:mx-auto lg:max-w-[720px] lg:pt-4">
       <header className="flex items-center justify-between gap-3 px-5 pt-6 lg:hidden">
         <BrandMark logo={look === 'clinic'} />
@@ -105,8 +111,13 @@ export default function MemberHome() {
       {sw.app('is_signup_on_boarding_flow') && <SetupCard online={online} />}
       <PushPrompt className="px-5 pt-3" />
       <PartnerCard className="px-5 pt-3" />
+      <CareCard className="px-5 pt-3" />
       {banner && <div className="px-5 pt-3"><img src={banner} alt="" className="block max-h-[220px] w-full rounded-2xl object-cover" data-home-banner /></div>}
-      {tier.isLoading ? null : online ? <>
+      {spot && <>
+        <SpotHome memberId={me.memberId!} first={first} c={c} next={next} gym={!online && !tier.data?.app_only} onCheckIn={props.onCheckIn} />
+        {online ? <OnlineHomeCard /> : showRenew(c) && <SpotRenew c={c!} />}
+      </>}
+      {tier.isLoading || spot ? null : online ? <>
         <h1 className="title m-0 px-5 pt-5 text-[30px]" data-online-hi>{t('member.hi', { name: first })}</h1>
         <Suspense fallback={null}><OnlineHomeCard /></Suspense>
       </> : look === 'club' ? <ClubHome {...props} /> : look === 'clinic' ? <ClinicHome {...props} /> : <NoirHome {...props} />}
@@ -130,6 +141,7 @@ export default function MemberHome() {
       <Sheet open={qr} onClose={() => setQr(false)} title={t('member.checkIn')}>{qr && <CheckInSheet onDone={() => setQr(false)} />}</Sheet>
     </div>
   )
+  return spot ? <Suspense fallback={<Loading />}>{page}</Suspense> : page
 }
 
 interface LookProps { c: SubscriptionOverview | undefined; first: string; next: Next | null; t: T; onCheckIn?: () => void }
@@ -151,6 +163,25 @@ function useRenew(c: SubscriptionOverview | undefined) {
   })
   const price = site?.plans.find((p) => p.id === c?.plan_id)?.total_price ?? c?.total_amount ?? null
   return { renew: () => m.mutate(), busy: m.isPending, msg, price }
+}
+
+/** The renewal in Dawn and Night, in the last week: the exact day and price, then the choice. */
+function SpotRenew({ c }: { c: SubscriptionOverview }) {
+  const { t } = useTranslation()
+  const r = useRenew(c)
+  return (
+    <section aria-labelledby="s-renew-h" className="px-5 pt-3">
+      <div className="flex flex-col gap-3 rounded-[26px] border border-accent-line bg-accent-tint p-5">
+        <h2 id="s-renew-h" className="title text-[24px]">{t('member.cycleEndsOn', { date: fmtDay(c.end_date, 'EEE d MMM') })}</h2>
+        <p className="m-0 text-[15px] text-ink-soft">{t('member.renewPlain', { plan: c.plan_name })}</p>
+        <div className="flex items-center justify-between gap-3.5">
+          {r.price !== null && <span className="font-display text-[28px] font-semibold">{money(r.price)}</span>}
+          <button type="button" className="btn-gold flex-1" disabled={r.busy} onClick={r.renew}>{t('member.renew')}</button>
+        </div>
+        {r.msg && <p className="m-0 text-[14px] font-semibold">{r.msg}</p>}
+      </div>
+    </section>
+  )
 }
 
 const showRenew = (c: SubscriptionOverview | undefined) => !!c && c.days_left <= 7

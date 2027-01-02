@@ -17,6 +17,8 @@ import { Icon, Loading, PageHeader, Section, Sheet } from '../../components/ui'
 import { PushPrompt } from '../../components/PushCard'
 
 const ProgramUpdates = lazy(() => import('./Program').then((m) => ({ default: m.ProgramUpdates })))
+const ClientFeed = lazy(() => import('./Feed').then((m) => ({ default: m.ClientFeed })))
+const PlansEnding = lazy(() => import('./Feed').then((m) => ({ default: m.PlansEnding })))
 const AtRiskPanel = lazy(() => import('../../components/AtRisk').then((m) => ({ default: m.AtRiskPanel })))
 
 // The coach app (YDL trainer app), phone first: my own check-in, today's classes with attendance,
@@ -100,6 +102,8 @@ export default function CoachHome() {
       <PushPrompt className="px-5 pt-3 lg:px-8" />
       <CoachNotices />
       <div className="px-5 pt-5 lg:px-8"><Suspense fallback={null}><AtRiskPanel studioId={me.studioId} coach limit={4} /></Suspense></div>
+      <div className="px-5 pt-5 empty:hidden lg:px-8"><Suspense fallback={null}><PlansEnding clients={clients.data ?? []} /></Suspense></div>
+      <div className="px-5 pt-5 empty:hidden lg:px-8"><Suspense fallback={null}><ClientFeed clients={clients.data ?? []} /></Suspense></div>
 
       <Section>
         <div className="card flex flex-wrap items-center justify-between gap-3 p-4" role="region" aria-label="My attendance">

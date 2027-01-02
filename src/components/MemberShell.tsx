@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useLayoutEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { useSwitches } from '../lib/switches'
@@ -13,6 +13,13 @@ import { Avatar, BrandMark, Icon, Loading, Sheet } from './ui'
 import { NotificationBell } from '../screens/member/Notifications'
 import { useChatUnread } from '../db/chat'
 import { useAppTier } from '../db/healthCheck'
+import { useTheme } from '../theme'
+import { useClientLook, wearLook } from '../looks/look'
+import '../looks/client.css'
+import '../looks/styles.css'
+import '../looks/skins.css'
+
+const Backdrop = lazy(() => import('../looks/Backdrop').then((m) => ({ default: m.Backdrop })))
 
 // The member app (/app): phone-first with tabs along the bottom; on a computer the same
 // tabs sit in a top bar and the pages stay in a comfortable reading width.
@@ -57,6 +64,9 @@ export function MemberShell() {
   const { t } = useTranslation()
   const [scan, setScan] = useState(false)
   const unread = useChatUnread(me.studioId)
+  // Dawn or Night, on every page of the client app (and only here).
+  const look = useClientLook(useTheme().clientLook)
+  useLayoutEffect(() => { wearLook(look); return () => wearLook(null) }, [look])
   // App members (signed up from anywhere) have no gym door to scan; nor do clients who train online (part 90): the middle
   // of their tab bar is their weekly check-in with their coach.
   const sw = useSwitches()
@@ -78,7 +88,8 @@ export function MemberShell() {
     return <Navigate to={`/app/health-check?next=${encodeURIComponent(pathname + search)}`} replace />
   }
   return (
-    <div className="min-h-dvh">
+    <div className={`min-h-dvh ${look === 'classic' ? '' : 'relative isolate'}`}>
+      {look !== 'classic' && <Suspense fallback={null}><div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"><Backdrop look={look} /></div></Suspense>}
       <header className="sticky top-0 z-40 hidden border-b border-line bg-nav/95 backdrop-blur lg:block">
         <div className="mx-auto flex h-16 max-w-[1100px] items-center justify-between gap-6 px-8">
           <BrandMark />

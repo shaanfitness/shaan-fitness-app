@@ -6,7 +6,8 @@ import type { Food } from '../db/training'
 // guide, they don't diagnose.
 
 export type Severity = 'mild' | 'moderate' | 'severe'
-export interface Injury { area: string; side?: string; severity: Severity; since?: string; notes?: string }
+export interface Injury { area: string; side?: string; severity: Severity; since?: string; notes?: string
+  /** Set for a limit from their doctor, physiotherapist or dietitian (part 96): these moves stay out until it's lifted. */ limit?: { avoid: Avoid[]; by: string } }
 export interface Lab { value: number | null; on?: string }
 export interface Brief {
   assessment: Record<string, string | number | null>
@@ -115,10 +116,34 @@ const AXIAL = (e: LibExercise) => e.anim.m === 'olympic' || (BARBELL(e) && (['sq
 const HANGING_CORE = (e: LibExercise) => /leg raise|toes.?to.?bar|knees.?to.?(elbow|chest)|v.?up|hanging|dragon flag/.test(NAME(e))
 const sev = (s: Severity) => (s === 'mild' ? 1 : s === 'moderate' ? 2 : 3)
 
+/** What care staff can rule out (care_limits.avoid): the words they pick, and the exercises each one means. */
+export const AVOID = {
+  overhead: ['Lifting overhead', (e: LibExercise) => OVERHEAD(e) || e.anim.m === 'olympic' || /handstand/.test(NAME(e))],
+  jumping: ['Jumping', JUMPY],
+  running: ['Running', (e: LibExercise) => /run|jog|sprint|treadmill|high knees/.test(NAME(e))],
+  deep_knee: ['Deep knee bends', (e: LibExercise) => ['squat', 'sumoSquat', 'olympic'].includes(e.anim.m) || /squat|leg press|pistol|sissy|wall ball|thruster/.test(NAME(e))],
+  lunges: ['Lunges and step-ups', (e: LibExercise) => ['lunge', 'stepUp'].includes(e.anim.m) || /lunge|step.?up|split squat/.test(NAME(e))],
+  spine_load: ['Weight on the spine', AXIAL],
+  bending: ['Bending under load', (e: LibExercise) => e.anim.m === 'hinge' || e.anim.m === 'olympic' || /deadlift|good morning|bent.?over|barbell row|jefferson/.test(NAME(e))],
+  twisting: ['Twisting', TWIST],
+  crunches: ['Crunches and sit-ups', CRUNCH],
+  hanging: ['Hanging and pull-ups', (e: LibExercise) => e.anim.m === 'pullUp' || HANGING_CORE(e) || /pull.?up|chin.?up|hang/.test(NAME(e))],
+  floor_push: ['Push-ups and dips', (e: LibExercise) => ['pushup', 'dip'].includes(e.anim.m) || /push.?up|dip|burpee/.test(NAME(e))],
+  grip: ['Heavy gripping', (e: LibExercise) => e.anim.m === 'hinge' || e.anim.m === 'pullUp' || e.anim.m === 'olympic' || /farmer|carry|deadlift|hang|wrist/.test(NAME(e))],
+  heavy: ['Barbells', (e: LibExercise) => BARBELL(e) || e.anim.m === 'olympic'],
+  hiit: ['Hard intervals', (e: LibExercise) => e.type === 'hiit' || e.type === 'plyometric' || /burpee|sprint|tabata/.test(NAME(e))],
+} satisfies Record<string, [string, (e: LibExercise) => boolean]>
+export type Avoid = keyof typeof AVOID
+
 /** Why an exercise is left out for this client, or null when it's fine. */
 export function unsafe(e: LibExercise, injuries: Injury[], conditions: Set<string>): string | null {
   const m = e.anim.m
   for (const i of injuries) {
+    if (i.limit) {
+      const hit = i.limit.avoid.find((a) => AVOID[a]?.[1](e))
+      if (hit) return `${AVOID[hit][0].toLowerCase()} (${i.limit.by}’s limit)`
+      continue
+    }
     const s = sev(i.severity)
     const area = AREAS.find((a) => a.id === i.area)?.label.toLowerCase() ?? i.area
     const why = `${i.side ? `${i.side} ` : ''}${area} (${i.severity})`

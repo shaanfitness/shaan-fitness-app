@@ -1,3 +1,4 @@
+import { CARE, CARE_TYPES, careKindOf } from '../../lib/careKind'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -73,7 +74,7 @@ export function PeopleList({ kind }: { kind: Kind }) {
   const allOn = rows.length > 0 && rows.every((r) => selected.has(r.id))
   const canEdit = access.can(right, 'edit')
   const canMark = access.can(right, 'view')
-  const typeOf = (p: StaffRow) => (kind === 'trainer' ? (p.role === 'doctor' ? 'Doctor' : p.employee_type ?? 'Trainer') : p.role === 'owner' ? 'Owner' : accessTypeLabel(p.access_type))
+  const typeOf = (p: StaffRow) => (kind === 'trainer' ? (p.employee_type ?? (p.role === 'doctor' ? 'Doctor' : 'Trainer')) : p.role === 'owner' ? 'Owner' : accessTypeLabel(p.access_type))
   const status = (p: StaffRow) => (p.today_check_in && !p.today_check_out ? <span className="chip chip-green">In since {fmtTime(p.today_check_in)}</span>
     : p.today_check_out ? <span className="chip chip-muted">Out {fmtTime(p.today_check_out)}</span> : <span className="text-[12px] text-muted">Not in today</span>)
   const actions = (p: StaffRow) => <ActionMenu actions={[
@@ -289,7 +290,7 @@ export function PersonForm({ kind }: { kind: Kind }) {
     setF((x) => ({ ...x, first_name: p.first_name, last_name: p.last_name ?? '', email: p.email ?? '', country_code: p.country_code, phone: p.phone ?? '',
       emergency_phone: p.emergency_phone ?? '', date_of_birth: p.date_of_birth ?? '', gender: p.gender ?? '', years_experience: p.years_experience != null ? String(p.years_experience) : '',
       client_limit: p.client_limit != null ? String(p.client_limit) : '', show_in_member_app: yes(p.show_in_member_app), service_type: p.service_type,
-      employee_type: p.role === 'doctor' ? 'Doctor' : p.employee_type ?? '', service_ids: p.service_ids, access_type: p.role === 'owner' ? 'owner' : p.access_type ?? 'front_desk_exec',
+      employee_type: p.role === 'doctor' ? CARE_TYPES[['doctor', 'physio', 'dietitian'].indexOf(careKindOf(p.employee_type))] : p.employee_type ?? '', service_ids: p.service_ids, access_type: p.role === 'owner' ? 'owner' : p.access_type ?? 'front_desk_exec',
       designation: p.designation ?? '', working_days: p.working_days.map(String), shift_start: p.shift_start?.slice(0, 5) ?? '', shift_end: p.shift_end?.slice(0, 5) ?? '',
       street1: p.street1 ?? '', street2: p.street2 ?? '', city: p.city ?? '', state: p.state ?? '', country: p.country ?? 'India', pincode: p.pincode ?? '',
       title: p.title ?? '', photo_url: p.photo_url ?? '', switches: p.permissions ?? {} }))
@@ -304,7 +305,7 @@ export function PersonForm({ kind }: { kind: Kind }) {
   const save = useMutation({
     mutationFn: async (next: boolean) => {
       const photo = file ? await uploadStudioMedia(me.studioId, 'staff', file) : f.photo_url || null
-      const role = kind === 'trainer' ? (f.employee_type === 'Doctor' ? 'doctor' : 'coach') : f.access_type === 'owner' ? 'owner' : 'front_desk'
+      const role = kind === 'trainer' ? (CARE_TYPES.includes(f.employee_type) ? 'doctor' : 'coach') : f.access_type === 'owner' ? 'owner' : 'front_desk'
       const row: Record<string, unknown> = {
         studio_id: me.studioId, first_name: f.first_name.trim(), last_name: f.last_name.trim() || null, email: f.email.trim().toLowerCase(),
         country_code: f.country_code.trim() || '+91', phone: f.phone.replace(/\D/g, ''), emergency_phone: f.emergency_phone.trim() || null,
@@ -390,9 +391,9 @@ export function PersonForm({ kind }: { kind: Kind }) {
             <RadioGroup name="papp" legend="Show Trainer in App" value={f.show_in_member_app} onChange={set('show_in_member_app')} options={yn} />
             <Field label="Title" id="ptitle" hint="Shown on the trainer’s profile, e.g. Head Coach"><TextInput id="ptitle" value={f.title} onChange={set('title')} /></Field>
             <RadioGroup name="pcat" legend="Category" required value={f.employee_type} onChange={set('employee_type')}
-              options={[...trainerTypes.map((t) => ({ value: t.label, label: t.label })), ...(access.owner && !trainerTypes.some((t) => t.label === 'Doctor') ? [{ value: 'Doctor', label: 'Doctor' }] : [])]
-                .filter((o) => o.value !== 'Doctor' || access.owner || f.employee_type === 'Doctor')} />
-            {f.employee_type === 'Doctor' && <Notice>Doctors sign in to the doctor screens: consults, approvals and the clients assigned to them.</Notice>}
+              options={[...trainerTypes.map((t) => ({ value: t.label, label: t.label })), ...CARE_TYPES.filter((x) => access.owner && !trainerTypes.some((t) => t.label === x)).map((x) => ({ value: x, label: x }))]
+                .filter((o) => !CARE_TYPES.includes(o.value) || access.owner || f.employee_type === o.value)} />
+            {CARE_TYPES.includes(f.employee_type) && <Notice>They get the {CARE[careKindOf(f.employee_type)].title} app. It shows only the clients you add to their list (on a client’s page, under Care team), and no payments.</Notice>}
           </> : <>
             <RadioGroup name="ptype" legend="Employee Type" required value={f.access_type} onChange={set('access_type')} options={typeOptions} />
             <Field label="Designation" id="pdes"><Select id="pdes" value={f.designation} onChange={set('designation')} placeholder="Select Designation" options={designations.map((d) => ({ value: d.label, label: d.label }))} /></Field>

@@ -1,3 +1,5 @@
+import { useMyCare } from '../db/careApps'
+import { limitsAsInjuries } from '../lib/care'
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -36,8 +38,11 @@ export function useMakerRules() {
   const sex = h?.gender ?? 'other'
   const level: Tier = tier.data?.tier ?? 'basic'
   const conds = useMemo(() => (h ? allConditions(briefOf(h), sex) : new Set<string>()), [h, sex])
-  const injuries = useMemo(() => h?.injuries ?? [], [h])
+  // A limit from their doctor or physiotherapist keeps those moves out of what they make for themselves, too.
+  const mine = useMyCare()
+  const limits = mine.data?.limits
+  const injuries = useMemo(() => [...(h?.injuries ?? []), ...limitsAsInjuries(limits ?? [])], [h, limits])
   const care = useMemo(() => workoutCare(conds, injuries), [conds, injuries])
   const locked = useMemo(() => lockedGoals(level, h, sex), [level, h, sex])
-  return { loading: tier.isLoading || hc.isLoading, tier: level, premium: TIER_RANK[level] >= 1, h, sex, conds, injuries, care, locked }
+  return { loading: tier.isLoading || hc.isLoading || mine.isLoading, tier: level, premium: TIER_RANK[level] >= 1, h, sex, conds, injuries, care, locked }
 }

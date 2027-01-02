@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs the migrations, seed and access-rule tests on a throwaway local Postgres.
-# Usage: scripts/test-db.sh
+# Usage: scripts/test-db.sh   (TEST_DATE="2026-12-31 10:00:00" pretends it is that day, if faketime is installed)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PGBIN="${PGBIN:-/usr/lib/postgresql/16/bin}"
@@ -13,14 +13,15 @@ cleanup() { "${RUN_AS[@]}" "$PGBIN/pg_ctl" -D "$DATA" -m immediate stop >/dev/nu
 trap cleanup EXIT
 
 "${RUN_AS[@]}" "$PGBIN/initdb" -D "$DATA" -U postgres -A trust >/dev/null
-"${RUN_AS[@]}" "$PGBIN/pg_ctl" -D "$DATA" -o "-p $PORT -k /tmp -c listen_addresses=''" -l "$DATA/log" start >/dev/null
+CLOCK=(); [ -z "${TEST_DATE:-}" ] || CLOCK=(env LD_PRELOAD=/usr/lib/x86_64-linux-gnu/faketime/libfaketimeMT.so.1 "FAKETIME=@$TEST_DATE" FAKETIME_DONT_FAKE_MONOTONIC=1 FAKETIME_NO_CACHE=1)
+"${RUN_AS[@]}" "${CLOCK[@]}" "$PGBIN/pg_ctl" -D "$DATA" -o "-p $PORT -k /tmp -c listen_addresses=''" -l "$DATA/log" start >/dev/null
 PSQL=("${RUN_AS[@]}" psql -h /tmp -p "$PORT" -U postgres -d postgres -v ON_ERROR_STOP=1 -q)
 
 "${PSQL[@]}" -f "$ROOT/supabase/tests/00_supabase_stubs.sql"
 for f in "$ROOT"/supabase/migrations/*.sql; do "${PSQL[@]}" -f "$f"; done
 "${PSQL[@]}" -f "$ROOT/supabase/seed.sql"
 "${PSQL[@]}" -f "$ROOT/supabase/fixtures/test-plans.sql"
-for t in "$ROOT"/supabase/tests/[0-9][0-9]_*.sql; do [ "$(basename "$t")" = 00_supabase_stubs.sql ] || "${PSQL[@]}" -f "$t"; done
+for t in "$ROOT"/supabase/tests/[0-9]*_*.sql; do [ "$(basename "$t")" = 00_supabase_stubs.sql ] || "${PSQL[@]}" -f "$t"; done
 
 # The real setup: Shaan Fitness's YDL plans and batches load on a fresh database.
 "${RUN_AS[@]}" psql -h /tmp -p "$PORT" -U postgres -d postgres -q -c "create database ydlcheck"

@@ -1,0 +1,130 @@
+/* Written by scripts/make-looks.py: change a style there, not here. */
+:root[data-look][data-look="forest"] {
+  --color-ground: #E6EEE7; --color-nav: #FFFFFF; --color-surface: #FFFFFF; --color-surface-2: #F1F6F1; --color-surface-3: #DDE8DE; --color-field: #FFFFFF; --color-chip: #F1F6F1;
+  --color-line: #D3DFD4; --color-line-soft: #D3DFD4; --color-line-strong: #9DB3A1;
+  --color-ink: #08261F; --color-ink-soft: #22423A; --color-muted: #466057; --color-faint: #4E675E;
+  --color-gold: #0B4A3A; --color-gold-hover: #0B4A3A; --color-gold-light: #0B4A3A; --color-link: #0B4A3A; --color-on-gold: #DFFFC2; --color-accent-tint: #D9F3C4; --color-accent-line: #9DB3A1;
+  --color-red: #A83020; --color-amber: #7A4B00; --color-green: #1B6B2F; --color-info: #1F5585; --color-stripe: #84D84F;
+  --color-av1: #7A4B00; --color-av2: #1F5585; --color-av3: #A83020; --color-av4: #1B6B2F; --color-av5: #0B4A3A; --color-series-1: #0B4A3A; --color-series-2: #84D84F;
+  --font-display: "Instrument Sans Variable", "Noto Sans Telugu", system-ui, sans-serif; --font-sans: "Instrument Sans Variable", "Noto Sans Telugu", system-ui, sans-serif;
+  --print-line: #0B4A3A; --print-new: #4FA61E; --print-rest: #9DB3A1; --look-r: 24px; --look-bg: linear-gradient(160deg,#EAF3EA 0,#DCEBDD 55%,#CFE8C2 100%); color-scheme: light;
+}
+:root[data-look][data-look="clay"] {
+  --color-ground: #E4DAF4; --color-nav: #FBF6F4; --color-surface: #FBF5F2; --color-surface-2: #F3EAF0; --color-surface-3: #E9DDF0; --color-field: #FFFFFF; --color-chip: #F3EAF0;
+  --color-line: #DDCFE8; --color-line-soft: #DDCFE8; --color-line-strong: #A994C6;
+  --color-ink: #2C2050; --color-ink-soft: #43356A; --color-muted: #5B4D7C; --color-faint: #605282;
+  --color-gold: #6242B8; --color-gold-hover: #6242B8; --color-gold-light: #6242B8; --color-link: #6242B8; --color-on-gold: #FFFFFF; --color-accent-tint: #E6DBFA; --color-accent-line: #A994C6;
+  --color-red: #A92C3C; --color-amber: #84480A; --color-green: #2A6540; --color-info: #2B5490; --color-stripe: #F2A48F;
+  --color-av1: #84480A; --color-av2: #2B5490; --color-av3: #A92C3C; --color-av4: #2A6540; --color-av5: #6242B8; --color-series-1: #6242B8; --color-series-2: #F2A48F;
+  --font-display: "Nunito Variable", "Noto Sans Telugu", system-ui, sans-serif; --font-sans: "Nunito Variable", "Noto Sans Telugu", system-ui, sans-serif;
+  --print-line: #6242B8; --print-new: #E2694F; --print-rest: #A994C6; --look-r: 30px; --look-bg: linear-gradient(180deg,#DDD0F3,#EADFF2); color-scheme: light;
+}
+:root[data-look][data-look="relief"] {
+  --color-ground: #E4EAF3; --color-nav: #E9EEF6; --color-surface: #E9EEF6; --color-surface-2: #DFE6F1; --color-surface-3: #D5DEEC; --color-field: #F3F6FB; --color-chip: #DFE6F1;
+  --color-line: #D3DCEA; --color-line-soft: #D3DCEA; --color-line-strong: #9FB0CB;
+  --color-ink: #0C1A38; --color-ink-soft: #2A3A5C; --color-muted: #465776; --color-faint: #4A5B7A;
+  --color-gold: #1C4FD0; --color-gold-hover: #1C4FD0; --color-gold-light: #1C4FD0; --color-link: #1C4FD0; --color-on-gold: #FFFFFF; --color-accent-tint: #D3E0FA; --color-accent-line: #9FB0CB;
+  --color-red: #A82B2B; --color-amber: #7B4A00; --color-green: #1A6143; --color-info: #1C4FD0; --color-stripe: #6EA0FF;
+  --color-av1: #7B4A00; --color-av2: #1C4FD0; --color-av3: #A82B2B; --color-av4: #1A6143; --color-av5: #1C4FD0; --color-series-1: #1C4FD0; --color-series-2: #6EA0FF;
+  --font-display: "Sora Variable", "Noto Sans Telugu", system-ui, sans-serif; --font-sans: "Manrope Variable", "Manrope", "Noto Sans Telugu", system-ui, sans-serif;
+  --print-line: #1C4FD0; --print-new: #1C4FD0; --print-rest: #9FB0CB; --look-r: 26px; --look-bg: #E4EAF3; color-scheme: light;
+}
+:root[data-look][data-look="coast"] {
+  --color-ground: #F6EADB; --color-nav: #FDF7EE; --color-surface: #FDF8F0; --color-surface-2: #F5EBDD; --color-surface-3: #EBDDCA; --color-field: #FFFFFF; --color-chip: #F5EBDD;
+  --color-line: #E4D4BE; --color-line-soft: #E4D4BE; --color-line-strong: #B79E7E;
+  --color-ink: #123540; --color-ink-soft: #2C4B54; --color-muted: #4A5F62; --color-faint: #526568;
+  --color-gold: #17535F; --color-gold-hover: #17535F; --color-gold-light: #17535F; --color-link: #17535F; --color-on-gold: #FFF6E6; --color-accent-tint: #DCEBE8; --color-accent-line: #B79E7E;
+  --color-red: #A5361C; --color-amber: #854700; --color-green: #2B6446; --color-info: #1D5A7A; --color-stripe: #EE8A5B;
+  --color-av1: #854700; --color-av2: #1D5A7A; --color-av3: #A5361C; --color-av4: #2B6446; --color-av5: #17535F; --color-series-1: #17535F; --color-series-2: #EE8A5B;
+  --font-display: "Fraunces Variable", "Noto Sans Telugu", system-ui, sans-serif; --font-sans: "Instrument Sans Variable", "Noto Sans Telugu", system-ui, sans-serif;
+  --print-line: #17535F; --print-new: #D95F33; --print-rest: #B79E7E; --look-r: 18px; --look-bg: linear-gradient(180deg,#FADCC6 0,#F9E3CD 34%,#F6EADB 70%); color-scheme: light;
+}
+:root[data-look][data-look="bloom"] {
+  --color-ground: #F6F3F7; --color-nav: #FFFFFF; --color-surface: #FFFFFF; --color-surface-2: #FAF1F7; --color-surface-3: #F1E3EF; --color-field: #FFFFFF; --color-chip: #FAF1F7;
+  --color-line: #EADDE8; --color-line-soft: #EADDE8; --color-line-strong: #BFA3BC;
+  --color-ink: #26102E; --color-ink-soft: #45284E; --color-muted: #634A6B; --color-faint: #6A5172;
+  --color-gold: #A3236F; --color-gold-hover: #A3236F; --color-gold-light: #A3236F; --color-link: #A3236F; --color-on-gold: #FFFFFF; --color-accent-tint: #FBDDEC; --color-accent-line: #BFA3BC;
+  --color-red: #AE2A22; --color-amber: #8A4600; --color-green: #2A6540; --color-info: #4A45B0; --color-stripe: #F58A4B;
+  --color-av1: #8A4600; --color-av2: #4A45B0; --color-av3: #AE2A22; --color-av4: #2A6540; --color-av5: #A3236F; --color-series-1: #A3236F; --color-series-2: #F58A4B;
+  --font-display: "Urbanist Variable", "Noto Sans Telugu", system-ui, sans-serif; --font-sans: "Urbanist Variable", "Noto Sans Telugu", system-ui, sans-serif;
+  --print-line: #A3236F; --print-new: #E4572E; --print-rest: #BFA3BC; --look-r: 26px; --look-bg: radial-gradient(70vmax 46vmax at 100% 0,#FAD0DF 0,rgba(250,208,223,0) 70%),radial-gradient(60vmax 46vmax at 0 100%,#E2D3F6 0,rgba(226,211,246,0) 70%),#F6F3F7; color-scheme: light;
+}
+:root[data-look][data-look="clinic"] {
+  --color-ground: #EAF2F3; --color-nav: #FFFFFF; --color-surface: #FFFFFF; --color-surface-2: #F2F8F8; --color-surface-3: #DDEBEC; --color-field: #FFFFFF; --color-chip: #F2F8F8;
+  --color-line: #D2E2E4; --color-line-soft: #D2E2E4; --color-line-strong: #93B2B6;
+  --color-ink: #0B2A31; --color-ink-soft: #24444B; --color-muted: #45626A; --color-faint: #4B6870;
+  --color-gold: #0E5C6B; --color-gold-hover: #0E5C6B; --color-gold-light: #0E5C6B; --color-link: #0E5C6B; --color-on-gold: #FFFFFF; --color-accent-tint: #D5EBED; --color-accent-line: #93B2B6;
+  --color-red: #AB2B22; --color-amber: #7C4A00; --color-green: #1B6443; --color-info: #1C578F; --color-stripe: #45A7AE;
+  --color-av1: #7C4A00; --color-av2: #1C578F; --color-av3: #AB2B22; --color-av4: #1B6443; --color-av5: #0E5C6B; --color-series-1: #0E5C6B; --color-series-2: #45A7AE;
+  --font-display: "Manrope Variable", "Manrope", "Noto Sans Telugu", system-ui, sans-serif; --font-sans: "Manrope Variable", "Manrope", "Noto Sans Telugu", system-ui, sans-serif;
+  --print-line: #0E5C6B; --print-new: #E0693A; --print-rest: #93B2B6; --look-r: 20px; --look-bg: linear-gradient(180deg,#C9E5E7 0,#DCECEE 300px,#EAF2F3 620px); color-scheme: light;
+}
+:root[data-look][data-look="volt"] {
+  --color-ground: #E5E6E4; --color-nav: #F4F5F3; --color-surface: #FFFFFF; --color-surface-2: #F1F2EF; --color-surface-3: #DFE1DB; --color-field: #FFFFFF; --color-chip: #F1F2EF;
+  --color-line: #D5D7D1; --color-line-soft: #D5D7D1; --color-line-strong: #A2A69B;
+  --color-ink: #0D0F0C; --color-ink-soft: #2B2E28; --color-muted: #50544B; --color-faint: #555950;
+  --color-gold: #12150F; --color-gold-hover: #12150F; --color-gold-light: #12150F; --color-link: #12150F; --color-on-gold: #C4FF3D; --color-accent-tint: #E9FBC0; --color-accent-line: #A2A69B;
+  --color-red: #AD2A1C; --color-amber: #7C4900; --color-green: #2C6418; --color-info: #1E5485; --color-stripe: #A6E516;
+  --color-av1: #7C4900; --color-av2: #1E5485; --color-av3: #AD2A1C; --color-av4: #2C6418; --color-av5: #12150F; --color-series-1: #12150F; --color-series-2: #A6E516;
+  --font-display: "Outfit Variable", "Noto Sans Telugu", system-ui, sans-serif; --font-sans: "Outfit Variable", "Noto Sans Telugu", system-ui, sans-serif;
+  --print-line: #12150F; --print-new: #6FA800; --print-rest: #A2A69B; --look-r: 24px; --look-bg: linear-gradient(180deg,#EDEEEB,#DEE0DB); color-scheme: light;
+}
+:root[data-look][data-look="aurora"] {
+  --color-ground: #DCDDE8; --color-nav: #F0F0F7; --color-surface: rgba(255,255,255,.72); --color-surface-2: rgba(255,255,255,.6); --color-surface-3: rgba(72,62,190,.13); --color-field: #FFFFFF; --color-chip: rgba(255,255,255,.6);
+  --color-line: rgba(50,46,110,.17); --color-line-soft: rgba(50,46,110,.17); --color-line-strong: rgba(50,46,110,.38);
+  --color-ink: #17163A; --color-ink-soft: #322F5A; --color-muted: #474570; --color-faint: #4A4872;
+  --color-gold: #4138C2; --color-gold-hover: #4138C2; --color-gold-light: #4138C2; --color-link: #4138C2; --color-on-gold: #FFFFFF; --color-accent-tint: #E2E0FB; --color-accent-line: rgba(50,46,110,.38);
+  --color-red: #98203D; --color-amber: #743E04; --color-green: #155643; --color-info: #33469F; --color-stripe: #4FC3E0;
+  --color-av1: #743E04; --color-av2: #33469F; --color-av3: #98203D; --color-av4: #155643; --color-av5: #4138C2; --color-series-1: #4138C2; --color-series-2: #4FC3E0;
+  --font-display: "Sora Variable", "Noto Sans Telugu", system-ui, sans-serif; --font-sans: "Instrument Sans Variable", "Noto Sans Telugu", system-ui, sans-serif;
+  --print-line: #4138C2; --print-new: #C23B93; --print-rest: rgba(50,46,110,.38); --look-r: 24px; --look-bg: linear-gradient(125deg,#D2E6F3 0,#DCDDE8 32%,#F0D8EA 62%,#DAD8F4 82%,#D4EEE7 100%); color-scheme: light;
+}
+[data-look="aurora"] :is(dialog, .menu, [role="menu"], [role="listbox"], .sticky, .fixed, .absolute[role="status"]) { --color-surface: #FFFFFF; --color-surface-2: #F3F3FA; --color-surface-3: #E6E5F3; --color-chip: #E6E5F3; }
+:root[data-look][data-look="ember"] {
+  --color-ground: #130C08; --color-nav: #1A110B; --color-surface: #21160F; --color-surface-2: #2A1C13; --color-surface-3: #372519; --color-field: #170F0A; --color-chip: #2A1C13;
+  --color-line: #3E2A1C; --color-line-soft: #3E2A1C; --color-line-strong: #6E4B32;
+  --color-ink: #FFF4EA; --color-ink-soft: #F0DDCB; --color-muted: #CDB29B; --color-faint: #B89B83;
+  --color-gold: #FF9148; --color-gold-hover: #FF9148; --color-gold-light: #FF9148; --color-link: #FF9148; --color-on-gold: #271102; --color-accent-tint: #33200F; --color-accent-line: #6E4B32;
+  --color-red: #FF9C86; --color-amber: #FFC163; --color-green: #7FE3A8; --color-info: #A9CFF0; --color-stripe: #7FE3A8;
+  --color-av1: #FFC163; --color-av2: #A9CFF0; --color-av3: #FF9C86; --color-av4: #7FE3A8; --color-av5: #FF9148; --color-series-1: #FF9148; --color-series-2: #7FE3A8;
+  --font-display: "Urbanist Variable", "Noto Sans Telugu", system-ui, sans-serif; --font-sans: "Urbanist Variable", "Noto Sans Telugu", system-ui, sans-serif;
+  --print-line: #FF9148; --print-new: #7FE3A8; --print-rest: #6E4B32; --look-r: 24px; --look-bg: radial-gradient(80vmax 56vmax at 92% -6%,#5A2A0E 0,rgba(90,42,14,0) 66%),#130C08; color-scheme: dark;
+}
+:root[data-look][data-look="orbit"] {
+  --color-ground: #08090B; --color-nav: #0E1013; --color-surface: #15181C; --color-surface-2: #1C2025; --color-surface-3: #272C33; --color-field: #0E1013; --color-chip: #1C2025;
+  --color-line: #2A3037; --color-line-soft: #2A3037; --color-line-strong: #4C555F;
+  --color-ink: #F4F6F8; --color-ink-soft: #DADFE4; --color-muted: #A6AFB8; --color-faint: #929CA6;
+  --color-gold: #FF8552; --color-gold-hover: #FF8552; --color-gold-light: #FF8552; --color-link: #FF8552; --color-on-gold: #260C00; --color-accent-tint: #261A14; --color-accent-line: #4C555F;
+  --color-red: #FF9385; --color-amber: #FFC062; --color-green: #93EE75; --color-info: #9CCBF5; --color-stripe: #93EE75;
+  --color-av1: #FFC062; --color-av2: #9CCBF5; --color-av3: #FF9385; --color-av4: #93EE75; --color-av5: #FF8552; --color-series-1: #FF8552; --color-series-2: #93EE75;
+  --font-display: "Urbanist Variable", "Noto Sans Telugu", system-ui, sans-serif; --font-sans: "Urbanist Variable", "Noto Sans Telugu", system-ui, sans-serif;
+  --print-line: #FF8552; --print-new: #93EE75; --print-rest: #4C555F; --look-r: 28px; --look-bg: radial-gradient(60vmax 40vmax at 0 100%,#12283A 0,rgba(18,40,58,0) 70%),#08090B; color-scheme: dark;
+}
+:root[data-look][data-look="ocean"] {
+  --color-ground: #0A1A33; --color-nav: #0D2140; --color-surface: #132A4A; --color-surface-2: #193457; --color-surface-3: #234268; --color-field: #0D2140; --color-chip: #193457;
+  --color-line: #28476E; --color-line-soft: #28476E; --color-line-strong: #4B6F9C;
+  --color-ink: #F1F8FF; --color-ink-soft: #D5E4F5; --color-muted: #AEC4DD; --color-faint: #9AB3CF;
+  --color-gold: #46EDB9; --color-gold-hover: #46EDB9; --color-gold-light: #46EDB9; --color-link: #46EDB9; --color-on-gold: #02261B; --color-accent-tint: #123C44; --color-accent-line: #4B6F9C;
+  --color-red: #FFA095; --color-amber: #FFCB72; --color-green: #6EEBB0; --color-info: #A6CEFF; --color-stripe: #B79BFF;
+  --color-av1: #FFCB72; --color-av2: #A6CEFF; --color-av3: #FFA095; --color-av4: #6EEBB0; --color-av5: #46EDB9; --color-series-1: #46EDB9; --color-series-2: #B79BFF;
+  --font-display: "Instrument Sans Variable", "Noto Sans Telugu", system-ui, sans-serif; --font-sans: "Instrument Sans Variable", "Noto Sans Telugu", system-ui, sans-serif;
+  --print-line: #46EDB9; --print-new: #B79BFF; --print-rest: #4B6F9C; --look-r: 24px; --look-bg: radial-gradient(70vmax 50vmax at 100% 20%,#34246B 0,rgba(52,36,107,0) 66%),radial-gradient(70vmax 50vmax at 0 90%,#0B4745 0,rgba(11,71,69,0) 64%),#0A1A33; color-scheme: dark;
+}
+:root[data-look][data-look="violet"] {
+  --color-ground: #130A33; --color-nav: #1A0F42; --color-surface: #21154F; --color-surface-2: #2A1D60; --color-surface-3: #372877; --color-field: #180E3E; --color-chip: #2A1D60;
+  --color-line: #3C2C7E; --color-line-soft: #3C2C7E; --color-line-strong: #6853B4;
+  --color-ink: #F8F4FF; --color-ink-soft: #E3DAFA; --color-muted: #C2B5E6; --color-faint: #B0A1DA;
+  --color-gold: #CDB5FF; --color-gold-hover: #CDB5FF; --color-gold-light: #CDB5FF; --color-link: #CDB5FF; --color-on-gold: #1C0B4A; --color-accent-tint: #2E1F68; --color-accent-line: #6853B4;
+  --color-red: #FFA3B4; --color-amber: #FFCC7C; --color-green: #8BE8C6; --color-info: #A5CDFF; --color-stripe: #FF9EDB;
+  --color-av1: #FFCC7C; --color-av2: #A5CDFF; --color-av3: #FFA3B4; --color-av4: #8BE8C6; --color-av5: #CDB5FF; --color-series-1: #CDB5FF; --color-series-2: #FF9EDB;
+  --font-display: "Instrument Sans Variable", "Noto Sans Telugu", system-ui, sans-serif; --font-sans: "Instrument Sans Variable", "Noto Sans Telugu", system-ui, sans-serif;
+  --print-line: #CDB5FF; --print-new: #FF9EDB; --print-rest: #6853B4; --look-r: 28px; --look-bg: radial-gradient(80vmax 54vmax at 88% 0,#43269A 0,rgba(67,38,154,0) 64%),radial-gradient(60vmax 50vmax at 4% 96%,#3A1670 0,rgba(58,22,112,0) 66%),#130A33; color-scheme: dark;
+}
+:is([data-look="forest"], [data-look="clay"], [data-look="relief"], [data-look="coast"], [data-look="bloom"], [data-look="clinic"], [data-look="volt"], [data-look="aurora"], [data-look="ember"], [data-look="orbit"], [data-look="ocean"], [data-look="violet"]) :is(.card, .kpi) { border-radius: var(--look-r); }
+:is([data-look="forest"], [data-look="clay"], [data-look="relief"], [data-look="coast"], [data-look="bloom"], [data-look="clinic"], [data-look="volt"], [data-look="aurora"], [data-look="ember"], [data-look="orbit"], [data-look="ocean"], [data-look="violet"]) :is(.btn, .btn-gold, .input-sm) { border-radius: 999px; }
+:is([data-look="forest"], [data-look="clay"], [data-look="relief"], [data-look="coast"], [data-look="bloom"], [data-look="clinic"], [data-look="volt"], [data-look="aurora"], [data-look="ember"], [data-look="orbit"], [data-look="ocean"], [data-look="violet"]) :is(.title, .headline) { font-weight: 600; font-style: normal; text-transform: none; letter-spacing: -.022em; line-height: 1.1; }
+:is([data-look="forest"], [data-look="clay"], [data-look="relief"], [data-look="coast"], [data-look="bloom"], [data-look="clinic"], [data-look="volt"], [data-look="aurora"], [data-look="ember"], [data-look="orbit"], [data-look="ocean"], [data-look="violet"]) .eyebrow { font-size: 14px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--color-muted); }
+:is([data-look="forest"], [data-look="clay"], [data-look="relief"], [data-look="coast"], [data-look="bloom"], [data-look="clinic"], [data-look="volt"], [data-look="aurora"], [data-look="ember"], [data-look="orbit"], [data-look="ocean"], [data-look="violet"]) .tab-label { font-size: 11px; letter-spacing: -.01em; }
+:is([data-look="forest"], [data-look="clay"], [data-look="relief"], [data-look="coast"], [data-look="bloom"], [data-look="clinic"], [data-look="volt"], [data-look="aurora"], [data-look="ember"], [data-look="orbit"], [data-look="ocean"], [data-look="violet"]) .tab.active .tab-icon { width: 54px; border-radius: 999px; background: var(--color-accent-tint); }
+:is([data-look="forest"], [data-look="clay"], [data-look="relief"], [data-look="coast"], [data-look="bloom"], [data-look="clinic"], [data-look="volt"], [data-look="aurora"], [data-look="ember"], [data-look="orbit"], [data-look="ocean"], [data-look="violet"]) .chip-gold { color: var(--color-gold) !important; }
+:is([data-look="forest"], [data-look="clay"], [data-look="relief"], [data-look="coast"], [data-look="bloom"], [data-look="clinic"], [data-look="volt"], [data-look="aurora"], [data-look="ember"], [data-look="orbit"], [data-look="ocean"], [data-look="violet"]) .tbl th { background: var(--color-surface-2); }

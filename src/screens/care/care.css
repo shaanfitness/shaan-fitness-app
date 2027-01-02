@@ -1,0 +1,11 @@
+@media (prefers-reduced-motion: no-preference) {
+  .care-in { animation: care-in .4s cubic-bezier(.2,.8,.2,1); }
+  .care-seat { animation: care-in .45s cubic-bezier(.2,.8,.2,1) backwards; }
+  .care-arc { animation: care-arc .8s cubic-bezier(.2,.8,.2,1); }
+  .care-stamp { animation: care-stamp .3s cubic-bezier(.3,1.5,.5,1); }
+}
+@keyframes care-in { from { transform: translateY(14px); opacity: 0; } }
+@keyframes care-arc { from { stroke-dasharray: 0 300; } }
+@keyframes care-stamp { from { transform: scale(1.35) rotate(-6deg); opacity: 0; } }
+.body-spot:focus-visible { outline: none; }
+.body-spot:focus-visible circle:last-of-type { stroke: var(--color-ink); stroke-width: 4; }

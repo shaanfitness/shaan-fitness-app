@@ -1,3 +1,4 @@
+import { careKindOf, type CareKind } from './lib/careKind'
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -20,7 +21,8 @@ const signedInBefore = () => {
 
 // Who is signed in, and as what. One login can hold several roles
 // (Sabir is owner and coach); the app opens the highest one and lets them switch.
-export interface RoleRecord { role: Role; studioId: string; staffId?: string; memberId?: string; name: string }
+export interface RoleRecord { role: Role; studioId: string; staffId?: string; memberId?: string; name: string
+  /** A doctor login's own profession (part 96): which care app opens. */ care?: CareKind }
 export interface SessionUser {
   userId: string
   email: string | null
@@ -29,6 +31,7 @@ export interface SessionUser {
   studioId: string
   staffId?: string
   memberId?: string
+  care?: CareKind
   roles: RoleRecord[]
 }
 
@@ -40,13 +43,13 @@ async function loadRoles(userId: string): Promise<RoleRecord[]> {
   const supabase = await startAuth()
   await supabase.auth.getSession()
   const [staff, members] = await Promise.all([
-    supabase.from('staff').select('id,studio_id,role,full_name,active').eq('user_id', userId).eq('active', true),
+    supabase.from('staff').select('id,studio_id,role,full_name,active,employee_type').eq('user_id', userId).eq('active', true),
     supabase.from('members').select('id,studio_id,full_name').eq('user_id', userId).is('deleted_at', null),
   ])
   if (staff.error) throw staff.error
   if (members.error) throw members.error
   const out: RoleRecord[] = [
-    ...(staff.data ?? []).map((s) => ({ role: s.role as StaffRole, studioId: s.studio_id, staffId: s.id, name: s.full_name })),
+    ...(staff.data ?? []).map((s) => ({ role: s.role as StaffRole, studioId: s.studio_id, staffId: s.id, name: s.full_name, ...(s.role === 'doctor' ? { care: careKindOf(s.employee_type) } : {}) })),
     ...(members.data ?? []).map((m) => ({ role: 'member' as const, studioId: m.studio_id, memberId: m.id, name: m.full_name })),
   ]
   return out.sort((a, b) => PRIORITY.indexOf(a.role) - PRIORITY.indexOf(b.role))
@@ -103,7 +106,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const pick = roles.data.find((r) => r.role === preferred) ?? roles.data[0]
     return {
       userId: session.user.id, email: shownEmail(session.user.email), name: pick.name, role: pick.role,
-      studioId: pick.studioId, staffId: pick.staffId, memberId: pick.memberId, roles: roles.data,
+      studioId: pick.studioId, staffId: pick.staffId, memberId: pick.memberId, care: pick.care, roles: roles.data,
     }
   }, [session, roles.data, preferred])
 

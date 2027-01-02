@@ -1,3 +1,4 @@
+import { CareTeamCard } from '../../components/CareBits'
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { MessageClientButton } from '../../components/MessageButton'
 import { Link, NavLink, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -131,6 +132,7 @@ export default function ClientProfile() {
             )}
           </div>
 
+          {isDesk && <CareTeamCard studioId={me.studioId} memberId={c.id} />}
           {isDesk && (
             <div className="card flex flex-col gap-3 p-5">
               <h2 className="eyebrow">Membership Actions</h2>

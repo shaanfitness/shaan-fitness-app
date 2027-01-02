@@ -1,3 +1,9 @@
+import { Print } from '../../components/Print'
+import { trainedDays } from '../../db/trained'
+import { ClientPrintLine } from './Feed'
+import { CoachCare, avoidWords } from '../../components/CareBits'
+import { careLimits } from '../../db/careApps'
+import { limitsAsInjuries } from '../../lib/care'
 import { Fragment, useMemo, useState } from 'react'
 import { MessageClientButton } from '../../components/MessageButton'
 import { useTranslation } from 'react-i18next'
@@ -108,12 +114,14 @@ export function CoachClients() {
 export function CoachClient() {
   const { id = '' } = useParams()
   const [params, setParams] = useSearchParams()
-  const tab = (params.get('tab') ?? 'brief') as 'brief' | 'program' | 'workout' | 'diet'
+  const tab = (params.get('tab') ?? 'brief') as 'brief' | 'program' | 'workout' | 'diet' | 'care'
   const client = useQuery({ queryKey: ['client', id], queryFn: () => getClient(id) })
   const brief = useQuery({ queryKey: ['client-brief', id], queryFn: () => clientBrief(id) })
+  const limits = useQuery({ queryKey: ['care-limits', id], queryFn: () => careLimits(id) })
   const ms = useMeasurements(id)
+  const trained = useQuery({ queryKey: ['trained-days', id], queryFn: () => trainedDays(id) })
   const c = client.data?.member
-  if (client.isLoading || brief.isLoading) return <Loading />
+  if (client.isLoading || brief.isLoading || limits.isLoading) return <Loading />
   if (!c || !brief.data) return <div className="p-6"><Notice tone="error">Client not found.</Notice></div>
   const sex = c.gender === 'female' ? 'female' : c.gender === 'male' ? 'male' : 'other'
   const rows = ms.data ?? []
@@ -122,27 +130,38 @@ export function CoachClient() {
   const bmi = bmiOf(kg ? Number(kg) : null, cm ? Number(cm) : null)
   const age = ageFrom(c.date_of_birth)
   const conds = allConditions(brief.data, sex)
+  // What the makers read: the brief, with the doctor's and physiotherapist's limits among the injuries.
+  const safe: Brief = { ...brief.data, injuries: [...brief.data.injuries, ...limitsAsInjuries(limits.data ?? [])] }
   return (
     <>
       <PageHeader title={c.full_name} sub={[age ? `${age} years` : null, sex !== 'other' ? sex : null, kg ? `${Number(kg)} kg` : null, cm ? `${Number(cm)} cm` : null,
         bmi ? `BMI ${bmi}, ${bmiBand(bmi).toLowerCase()}` : null].filter(Boolean).join(' · ') || 'Add a measurement for BMI'}
         actions={c.user_id ? <MessageClientButton memberId={id} /> : undefined} />
       <div className="flex flex-col gap-4 px-5 pt-3 pb-10 lg:px-8" data-coach-client-page>
+        {trained.data && (
+          <div className="card flex items-center gap-4 p-4" data-coach-print={trained.data.length}>
+            <div className="w-[76px] flex-none"><Print id={id} days={trained.data} draw={false} label={`${trained.data.length} days trained, one line each`} /></div>
+            <div className="min-w-0 flex-1"><ClientPrintLine days={trained.data} /></div>
+          </div>
+        )}
         {(brief.data.injuries.length > 0 || conds.size > 0) && (
           <div className="flex flex-wrap gap-1.5" data-flags>
             {brief.data.injuries.map((i, k) => <span key={k} className="chip chip-amber">{AREAS.find((a) => a.id === i.area)?.label ?? i.area}{i.side ? ` (${i.side})` : ''} · {i.severity}</span>)}
             {[...conds].map((x) => <span key={x} className="chip chip-red">{CONDITIONS.find((y) => y.id === x)?.label ?? x}</span>)}
           </div>
         )}
-        <div role="tablist" aria-label="Coaching" className="flex gap-1 rounded-2xl border border-line bg-surface p-1">
-          {([['brief', 'Brief'], ['program', 'Program'], ['workout', 'Workout'], ['diet', 'Diet']] as const).map(([k, l]) => (
+        {limits.error && <Notice tone="error">The care team’s limits didn’t load, so don’t send a workout yet. {(limits.error as Error).message}</Notice>}
+        {!!limits.data?.length && <button type="button" className="card flex flex-wrap items-center gap-2 p-4 text-left text-ink" onClick={() => setParams({ tab: 'care' }, { replace: true })} data-limits-on={limits.data.length}><b className="text-[14px]">Left out of every workout:</b>{[...new Set(limits.data.flatMap(avoidWords))].map((w) => <span key={w} className="chip chip-amber">{w}</span>)}</button>}
+        <div role="tablist" aria-label="Coaching" className="flex gap-1 rounded-2xl border border-line bg-surface p-1" data-coach-tabs>
+          {([['brief', 'Brief'], ['program', 'Program'], ['workout', 'Workout'], ['diet', 'Diet'], ['care', 'Care']] as const).map(([k, l]) => (
             <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setParams({ tab: k }, { replace: true })} data-coach-tab={k}
-              className={`flex-1 rounded-xl px-3 py-2.5 text-[14px] font-semibold ${tab === k ? 'bg-surface-3 text-gold' : 'text-muted'}`}>{l}</button>
+              className={`flex-1 rounded-xl px-1 py-2.5 text-[13.5px] font-semibold sm:px-3 sm:text-[14px] ${tab === k ? 'bg-surface-3 text-gold' : 'text-muted'}`}>{l}</button>
           ))}
         </div>
         {tab === 'brief' && <BriefForm memberId={id} sex={sex} brief={brief.data} />}
-        {tab === 'program' && <CoachProgramTab memberId={id} first={callName(c.first_name, c.full_name)} gender={c.gender} injuries={brief.data.injuries} conditions={conds} />}
-        {tab === 'workout' && <WorkoutStudio memberId={id} first={c.first_name} brief={brief.data} sex={sex} age={age} />}
+        {tab === 'program' && <CoachProgramTab memberId={id} first={callName(c.first_name, c.full_name)} gender={c.gender} injuries={safe.injuries} conditions={conds} />}
+        {tab === 'workout' && <WorkoutStudio memberId={id} first={c.first_name} brief={safe} sex={sex} age={age} />}
+        {tab === 'care' && <CoachCare memberId={id} first={callName(c.first_name, c.full_name)} />}
         {tab === 'diet' && <DietStudio memberId={id} first={c.first_name} brief={brief.data} sex={sex} age={age} kg={kg ? Number(kg) : null} cm={cm ? Number(cm) : null} />}
       </div>
     </>
@@ -646,7 +665,7 @@ function WorkoutStudio({ memberId, first, brief, sex, age }: { memberId: string;
 
 // Diet studio -----------------------------------------------------------------------------------------------------------------
 type Row = CoachFood & { role?: string }
-function DietStudio({ memberId, first, brief, sex, age, kg, cm }: { memberId: string; first: string; brief: Brief; sex: 'male' | 'female' | 'other'; age: number | null; kg: number | null; cm: number | null }) {
+export function DietStudio({ memberId, first, brief, sex, age, kg, cm }: { memberId: string; first: string; brief: Brief; sex: 'male' | 'female' | 'other'; age: number | null; kg: number | null; cm: number | null }) {
   const me = useMe()
   const toast = useToast()
   const qc = useQueryClient()

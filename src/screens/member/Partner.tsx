@@ -2,13 +2,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import QRCode from 'qrcode'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router-dom'
 import { partnerLink } from '../../components/BookingLinks'
 import { Notice, TextArea, TextInput } from '../../components/controls'
 import { useToast } from '../../components/toast'
-import { Icon, Loading, Sheet } from '../../components/ui'
+import { Icon, Sheet } from '../../components/ui'
 import { bookingCatalog, newGroupStart } from '../../db/booking'
-import { myPartnerDashboard, partnerProfileSave, partnerRefer, type PartnerDashboard, type PartnerReferral } from '../../db/memberApp'
+import { partnerProfileSave, partnerRefer, type PartnerDashboard, type PartnerReferral } from '../../db/memberApp'
 import { fmtDay } from '../../lib/dates'
 import { money } from '../../lib/format'
 import { PROFILE_FIELDS, STYLE, type PartnerKind, type PartnerProfile, type PartnerStyle, type ProfileKey } from '../../lib/partners'
@@ -21,64 +20,30 @@ import { PROFILE_FIELDS, STYLE, type PartnerKind, type PartnerProfile, type Part
 // Each has a profile for their work that they keep up to date. Read only otherwise, and never a referral's mobile,
 // email, photo or other personal detail (the database leaves them out).
 
-export function MemberPartner() {
-  const { t } = useTranslation()
-  const q = useQuery({ queryKey: ['my-partner'], queryFn: myPartnerDashboard })
-  return (
-    <div className="flex flex-col gap-4 px-5 pt-6 pb-6 lg:mx-auto lg:max-w-[720px]" data-partner-dashboard>
-      <Link to="/app/profile" className="flex items-center gap-1 self-start text-[13px] font-semibold no-underline lg:hidden"><Icon name="chevronLeft" size={16} />{t('app.back')}</Link>
-      {q.isLoading ? <Loading /> : q.isError ? <Notice tone="error">{(q.error as Error).message}</Notice>
-        : !q.data ? <Notice>{t('partner.none')}</Notice>
-        : <Dashboard d={q.data} />}
-    </div>
-  )
-}
-
-const styleOf = (k: PartnerKind): PartnerStyle => STYLE[k] ?? 'pro'
+export const styleOf = (k: PartnerKind): PartnerStyle => STYLE[k] ?? 'pro'
 /** How the dashboard names the partner on their poster: a doctor as "Dr.". */
 const shownName = (d: PartnerDashboard) => {
   const n = d.full_name || d.name
   return d.kind === 'doctor' && !/^dr\b/i.test(n) ? `Dr. ${n}` : n
 }
 
-function Dashboard({ d }: { d: PartnerDashboard }) {
+/** Refer someone from the app, in words that fit the partner. */
+export function ReferCard({ d }: { d: PartnerDashboard }) {
   const { t } = useTranslation()
-  const style = styleOf(d.kind)
+  const clinical = styleOf(d.kind) === 'clinical'
   const [refer, setRefer] = useState(false)
-  const intro = style === 'creator' ? t('partner.influencerIntro') : style === 'clinical' ? t('partner.clinicalIntro')
-    : d.kind === 'corporate' ? t('partner.corporateIntro') : t('partner.intro')
-  const referLabel = style === 'clinical' ? t('partner.refer.patient') : d.kind === 'corporate' ? t('partner.refer.colleague') : t('partner.refer.someone')
+  const label = clinical ? t('partner.refer.patient') : d.kind === 'corporate' ? t('partner.refer.colleague') : t('partner.refer.someone')
   return (
-    <>
-      <header className="flex flex-col gap-1" data-partner-style={style}>
-        <p className="m-0 text-[13px] font-bold text-gold">{t(`partner.kind.${d.kind}`)}</p>
-        <h1 className="title m-0 text-[34px]">{t('partner.hi', { name: d.name })}</h1>
-        <p className="m-0 text-[14px] text-muted">{intro}</p>
-      </header>
-
-      {d.promo_code && <CodeCard d={d} />}
-      {style === 'creator' ? <ShareNow code={d.code} promo={d.promo_code ?? null} /> : (
-        <section className="card flex flex-col gap-3 p-4" aria-labelledby="pt-refer-h" data-partner-refer-card>
-          <h2 id="pt-refer-h" className="m-0 text-[15px] font-bold">{referLabel}</h2>
-          <p className="m-0 text-[13px] text-muted">{style === 'clinical' ? t('partner.refer.patientText') : t('partner.refer.someoneText')}</p>
-          <button type="button" className="btn-gold self-start" onClick={() => setRefer(true)} data-partner-refer><Icon name="userPlus" size={16} />{referLabel}</button>
-        </section>
-      )}
-      {style === 'creator' && <ShareCard code={d.code} />}
-
-      <Counts d={d} style={style} />
-      <People d={d} style={style} />
-
-      {style !== 'creator' && <PosterCard d={d} />}
-      {style !== 'creator' && <ShareCard code={d.code} />}
-      <ProfileCard d={d} />
-
-      <ReferSheet open={refer} onClose={() => setRefer(false)} title={referLabel} clinical={style === 'clinical'} />
-    </>
+    <section className="card flex flex-col gap-3 p-4" aria-labelledby="pt-refer-h" data-partner-refer-card>
+      <h2 id="pt-refer-h" className="m-0 text-[15px] font-bold">{label}</h2>
+      <p className="m-0 text-[13px] text-muted">{clinical ? t('partner.refer.patientText') : t('partner.refer.someoneText')}</p>
+      <button type="button" className="btn-gold self-start" onClick={() => setRefer(true)} data-partner-refer><Icon name="userPlus" size={16} />{label}</button>
+      <ReferSheet open={refer} onClose={() => setRefer(false)} title={label} clinical={clinical} />
+    </section>
   )
 }
 
-function Counts({ d, style }: { d: PartnerDashboard; style: PartnerStyle }) {
+export function Counts({ d, style }: { d: PartnerDashboard; style: PartnerStyle }) {
   const { t } = useTranslation()
   const creator = style === 'creator'
   const count = (s: PartnerReferral['status']) => d.referrals.filter((r) => r.status === s).length
@@ -110,7 +75,7 @@ function Stat({ label, value, sub, k }: { label: string; value: number | string;
   )
 }
 
-function People({ d, style }: { d: PartnerDashboard; style: PartnerStyle }) {
+export function People({ d, style }: { d: PartnerDashboard; style: PartnerStyle }) {
   const { t } = useTranslation()
   const empty = style === 'creator' ? t('partner.emptyInfluencer') : style === 'clinical' ? t('partner.emptyClinical') : t('partner.empty')
   return (
@@ -158,7 +123,7 @@ const dateLong = (iso: string, lang: string) =>
   new Intl.DateTimeFormat(lang === 'te' ? 'te-IN' : 'en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`))
 
 /** For creators: what to post now (the next group, while it can be booked) and captions with their link in them. */
-function ShareNow({ code, promo }: { code: string; promo: string | null }) {
+export function ShareNow({ code, promo }: { code: string; promo: string | null }) {
   const { t, i18n } = useTranslation()
   const toast = useToast()
   const cat = useQuery({ queryKey: ['partner-catalog'], queryFn: bookingCatalog, staleTime: 5 * 60_000 })
@@ -193,7 +158,7 @@ function ShareNow({ code, promo }: { code: string; promo: string | null }) {
 }
 
 /** Part 92: their referral code, for people who come any way (the front desk, WhatsApp, typed on the website). */
-function CodeCard({ d }: { d: PartnerDashboard }) {
+export function CodeCard({ d }: { d: PartnerDashboard }) {
   const { t } = useTranslation()
   const toast = useToast()
   const code = d.promo_code ?? ''
@@ -213,7 +178,7 @@ function CodeCard({ d }: { d: PartnerDashboard }) {
 }
 
 /** Their link: copy it, share it on WhatsApp, or download its QR for a story or a poster. */
-function ShareCard({ code }: { code: string }) {
+export function ShareCard({ code }: { code: string }) {
   const { t } = useTranslation()
   const toast = useToast()
   const link = partnerLink(code)
@@ -289,7 +254,7 @@ async function drawPoster(d: PartnerDashboard, words: { heading: string; scan: s
   return c.toDataURL('image/png')
 }
 
-function PosterCard({ d }: { d: PartnerDashboard }) {
+export function PosterCard({ d }: { d: PartnerDashboard }) {
   const { t } = useTranslation()
   const toast = useToast()
   const [busy, setBusy] = useState(false)
@@ -371,7 +336,7 @@ function ReferSheet({ open, onClose, title, clinical }: { open: boolean; onClose
 }
 
 /** Their profile for their work: what the team sees. They edit it one question at a time. */
-function ProfileCard({ d }: { d: PartnerDashboard }) {
+export function ProfileCard({ d }: { d: PartnerDashboard }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const fields = PROFILE_FIELDS[d.kind] ?? PROFILE_FIELDS.other
