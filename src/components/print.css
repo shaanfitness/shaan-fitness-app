@@ -1,0 +1,7 @@
+.print { display: block; overflow: visible; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.print-rest { stroke: var(--print-rest, var(--color-line-strong)); stroke-width: .9; stroke-dasharray: .1 6.5; opacity: .6; }
+.print-line { stroke: var(--print-line, var(--color-gold)); stroke-width: 1; }
+.print-new { stroke: var(--print-new, var(--color-ink)); stroke-width: 2.6; stroke-opacity: 1 !important; }
+.print-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: print-draw .6s cubic-bezier(.2, .7, .2, 1) forwards; }
+@keyframes print-draw { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .print-draw { animation: none; stroke-dashoffset: 0; } }

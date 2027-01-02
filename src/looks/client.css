@@ -1,0 +1,56 @@
+/* The client app's two looks, worn by every page of it. Dawn: pale glass over mint fading to peach. Night: near-black navy,
+   a cyan glow, and lime for the one thing to do. The words are kept dark (or light) enough to read on both. */
+:root[data-look][data-look="dawn"] {
+  --color-ground: #E4ECE8; --color-nav: #F8FBFA;
+  --color-surface: rgba(255, 255, 255, .7); --color-surface-2: rgba(255, 255, 255, .62); --color-surface-3: rgba(11, 102, 96, .14);
+  --color-field: #FFFFFF; --color-chip: rgba(255, 255, 255, .8);
+  --color-line: rgba(18, 60, 58, .16); --color-line-soft: rgba(18, 60, 58, .1); --color-line-strong: rgba(18, 60, 58, .34);
+  --color-ink: #0F2B2B; --color-ink-soft: #23403F; --color-muted: #3F5A58; --color-faint: #435B59;
+  --color-gold: #0B6660; --color-gold-hover: #08524D; --color-gold-light: #07504B; --color-link: #0B6660; --color-on-gold: #FFFFFF;
+  --color-accent-tint: #D8EDE9; --color-accent-line: #A9D3CD;
+  --color-red: #A8321F; --color-amber: #7F4A00; --color-green: #14684A; --color-info: #1F5585; --color-stripe: #D9694A;
+  --color-av1: #7F4A00; --color-av2: #1F5585; --color-av3: #93305B; --color-av4: #14684A; --color-av5: #80360A;
+  --color-series-1: #0B6660; --color-series-2: #D9694A;
+  --font-display: "Instrument Sans Variable", "Noto Sans Telugu", system-ui, sans-serif;
+  --font-sans: "Instrument Sans Variable", "Noto Sans Telugu", system-ui, sans-serif;
+  --print-line: #0B6660; --print-new: #D9522E; --print-rest: #5F8582;
+  color-scheme: light;
+}
+:root[data-look][data-look="night"] {
+  --color-ground: #070C13; --color-nav: #0B131C;
+  --color-surface: #101B26; --color-surface-2: #152330; --color-surface-3: #1B2C3B; --color-field: #0B141D; --color-chip: #1B2C3B;
+  --color-line: #213547; --color-line-soft: #1A2B3A; --color-line-strong: #3A566C;
+  --color-ink: #F2F8FB; --color-ink-soft: #D3E2EA; --color-muted: #A5BBC8; --color-faint: #96AEBC;
+  --color-gold: #C8F03C; --color-gold-hover: #D6F76A; --color-gold-light: #D9F77A; --color-link: #C8F03C; --color-on-gold: #131A04;
+  --color-accent-tint: #16222A; --color-accent-line: #35525F;
+  --color-red: #FF9A85; --color-amber: #FFC46B; --color-green: #7FE0B4; --color-info: #7AD5EA; --color-stripe: #5CCBE3;
+  --color-av1: #FFC46B; --color-av2: #7AD5EA; --color-av3: #F5B0D0; --color-av4: #7FE0B4; --color-av5: #FFB58A;
+  --color-series-1: #5CCBE3; --color-series-2: #C8F03C;
+  --font-display: "Instrument Sans Variable", "Noto Sans Telugu", system-ui, sans-serif;
+  --font-sans: "Instrument Sans Variable", "Noto Sans Telugu", system-ui, sans-serif;
+  --print-line: #5CCBE3; --print-new: #C8F03C; --print-rest: #4E7488;
+}
+/* What floats over the page, or stays put while it scrolls, hides what's under it. */
+[data-look="dawn"] :is(dialog, .menu, [role="menu"], [role="listbox"], .sticky, .fixed, .absolute[role="status"]) { --color-surface: #FFFFFF; --color-surface-2: #F2F7F5; --color-surface-3: #E8F0EE; --color-chip: #E8F0EE; }
+[data-look="dawn"] .tbl th { background: #E8F0EE; }
+:is([data-look="dawn"], [data-look="night"]) :is(.card, .kpi) { border-radius: 26px; }
+[data-look="dawn"] :is(.card, .kpi) { border-color: rgba(255, 255, 255, .9); box-shadow: 0 10px 30px -18px rgba(15, 60, 58, .4); }
+:is([data-look="dawn"], [data-look="night"]) :is(.btn, .btn-gold, .input-sm) { border-radius: 999px; }
+:is([data-look="dawn"], [data-look="night"]) :is(.title, .headline) { font-weight: 600; font-style: normal; text-transform: none; letter-spacing: -.025em; line-height: 1.08; }
+:is([data-look="dawn"], [data-look="night"]) .eyebrow { font-size: 14px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--color-muted); }
+:is([data-look="dawn"], [data-look="night"]) .tab.active .tab-icon { width: 54px; border-radius: 999px; background: var(--color-accent-tint); }
+
+.cb-dawn { background: linear-gradient(152deg, #BCE1DD 0, #D9EAE5 24%, #F6E2D5 58%, #F8CDB8 100%); }
+.cb-night { background: radial-gradient(90vmax 60vmax at 78% -8%, #15384A 0, rgba(21, 56, 74, 0) 62%), radial-gradient(70vmax 50vmax at 0 104%, #16302C 0, rgba(22, 48, 44, 0) 60%), #070C13; }
+
+:is([data-look="dawn"], [data-look="night"]) .tab-label { font-size: 11px; letter-spacing: -.01em; }
+/* The studio can give a home button its own colour (App Settings); on these buttons the look's own is the one that reads. */
+:is([data-look="dawn"], [data-look="night"]) .chip-gold { color: var(--color-gold-light) !important; }
+
+/* The home */
+.sp-num { font-size: clamp(76px, 24vw, 112px); font-weight: 500; line-height: .82; letter-spacing: -.06em; font-variant-numeric: tabular-nums; }
+.sp-in { animation: sp-in .6s cubic-bezier(.2, .7, .2, 1) backwards; }
+@keyframes sp-in { from { opacity: 0; transform: translateY(14px); } }
+[data-look="night"] .sp-hero .print { filter: drop-shadow(0 0 7px rgba(92, 203, 227, .5)); }
+.sp-day { transition: background-color .4s; }
+@media (prefers-reduced-motion: reduce) { .sp-in { animation: none; } .sp-day { transition: none; } }

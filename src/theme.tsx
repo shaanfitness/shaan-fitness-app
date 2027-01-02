@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { getSupabase } from './lib/rest'
 import { useAuth } from './auth'
 import type { Role } from './db/types'
-import { useWornLook } from './looks/look'
+import { asClientLook, useWornLook, type ClientLookId } from './looks/look'
 
 // Looks a person can pick. The owner sets a default for each group (saved in the
 // studio's settings); anyone can choose their own (saved on their profile).
@@ -29,6 +29,9 @@ interface ThemeValue {
   defaults: Record<ThemeGroup, ThemeId>
   setPersonal: (t: ThemeId | null) => Promise<void>
   setDefault: (g: ThemeGroup, t: ThemeId) => Promise<void>
+  /** What the client app starts everyone with (Dawn, Night, or the theme above); each client can pick their own. */
+  clientLook: ClientLookId | null
+  setClientDefault: (l: ClientLookId) => Promise<void>
   /** The website and sign-in pages wear the studio's member look, whoever is signed in. */
   force: (t: ThemeId | null) => void
 }
@@ -64,29 +67,32 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const look = useWornLook()
   useEffect(() => {
     const html = document.documentElement
-    html.dataset.theme = look ? 'noir' : theme
+    html.dataset.theme = look === 'dawn' ? 'clinic' : look ? 'noir' : theme
     if (look) html.dataset.look = look
     else delete html.dataset.look
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', look ? getComputedStyle(html).getPropertyValue('--color-nav').trim() : THEMES[theme].ground)
     if (user && !forced) { try { localStorage.setItem('sf.lastTheme', theme) } catch { /* this visit only */ } }
   }, [theme, user, forced, look])
 
+  const saveSettings = async (patch: Record<string, unknown>) => {
+    if (!user || !studio.data) return
+    const settings = { ...studio.data, ...patch }
+    const res = await (await getSupabase()).from('studios').update({ settings }).eq('id', user.studioId)
+    if (res.error) throw new Error(res.error.message)
+    qc.setQueryData(['studio-themes', user.studioId], settings)
+    qc.invalidateQueries({ queryKey: ['studio'] })
+  }
   const value: ThemeValue = {
     theme, personal, defaults, force: setForced,
+    clientLook: asClientLook(studio.data?.client_look),
+    setClientDefault: (l) => saveSettings({ client_look: l }),
     setPersonal: async (t) => {
       if (!user) return
       const res = await (await getSupabase()).from('profiles').update({ theme: t }).eq('id', user.userId)
       if (res.error) throw new Error(res.error.message)
       qc.setQueryData(['profile-theme', user.userId], t)
     },
-    setDefault: async (g, t) => {
-      if (!user || !studio.data) return
-      const settings = { ...studio.data, themes: { ...defaults, [g]: t } }
-      const res = await (await getSupabase()).from('studios').update({ settings }).eq('id', user.studioId)
-      if (res.error) throw new Error(res.error.message)
-      qc.setQueryData(['studio-themes', user.studioId], settings)
-      qc.invalidateQueries({ queryKey: ['studio'] })
-    },
+    setDefault: (g, t) => saveSettings({ themes: { ...defaults, [g]: t } }),
   }
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
 }
