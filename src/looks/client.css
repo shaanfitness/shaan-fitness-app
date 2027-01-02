@@ -54,3 +54,5 @@
 [data-look="night"] .sp-hero .print { filter: drop-shadow(0 0 7px rgba(92, 203, 227, .5)); }
 .sp-day { transition: background-color .4s; }
 @media (prefers-reduced-motion: reduce) { .sp-in { animation: none; } .sp-day { transition: none; } }
+@media (prefers-reduced-motion: no-preference) { .pa-step { animation: pa-step .8s cubic-bezier(.2,.8,.2,1) backwards; transform-origin: left; } }
+@keyframes pa-step { from { transform: scaleX(0); } }

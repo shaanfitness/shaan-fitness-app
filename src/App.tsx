@@ -101,8 +101,6 @@ const m_Home27 = () => import('./screens/member/Home')
 const MemberHome = lazy(m_Home27)
 const m_Home28 = () => import('./screens/coach/Home')
 const CoachHome = lazy(m_Home28)
-const m_Home29 = () => import('./screens/doctor/Home')
-const DoctorHome = lazy(m_Home29)
 const m_More30 = () => import('./screens/More')
 const More = lazy(m_More30)
 const m_Privacy31 = () => import('./site/Privacy')
@@ -248,7 +246,7 @@ const importsP = () => import('./screens/staff/Imports')
 const DoorPage = lazy(() => import('./screens/Door'))
 const MA = {
   book: lazy(memberBook), details: lazy(() => import('./screens/member/Details')), memberships: page(memberAccount, 'MemberMemberships'), attendance: page(memberAccount, 'MemberAttendance'),
-  traffic: page(memberAccount, 'MemberTraffic'), refer: page(memberAccount, 'MemberRefer'), partner: page(() => import('./screens/member/Partner'), 'MemberPartner'), articles: page(() => import('./screens/member/Articles'), 'MemberArticles'), coaches: page(memberAccount, 'MemberCoaches'),
+  traffic: page(memberAccount, 'MemberTraffic'), refer: page(memberAccount, 'MemberRefer'), care: page(() => import('./screens/member/Care'), 'MemberCare'), articles: page(() => import('./screens/member/Articles'), 'MemberArticles'), coaches: page(memberAccount, 'MemberCoaches'),
   alerts: page(alertsP, 'StaffNotifications'), importBatches: page(importsP, 'ImportBatches'), importPlans: page(importsP, 'ImportPlans'),
 }
 const MO = {
@@ -264,6 +262,10 @@ function Lazy({ c: C }: { c: ComponentType }) {
   return <Suspense fallback={<div className="px-5 py-10 text-center text-[14px] text-muted lg:px-8" role="status">Loading…</div>}><C /></Suspense>
 }
 
+const partnerP = () => import('./screens/partner/App')
+const PA = { shell: page(partnerP, 'PartnerShell'), home: page(partnerP, 'PartnerHome'), share: page(partnerP, 'PartnerShare'), people: page(partnerP, 'PartnerPeople'), you: page(partnerP, 'PartnerYou') }
+const CARE_APP = { home: page(() => import('./screens/care/Home'), 'default'), client: page(() => import('./screens/care/Client'), 'default') }
+const AppsPage = page(() => import('./screens/Apps'), 'default')
 const STAFF: Role[] = ['owner', 'front_desk', 'coach', 'doctor']
 const DESK: Role[] = ['owner', 'front_desk']
 const DC: Role[] = ['owner', 'front_desk', 'coach']
@@ -558,6 +560,10 @@ export default function App() {
         <Route path="/print/workout/:id" element={<Only roles={[...STAFF, 'member']}><Lazy c={TR.printWorkout} /></Only>} />
         <Route path="/print/diet/:id" element={<Only roles={[...STAFF, 'member']}><Lazy c={TR.printDiet} /></Only>} />
 
+        {/* The partner app: influencers, clinics, companies and others who send people */}
+        <Route path="/partner" element={!user ? <Navigate to="/login" replace /> : user.role !== 'member' ? <Navigate to={homeFor(user.role)} replace /> : <Lazy c={PA.shell} />}>
+          <Route index element={<Lazy c={PA.home} />} /><Route path="share" element={<Lazy c={PA.share} />} /><Route path="people" element={<Lazy c={PA.people} />} /><Route path="you" element={<Lazy c={PA.you} />} />
+        </Route>
         {/* The member app */}
         <Route path="/app" element={!user ? <Navigate to="/login" replace /> : user.role !== 'member' ? <Navigate to={homeFor(user.role)} replace /> : <MemberShell />}>
           <Route index element={<MemberHome />} />
@@ -595,7 +601,8 @@ export default function App() {
           <Route path="attendance" element={<Lazy c={MA.attendance} />} />
           <Route path="traffic" element={<Lazy c={MA.traffic} />} />
           <Route path="refer" element={<Lazy c={MA.refer} />} />
-          <Route path="partner" element={<Lazy c={MA.partner} />} />
+          <Route path="partner" element={<Navigate to="/partner" replace />} />
+          <Route path="care" element={<Lazy c={MA.care} />} />
           <Route path="articles" element={<Lazy c={MA.articles} />} />
           <Route path="online" element={<Lazy c={MemberOnline} />} />
           <Route path="track" element={<Lazy c={HL.track} />} />
@@ -663,7 +670,10 @@ export default function App() {
           <Route path="/coach/programs" element={<Only roles={['coach', 'owner']}><Lazy c={COACH.programs} /></Only>} />
           <Route path="/coach/programs/new" element={<Only roles={['coach', 'owner']}><Lazy c={COACH.newProgram} /></Only>} />
           <Route path="/coach/programs/:id" element={<Only roles={['coach', 'owner']}><Lazy c={COACH.program} /></Only>} />
-          <Route path="/doctor" element={<Only roles={['doctor']}><DoctorHome /></Only>} />
+          <Route path="/doctor" element={<Navigate to={`/care/${user?.care ?? 'doctor'}`} replace />} />
+          <Route path="/care/:kind" element={<Only roles={['doctor', 'owner']}><Lazy c={CARE_APP.home} /></Only>} />
+          <Route path="/care/:kind/:id" element={<Only roles={['doctor', 'owner']}><Lazy c={CARE_APP.client} /></Only>} />
+          <Route path="/apps" element={<Only roles={['owner']}><Lazy c={AppsPage} /></Only>} />
           <Route path="/chat" element={<Only roles={STAFF}><Lazy c={CHAT.inbox} /></Only>} />
           <Route path="/chat/with/:key" element={<Only roles={STAFF}><Lazy c={CHAT.thread} /></Only>} />
           <Route path="/chat/:id" element={<Only roles={STAFF}><Lazy c={CHAT.thread} /></Only>} />

@@ -156,16 +156,20 @@ end $$;
 revoke all on function app.care_client(uuid, text) from public, anon, authenticated;
 
 /* Tell the client's coach and care staff, each with a link into their own app. Never the front desk. */
-create or replace function app.tell_care(p_member uuid, p_title text, p_body text, p_but uuid default null)
+create or replace function app.tell_care(p_member uuid, p_title text, p_body text)
 returns void language sql security definer set search_path = '' as $$
   insert into public.coach_notices (studio_id, staff_id, kind, member_id, title, body, link)
   select distinct m.studio_id, s.id, 'care', m.id, left(p_title, 200), left(p_body, 500),
     case when s.role = 'doctor' then '/care/' || app.care_kind_of(s.employee_type) || '/' || m.id else '/coach/clients/' || m.id || '?tab=care' end
   from public.members m join public.staff s on s.active and s.deleted_at is null and s.role in ('coach', 'doctor', 'owner')
     and (s.id = m.trainer_id or exists (select 1 from public.care_team c where c.member_id = m.id and c.staff_id = s.id))
-  where m.id = p_member and s.id is distinct from p_but;
+  where m.id = p_member and s.user_id is distinct from (select auth.uid());
 $$;
-revoke all on function app.tell_care(uuid, text, text, uuid) from public, anon, authenticated;
+revoke all on function app.tell_care(uuid, text, text) from public, anon, authenticated;
+
+alter table public.coach_notices drop constraint if exists coach_notices_kind_check;
+alter table public.coach_notices add constraint coach_notices_kind_check
+  check (kind in ('CLASSBOOKED', 'CLASSCANCELLED', 'WAITINGLIST', 'FREEZED', 'MAKEPAY', 'ONLINEJOIN', 'ONLINECHECKIN', 'care'));
 
 create or replace function public.care_limit_save(p_member uuid, p jsonb)
 returns uuid language plpgsql volatile security definer set search_path = '' as $$
@@ -177,7 +181,7 @@ begin
   v_staff := app.my_staff_id(m.studio_id);
   insert into public.care_limits (studio_id, member_id, kind, avoid, note, until, set_by)
   values (m.studio_id, m.id, p->>'kind', v_avoid, left(nullif(trim(coalesce(p->>'note', '')), ''), 500), v_until, v_staff) returning id into v_id;
-  perform app.tell_care(m.id, m.full_name || ': new training limit', 'Their workouts leave these moves out until it''s lifted.', v_staff);
+  perform app.tell_care(m.id, m.full_name || ': new training limit', 'Their workouts leave these moves out until it''s lifted.');
   insert into public.notifications (studio_id, member_id, title, body) values (m.studio_id, m.id, 'Your training was adjusted', 'A limit was added to keep you safe. See it in your app, under My care.');
   return v_id;
 end $$;
@@ -190,7 +194,7 @@ begin
   m := app.care_client(l.member_id, l.kind);
   v_staff := app.my_staff_id(m.studio_id);
   update public.care_limits set lifted_at = now(), lifted_by = v_staff where id = p_id;
-  perform app.tell_care(m.id, m.full_name || ': a training limit was lifted', 'You can use those moves again. Build back up slowly.', v_staff);
+  perform app.tell_care(m.id, m.full_name || ': a training limit was lifted', 'You can use those moves again. Build back up slowly.');
 end $$;
 create or replace function public.care_task_save(p_member uuid, p jsonb)
 returns uuid language plpgsql volatile security definer set search_path = '' as $$
@@ -321,7 +325,7 @@ begin
       'target', case when p_kind = 'dietitian' then (select jsonb_build_object('kcal', g.calories, 'protein', g.protein_g) from public.member_goals g where g.member_id = m.id) end,
       'diet_ends', case when p_kind = 'dietitian' then (select d.expires_on from public.member_diets d where d.member_id = m.id and d.active limit 1) end) as x
     from public.members m
-    where m.studio_id = v_staff.studio_id and m.deleted_at is null and m.kind = 'member'
+    where m.studio_id = v_staff.studio_id and m.deleted_at is null
       and case when v_staff.role = 'owner' then exists (select 1 from public.subscriptions s where s.member_id = m.id and s.deleted_at is null and app.subscription_state(s) in ('active', 'frozen'))
                else exists (select 1 from public.care_team c where c.member_id = m.id and c.staff_id = v_staff.id and c.role = 'doctor') end
     order by m.full_name limit 300) y));

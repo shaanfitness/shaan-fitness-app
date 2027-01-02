@@ -62,8 +62,8 @@ export async function doctorPatients(studioId: string, staffId: string): Promise
   })
 }
 
-export async function recordDecision(studioId: string, memberId: string, decision: DoctorDecisionValue, limits: string | null, exists: boolean) {
-  if (exists) throwIf(await supabase.from('member_health').update({ doctor_decision: decision, doctor_limits: limits }).eq('member_id', memberId).select('member_id'))
+export async function recordDecision(studioId: string, memberId: string, decision: DoctorDecisionValue, limits: string | null, exists?: boolean) {
+  if (exists ?? (throwIf(await supabase.from('member_health').select('member_id').eq('member_id', memberId)) as unknown[]).length > 0) throwIf(await supabase.from('member_health').update({ doctor_decision: decision, doctor_limits: limits }).eq('member_id', memberId).select('member_id'))
   else throwIf(await supabase.from('member_health').insert({ member_id: memberId, studio_id: studioId, doctor_decision: decision, doctor_limits: limits }).select('member_id'))
 }
 

@@ -22,7 +22,7 @@ export async function clientBrief(memberId: string): Promise<Brief> {
   return r.data ? { ...EMPTY_BRIEF, ...(r.data as Partial<Brief>) } as Brief : EMPTY_BRIEF
 }
 export const saveBrief = (memberId: string, b: Brief) =>
-  rpc<Brief>('coach_brief_save', { p_member: memberId, p: { assessment: b.assessment, injuries: b.injuries, conditions: b.conditions, labs: b.labs, habits: b.habits, notes: b.notes } })
+  rpc<Brief>('coach_brief_save', { p_member: memberId, p: { assessment: b.assessment, injuries: b.injuries.filter((i) => !i.limit), conditions: b.conditions, labs: b.labs, habits: b.habits, notes: b.notes } })
 
 export interface CoachItem {
   day: number; exercise_name: string; library_key: string | null; body_part: string | null; exercise_type: string | null

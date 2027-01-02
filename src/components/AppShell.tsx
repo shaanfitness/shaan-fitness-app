@@ -1,3 +1,4 @@
+import type { CareKind } from '../lib/careKind'
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { PageLoading } from './PageLoading'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
@@ -22,7 +23,7 @@ import { LookPicker } from '../looks/LookPicker'
 interface BarItem { to: string; label: string; icon: string }
 
 // Phone bottom bar: the four places each role goes most, plus the full menu.
-function barFor(role: Role, t: (k: string) => string): BarItem[] {
+function barFor(role: Role, t: (k: string) => string, care?: CareKind): BarItem[] {
   switch (role) {
     case 'owner':
     case 'front_desk':
@@ -43,7 +44,7 @@ function barFor(role: Role, t: (k: string) => string): BarItem[] {
       ]
     case 'doctor':
       return [
-        { to: '/doctor', label: t('nav.consults'), icon: 'list' },
+        { to: `/care/${care ?? 'doctor'}`, label: 'Today', icon: care === 'dietitian' ? 'plate' : care === 'physio' ? 'person' : 'home' },
         { to: '/chat', label: t('nav.chat'), icon: 'chat' },
         { to: '/more', label: t('nav.more'), icon: 'more' },
       ]
@@ -284,6 +285,7 @@ export function MenuPage() {
       <div className="flex flex-col gap-1 px-1">
         {(me.role === 'owner' || me.role === 'front_desk') && <AlertsLink />}
         {(me.role === 'owner' || me.role === 'front_desk') && <MessagesLink big />}
+        {me.role === 'owner' && <NavLink to="/apps" className={`${QUIET} text-[13px] no-underline`} data-apps-link><span className="flex items-center gap-2"><Icon name="person" size={15} />Every app: doctor, physio, dietitian…</span><Icon name="chevronRight" size={14} /></NavLink>}
         <LookPicker look={look} className={`${QUIET} text-[13px]`}><span className="flex items-center gap-2"><Icon name="sparkle" size={15} />How the app looks</span><Icon name="chevronRight" size={14} /></LookPicker>
         <a href={myCode ? `/?ref=${encodeURIComponent(myCode)}` : '/'} target="_blank" rel="noreferrer" className="flex min-h-10 items-center justify-between text-[13px] font-semibold text-muted no-underline hover:text-ink">
           Open the website <Icon name="chevronRight" size={14} />
@@ -323,7 +325,7 @@ export function AppShell() {
   const { data: studio } = useStudio()
   setCurrency(studio?.currency)
   const { t } = useTranslation()
-  const items = barFor(me.role, t)
+  const items = barFor(me.role, t, me.care)
   const staff = me.role !== 'member' && me.role !== 'doctor'
   const { pathname } = useLocation()
   const unread = useChatUnread(me.studioId)
@@ -354,6 +356,7 @@ export function AppShell() {
               <RoleSwitch inline />
               {(me.role === 'owner' || me.role === 'front_desk') && <AlertsLink />}
               {me.role !== 'doctor' && <MessagesLink />}
+              {me.role === 'owner' && <NavLink to="/apps" className="text-[12px] font-semibold text-muted no-underline hover:text-ink">Apps</NavLink>}
               <LookPicker look={look} className={`${QUIET} text-[12px]`} />
               <a href={websiteHref} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-[12px] font-semibold text-muted no-underline hover:text-ink">
                 Open the website <Icon name="chevronRight" size={14} />

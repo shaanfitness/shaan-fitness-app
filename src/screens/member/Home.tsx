@@ -1,4 +1,5 @@
 import { PartnerCard } from '../../components/PartnerCard'
+import { CareCard } from './Care'
 import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -110,6 +111,7 @@ export default function MemberHome() {
       {sw.app('is_signup_on_boarding_flow') && <SetupCard online={online} />}
       <PushPrompt className="px-5 pt-3" />
       <PartnerCard className="px-5 pt-3" />
+      <CareCard className="px-5 pt-3" />
       {banner && <div className="px-5 pt-3"><img src={banner} alt="" className="block max-h-[220px] w-full rounded-2xl object-cover" data-home-banner /></div>}
       {spot && <>
         <SpotHome memberId={me.memberId!} first={first} c={c} next={next} gym={!online && !tier.data?.app_only} onCheckIn={props.onCheckIn} />

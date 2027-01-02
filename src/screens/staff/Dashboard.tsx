@@ -25,6 +25,7 @@ import { PushPrompt } from '../../components/PushCard'
 import { useMyLook } from '../../looks/useMyLook'
 import { LookPicker } from '../../looks/LookPicker'
 const LOOK = { glass: lazy(() => import('../../looks/Glass')), pulse: lazy(() => import('../../looks/Pulse')), muggu: lazy(() => import('../../looks/Muggu')) }
+const Day = lazy(() => import('../../looks/DayScene'))
 
 // YDL dashboard, section by section: alerts, filters, expected payments, my follow-ups,
 // missed follow-ups, today's batches, the twelve cards, traffic, quick links,
@@ -447,13 +448,12 @@ export default function Dashboard() {
       <FollowUpHistory member={history} onClose={() => setHistory(null)} />
   </>)
   if (look !== 'classic') {
-    const Look = LOOK[look]
+    const Look = look in LOOK ? LOOK[look as keyof typeof LOOK] : null
+    const scene = { studioId: sid, place: studio?.name ?? '', canMonth: moneyRights.month }
+    const rest = <>{notes}{parts.map((k) => <Fragment key={k}>{part[k]}</Fragment>)}</>
     return (
       <Suspense fallback={<PageLoading />}>
-        <Look studioId={sid} place={studio?.name ?? ''} canMonth={moneyRights.month}>
-          {notes}
-          {parts.map((k) => <Fragment key={k}>{part[k]}</Fragment>)}
-        </Look>
+        {Look ? <Look {...scene}>{rest}</Look> : <Day look={look} {...scene}>{rest}</Day>}
         {sheets}
       </Suspense>
     )
