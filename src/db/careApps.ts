@@ -20,7 +20,7 @@ export interface CareClient {
   pain: Pick<Pain, 'id' | 'area' | 'side' | 'level' | 'feel' | 'doing' | 'at' | 'seen'> | null; pain_week: number | null; pain_before: number | null
   limits: number; limit_ends: string | null; tasks: number; ticks7: number; last_visit: string | null; follow_up: string | null
   food: { last: string | null; days: number; kcal: number | null; protein: number | null; carbs: number | null; fats: number | null } | null
-  target: { kcal: number | null; protein: number | null } | null; diet_ends: string | null
+  target: { kcal: number | null; protein: number | null } | null; diet_on: boolean; diet_ends: string | null
 }
 export interface CareDay { today: string; kind: CareKind; name: string; owner: boolean; clients: CareClient[] }
 export const useCareDay = (kind: CareKind) => useQuery({ queryKey: ['care-day', kind], queryFn: () => rpc<CareDay>('care_day', { p_kind: kind }), refetchInterval: 120_000 })
@@ -31,14 +31,21 @@ const rows = <T>(r: { data: unknown; error: { message: string } | null }): T[] =
   if (r.error) { if (olderDb(r.error.message)) return []; throw new Error(r.error.message) }
   return (r.data ?? []) as T[]
 }
-const BY = 'staff:set_by(full_name)'
-type By = { staff: { full_name: string } | null }
+/** Names of the team members behind these ids. */
+async function names(ids: (string | null)[]) {
+  const want = [...new Set(ids.filter((x): x is string => !!x))]
+  if (!want.length) return new Map<string, string>()
+  const r = await supabase.from('staff').select('id,full_name').in('id', want)
+  return new Map(rows<{ id: string; full_name: string }>(r).map((x) => [x.id, x.full_name]))
+}
 
 /** A client's current limits, for everyone who trains or cares for them (and the client). None before part 96 is in. */
 export async function careLimits(memberId: string): Promise<CareLimit[]> {
-  const r = await supabase.from('care_limits').select(`id,kind,avoid,note,until,created_at,${BY}`).eq('member_id', memberId).is('lifted_at', null).order('created_at', { ascending: false })
+  const r = await supabase.from('care_limits').select('id,kind,avoid,note,until,created_at,set_by').eq('member_id', memberId).is('lifted_at', null).order('created_at', { ascending: false })
   const today = studioToday()
-  return rows<CareLimit & By>(r).filter((l) => !l.until || l.until >= today).map((l) => ({ ...l, by: l.staff?.full_name ?? 'the care team' }))
+  const list = rows<CareLimit & { set_by: string | null }>(r).filter((l) => !l.until || l.until >= today)
+  const who = await names(list.map((l) => l.set_by))
+  return list.map((l) => ({ ...l, by: who.get(l.set_by ?? '') ?? 'the care team' }))
 }
 export async function painReports(memberId: string): Promise<Pain[]> {
   const r = await supabase.from('pain_reports').select('id,area,side,feel,level,doing,note,created_at,seen_at,answer').eq('member_id', memberId).order('created_at', { ascending: false }).limit(60)
@@ -49,13 +56,14 @@ export async function careRecord(memberId: string) {
     careLimits(memberId), painReports(memberId),
     supabase.from('care_tasks').select('id,kind,title,dose,how,until,created_at').eq('member_id', memberId).is('stopped_at', null).order('created_at'),
     supabase.from('care_task_logs').select('task_id,date').eq('member_id', memberId).order('date', { ascending: false }).limit(600),
-    supabase.from('care_visits').select('id,kind,visited_on,private_note,shared_note,findings,follow_up,staff:staff_id(full_name)').eq('member_id', memberId).order('visited_on', { ascending: false }).limit(60),
+    supabase.from('care_visits').select('id,kind,visited_on,private_note,shared_note,findings,follow_up,staff_id').eq('member_id', memberId).order('visited_on', { ascending: false }).limit(60),
   ])
+  const seen = rows<CareVisit & { staff_id: string | null }>(visits), who = await names(seen.map((v) => v.staff_id))
   const ticks = rows<{ task_id: string; date: string }>(logs)
   return {
     limits, pain,
     tasks: rows<CareTask>(tasks).map((t) => ({ ...t, done: ticks.filter((l) => l.task_id === t.id).map((l) => l.date) })),
-    visits: rows<CareVisit & By>(visits).map((v) => ({ ...v, by: v.staff?.full_name ?? null })),
+    visits: seen.map((v) => ({ ...v, by: who.get(v.staff_id ?? '') ?? null })),
   }
 }
 export type CareRecord = Awaited<ReturnType<typeof careRecord>>

@@ -55,7 +55,7 @@ export function PartnerHome() {
     <>
       <header data-partner-style={style}>
         <p className="m-0 text-[15px] text-muted">{t('partner.hi', { name: d.name })}</p>
-        <h1 className="m-0 mt-1 max-w-[14em] text-balance font-display text-[clamp(32px,6vw,56px)] leading-[1.05] font-semibold" data-partner-headline={joined}>{joined ? t('pa.joined', { count: joined }) : d.referrals.length ? t('pa.waiting', { count: d.referrals.length }) : t('pa.first')}</h1>
+        <h1 className="m-0 mt-1 max-w-[14em] text-balance title [&:lang(te)]:leading-[1.35] text-[clamp(32px,6vw,56px)] leading-[1.05] font-semibold" data-partner-headline={joined}>{joined ? t('pa.joined', { count: joined }) : d.referrals.length ? t('pa.waiting', { count: d.referrals.length }) : t('pa.first')}</h1>
       </header>
       <section aria-label={t('pa.path')} data-partner-path>
         <ol className="m-0 flex list-none flex-col gap-2 p-0">
@@ -74,7 +74,7 @@ export function PartnerHome() {
 }
 export function PartnerShare() {
   const d = useD(), style = styleOf(d.kind), { t } = useTranslation()
-  return <><h1 className="m-0 font-display text-[34px] leading-tight font-semibold">{t('pa.share')}</h1><div className="grid items-start gap-4 lg:grid-cols-2">{style === 'creator' ? <><ShareNow code={d.code} promo={d.promo_code ?? null} /><ShareCard code={d.code} /></> : <><ReferCard d={d} /><PosterCard d={d} /><ShareCard code={d.code} /></>}</div></>
+  return <><h1 className="m-0 title [&:lang(te)]:leading-[1.35] text-[34px] leading-tight font-semibold">{t('pa.share')}</h1><div className="grid items-start gap-4 lg:grid-cols-2">{style === 'creator' ? <><ShareNow code={d.code} promo={d.promo_code ?? null} /><ShareCard code={d.code} /></> : <><ReferCard d={d} /><PosterCard d={d} /><ShareCard code={d.code} /></>}</div></>
 }
 export function PartnerPeople() {
   const d = useD()
@@ -86,7 +86,7 @@ export function PartnerYou() {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <h1 className="m-0 font-display text-[34px] leading-tight font-semibold">{d.full_name || d.name}</h1>
+      <h1 className="m-0 title [&:lang(te)]:leading-[1.35] text-[34px] leading-tight font-semibold">{d.full_name || d.name}</h1>
       <ProfileCard d={d} />
       <section className="card flex flex-col gap-3 p-4" aria-labelledby="pa-look"><h2 id="pa-look" className="m-0 text-[15px] font-bold">{t('pa.look')}</h2><p className="m-0 text-[13px] text-muted">{t('spot.lookHint')}</p>
         {open ? <LookGrid look={look} slot="client" /> : <button type="button" className="btn self-start" onClick={() => setOpen(true)} data-partner-look>{t('pa.change')}</button>}</section>

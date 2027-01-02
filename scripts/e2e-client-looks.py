@@ -68,7 +68,7 @@ with sync_playwright() as p:
     assert pg.locator("[data-spot-home]").count() == 0
     # The client picks Dawn in Profile.
     pg.goto(BASE + "/app/profile")
-    pg.locator("[data-client-look=dawn]").click()
+    pg.locator("[data-look-pick=dawn]").click()
     expect(pg.locator("html")).to_have_attribute("data-look", "dawn")
     pg.goto(BASE + "/app")
     expect(pg.locator("[data-spot-count]")).to_have_text(str(len(gaps)), timeout=8000)
@@ -79,7 +79,7 @@ with sync_playwright() as p:
     pg.screenshot(path=str(OUT / "01-dawn-home.png"), full_page=True)
     pg.screenshot(path=str(OUT / "01-dawn-home-top.png"))
     pg.goto(BASE + "/app/profile")
-    pg.locator("[data-client-look=night]").click()
+    pg.locator("[data-look-pick=night]").click()
     pg.goto(BASE + "/app")
     pg.wait_for_timeout(2500)
     pg.screenshot(path=str(OUT / "02-night-home-top.png"))
@@ -112,7 +112,7 @@ with sync_playwright() as p:
 
     for look in ("dawn", "night"):
         pg.goto(BASE + "/app/profile")
-        pg.locator(f"[data-client-look={look}]").click()
+        pg.locator(f"[data-look-pick={look}]").click()
         for w in (390, 1280):
             pg.set_viewport_size({"width": w, "height": 844})
             for path in PAGES:

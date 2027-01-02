@@ -37,7 +37,7 @@ export function MemberCare() {
   return (
     <div className="flex flex-col gap-7 px-5 pt-6 pb-8 lg:mx-auto lg:max-w-[860px]" data-my-care>
       <header className="flex flex-col items-start gap-4">
-        <h1 className="m-0 font-display text-[clamp(32px,7vw,48px)] leading-[1.05] font-semibold">{t('care.title')}</h1>
+        <h1 className="m-0 title [&:lang(te)]:leading-[1.35] text-[clamp(32px,7vw,48px)] leading-[1.05] font-semibold">{t('care.title')}</h1>
         {d && <button type="button" className="btn-gold" onClick={() => setPain(true)} data-report-pain>{t('care.report')}</button>}
       </header>
       {q.error ? <Notice tone="error">{(q.error as Error).message}</Notice> : !d ? <Notice>{t('care.soon')}</Notice> : <>

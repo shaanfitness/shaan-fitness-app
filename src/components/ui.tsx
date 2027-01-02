@@ -89,8 +89,8 @@ export function Avatar({ name, size = 44, gold = false }: { name: string; size?:
     <span aria-hidden="true" className="inline-flex flex-none items-center justify-center rounded-full font-bold"
       style={{
         width: size, height: size, fontSize: size * 0.3,
-        background: gold ? 'transparent' : `color-mix(in srgb, ${fg} 24%, var(--color-surface))`,
-        color: gold ? 'var(--color-gold-light)' : fg,
+        background: gold ? 'transparent' : `color-mix(in srgb, ${fg} 18%, var(--color-surface))`,
+        color: gold ? 'var(--color-gold-light)' : `color-mix(in srgb, ${fg} 78%, var(--color-ink))`,
         border: gold ? '1px solid var(--color-gold)' : '2px solid var(--color-surface)',
       }}>
       {toInitials(name)}

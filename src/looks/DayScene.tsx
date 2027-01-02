@@ -72,7 +72,7 @@ function Orbit({ slots, now }: { slots: Slot[]; now: number }) {
           </g>
         )
       })}
-      {now >= first && now <= first + span && (() => { const [x1, y1] = at(now, 2), [x2, y2] = at(now, 0); return <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="var(--color-stripe)" strokeWidth="2" /> })()}
+      {now >= first && now <= first + span && (() => { const a = Math.PI * (1 - ((now - first) / span) * .92 - .04), x = 300 + 84 * Math.cos(a), y = 290 - 84 * Math.sin(a); return <path d="M0 -7 L12 0 L0 7 Z" transform={`translate(${x} ${y}) rotate(${(-a * 180) / Math.PI})`} fill="var(--color-stripe)" data-now /> })()}
     </svg>
   )
 }
@@ -101,7 +101,7 @@ export default function Day({ look, studioId, place, canMonth, children }: { loo
   const headline = batches.isLoading ? 'Opening the day' : !slots.length ? 'Nobody is booked today.'
     : on.length ? `${many(inNow, 'person', 'people')} training now, ${due} still to come.` : ahead.length ? `${ahead[0].expected} due at ${short(ahead[0])}, ${due} still to come.` : `The day is done. ${many(s?.checkins_today ?? 0, 'person', 'people')} came.`
   return (
-    <div className="relative" data-look-page={look}>
+    <div className="relative" data-day-page={look}>
       <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 pt-5 lg:px-8">
         <div className="min-w-0"><h1 className="m-0 text-[17px] font-bold">Dashboard</h1><p className="m-0 text-[14px] text-muted">{place}{place ? ', ' : ''}{fmtDay(today, 'EEEE d MMMM')}</p></div>
         <div className="flex items-center gap-2"><LookPicker look={look} /><AlertsBell /></div>

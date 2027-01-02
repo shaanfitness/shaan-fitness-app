@@ -2,6 +2,7 @@ import './care.css'
 import { lazy, Suspense, useState } from 'react'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMe } from '../../auth'
 import { careRecord, liftLimit, saveLimit, saveTask, saveVisit, stopTask, useCareDay, type CareClient, type CareDay, type CareRecord } from '../../db/careApps'
 import { clientBrief } from '../../db/coaching'
 import { getClient } from '../../db/clients'
@@ -28,6 +29,8 @@ type Tab = 'now' | 'plan' | 'notes' | 'diet'
 
 export default function CarePerson() {
   const { kind, id = '' } = useParams()
+  const me = useMe()
+  if (me.care && me.care !== kind) return <Navigate to={`/care/${me.care}/${id}`} replace />
   if (!isCareKind(kind)) return <Navigate to="/" replace />
   return <Person kind={kind} id={id} />
 }
@@ -42,7 +45,7 @@ function Person({ kind, id }: { kind: CareKind; id: string }) {
   if (!day.data || !rec.data) return <Loading />
   if (!c) return <div className="p-6"><Notice>This client isn’t on your list. <Link to={`/care/${kind}`}>Back to your clients</Link></Notice></div>
   const d = day.data, r = rec.data, why = reason(c, d.today, kind)
-  const tabs: [Tab, string][] = [['now', 'Now'], ['plan', kind === 'dietitian' ? 'Habits' : 'Limits and plan'], ...(kind === 'dietitian' ? [['diet', 'Diet'] as [Tab, string]] : []), ['notes', 'Notes']]
+  const tabs: [Tab, string][] = [['now', 'Now'], ['plan', kind === 'dietitian' ? 'Habits' : 'Plan'], ...(kind === 'dietitian' ? [['diet', 'Diet'] as [Tab, string]] : []), ['notes', 'Notes']]
   return (
     <div className="flex flex-col gap-5 px-4 pt-5 pb-10 lg:px-8" data-care-client={kind}>
       <Link to={`/care/${kind}`} className="flex items-center gap-1 self-start text-[13px] font-semibold no-underline"><Icon name="chevronLeft" size={16} />{CARE[kind].title}</Link>

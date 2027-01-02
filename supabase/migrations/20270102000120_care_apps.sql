@@ -323,6 +323,7 @@ begin
                  'fats', round(sum(f.fats) filter (where f.date > v_day - 7) / nullif(count(distinct f.date) filter (where f.date > v_day - 7), 0)))
                from public.food_logs f where f.member_id = m.id and f.date > v_day - 60) end,
       'target', case when p_kind = 'dietitian' then (select jsonb_build_object('kcal', g.calories, 'protein', g.protein_g) from public.member_goals g where g.member_id = m.id) end,
+      'diet_on', p_kind = 'dietitian' and exists (select 1 from public.member_diets d where d.member_id = m.id and d.active),
       'diet_ends', case when p_kind = 'dietitian' then (select d.expires_on from public.member_diets d where d.member_id = m.id and d.active limit 1) end) as x
     from public.members m
     where m.studio_id = v_staff.studio_id and m.deleted_at is null

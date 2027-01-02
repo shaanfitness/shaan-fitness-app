@@ -25,6 +25,9 @@ const ORDER: Record<Group, number> = { now: 0, drifting: 1, ready: 2, fine: 3 }
 
 export default function CareHome() {
   const { kind } = useParams()
+  const me = useMe()
+  // Each profession has its own app; the owner can open all three.
+  if (me.care && me.care !== kind) return <Navigate to={`/care/${me.care}`} replace />
   if (!isCareKind(kind)) return <Navigate to="/" replace />
   return <Home key={kind} kind={kind} />
 }

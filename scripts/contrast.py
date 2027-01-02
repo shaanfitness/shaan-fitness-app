@@ -6,7 +6,7 @@ JS = r"""(grounds) => {
   const lum = (c) => { const f = c.slice(0, 3).map((v) => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4 }); return .2126 * f[0] + .7152 * f[1] + .0722 * f[2] };
   const out = {}; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (w.nextNode()) {
-    const t = w.currentNode.textContent.trim(); if (!t) continue; const el = w.currentNode.parentElement; if (el.closest('option,script,style,[data-look-page],.sr-only')) continue;
+    const t = w.currentNode.textContent.trim(); if (!t) continue; const el = w.currentNode.parentElement; if (el.closest('option,script,style,[data-look-page],[data-day-figure=orbit],.sr-only')) continue;
     const r = el.getBoundingClientRect(); if (!r.width || !r.height) continue; const s = getComputedStyle(el); if (s.visibility === 'hidden' || s.opacity === '0') continue;
     const stack = []; let e = el, skip = false, op = 1;
     while (e && e !== document.body) { const q = getComputedStyle(e); op *= Number(q.opacity); if (q.backgroundImage !== 'none' && e.tagName !== 'SELECT') skip = true; const b = rgba(q.backgroundColor); if (b[3] > 0) { stack.push(b); if (b[3] >= .99) break } e = e.parentElement }

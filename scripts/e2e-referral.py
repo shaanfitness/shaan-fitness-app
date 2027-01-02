@@ -40,6 +40,13 @@ window.Razorpay = function (o) {
 """ % SECRET
 
 
+def ptab(page, name):
+    """A tab of the partner app: "" (home), share, people or you."""
+    path = "/partner" + (f"/{name}" if name else "")
+    page.locator(f"nav a[href='{path}']:visible").first.click()
+    page.wait_for_url("**" + path)
+
+
 def psql(sql: str) -> str:
     return subprocess.run(["psql", "-h", "127.0.0.1", "-p", "54329", "-U", "postgres", "-At", "-c", sql],
                           capture_output=True, text=True, check=True).stdout.strip()
@@ -212,19 +219,21 @@ with sync_playwright() as p:
     card = page.locator("[data-partner-card]")
     expect(card).to_contain_text("Influencer dashboard")
     card.click()
-    page.wait_for_url("**/app/partner")
-    expect(page.get_by_role("heading", name="Hi Youga")).to_be_visible()
+    page.wait_for_url("**/partner")
+    expect(page.get_by_text("Hi Youga")).to_be_visible()
     expect(page.locator("[data-partner-link]")).to_contain_text("/book?ref=youga&utm_source=youga&utm_medium=referral")
     expect(page.locator("[data-stat=opened] strong")).to_have_text("2")
     expect(page.locator("[data-stat=came] strong")).to_have_text("2")
     expect(page.locator("[data-stat=pending] strong")).to_have_text("1")
     expect(page.locator("[data-stat=paid] strong")).to_have_text("1")
+    ptab(page, "share")
     now = page.locator("[data-partner-now]")
     expect(now.locator("[data-partner-now-text]")).to_contain_text(f"starts {start:%A}")
     expect(now.locator("[data-partner-now-text]")).to_contain_text(f"{start.day} {start:%B}")
     expect(now.locator("[data-partner-caption]")).to_have_count(3)
     expect(now.locator("[data-partner-caption]").first).to_contain_text("/book?ref=youga&utm_source=youga&utm_medium=referral")
     expect(page.locator("[data-partner-refer]")).to_have_count(0)        # creators share; they don't refer by number
+    ptab(page, "people")
     lakshmi = page.locator("[data-referral]", has_text="Lakshmi")      # first name and initial; she gave only her first name
     expect(lakshmi).to_contain_text("Paid")
     expect(lakshmi).to_contain_text(f"from {start.day} {start:%b} {start.year}")
@@ -298,12 +307,15 @@ with sync_playwright() as p:
     page.route("**/rpc/booking_track", lambda r: r.fulfill(status=200, body="null", content_type="application/json"))
     login(page, "ramesh@example.com", "/app")
     page.locator("[data-partner-card]", has_text="Doctor dashboard").click()
-    page.wait_for_url("**/app/partner")
+    page.wait_for_url("**/partner")
     expect(page.locator("[data-partner-style=clinical]")).to_be_visible()
-    expect(page.get_by_role("heading", name="Hi Ramesh")).to_be_visible()
+    expect(page.get_by_text("Hi Ramesh")).to_be_visible()
+    ptab(page, "you")
     expect(page.locator("[data-profile-field=specialty]")).to_contain_text("Orthopaedics")
+    ptab(page, "people")
     expect(page.locator("[data-partner-list]")).to_have_count(0)
     def refer(name, phone, note, share):
+        ptab(page, "share")
         page.locator("[data-partner-refer]").click()
         sheet = page.locator("dialog[open]")
         expect(sheet.locator("[data-refer-step=name]")).to_contain_text("Question 1 of 4")
@@ -328,6 +340,7 @@ with sync_playwright() as p:
         sheet.locator(f"[data-share={'yes' if share else 'no'}]").click()
         expect(page.locator("dialog[open]")).to_have_count(0)
         expect(page.get_by_text(f"Thank you! The front desk will call {name.split()[0]}.")).to_be_visible()
+        ptab(page, "people")
     refer("Sita Lakshmi", "97031 55580", "Post knee arthroscopy, cleared for exercise. No deep squats.", True)
     sita = page.locator("[data-referral]", has_text="Sita L.")
     expect(sita).to_contain_text("You referred them")
@@ -345,8 +358,10 @@ with sync_playwright() as p:
     page.reload()
     expect(page.locator("[data-referral]", has_text="Sita L.").locator("[data-referral-training]")).to_contain_text("Trained 2 times in the last 30 days")
     expect(page.locator("[data-referral]", has_text="Ravi T.").locator("[data-referral-training]")).to_have_text("They chose to keep their training private")
+    ptab(page, "")
     expect(page.locator("[data-stat=came] strong")).to_have_text("2")
     expect(page.locator("[data-stat=pending] strong")).to_have_text("2")
+    ptab(page, "you")
     # Their profile, one question at a time.
     page.locator("[data-profile-edit]").click()
     sheet = page.locator("dialog[open]")
@@ -364,6 +379,7 @@ with sync_playwright() as p:
     expect(page.locator("[data-profile-field=city]")).to_contain_text("Kakinada")
     assert psql("select profile->>'practice' || '|' || (profile->>'city') from referral_partners where code = 'ramesh'") == "Varma Clinic|Kakinada"
     # The clinic poster: a print-size PNG.
+    ptab(page, "share")
     with page.expect_download() as dl:
         page.locator("[data-partner-poster]").get_by_role("button", name="Download poster").click()
     poster = OUT / "08-clinic-poster.png"
@@ -470,9 +486,11 @@ with sync_playwright() as p:
     page.goto(BASE + "/app/partner")
     expect(page.locator("[data-partner-promo-code]")).to_have_text("YOUGAFIT")
     expect(page.locator("[data-partner-source]").first).to_contain_text("@kakinadaautographs")
+    ptab(page, "people")
     expect(page.locator("[data-referral]", has_text="Code T.").locator("[data-referral-via]")).to_contain_text("Your code")
     expect(page.locator("[data-referral]", has_text="Walk In V.").locator("[data-referral-via]")).to_contain_text("At the studio")
     expect(page.locator("[data-referral]", has_text="Lakshmi").locator("[data-referral-via]")).to_contain_text("Your link")
+    ptab(page, "share")
     expect(page.locator("[data-partner-caption]").first).to_contain_text("Or give my code YOUGAFIT at the studio.")
     text = page.locator("[data-partner-dashboard]").inner_text()
     assert not re.search(r"97031|9703155|@example", text), "no one's mobile or email on Youga's dashboard"

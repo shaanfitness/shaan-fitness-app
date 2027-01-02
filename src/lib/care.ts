@@ -26,7 +26,7 @@ export const condNames = (c: Pick<CareClient, 'conditions'>) => (c.conditions ??
 export function story(c: CareClient, today: string, kind: CareKind): string {
   const s: string[] = []
   const conds = condNames(c).map((x) => x.toLowerCase())
-  s.push(conds.length ? `${c.first} told us about ${list(conds.slice(0, 4))}${conds.length > 4 ? ` and ${conds.length - 4} more` : ''}.` : `${c.first} told us about no health condition.`)
+  s.push(conds.length ? `${c.first} told us about ${list(conds.slice(0, 4))}${conds.length > 4 ? ` and ${conds.length - 4} more` : ''}.` : 'No health condition on record.')
   const inj = (c.injuries ?? []).filter((i) => !i.limit)
   if (inj.length) s.push(`${inj.length === 1 ? 'An injury' : 'Injuries'} on record: ${list(inj.map((i) => areaName(i).toLowerCase()))}.`)
   if (c.pain) s.push(`Last pain: ${areaName(c.pain).toLowerCase()}, ${c.pain.level} out of 10, ${fmtDay(c.pain.at.slice(0, 10), 'd MMM')}${c.pain.doing ? `, during ${c.pain.doing.toLowerCase()}` : ''}.`)
@@ -46,8 +46,8 @@ export function reason(c: CareClient, today: string, kind: CareKind): string | n
   if (c.follow_up && c.follow_up <= today) return c.follow_up === today ? 'You planned to see them today' : `You planned to see them on ${fmtDay(c.follow_up, 'd MMM')}`
   if (c.limit_ends) return c.limit_ends === today ? 'A limit ends today' : `A limit ends on ${fmtDay(c.limit_ends, 'd MMM')}`
   if (kind === 'dietitian') {
-    if (!c.diet_ends) return 'No diet yet'
-    if (c.diet_ends <= today) return 'Their diet has ended'
+    if (!c.diet_on) return 'No diet yet'
+    if (c.diet_ends && c.diet_ends <= today) return 'Their diet has ended'
     if (c.food && !c.food.days) return c.food.last ? `Quiet: no food logged for ${days(c.food.last, today)} days` : 'Hasn’t logged any food yet'
   }
   return null
