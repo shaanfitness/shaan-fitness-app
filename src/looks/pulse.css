@@ -1,13 +1,4 @@
-/* The Pulse look: black and gold, whatever colours the rest of the app wears. */
-[data-look="pulse"] {
-  --color-surface: #171512; --color-surface-2: #1E1B17; --color-surface-3: #26221D; --color-field: #12100E; --color-chip: #26221D;
-  --color-line: #2B2722; --color-line-soft: #241F1B; --color-line-strong: #4A4338;
-  --color-ink: #F4EFE6; --color-ink-soft: #DED6C8; --color-muted: #B3AA9B; --color-faint: #8F8677;
-  --color-gold: #D6B878; --color-gold-hover: #E3C78C; --color-gold-light: #E8CF97; --color-on-gold: #15130F;
-  --color-accent-tint: #1E1B14; --color-accent-line: #4A4338; --color-red: #FF8A66; --color-amber: #E9B45C; --color-green: #8FD3B2; --color-info: #B9D3E0; --color-stripe: #D6B878;
-  --font-display: "Bodoni Moda", "Didot", Georgia, serif; --font-sans: "Manrope", "Noto Sans Telugu", system-ui, sans-serif;
-  font-family: var(--font-sans); color: var(--color-ink); position: relative;
-}
+/* The Pulse dashboard. Its colours are in skins.css. */
 .pu-big { font-family: var(--font-display); font-weight: 400; font-variation-settings: 'opsz' 20; }
 .pu-range { accent-color: #D6B878; }
 .pu-dot { transition: fill .35s, stroke .35s; }

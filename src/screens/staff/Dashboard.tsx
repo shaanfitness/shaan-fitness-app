@@ -22,7 +22,7 @@ const AtRiskPanel = lazy(() => import('../../components/AtRisk').then((m) => ({ 
 const GrowthDesign = lazy(() => import('./Growth').then((m) => ({ default: m.GrowthDesign })))
 import { Actions, Block, Board, Classes, DESIGNS, designOf, Funnel, MonthCompare, NEEDS_DESIGN_DATA, Pulse, SummaryGroups, TodayStrip, Trends, type SectionKey } from './DashboardDesigns'
 import { PushPrompt } from '../../components/PushCard'
-import { useLook } from '../../looks/look'
+import { useMyLook } from '../../looks/useMyLook'
 import { LookPicker } from '../../looks/LookPicker'
 const LOOK = { glass: lazy(() => import('../../looks/Glass')), pulse: lazy(() => import('../../looks/Pulse')), muggu: lazy(() => import('../../looks/Muggu')) }
 
@@ -431,7 +431,7 @@ export default function Dashboard() {
     growth: <Suspense fallback={null}><GrowthDesign studioId={sid} /></Suspense>,
   }
 
-  const look = useLook(me.role === 'owner')
+  const look = useMyLook()
   const notes = (<>
       {extra.error && <p className="m-0 px-5 pt-4 text-[13px] text-amber lg:px-8" role="status">
         {/dashboard_designs|could not find the function/i.test((extra.error as Error).message)

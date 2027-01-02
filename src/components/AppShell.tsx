@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { PageLoading } from './PageLoading'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -14,6 +14,10 @@ import { Avatar, BrandMark, Icon } from './ui'
 import { staffBookingLinks } from '../db/booking'
 import { DoorWaiting } from './DoorWaiting'
 import { useChatUnread } from '../db/chat'
+import { wearLook } from '../looks/look'
+import { useMyLook } from '../looks/useMyLook'
+import { Backdrop } from '../looks/Backdrop'
+import { LookPicker } from '../looks/LookPicker'
 
 interface BarItem { to: string; label: string; icon: string }
 
@@ -249,6 +253,7 @@ function RoleSwitch({ inline }: { inline?: boolean }) {
 // The phone's Menu tab: who's signed in, switching to their other apps, notifications, the website, then the full menu.
 export function MenuPage() {
   const me = useMe()
+  const look = useMyLook()
   const { user, signOut } = useAuth()
   const openAs = useOpenAs()
   const { t } = useTranslation()
@@ -279,6 +284,7 @@ export function MenuPage() {
       <div className="flex flex-col gap-1 px-1">
         {(me.role === 'owner' || me.role === 'front_desk') && <AlertsLink />}
         {(me.role === 'owner' || me.role === 'front_desk') && <MessagesLink big />}
+        <LookPicker look={look} className={`${QUIET} text-[13px]`}><span className="flex items-center gap-2"><Icon name="sparkle" size={15} />How the app looks</span><Icon name="chevronRight" size={14} /></LookPicker>
         <a href={myCode ? `/?ref=${encodeURIComponent(myCode)}` : '/'} target="_blank" rel="noreferrer" className="flex min-h-10 items-center justify-between text-[13px] font-semibold text-muted no-underline hover:text-ink">
           Open the website <Icon name="chevronRight" size={14} />
         </a>
@@ -307,8 +313,13 @@ function DbBehindBanner() {
   )
 }
 
+const QUIET = 'flex min-h-10 items-center justify-between rounded-xl border-0 bg-transparent px-1 text-left font-semibold text-muted hover:text-ink'
+
 export function AppShell() {
   const me = useMe()
+  // The person's look dresses every page while the staff app is open; the website and the client app take it off.
+  const look = useMyLook()
+  useLayoutEffect(() => { wearLook(look); return () => wearLook(null) }, [look])
   const { data: studio } = useStudio()
   setCurrency(studio?.currency)
   const { t } = useTranslation()
@@ -316,6 +327,12 @@ export function AppShell() {
   const staff = me.role !== 'member' && me.role !== 'doctor'
   const { pathname } = useLocation()
   const unread = useChatUnread(me.studioId)
+  // With a look on, a new page fades in instead of snapping.
+  const page = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (look === 'classic' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    page.current?.animate?.([{ opacity: .25 }, { opacity: 1 }], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)' })
+  }, [pathname, look])
   // Inside a conversation the tab bar steps aside for the message box.
   const inChat = /^\/chat\/.+/.test(pathname)
   // The chat count shows on the Chat tab, or on Menu where Messages sits in the menu.
@@ -328,7 +345,7 @@ export function AppShell() {
   // Fitness Center Settings › Left Align the menu bar: No (as in YDL) puts the menu across the top on a computer.
   const leftMenu = !staff || (studio?.settings as { center?: { nav_left_align?: unknown } } | undefined)?.center?.nav_left_align === true
   return (
-    <div className={`min-h-dvh ${leftMenu ? 'lg:flex' : ''}`} data-menu-layout={leftMenu ? 'left' : 'top'}>
+    <div className={`flex min-h-dvh flex-col ${leftMenu ? 'lg:flex-row' : ''}`} data-menu-layout={leftMenu ? 'left' : 'top'}>
       {!leftMenu && (
         <header className="sticky top-0 z-40 hidden border-b border-line bg-nav/95 backdrop-blur lg:block" data-top-header>
           <div className="mx-auto flex max-w-[1440px] items-center gap-5 px-6 pt-3 pb-1">
@@ -337,6 +354,7 @@ export function AppShell() {
               <RoleSwitch inline />
               {(me.role === 'owner' || me.role === 'front_desk') && <AlertsLink />}
               {me.role !== 'doctor' && <MessagesLink />}
+              <LookPicker look={look} className={`${QUIET} text-[12px]`} />
               <a href={websiteHref} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-[12px] font-semibold text-muted no-underline hover:text-ink">
                 Open the website <Icon name="chevronRight" size={14} />
               </a>
@@ -367,6 +385,7 @@ export function AppShell() {
           <RoleSwitch />
           {(me.role === 'owner' || me.role === 'front_desk') && <AlertsLink />}
           {me.role !== 'doctor' && <MessagesLink />}
+          <LookPicker look={look} className={`${QUIET} text-[12px]`} />
           <a href={websiteHref} target="_blank" rel="noreferrer" className="flex items-center justify-between rounded-xl px-1 text-[12px] font-semibold text-muted no-underline hover:text-ink">
             Open the website <Icon name="chevronRight" size={14} />
           </a>
@@ -381,9 +400,9 @@ export function AppShell() {
       </aside>}
 
       <main className={`relative min-w-0 flex-1 ${inChat ? '' : 'pb-28 lg:pb-12'}`}>
-        {/* A page's own full-width background, behind it (the dashboard's looks draw theirs here). */}
-        <div id="page-backdrop" aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden" />
-        <div className="relative mx-auto max-w-[1280px]">
+        {/* The look's background, behind every page. The dashboard adds its own scene in #page-backdrop. */}
+        <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden"><Backdrop look={look} /><div id="page-backdrop" className="absolute inset-0" /></div>
+        <div ref={page} className="relative mx-auto max-w-[1280px]">
           {(me.role === 'owner' || me.role === 'front_desk') && <DbBehindBanner />}
           <Suspense fallback={<PageLoading />}><Outlet /></Suspense>
         </div>
