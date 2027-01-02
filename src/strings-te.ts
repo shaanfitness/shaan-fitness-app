@@ -908,8 +908,6 @@ export const te: AppWords = {
   },
   spot: {
     offline: 'మీ రోజులు లోడ్ కాలేదు. ఇంటర్నెట్ చూసుకుని మళ్లీ ప్రయత్నించండి.', again: 'మళ్లీ ప్రయత్నించండి',
-    look: { dawn: 'డాన్', night: 'నైట్', classic: 'క్లాసిక్' },
-    lookNote: { dawn: 'లేత రంగుల గాజు', night: 'ముదురు రంగు, మెరుపుతో', classic: 'యాప్ ముందున్నట్టే' },
     lookHint: 'ప్రతి పేజీలో, మీకు మాత్రమే, ఈ ఫోన్‌లో.',
     yourPrint: 'మీ ముద్ర', printNo: 'మీ ముద్ర, నంబర్ {{n}}', printLabel_one: 'మీ ముద్ర: {{count}} గీత', printLabel_other: 'మీ ముద్ర: {{count}} గీతలు',
     daysTrained_one: 'రోజు వ్యాయామం', daysTrained_other: 'రోజుల వ్యాయామం',

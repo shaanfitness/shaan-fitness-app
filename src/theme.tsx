@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { getSupabase } from './lib/rest'
 import { useAuth } from './auth'
 import type { Role } from './db/types'
-import { asClientLook, useWornLook, type ClientLookId } from './looks/look'
+import { asLook, LOOKS, useWornLook, type LookId } from './looks/look'
 
 // Looks a person can pick. The owner sets a default for each group (saved in the
 // studio's settings); anyone can choose their own (saved on their profile).
@@ -30,8 +30,8 @@ interface ThemeValue {
   setPersonal: (t: ThemeId | null) => Promise<void>
   setDefault: (g: ThemeGroup, t: ThemeId) => Promise<void>
   /** What the client app starts everyone with (Dawn, Night, or the theme above); each client can pick their own. */
-  clientLook: ClientLookId | null
-  setClientDefault: (l: ClientLookId) => Promise<void>
+  clientLook: LookId | null
+  setClientDefault: (l: LookId) => Promise<void>
   /** The website and sign-in pages wear the studio's member look, whoever is signed in. */
   force: (t: ThemeId | null) => void
 }
@@ -67,7 +67,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const look = useWornLook()
   useEffect(() => {
     const html = document.documentElement
-    html.dataset.theme = look === 'dawn' ? 'clinic' : look ? 'noir' : theme
+    // A light look rests on the light theme's own rules, a dark one on the dark theme's.
+    html.dataset.theme = look ? (LOOKS.find((l) => l.id === look)?.tone === 'light' ? 'clinic' : 'noir') : theme
     if (look) html.dataset.look = look
     else delete html.dataset.look
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', look ? getComputedStyle(html).getPropertyValue('--color-nav').trim() : THEMES[theme].ground)
@@ -84,7 +85,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }
   const value: ThemeValue = {
     theme, personal, defaults, force: setForced,
-    clientLook: asClientLook(studio.data?.client_look),
+    clientLook: asLook(studio.data?.client_look),
     setClientDefault: (l) => saveSettings({ client_look: l }),
     setPersonal: async (t) => {
       if (!user) return

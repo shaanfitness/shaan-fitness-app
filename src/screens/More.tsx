@@ -7,9 +7,8 @@ import { useSwitches } from '../lib/switches'
 import { useTrainsOnline } from '../db/healthCheck'
 import { money } from '../lib/format'
 import { setLanguage } from '../i18n'
-import { CLIENT_LOOKS, LOOKS, useClientLook, type ClientLookId } from '../looks/look'
-import { ClientLookPicker } from '../looks/ClientLookPicker'
-import { LookPicker } from '../looks/LookPicker'
+import { LOOKS, useClientLook, type LookId } from '../looks/look'
+import { LookGrid, LookPicker } from '../looks/LookPicker'
 import { useMyLook } from '../looks/useMyLook'
 import { GROUP_LABEL, THEMES, groupOf, useTheme, type ThemeGroup, type ThemeId } from '../theme'
 import { useToast } from '../components/toast'
@@ -128,7 +127,7 @@ export default function More() {
             <LookPicker look={look}>Change</LookPicker>
           </div>
         )}
-        {me.role === 'member' && <><ClientLookPicker look={mine} /><p className="m-0 text-[13px] text-muted">{t('spot.lookHint')}</p></>}
+        {me.role === 'member' && <><div className="max-w-[640px]"><LookGrid look={mine} slot="client" /></div><p className="m-0 text-[13px] text-muted">{t('spot.lookHint')}</p></>}
         {(me.role !== 'member' || mine === 'classic') && <div role="radiogroup" aria-labelledby="look-h" className="grid max-w-[560px] grid-cols-3 gap-2.5">
           {(Object.keys(THEMES) as ThemeId[]).map((id) => {
             const th = THEMES[id]
@@ -187,8 +186,8 @@ export default function More() {
             ))}
             <div className="row flex-wrap">
               <label htmlFor="def-client" className="min-w-[140px] flex-1 text-[14px] font-semibold">Client app<span className="block text-[12px] font-normal text-muted">Classic wears the Members colours above.</span></label>
-              <select id="def-client" className="input h-11 w-auto min-w-[170px]" value={clientLook ?? 'classic'} onChange={(e) => save(setClientDefault(e.target.value as ClientLookId), 'Client app look saved')}>
-                {CLIENT_LOOKS.map((l) => <option key={l.id} value={l.id}>{t(`spot.look.${l.id}`)}</option>)}
+              <select id="def-client" className="input h-11 w-auto min-w-[170px]" value={clientLook ?? 'classic'} onChange={(e) => save(setClientDefault(e.target.value as LookId), 'Client app look saved')}>
+                {LOOKS.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
               </select>
             </div>
           </div>

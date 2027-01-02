@@ -1,4 +1,4 @@
-/* The client app's two looks, worn by every page of it. Dawn: pale glass over mint fading to peach. Night: near-black navy,
+/* Dawn and Night, and the client home's own pieces, which every look shares. Dawn: pale glass over mint fading to peach. Night: near-black navy,
    a cyan glow, and lime for the one thing to do. The words are kept dark (or light) enough to read on both. */
 :root[data-look][data-look="dawn"] {
   --color-ground: #E4ECE8; --color-nav: #F8FBFA;

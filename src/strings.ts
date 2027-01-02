@@ -917,8 +917,6 @@ export const en = {
   },
   spot: {
     offline: 'Your days couldn’t load. Check your internet and try again.', again: 'Try again',
-    look: { dawn: 'Dawn', night: 'Night', classic: 'Classic' },
-    lookNote: { dawn: 'Pale glass, mint to peach', night: 'Dark, with a glow', classic: 'The app as it was' },
     lookHint: 'On every page, only for you, on this phone.',
     yourPrint: 'Your print', printNo: 'Your print, number {{n}}', printLabel_one: 'Your print: {{count}} line', printLabel_other: 'Your print: {{count}} lines',
     daysTrained_one: 'day trained', daysTrained_other: 'days trained',

@@ -16,8 +16,10 @@ import { useAppTier } from '../db/healthCheck'
 import { useTheme } from '../theme'
 import { useClientLook, wearLook } from '../looks/look'
 import '../looks/client.css'
+import '../looks/styles.css'
+import '../looks/skins.css'
 
-const ClientBackdrop = lazy(() => import('../looks/ClientBackdrop'))
+const Backdrop = lazy(() => import('../looks/Backdrop').then((m) => ({ default: m.Backdrop })))
 
 // The member app (/app): phone-first with tabs along the bottom; on a computer the same
 // tabs sit in a top bar and the pages stay in a comfortable reading width.
@@ -87,7 +89,7 @@ export function MemberShell() {
   }
   return (
     <div className={`min-h-dvh ${look === 'classic' ? '' : 'relative isolate'}`}>
-      {look !== 'classic' && <Suspense fallback={null}><ClientBackdrop look={look} /></Suspense>}
+      {look !== 'classic' && <Suspense fallback={null}><div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden"><Backdrop look={look} /></div></Suspense>}
       <header className="sticky top-0 z-40 hidden border-b border-line bg-nav/95 backdrop-blur lg:block">
         <div className="mx-auto flex h-16 max-w-[1100px] items-center justify-between gap-6 px-8">
           <BrandMark />
