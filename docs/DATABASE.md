@@ -92,7 +92,7 @@ Generated from a database built from the migrations by `python3 scripts/db-catal
 
 <!-- catalogue:start (written by scripts/db-catalogue.py; don't edit by hand) -->
 
-Built from 105 migrations, up to `20261225000105_push`. Public schema: 137 tables, 32 views, 333 functions (the API); `app` schema: 10 tables (plus `app.schema_migrations` on real databases), 446 internal functions. 208 triggers, 232 row-level security policies. Tables without row-level security: none.
+Built from 114 migrations, up to `20270102000120_care_apps`. Public schema: 144 tables, 32 views, 355 functions (the API); `app` schema: 10 tables (plus `app.schema_migrations` on real databases), 484 internal functions. 217 triggers, 239 row-level security policies. Tables without row-level security: none.
 
 ### Studio, settings and team
 
@@ -102,7 +102,7 @@ Built from 105 migrations, up to `20261225000105_push`. Public schema: 137 table
 | `studio_private` | Owner-only company details: billing, PAN, bank, owner and manager contacts. | 9 | 1 | studios |
 | `studio_secrets` | Provider secrets (Razorpay, SMTP, WhatsApp, Meta, push keys). No grants to app roles: read only inside security-definer functions. | 4 | 0 | studios |
 | `profiles` | One row per login (auth user): name, language, look, privacy acceptance. | 10 | 1 | auth.users |
-| `staff` | Owner, front desk, coaches and doctors. `role`, `access_type`, `user_id` (login), YDL codes. | 44 | 4 | auth.users, studios |
+| `staff` | Owner, front desk, coaches and doctors. `role`, `access_type`, `user_id` (login), YDL codes. | 46 | 4 | auth.users, studios |
 | `staff_attendance` | Team check-in and check-out (device, door QR, app or by hand). | 9 | 4 | staff, studios |
 | `staff_targets` | Monthly targets and commission tiers per team member. | 10 | 4 | staff, studios |
 | `staff_payroll` | Each team member's pay settings. | 7 | 1 | staff, studios |
@@ -126,7 +126,7 @@ Built from 105 migrations, up to `20261225000105_push`. Public schema: 137 table
 
 | Table | Purpose | Columns | Policies | Links to |
 |---|---|---|---|---|
-| `members` | Clients and enquiries (`kind`), contact details, codes, trainer, rep, app login (`user_id`), country. | 69 | 4 | auth.users, staff, studios |
+| `members` | Clients and enquiries (`kind`), contact details, codes, trainer, rep, app login (`user_id`), country. | 71 | 4 | auth.users, referral_partners, staff, studios |
 | `member_facts` | Kept-up-to-date facts per client (status, current plan, check-ins, follow-ups) for fast lists (part 84). | 20 | 1 | members |
 | `member_billing` | A client's billing identity (company, GST, PAN, Aadhaar last 4). Sensitive. | 7 | 3 | members, studios |
 | `member_documents` | Uploaded client documents (storage bucket member-files). | 8 | 3 | members, staff, studios |
@@ -147,7 +147,7 @@ Built from 105 migrations, up to `20261225000105_push`. Public schema: 137 table
 | Table | Purpose | Columns | Policies | Links to |
 |---|---|---|---|---|
 | `services` | What the gym sells (Day Club, coaching programs, …). | 10 | 3 | studios |
-| `plans` | Plans with price, length, sessions and kind. | 42 | 4 | staff, studios |
+| `plans` | Plans with price, length, sessions and kind. | 43 | 4 | online_packages, staff, studios |
 | `subscriptions` | A client's plan: dates, price, sessions, status. | 55 | 3 | batches, combo_offers, coupons, members, plans, staff, studios |
 | `subscription_changes` | Transfers, upgrades, downgrades and cancellations. | 16 | 2 | members, payments, staff, studios, subscriptions |
 | `payments` | Receipts against subscriptions (method, amount, signer). | 20 | 3 | members, staff, studios, subscriptions |
@@ -230,13 +230,18 @@ Built from 105 migrations, up to `20261225000105_push`. Public schema: 137 table
 | `measurement_photos` | Progress photos (bucket progress-photos). | 6 | 2 | measurements, members, studios |
 | `member_goals` | A client's daily targets (water, steps, sleep, calories, macros). | 11 | 2 | members, studios |
 | `client_briefs` | The coach's brief: assessment, injuries, conditions, labs, habits. Health data. | 18 | 1 | members, staff, studios |
-| `care_team` | Which coaches and doctors look after a client. | 6 | 2 | members, staff, studios |
+| `care_team` | Which coaches, doctors, physiotherapists and dietitians look after a client. | 6 | 2 | members, staff, studios |
+| `care_limits` | Moves a client must avoid for now, set by a doctor or physiotherapist; the workout makers obey. Health data. | 11 | 1 | members, staff, studios |
+| `pain_reports` | Where and how much a client said it hurts, who read it and the answer. Health data. | 13 | 1 | members, staff, studios |
+| `care_tasks` | Home exercises and habits given to a client by their care team. | 12 | 1 | members, staff, studios |
+| `care_task_logs` | The days a client ticked off a care task. | 5 | 1 | care_tasks, members |
+| `care_visits` | Visit notes. Private ones are read only by the client's care team. Health data. | 11 | 1 | members, staff, studios |
 | `program_library` | The coach's own multi-week programs. | 11 | 0 | staff, studios |
 | `program_runs` | A client's personal copy of a program, with progress and decisions. | 21 | 0 | members, program_library, staff, studios |
 | `program_sessions` | Sessions within a program run. | 14 | 0 | members, program_runs, studios |
 | `program_notes` | Notes between coach and client on a program. | 10 | 0 | program_runs, staff, studios |
 | `online_packages` | Online training packages (prices by currency). | 13 | 2 | studios |
-| `online_clients` | Clients on online training (coach, dates, payment). | 22 | 1 | members, online_packages, staff, studios |
+| `online_clients` | Clients on online training (coach, dates, payment). | 23 | 1 | members, online_packages, staff, studios, subscriptions |
 | `online_checkins` | Weekly online check-ins and the coach's answers. | 19 | 1 | members, online_clients, staff, studios |
 
 ### Health
@@ -270,6 +275,13 @@ Built from 105 migrations, up to `20261225000105_push`. Public schema: 137 table
 | `message_campaigns` | Bulk message campaigns. | 10 | 1 | staff, studios |
 | `push_subscriptions` | Phones and browsers with notifications on (Web Push, part 86). | 11 | 1 | studios |
 | `push_prefs` | Kinds of notification each person turned off. | 3 | 1 |  |
+
+### Not yet described
+
+| Table | Purpose | Columns | Policies | Links to |
+|---|---|---|---|---|
+| `partner_referrals` |  | 7 | 1 | members, referral_partners, studios |
+| `referral_partners` |  | 11 | 1 | members, staff, studios |
 
 ### Internal tables (schema `app`, no access from the app's logins)
 

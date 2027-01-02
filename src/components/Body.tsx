@@ -9,9 +9,11 @@ const BACK: Spot[] = [['neck', null, 100, 66], ...both('shoulder', 36, 92, false
 export const SIDED = new Set(['shoulder', 'wrist', 'hip', 'knee', 'ankle'])
 const WORD: Record<string, string> = { shoulder: 'shoulder', wrist: 'wrist or elbow', hip: 'hip', knee: 'knee', ankle: 'ankle or foot', chest: 'chest', neck: 'neck', upper_back: 'upper back', lower_back: 'lower back' }
 
+// Solid, so the limbs don't show through each other, and strong enough to see on every style's background.
+const SKIN = 'color-mix(in srgb, var(--color-line-strong) 52%, var(--color-ground))'
 function Figure({ x }: { x: number }) {
   return (
-    <g transform={`translate(${x} 0)`} fill="var(--color-surface-3)" stroke="var(--color-surface-3)" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <g transform={`translate(${x} 0)`} fill={SKIN} stroke={SKIN} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <ellipse cx="100" cy="36" rx="19" ry="23" stroke="none" />
       <path d="M100 54 V74" strokeWidth="18" />
       <path d="M68 84 C80 76 120 76 132 84 C136 112 127 140 124 160 C124 180 130 194 130 210 C118 220 82 220 70 210 C70 194 76 180 76 160 C73 140 64 112 68 84 Z" strokeWidth="6" />
