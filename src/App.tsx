@@ -549,7 +549,8 @@ export default function App() {
       <Route element={<Gate />}>
         <Route path="/login" element={<SignedOutOnly><Login /></SignedOutOnly>} />
         <Route path="/join" element={<SignedOutOnly><Join /></SignedOutOnly>} />
-        <Route path="/workouts" element={<SignedOutOnly><WorkoutsJoin /></SignedOutOnly>} />
+        {/* The website's Workouts page. For the team, /workouts is their Workout plans Listing (below). */}
+        {(!user || user.role === 'member') && <Route path="/workouts" element={<SignedOutOnly><WorkoutsJoin /></SignedOutOnly>} />}
         <Route path="/forgot-password" element={<SignedOutOnly><ForgotPassword /></SignedOutOnly>} />
         <Route path="/print/invoice/:id" element={<Only roles={[...DESK, 'member']}><Print kind="invoice" /></Only>} />
         <Route path="/print/receipt/:id" element={<Only roles={[...DESK, 'member']}><Print kind="receipt" /></Only>} />
