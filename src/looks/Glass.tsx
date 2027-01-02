@@ -1,4 +1,3 @@
-import '@fontsource-variable/instrument-sans'
 import './glass.css'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -130,7 +129,7 @@ export default function Glass({ studioId, place, canMonth, children }: { studioI
   }
 
   return (
-    <div ref={root} data-look="glass" className={`gl ${plain ? 'gl-lite' : ''}`} onPointerMove={lean}>
+    <div ref={root} data-look-page="glass" className={`gl relative ${plain ? 'gl-lite' : ''}`} onPointerMove={lean}>
       <Scene t={t} boat={44 + (slots.length > 1 ? (i / (slots.length - 1)) * 26 : 10)} />
       <div className="px-4 lg:px-8">
         <header className="flex flex-col" style={{ minHeight: 'var(--hz)' } as CSSProperties}>

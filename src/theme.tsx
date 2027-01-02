@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { getSupabase } from './lib/rest'
 import { useAuth } from './auth'
 import type { Role } from './db/types'
+import { useWornLook } from './looks/look'
 
 // Looks a person can pick. The owner sets a default for each group (saved in the
 // studio's settings); anyone can choose their own (saved on their profile).
@@ -59,11 +60,16 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const personal = isTheme(profile.data) ? profile.data : null
   const theme: ThemeId = forced ?? (user ? (personal ?? defaults[groupOf(user.role)]) : last)
 
+  // A look (src/looks) replaces the theme's colours and type while the staff app wears one.
+  const look = useWornLook()
   useEffect(() => {
-    document.documentElement.dataset.theme = theme
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEMES[theme].ground)
+    const html = document.documentElement
+    html.dataset.theme = look ? 'noir' : theme
+    if (look) html.dataset.look = look
+    else delete html.dataset.look
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', look ? getComputedStyle(html).getPropertyValue('--color-nav').trim() : THEMES[theme].ground)
     if (user && !forced) { try { localStorage.setItem('sf.lastTheme', theme) } catch { /* this visit only */ } }
-  }, [theme, user, forced])
+  }, [theme, user, forced, look])
 
   const value: ThemeValue = {
     theme, personal, defaults, force: setForced,

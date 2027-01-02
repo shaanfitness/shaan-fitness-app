@@ -1,17 +1,4 @@
-/* The Muggu look: white powder, turmeric and flowers on red earth. */
-[data-look="muggu"] {
-  --color-surface: #5E1610; --color-surface-2: #6E1C15; --color-surface-3: #7C251C; --color-field: #4A0F0A; --color-chip: #7C251C;
-  --color-line: #9A4638; --color-line-soft: #86352A; --color-line-strong: #C98A7C;
-  --color-ink: #FFF8EA; --color-ink-soft: #FFEBD2; --color-muted: #F6D3BF; --color-faint: #E3B5A2;
-  --color-gold: #FFC22E; --color-gold-hover: #FFD25E; --color-gold-light: #FFDB80; --color-on-gold: #4A0F0A;
-  --color-accent-tint: #6E1C15; --color-accent-line: #C98A7C; --color-red: #FFC4B2; --color-amber: #FFD25E; --color-green: #A6E8C6; --color-info: #FFE3C2; --color-stripe: #FFC22E;
-  --font-display: "Baloo Tammudu 2", "Noto Sans Telugu", system-ui, sans-serif; --font-sans: "Baloo Tammudu 2", "Noto Sans Telugu", system-ui, sans-serif;
-  font-family: var(--font-sans); color: var(--color-ink); position: relative; font-size: 17px;
-}
-/* This lettering sits high on its line; a little padding puts it in the middle of a button. */
-[data-look="muggu"] .btn, [data-look="muggu"] .btn-gold, [data-look="muggu"] .mu-chip { padding-top: 6px; }
-[data-look="muggu"] .btn, [data-look="muggu"] .btn-gold { border-radius: 24px 24px 8px 24px; }
-.mu-ground { background: #7C1F17 radial-gradient(rgba(255, 248, 234, .2) 1.6px, transparent 2px) 0 0 / 34px 34px; }
+/* The Muggu dashboard. Its colours are in skins.css. */
 .mu-line { stroke-dasharray: 1; animation: mu-draw 3s ease-in-out backwards; }
 .mu-petal { transform-origin: 0 0; animation: mu-open .9s cubic-bezier(.2, 1.2, .3, 1) backwards; }
 .mu-petal path { transition: fill .4s, stroke-width .25s; }

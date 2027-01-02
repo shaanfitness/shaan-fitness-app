@@ -1,14 +1,11 @@
-import '@fontsource/baloo-tammudu-2/400.css'
-import '@fontsource/baloo-tammudu-2/600.css'
-import '@fontsource/baloo-tammudu-2/700.css'
 import './muggu.css'
 import { useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { dashboardDesigns } from '../db/dashboard'
 import { AlertsBell } from '../screens/staff/Alerts'
 import { fmtDay } from '../lib/dates'
+import { LOOPS } from './shapes'
 import { LookPicker } from './LookPicker'
 import { useDay } from './day'
 import { NextPerson, inr, many, moneyLine } from './parts'
@@ -18,12 +15,6 @@ import { NextPerson, inr, many, moneyLine } from './parts'
 
 const COL = ['#FFC22E', '#FF6F91', '#5FD0A0', '#FFF8EA']
 const leaf = (a: number, b: number, w: number) => `M0 ${-a} C${w} ${-(a + (b - a) * .35)} ${w * .9} ${-(a + (b - a) * .72)} 0 ${-b} C${-w * .9} ${-(a + (b - a) * .72)} ${-w} ${-(a + (b - a) * .35)} 0 ${-a} Z`
-const loop = (R: number, A: number, n: number, ph: number) => {
-  let d = ''
-  for (let i = 0; i <= 420; i++) { const a = (i / 420) * 2 * Math.PI, r = R + A * Math.sin(n * a + ph); d += `${i ? 'L' : 'M'}${(Math.cos(a) * r).toFixed(1)} ${(Math.sin(a) * r).toFixed(1)}` }
-  return d + 'Z'
-}
-const LOOPS = [loop(348, 26, 21, 0), loop(348, 26, 21, Math.PI), loop(98, 9, 21, 0)]
 
 function Small({ n, top, turn }: { n: number; top: number; turn: number }) {
   const r = 20 + (n / Math.max(1, top)) * 30
@@ -44,11 +35,9 @@ export default function Muggu({ studioId, place, canMonth, children }: { studioI
     : total ? `${many(total, 'person has', 'people have')} drawn today’s muggu.` : 'Today’s muggu is waiting for its first petal.'
   const line = !x ? '' : x.state === 'ahead' ? `${x.label}: ${many(x.expected, 'person is', 'people are')} due. The petal opens as they arrive.`
     : !counted ? `${x.label}: ${x.expected} were due. No check-ins recorded today yet.` : x.came >= x.expected ? `${x.label}: everyone came. The petal is full.` : `${x.label}: ${x.came} of ${x.expected} came.`
-  const backdrop = document.getElementById('page-backdrop')
 
   return (
-    <div data-look="muggu" className="mu">
-      {backdrop && createPortal(<div className="mu-ground absolute inset-0" />, backdrop)}
+    <div className="mu relative text-[17px]" data-look-page="muggu">
       <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 pt-5 lg:px-8">
         <div className="min-w-0"><h1 className="m-0 text-[19px] leading-tight font-bold">Dashboard <span lang="te" className="ml-2 font-normal">నేటి ముగ్గు</span></h1><p className="m-0 text-[15px]">{place}{place ? ', ' : ''}{fmtDay(today, 'EEEE d MMMM')}</p></div>
         <div className="flex items-center gap-2"><LookPicker look="muggu" /><AlertsBell /></div>

@@ -7,6 +7,9 @@ import { useSwitches } from '../lib/switches'
 import { useTrainsOnline } from '../db/healthCheck'
 import { money } from '../lib/format'
 import { setLanguage } from '../i18n'
+import { LOOKS } from '../looks/look'
+import { LookPicker } from '../looks/LookPicker'
+import { useMyLook } from '../looks/useMyLook'
 import { GROUP_LABEL, THEMES, groupOf, useTheme, type ThemeGroup, type ThemeId } from '../theme'
 import { useToast } from '../components/toast'
 import { Avatar, Icon, PageHeader, Section, Sheet } from '../components/ui'
@@ -29,6 +32,7 @@ export default function More() {
   const { data: studio } = useStudio()
   const { data: plans } = usePlans()
   const { theme, personal, defaults, setPersonal, setDefault } = useTheme()
+  const look = useMyLook()
   const [buzz, setBuzz] = useState(hapticsOn)
   const s = studio?.settings
   const save = (p: Promise<void>, msg: string) => p.then(() => toast(msg)).catch((e: Error) => toast(e.message))
@@ -116,6 +120,12 @@ export default function More() {
       </Section>
 
       <Section title="Look" id="look-h">
+        {me.role !== 'member' && (
+          <div className="card flex max-w-[560px] flex-wrap items-center justify-between gap-3 p-4" data-more-look>
+            <span className="min-w-0 flex-1 text-[14px]"><strong className="block text-[16px]">{LOOKS.find((l) => l.id === look)?.name}</strong>{look === 'classic' ? 'Classic wears the colours you pick below.' : 'On every page. The colours below are for Classic.'}</span>
+            <LookPicker look={look}>Change</LookPicker>
+          </div>
+        )}
         <div role="radiogroup" aria-labelledby="look-h" className="grid max-w-[560px] grid-cols-3 gap-2.5">
           {(Object.keys(THEMES) as ThemeId[]).map((id) => {
             const th = THEMES[id]

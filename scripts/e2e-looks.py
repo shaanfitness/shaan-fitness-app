@@ -58,9 +58,9 @@ with sync_playwright() as p:
     browser = p.chromium.launch()
     # No check-ins yet: it says so, and never says people didn't come.
     page = open_as(browser, "shaanfitnessgym@gmail.com", at(17, 10))
-    expect(page.locator("[data-look=glass]")).to_be_visible(timeout=15000)
+    expect(page.locator("[data-look-page=glass]")).to_be_visible(timeout=15000)
     expect(page.get_by_text("No check-ins recorded today yet.")).to_be_visible(timeout=15000)
-    assert "didn’t come" not in page.locator("[data-look=glass]").inner_text()
+    assert "didn’t come" not in page.locator("[data-look-page=glass]").inner_text()
     print("ok no check-ins")
 
     came = sql(f"""with x as (insert into attendance (studio_id, member_id, batch_id, date, check_in, check_out, status, source)
@@ -111,20 +111,55 @@ with sync_playwright() as p:
     page.keyboard.press("Escape")
     print("ok next, money, the rest")
     # Classic and back; the choice stays.
-    page.locator("[data-look-button]").click()
+    page.locator("main [data-look-button]:visible, header [data-look-button]:visible").first.click()
     page.screenshot(path=str(OUT / "3-picker.png"))
     page.locator("[data-look-pick=classic]").click()
-    expect(page.locator("[data-look=glass]")).to_have_count(0)
+    expect(page.locator("[data-look-page=glass]")).to_have_count(0)
     assert page.locator("#page-backdrop > *").count() == 0
     page.reload()
     expect(page.get_by_role("heading", name="Dashboard")).to_be_visible(timeout=15000)
-    expect(page.locator("[data-look=glass]")).to_have_count(0)
-    page.locator("[data-look-button]").click()
+    expect(page.locator("[data-look-page=glass]")).to_have_count(0)
+    page.locator("main [data-look-button]:visible, header [data-look-button]:visible").first.click()
     page.locator("[data-look-pick=glass]").click()
-    expect(page.locator("[data-look=glass]")).to_be_visible(timeout=15000)
+    expect(page.locator("[data-look-page=glass]")).to_be_visible(timeout=15000)
     # Leaving the dashboard takes the sea away.
     page.goto(BASE + "/members")
     assert page.locator("#page-backdrop > *").count() == 0
+    # Every other page wears the look too: its menu hides what's under it, and the choice can be changed from there.
+    for path in ("/members", "/enquiries", "/plans", "/analysis/collection", "/batches", "/more", "/chat"):
+        page.goto(BASE + path)
+        expect(page.locator("[data-backdrop=glass]")).to_be_visible(timeout=15000)
+        assert page.evaluate("document.documentElement.dataset.look") == "glass", path
+    page.goto(BASE + "/enquiries")
+    page.locator("[data-top-group=Members]").click()
+    drop = page.locator("[data-top-drop=Members]")
+    assert "rgba" not in drop.evaluate("e => getComputedStyle(e).backgroundColor")
+    page.screenshot(path=str(OUT / "3-menu-open.png"))
+    drop.get_by_role("menuitem", name="Client DataBase").click()
+    page.wait_for_url("**/clients")
+    assert page.evaluate("document.documentElement.dataset.look") == "glass"
+    page.locator("main [data-look-button]:visible, header [data-look-button]:visible").first.click()
+    page.locator("[data-look-pick=pulse]").click()
+    expect(page.locator("[data-backdrop=pulse]")).to_be_visible()
+    page.locator("main [data-look-button]:visible, header [data-look-button]:visible").first.click()
+    page.locator("[data-look-pick=classic]").click()
+    assert page.evaluate("document.documentElement.dataset.look ?? ''") == ""
+    page.goto(BASE + "/more")
+    page.locator("[data-more-look]").get_by_role("button", name="Change").click()
+    page.locator("[data-look-pick=glass]").click()
+    expect(page.locator("[data-backdrop=glass]")).to_be_visible()
+    # The coach app opened by the owner wears it; the website doesn't.
+    page.goto(BASE + "/more")
+    page.get_by_role("button", name="Open as Coach").click()
+    page.wait_for_url("**/coach")
+    assert page.evaluate("document.documentElement.dataset.look") == "glass"
+    page.screenshot(path=str(OUT / "3-coach.png"))
+    page.goto(BASE + "/more")
+    page.get_by_role("button", name="Open as Owner").click()
+    page.wait_for_url("**/dashboard")
+    page.goto(BASE + "/terms")
+    expect(page.locator("h1").first).to_be_visible(timeout=15000)
+    assert page.evaluate("document.documentElement.dataset.look ?? ''") == ""
     print("ok switching")
     page.context.close()
 
@@ -157,10 +192,10 @@ with sync_playwright() as p:
     for look, ground in (("pulse", "rgb(12, 11, 10)"), ("muggu", "rgb(124, 31, 23)")):
         for name, when, size in [("desktop", at(17, 10), (1440, 1000)), ("phone", at(7, 20), (390, 844)), ("small", at(21, 45), (340, 700))]:
             pg = open_as(browser, "shaanfitnessgym@gmail.com", when, size, look=look)
-            box = pg.locator(f"[data-look={look}]")
+            box = pg.locator(f"[data-look-page={look}]")
             expect(box).to_be_visible(timeout=15000)
             expect(box.locator("[data-look-money]")).to_be_visible(timeout=15000)
-            assert pg.locator("#page-backdrop > *").evaluate("e => getComputedStyle(e).backgroundColor") == ground
+            assert pg.locator(f"[data-backdrop={look}]").evaluate("e => getComputedStyle(e).backgroundColor") == ground
             pg.evaluate("document.fonts.ready")
             pg.wait_for_timeout(700)
             wide = pg.evaluate("document.documentElement.scrollWidth")
@@ -190,9 +225,9 @@ with sync_playwright() as p:
     if desk:
         pg = open_as(browser, desk, at(17, 10))
         expect(pg.get_by_role("heading", name="Dashboard")).to_be_visible(timeout=15000)
-        expect(pg.locator("[data-look=glass]")).to_have_count(0)
+        expect(pg.locator("[data-look-page=glass]")).to_have_count(0)
         errors_before = len(errors)
-        pg.locator("[data-look-button]").click()
+        pg.locator("main [data-look-button]:visible, header [data-look-button]:visible").first.click()
         pg.locator("[data-look-pick=glass]").click()
         expect(pg.locator("[data-glass-strip]")).to_be_visible(timeout=15000)
         pg.screenshot(path=str(OUT / "8-desk.png"))

@@ -1,0 +1,69 @@
+/* The looks, worn by every page of the staff app. <html data-look> carries the colours, so pages, menus, pop-ups and messages
+   all change through the same tokens the themes use. Each look draws its own slow background (Backdrop.tsx). */
+:root[data-look][data-look="glass"] {
+  --color-ground: #1A0F30; --color-nav: #1B1440;
+  --color-surface: rgba(24, 12, 38, .58); --color-surface-2: rgba(255, 255, 255, .1); --color-surface-3: rgba(255, 255, 255, .15);
+  --color-field: rgba(12, 6, 24, .55); --color-chip: rgba(255, 255, 255, .15);
+  --color-line: rgba(255, 255, 255, .24); --color-line-soft: rgba(255, 255, 255, .16); --color-line-strong: rgba(255, 255, 255, .42);
+  --color-ink: #FFFFFF; --color-ink-soft: #F3ECF8; --color-muted: #E6DDEE; --color-faint: #DED5E8;
+  --color-gold: #FFFFFF; --color-gold-hover: #EFE6F6; --color-gold-light: #FFFFFF; --color-on-gold: #24123C;
+  --color-accent-tint: rgba(255, 255, 255, .14); --color-accent-line: rgba(255, 255, 255, .4);
+  --color-red: #FFB7A8; --color-amber: #FFD995; --color-green: #A9F0CB; --color-info: #CFE6FF; --color-stripe: #FFFFFF;
+  --color-av1: #FFD995; --color-av2: #BFD9FF; --color-av3: #FFC0D6; --color-av4: #A9F0CB; --color-av5: #FFC9A8;
+  --color-series-1: #FFC46B; --color-series-2: #8CC4FF;
+  --font-display: "Instrument Sans Variable", "Manrope", system-ui, sans-serif;
+  --font-sans: "Instrument Sans Variable", "Manrope", "Noto Sans Telugu", system-ui, sans-serif;
+}
+/* Anything that floats over the page, or stays put while it scrolls, must hide what's under it. */
+[data-look="glass"] :is(dialog, .menu, [role="menu"], [role="listbox"], .sticky, .fixed, .absolute[role="status"]) { --color-surface: #2A1842; --color-surface-2: #3A2556; --color-surface-3: #452E64; --color-field: #1B0F2E; --color-chip: #4A3369; }
+[data-look="glass"] .tbl th { background: #37224F; }
+[data-look="glass"] option { background: #2A1842; color: #FFF; }
+[data-look="glass"] :is(.card, .kpi) { border-radius: 26px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28); }
+[data-look="glass"] :is(.btn, .btn-gold, .input-sm) { border-radius: 999px; }
+[data-look="glass"] .tab.active .tab-icon { width: 54px; border-radius: 999px; background: rgba(255, 255, 255, .2); }
+[data-look="glass"] textarea.input { border-radius: 18px; }
+[data-look="glass"] :is(.icon-btn, .mark) { border-radius: 999px; }
+
+:root[data-look][data-look="pulse"] {
+  --color-ground: #0C0B0A; --color-nav: #0C0B0A;
+  --color-surface: #171512; --color-surface-2: #1E1B17; --color-surface-3: #26221D; --color-field: #12100E; --color-chip: #26221D;
+  --color-line: #2B2722; --color-line-soft: #241F1B; --color-line-strong: #4A4338;
+  --color-ink: #F4EFE6; --color-ink-soft: #DED6C8; --color-muted: #B3AA9B; --color-faint: #8F8677;
+  --color-gold: #D6B878; --color-gold-hover: #E3C78C; --color-gold-light: #E8CF97; --color-on-gold: #15130F;
+  --color-accent-tint: #1E1B14; --color-accent-line: #4A4338; --color-red: #FF8A66; --color-amber: #E9B45C; --color-green: #8FD3B2; --color-info: #B9D3E0; --color-stripe: #D6B878;
+  --font-display: "Bodoni Moda", "Didot", Georgia, serif; --font-sans: "Manrope", "Noto Sans Telugu", system-ui, sans-serif;
+}
+[data-look="pulse"] :is(.card, .kpi) { border-radius: 24px; }
+
+:root[data-look][data-look="muggu"] {
+  --color-ground: #7C1F17; --color-nav: #58120D;
+  --color-surface: #5E1610; --color-surface-2: #6E1C15; --color-surface-3: #7C251C; --color-field: #4A0F0A; --color-chip: #7C251C;
+  --color-line: #9A4638; --color-line-soft: #86352A; --color-line-strong: #C98A7C;
+  --color-ink: #FFF8EA; --color-ink-soft: #FFEBD2; --color-muted: #F6D3BF; --color-faint: #E3B5A2;
+  --color-gold: #FFC22E; --color-gold-hover: #FFD25E; --color-gold-light: #FFDB80; --color-on-gold: #4A0F0A;
+  --color-accent-tint: #6E1C15; --color-accent-line: #C98A7C; --color-red: #FFC4B2; --color-amber: #FFD25E; --color-green: #A6E8C6; --color-info: #FFE3C2; --color-stripe: #FFC22E;
+  --color-av1: #FFC22E; --color-av2: #BFE0FF; --color-av3: #FFB3C4; --color-av4: #A6E8C6; --color-av5: #FFCFA0;
+  --color-series-1: #FFC22E; --color-series-2: #7FE0B4;
+  --font-display: "Baloo Tammudu 2", "Noto Sans Telugu", system-ui, sans-serif; --font-sans: "Baloo Tammudu 2", "Noto Sans Telugu", system-ui, sans-serif;
+}
+/* This lettering sits high on its line; a little padding puts it in the middle of a button. */
+[data-look="muggu"] :is(.btn, .btn-gold, .mu-chip, .chip, .input) { padding-top: 6px; }
+[data-look="muggu"] :is(nav, .btn, .btn-gold) svg { translate: 0 -2px; }
+[data-look="muggu"] textarea.input { padding-top: 14px; }
+[data-look="muggu"] .title { font-weight: 700; }
+[data-look="muggu"] :is(.btn, .btn-gold) { border-radius: 22px 22px 8px 22px; }
+[data-look="muggu"] :is(.card, .kpi) { border-radius: 24px 24px 8px 24px; }
+
+/* Backgrounds: still pictures with one slow movement, drawn once behind the page. */
+.bd-sky { transition: opacity .8s; }
+.bd-light { position: absolute; width: 70vmax; height: 70vmax; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 255, 255, .1), rgba(255, 255, 255, 0)); animation: bd-drift 38s ease-in-out infinite alternate; }
+.bd-ring { transform-origin: center; animation: bd-breathe 7s ease-in-out infinite; }
+.bd-turn { transform-origin: center; animation: bd-turn 160s linear infinite; }
+.mu-ground { background: #7C1F17 radial-gradient(rgba(255, 248, 234, .16) 1.6px, transparent 2px) 0 0 / 34px 34px; }
+/* The dashboard has its own ring and its own muggu: the one in the corner steps aside. On phones it's small. */
+main:has([data-look-page]) :is(.bd-ring, .bd-turn) { display: none; }
+@media (max-width: 900px) { .bd-turn, .bd-ring { width: 420px; height: 420px; top: -190px; right: -190px; } }
+@keyframes bd-drift { from { transform: translate(-18%, -12%); } to { transform: translate(46%, 26%); } }
+@keyframes bd-breathe { 0%, 100% { transform: scale(1); } 45% { transform: scale(1.03); } }
+@keyframes bd-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .bd-light, .bd-ring, .bd-turn { animation: none; } .bd-sky { transition: none; } }

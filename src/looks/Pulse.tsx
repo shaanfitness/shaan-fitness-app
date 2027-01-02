@@ -1,6 +1,5 @@
 import './pulse.css'
 import { useEffect, useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { AlertsBell } from '../screens/staff/Alerts'
 import { fmtClock, fmtDay } from '../lib/dates'
@@ -40,12 +39,10 @@ export default function Pulse({ studioId, place, canMonth, children }: { studioI
     : inside > 0 ? `${many(inside, 'person is', 'people are')} training${at === null ? '' : ` at ${clock(t)}`}, with ${due} still to come.` : next ? `It’s quiet. ${due} still to come.` : 'The day is done. Well coached.'
   const plate = g ? Math.max(1000, Math.round(g.target / 16 / 1000) * 1000) : 1, plates = g ? Math.min(16, Math.floor(g.collected / plate)) : 0
   const px = (i: number) => 52 + i * 21
-  const backdrop = document.getElementById('page-backdrop')
   const labels = slots.filter((_, i) => slots.length <= 9 || i % Math.ceil(slots.length / 8) === 0)
 
   return (
-    <div data-look="pulse" className="pu">
-      {backdrop && createPortal(<div className="absolute inset-0 bg-[#0C0B0A]" />, backdrop)}
+    <div className="pu relative" data-look-page="pulse">
       <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 pt-5 lg:px-8">
         <div className="min-w-0"><h1 className="m-0 text-[17px] font-bold">Dashboard</h1><p className="m-0 text-[14px] text-muted">{place}{place ? ', ' : ''}{fmtDay(today, 'EEEE d MMMM')}</p></div>
         <div className="flex items-center gap-2"><LookPicker look="pulse" /><AlertsBell /></div>
